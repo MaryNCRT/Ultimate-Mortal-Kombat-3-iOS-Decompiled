@@ -5076,7 +5076,8 @@ extern float  FECAMPOSX;                /* 0x00101710 */
  * (its _FECAMPOSX): the fighters stand further in. On 4:3 only; 16:9 and
  * 21:9 keep the iPhone's, which leaves room beside the grid (Mary). */
 #define FE_CAMPOS_X  (PortIPadTall ? 2.3f : FECAMPOSX)
-#define TAG_FE_SPREAD 0.55f             /* port: TAG TEAM's first fighter, further out */
+#define TAG_FE_SPREAD 0.35f             /* port: TAG TEAM's partner, a little out */
+#define TAG_FE_BACK  -2.5f              /* and further back */
 extern float  FECAMPOSY;                /* 0x00101714 */
 extern float  FECAMPOSZ;                /* 0x00101718 */
 extern float  FEPlayer1Offset;          /* 0x00183d68 */
@@ -5152,6 +5153,8 @@ void *PortFESkinAnim(long slot, int id);   /* Players.c, port */
 static void *P32 fe_lent_own;           /* port: the slot's own fighter */
 
 static void render_fe_slot(int i, long which, float camx, long slot0, long slot1, int skin);
+void LIME_GLAPI glClear(unsigned int mask);
+static float tag_fe_back;               /* port: TAG TEAM, the partner's camera pulled back */
 
 void RenderFECharacters(long slot0, long slot1)
 {
@@ -5186,13 +5189,29 @@ void RenderFECharacters(long slot0, long slot1)
         /* Port, not in the binary: TAG TEAM's partner step keeps each
          * team's first fighter on the screen, nearer its edge, beside the
          * partner being chosen -- both fighters a team, as the mod shows */
-        if (GameMode == 6 && PortTag && PortTagStage == 1
-            && PortTagTeam[i][0] >= 0 && PortTagTeam[i][0] < 26)
-            render_fe_slot(i, PortTagTeam[i][0],
-                           i == 0 ? FE_CAMPOS_X + TAG_FE_SPREAD
-                                  : -FE_CAMPOS_X - TAG_FE_SPREAD,
-                           i == 0 ? PortTagTeam[0][0] : slot0,
-                           i == 0 ? slot1 : PortTagTeam[1][0], 0);
+        if (GameMode == 6 && PortTag
+            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 26) {
+            /* behind the point fighter, further back and a little to the
+             * outside, sliding in when picked as player two does; drawn
+             * first, the depth then cleared so the two never cut into
+             * each other */
+            static long last[2] = { -1, -1 };
+            static float off[2];
+            if (last[i] != PortTagTeam[i][1])
+                off[i] = i == 0 ? 4.0f : -4.0f;     /* CS_SLIDE_START */
+            last[i] = PortTagTeam[i][1];
+            off[i] += (i == 0 ? -0.2f : 0.2f) / limeFPSScaleFactor;   /* CS_SLIDE_IN, _OUT */
+            if (i == 0 ? off[i] < 0.0f : off[i] > 0.0f)
+                off[i] = 0.0f;
+            tag_fe_back = TAG_FE_BACK;
+            render_fe_slot(i, PortTagTeam[i][1],
+                           i == 0 ? FE_CAMPOS_X + TAG_FE_SPREAD + off[i]
+                                  : -FE_CAMPOS_X - TAG_FE_SPREAD + off[i],
+                           i == 0 ? PortTagTeam[0][1] : slot0,
+                           i == 0 ? slot1 : PortTagTeam[1][1], 0);
+            tag_fe_back = 0.0f;
+            glClear(0x0100);            /* GL_DEPTH_BUFFER_BIT */
+        }
         if (FEChars[i] == -1)
             continue;
         render_fe_slot(i, FEChars[i],
@@ -5216,7 +5235,7 @@ static void render_fe_slot(int i, long which, float camx, long slot0, long slot1
         skin[i] = skin_id;
         FECamPos[0] = camx;
 
-        FECamPos[1] = FECAMPOSY;
+        FECamPos[1] = FECAMPOSY + tag_fe_back;
         FECamPos[2] = FECAMPOSZ;
 
         CameraLookAt[1] = FECAMPOSY + 1.0f;
@@ -7094,18 +7113,88 @@ void FE_Task_Survival_Summary(void)
 }
 
 
-/* Port, not in the binary: TAG TEAM's select screen (logic/port_tag.h).
- * The screen is the 2 PLAYER one, run twice: first each side picks its
- * point fighter and presses PLAY, then its partner, who has to be someone
- * else. PLAY on the first step keeps the two picks and clears the grid; BACK
- * on the second step brings them back. */
+/* Port, not in the binary: TAG TEAM's select screen (logic/port_tag.h),
+ * as the arcade mod's: each side picks two, the first pick its point
+ * fighter and the second its partner -- someone else -- both shown on that
+ * side and marked with that side's number. With two pads each picks its
+ * own; with one picker (the CPU as player two, the mouse, one pad) player
+ * one's two come first, then the other side's. BACK takes the last pick
+ * back; PLAY shows once all four are in. PortTagStage counts the picks. */
+static int tag_order[4];                /* the side of each pick, in order */
+extern int PortPractice, PortVsCpu;     /* below, and GameCode.c */
+
+void tag_select_reset(void)
+{
+    PortTagStage = 0;
+    PortTagTeam[0][0] = PortTagTeam[0][1] = -1;
+    PortTagTeam[1][0] = PortTagTeam[1][1] = -1;
+}
+
+static int tag_count(int side)
+{
+    return (PortTagTeam[side][0] >= 0) + (PortTagTeam[side][1] >= 0);
+}
+
+static int tag_complete(void)
+{
+    return tag_count(0) == 2 && tag_count(1) == 2;
+}
+
+/* the grid shows each side's point fighter the binary's way */
+static void tag_sync(void)
+{
+    CharacterSelected = PortTagTeam[0][0];
+    opponentCharacter = PortTagTeam[1][0];
+}
+
+/* a cell picked: `pad` 1 or 2 when that player's pad picked, else 0 */
+static void tag_pick(int pad, long c)
+{
+    int side, k;
+
+    if (pad == 1 || pad == 2)
+        side = (PortPractice || PortVsCpu) ? (tag_count(0) < 2 ? 0 : 1) : pad - 1;
+    else
+        side = tag_count(0) < 2 ? 0 : 1;
+    k = tag_count(side);
+    if (k >= 2) {                       /* both in: the partner changes */
+        if (c != PortTagTeam[side][0])
+            PortTagTeam[side][1] = c;
+        tag_sync();
+        return;
+    }
+    if (k == 1 && c == PortTagTeam[side][0])
+        return;                         /* the same fighter twice: no */
+    PortTagTeam[side][k] = c;
+    if (PortTagStage < 4)
+        tag_order[PortTagStage++] = side;
+    tag_sync();
+}
+
+/* BACK: the last pick out; 0 when there was none (BACK leaves the screen) */
+static int tag_unpick(void)
+{
+    int side;
+
+    if (PortTagStage <= 0)
+        return 0;
+    side = tag_order[--PortTagStage];
+    if (PortTagTeam[side][1] >= 0)
+        PortTagTeam[side][1] = -1;
+    else
+        PortTagTeam[side][0] = -1;
+    tag_sync();
+    CharacterConfirmed = -1;
+    return 1;
+}
+
 static void tag_select_banner(void)
 {
     const int es = Language[0] == 'E' && Language[1] == 'S';
-    const char *step = PortTagStage == 0
-        ? (es ? "1/2  EL PRIMER LUCHADOR" : "1/2  THE FIRST FIGHTER")
-        : (es ? "2/2  LA PAREJA" : "2/2  THE PARTNER");
+    char step[64];
 
+    snprintf(step, sizeof step, es ? "J1 %d/2     J2 %d/2" : "P1 %d/2     P2 %d/2",
+             tag_count(0), tag_count(1));
     /* the mod's title, in place of the game's SELECT YOUR FIGHTER */
     limeDrawFONT(&GameFont, es ? "ELIGE TUS EQUIPOS" : "SELECT YOUR TEAMS",
                  (float)FE_X(240.0f), (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
@@ -7116,26 +7205,13 @@ static void tag_select_banner(void)
 /* PLAY was pressed: 1 when both teams are complete and the fight goes on */
 static int tag_select_step(void)
 {
-    if (PortTagStage == 0) {
-        PortTagTeam[0][0] = CharacterSelected;
-        PortTagTeam[1][0] = opponentCharacter;
-        PortTagTeam[0][1] = PortTagTeam[1][1] = -1;
-        PortTagStage = 1;
+    if (!tag_complete()) {
         CharacterConfirmed = -1;
-        CharacterSelected = -1;
-        opponentCharacter = -1;
         return 0;
     }
-    if (CharacterSelected == PortTagTeam[0][0]
-        || opponentCharacter == PortTagTeam[1][0]) {
-        CharacterConfirmed = -1;        /* the same fighter twice: no */
-        return 0;
-    }
-    PortTagTeam[0][1] = CharacterSelected;
-    PortTagTeam[1][1] = opponentCharacter;
-    PortTagStage = 0;
     CharacterConfirmed = CharacterSelected = PortTagTeam[0][0];
     opponentCharacter = PortTagTeam[1][0];
+    PortTagStage = 0;                   /* the teams stay for the fight */
     return 1;
 }
 
@@ -7274,12 +7350,8 @@ void FE_Task_Character_Select(void)
                      (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
         PortFERightEdge = 0;
 
-        if (back && PortTag && GameMode == 6 && PortTagStage == 1) {
-            /* port: TAG TEAM, back to the point fighters */
-            PortTagStage       = 0;
-            CharacterSelected  = PortTagTeam[0][0];
-            opponentCharacter  = PortTagTeam[1][0];
-            CharacterConfirmed = -1;
+        if (back && PortTag && GameMode == 6 && tag_unpick()) {
+            /* port: TAG TEAM, the last pick taken back */
         } else if (back) {
             PopFETaskDeferred();
             Character_SelectWait = 0;
@@ -7339,7 +7411,8 @@ void FE_Task_Character_Select(void)
     PortNavSkip = 1;
     if (GameMode == 6) {
         /* Both sides have to have chosen before Play appears. */
-        if (CharacterSelected != -1 && opponentCharacter != -1) {
+        if (CharacterSelected != -1 && opponentCharacter != -1
+            && (!PortTag || tag_complete())) {  /* port: TAG TEAM, all four */
             if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
 
@@ -10793,7 +10866,7 @@ void FE_Task_Play(void)
             PortTag = sel == 13;        /* port: TAG TEAM, logic/port_tag.h */
         if (sel == 13) {
             PortPractice = 0;           /* port: 2 PLAYER, two fighters a side */
-            PortTagStage = 0;
+            tag_select_reset();
             GameMode = PLAY_MODE_TWOUP;
             PushFETaskDeferred(PLAY_TASK_START);
         } else if (sel == 11) {
@@ -11601,6 +11674,28 @@ int PortVsGate(void)
                      spotlight_SpriteDef, spotlight_Anim, 1, (long)GameCounter,
                      0, spotlight_Anim[0] - 1, 1, col);
     limeEnableAlphaBlending_Basic();
+
+    /* Port, not in the binary: TAG TEAM, each side's partner behind its
+     * point fighter -- smaller, nearer the middle, a little darker -- so
+     * the screen shows both of a team */
+    if (PortTag) {
+        int side;
+        for (side = 0; side < 2; side++) {
+            long c = PortTagTeam[side][1];
+            float w = VS_PORTRAIT * 0.78f;
+            float x = side == 0 ? 0.0f - FE_WidthScale * VSScroll + FE_WidthScale * VS_PORTRAIT * 0.52f
+                                : (float)limeScreenWidth + FE_WidthScale * VSScroll
+                                  - FE_WidthScale * (VS_PORTRAIT * 0.52f + w);
+            static const float dim[4] = { 0.62f, 0.62f, 0.62f, 1.0f };
+            if (c < 0 || c >= VS_BOSS_FIRST)
+                continue;
+            limeDrawSprite((TEXTURE *)CharacterVSTexture[c], x,
+                           (float)limeScreenHeight + FE_HeightScale * -(w * 0.86f),   /* lower: clear of VS */
+                           FE_WidthScale * w, FE_HeightScale * w,
+                           side == 0 ? VS_EDGE : 1.0f - VS_EDGE, 0.0f,
+                           side == 0 ? 1.0f - 2.0f * VS_EDGE : -(1.0f - 2.0f * VS_EDGE), 1.0f, dim);
+        }
+    }
 
     if (Character1 >= 0 && Character1 < 26) {
         pic = pal_sheet_of(0, PortFightPalette(0, Character1, Character2), Character1,
@@ -18824,7 +18919,9 @@ long drawCharacterSelection(long sel)
                 || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP + 108)))
                 continue;
 
-            if (GameMode == 6 && PortNavPick == 1 && !PortPractice && !PortVsCpu) {
+            if (GameMode == 6 && PortTag) {
+                tag_pick((int)PortNavPick, c);  /* port: TAG TEAM, two a side */
+            } else if (GameMode == 6 && PortNavPick == 1 && !PortPractice && !PortVsCpu) {
                 /* port: player one's pad or keys pick player one */
                 if (c != CharacterSelected)
                     FEPlayer1Offset = CS_SLIDE_START;
@@ -18919,6 +19016,12 @@ long drawCharacterSelection(long sel)
                       && (CharacterSelected == a || CharacterSelected == b));
             theirs = (opponentCharacter != -1
                       && (opponentCharacter == a || opponentCharacter == b));
+            if (GameMode == 6 && PortTag) {     /* port: TAG TEAM, the partners too */
+                mine   |= PortTagTeam[0][1] != -1
+                          && (PortTagTeam[0][1] == a || PortTagTeam[0][1] == b);
+                theirs |= PortTagTeam[1][1] != -1
+                          && (PortTagTeam[1][1] == a || PortTagTeam[1][1] == b);
+            }
 
             if (GameMode == 6 || (GameMode == 1 && isParent())) {
                 if (mine) {

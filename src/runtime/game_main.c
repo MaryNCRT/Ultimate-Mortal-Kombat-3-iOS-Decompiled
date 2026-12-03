@@ -59,6 +59,7 @@
  *   UMK3_PRACTICE=1            with --fight: as TRAINING, player two stands still
  *   UMK3_TWOUP=1               with --fight: two players on one PC, the clock running
  *   UMK3_TAG=<p1b,p2b>         with --fight: TAG TEAM, these the two partners
+ *   UMK3_TAG_SELECT=1          with UMK3_SCREENS: the screen opened is TAG TEAM's
  *   UMK3_FT="p1,p2,stage,n"    the FATALITY TRAINER's fight, finisher n of p1's
  *   UMK3_LOG_FT=1              its measuring, every change (distance, range, yes)
  *   UMK3_FT_FIRE=<t,t,...>     its ONE-BUTTON at those ticks (with UMK3_FT)
@@ -2458,6 +2459,15 @@ static void jump_screen(int task)
         return;
     printf("debug: screen %d %s\n", task,
            task < DBG_SCREENS ? FETaskNames[task] : "FE_Task_Online");
+    /* UMK3_TAG_SELECT=1: a screen opened by script is TAG TEAM's (the
+     * select screen as the PLAY menu's TAG TEAM opens it), a test aid */
+    if (getenv("UMK3_TAG_SELECT")) {
+        extern int PortTag;
+        void tag_select_reset(void);
+        GameMode = 6;
+        PortTag = 1;
+        tag_select_reset();
+    }
     if (CurrentTask == 6)
         leave_fight(task);
     else if (CurrentTask == 3)
