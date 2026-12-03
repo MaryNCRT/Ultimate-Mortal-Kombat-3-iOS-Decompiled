@@ -14,6 +14,7 @@ int PortSimul;
 MK3THREAD *NewThread(void *owner, MK3THREADFUNC func);
 void StartProcAt(MK3OBJ *obj, MK3THREADFUNC func);
 void gravity_n_bounds(MK3OBJ *obj);
+void face_opponent(MK3OBJ *obj);
 void MKEvent_Add(long type, long subtype, long param, long player);
 
 static int g_slot[2] = { -1, -1 };      /* each side's partner slot */
@@ -22,6 +23,12 @@ static int g_out[2];                    /* the partner is down */
 static int g_spawned;                   /* this round's partners are in */
 static int32_t g_vx[2];                 /* a partner's x velocity */
 static MK3THREAD *g_ref;                /* the referee, t_one_on_one */
+#define HIT_LOCK 45                     /* frames a fighter hit fights back */
+static int g_lock[4];                   /* 0, 1, side 0's partner, side 1's */
+static int g_lock_on[4];                /* whom he fights back */
+#define AIM_HOLD   30                   /* frames a new target is kept */
+#define AIM_MARGIN 0x30                 /* how much nearer to switch */
+static int g_hold[4];
 
 /* what simul_enter swapped, put back by simul_leave */
 static struct {
@@ -60,6 +67,8 @@ void simul_round_start(void)
     g_vx[0] = g_vx[1] = 0;
     g_spawned = 0;
     g_ctx.active = 0;
+    g_lock[0] = g_lock[1] = g_lock[2] = g_lock[3] = 0;
+    g_hold[0] = g_hold[1] = g_hold[2] = g_hold[3] = 0;
 }
 
 void simul_referee(MK3THREAD *t)
@@ -109,15 +118,42 @@ static int xpos(int slot)
     return (int)(int16_t)MK3_FIELD0E((MK3OBJ *)(void *)grobj(slot));
 }
 
-/* aim a fighter at the nearest enemy still standing */
+static int lock_ix(int slot);
+
+/* aim a fighter at the nearest enemy still standing, or at the one who
+ * just hit him (turn_to) */
 static void aim(int slot, int side)
 {
-    int cand[2], n = 0, best = -1, bd = 1 << 30, k;
+    int cand[2], n = 0, best = -1, bd = 1 << 30, k, cur, curd = -1;
     MK3OBJPROC *pp = plyr(slot)->field00;
+    int ix = lock_ix(slot);
+
+    if (ix >= 0 && g_lock[ix] > 0) {
+        g_lock[ix]--;
+        if (alive(g_lock_on[ix])) {
+            best = g_lock_on[ix];
+            pp->him = (uint32_t)(uintptr_t)grobj(best);
+            pp->field00 = plyr(best);
+            return;
+        }
+        g_lock[ix] = 0;
+    }
 
     cand[n++] = side ^ 1;
     if (g_slot[side ^ 1] > 1)
         cand[n++] = g_slot[side ^ 1];
+
+    /* A target is kept a while, and given up only for one clearly nearer:
+     * switching whenever the two enemies were about as far turned the
+     * fighter about and changed the drone's plan every frame. */
+    cur = fighter_of(pp->him);
+    for (k = 0; k < n; k++)
+        if (cand[k] == cur && alive(cur))
+            curd = abs(xpos(cur) - xpos(slot));
+    if (curd >= 0 && ix >= 0 && g_hold[ix] > 0) {
+        g_hold[ix]--;
+        return;
+    }
     for (k = 0; k < n; k++) {
         int d = abs(xpos(cand[k]) - xpos(slot));
         if (alive(cand[k]) && d < bd) {
@@ -127,6 +163,10 @@ static void aim(int slot, int side)
     }
     if (best < 0)
         return;
+    if (curd >= 0 && best != cur && bd + AIM_MARGIN >= curd)
+        return;                         /* not clearly nearer: keep him */
+    if (best != cur && ix >= 0)
+        g_hold[ix] = AIM_HOLD;
     pp->him = (uint32_t)(uintptr_t)grobj(best);
     pp->field00 = plyr(best);
 }
@@ -258,6 +298,213 @@ void simul_leave(MK3THREAD *t)
                 printf("simul: side %d partner down\n", s);
         }
     }
+}
+
+/* ------------------------------------------------------------- the hits
+ *
+ * The engine's hit test (strike_check_regs, other.c) tests the strike
+ * against the striker's target alone (Pp's `him`). In SIMUL a strike that
+ * misses its target is tried against the other enemy too, so every fighter
+ * can hit both of the other team. For the second try the striker is aimed
+ * at him and the side's bars hold his health (simul_enter loaded the
+ * first target's); a hit is resolved on him, his health is stored back,
+ * and the bars and the aim are put back as they were.
+ */
+long strike_check_regs(MK3OBJ *obj, const uint32_t *p);
+
+static int g_strike_busy;
+
+typedef struct {                        /* what strike_check_regs changes */
+    uint32_t f14, f18, f1c, f20, f24, f28, f2c, f30, f34, f38, f48, f54, f5c, a10;
+} strike_regs;
+
+static void regs_save(MK3OBJ *o, strike_regs *r)
+{
+    r->f14 = o->field14; r->f18 = o->field18; r->f1c = o->field1c;
+    r->f20 = o->field20; r->f24 = o->field24; r->f28 = o->field28;
+    r->f2c = o->field2c; r->f30 = o->field30; r->f34 = o->field34;
+    r->f38 = o->field38; r->f48 = o->field48; r->f54 = o->field54;
+    r->f5c = o->field5c; r->a10 = o->a10;
+}
+
+static void regs_load(MK3OBJ *o, const strike_regs *r)
+{
+    o->field14 = r->f14; o->field18 = r->f18; o->field1c = r->f1c;
+    o->field20 = r->f20; o->field24 = r->f24; o->field28 = r->f28;
+    o->field2c = r->f2c; o->field30 = r->f30; o->field34 = r->f34;
+    o->field38 = r->f38; o->field48 = r->f48; o->field54 = r->f54;
+    o->field5c = r->f5c; o->a10 = r->a10;
+}
+
+/* a point fighter's own health, wherever it is now */
+static uint32_t *point_hp(int side, int copy)
+{
+    if (g_ctx.active && g_ctx.tgt_partner && g_ctx.tgt_side == side)
+        return &g_ctx.bars[side + copy * 2];
+    return barw(side + copy * 2);
+}
+
+/* the fighter (0, 1 or a partner's slot) whose Pp a striker runs on: the
+ * fighter himself or his projectile */
+static int striker_of(MK3OBJPROC *pp)
+{
+    int s;
+
+    for (s = 0; s < 2; s++)
+        if (plyr(s)->field00 == pp)
+            return s;
+    for (s = 0; s < 2; s++)
+        if (g_slot[s] > 1 && plyr(g_slot[s])->field00 == pp)
+            return g_slot[s];
+    return -1;
+}
+
+static int lock_ix(int slot)            /* g_lock's index for a fighter */
+{
+    int s;
+
+    if (slot == 0 || slot == 1)
+        return slot;
+    if (is_partner(slot, &s))
+        return 2 + s;
+    return -1;
+}
+
+/* the victim turns to whoever hit him and fights him for a while: the
+ * engine's reactions send a fighter away from the one he faces, so one hit
+ * from behind would throw him at his attacker */
+static void turn_to(int victim, int attacker)
+{
+    MK3OBJ *v = plyr(victim);
+    int ix = lock_ix(victim);
+
+    if (attacker < 0 || v->field00 == NULL)
+        return;
+    v->field00->him = (uint32_t)(uintptr_t)grobj(attacker);
+    v->field00->field00 = plyr(attacker);
+    face_opponent(v);
+    if (ix >= 0) {
+        g_lock[ix] = HIT_LOCK;
+        g_lock_on[ix] = attacker;
+    }
+}
+
+int simul_strike(MK3OBJ *obj, const uint32_t *p, long *ret)
+{
+    MK3OBJPROC *pp;
+    int first, side, other, hit, me, k;
+    uint32_t keep_him;
+    MK3OBJ *keep_plyr;
+    strike_regs in;
+    uint32_t bar0, bar1;
+    long r;
+
+    if (!PortSimul || g_strike_busy || obj == NULL || obj->field00 == NULL)
+        return 0;
+    pp = obj->field00;
+    first = fighter_of(pp->him);
+    if (first < 0)
+        return 0;
+    if (first <= 1)
+        side = first;
+    else if (!is_partner(first, &side))
+        return 0;
+    if (first <= 1)                     /* the other one of his team */
+        other = (g_slot[side] > 1 && g_hp[side] > 0 && !g_out[side]) ? g_slot[side] : -1;
+    else
+        other = (int)*point_hp(side, 0) > 0 ? side : -1;
+    if (other >= 0
+        && (((MK3OBJ *)(void *)grobj(other))->field30 & MK3F_NOCOL) != 0)
+        other = -1;
+
+    g_strike_busy = 1;
+    regs_save(obj, &in);
+    keep_him = pp->him;
+    keep_plyr = pp->field00;
+
+    /* which of the two it touches: asked first, so a miss changes nothing.
+     * His own target first, as ever. */
+    hit = -1;
+    for (k = 0; k < 2 && hit < 0; k++) {
+        int c = k == 0 ? first : other;
+        if (c < 0)
+            continue;
+        regs_load(obj, &in);
+        pp->him = (uint32_t)(uintptr_t)grobj(c);
+        pp->field00 = plyr(c);
+        obj->field14 = 1;
+        strike_check_regs(obj, p);
+        if (obj->field5c != 0)
+            hit = c;
+    }
+    regs_load(obj, &in);
+    pp->him = keep_him;
+    pp->field00 = keep_plyr;
+
+    if (hit < 0 || in.f14 != 0) {       /* a miss, or asked and not told */
+        r = strike_check_regs(obj, p);
+        if (hit >= 0) {
+            r = 1;
+            obj->field5c = 1;
+        }
+        g_strike_busy = 0;
+        *ret = r;
+        return 1;
+    }
+
+    me = striker_of(pp);
+    turn_to(hit, me);
+    if (hit == first) {                 /* his own target: the engine's */
+        pp->him = (uint32_t)(uintptr_t)grobj(hit);
+        pp->field00 = plyr(hit);
+        r = strike_check_regs(obj, p);
+        pp->him = keep_him;
+        pp->field00 = keep_plyr;
+        g_strike_busy = 0;
+        *ret = r;
+        return 1;
+    }
+
+    /* the other one: his health in the side's bars while it is resolved */
+    pp->him = (uint32_t)(uintptr_t)grobj(hit);
+    pp->field00 = plyr(hit);
+    bar0 = *barw(side);
+    bar1 = *barw(side + 2);
+    if (hit <= 1) {
+        *barw(side) = *point_hp(side, 0);
+        *barw(side + 2) = *point_hp(side, 1);
+    } else {
+        *barw(side) = (uint32_t)g_hp[side];
+        *barw(side + 2) = (uint32_t)g_hp[side];
+    }
+    r = strike_check_regs(obj, p);
+    if (hit <= 1) {
+        /* the hit sent the HUD the point fighter's value: right */
+        *point_hp(side, 0) = *barw(side);
+        *point_hp(side, 1) = *barw(side + 2);
+        *barw(side) = bar0;
+        *barw(side + 2) = bar1;
+    } else {
+        int hp = (int)*barw(side);
+        int was = g_hp[side];
+        g_hp[side] = hp;
+        *barw(side) = bar0;
+        *barw(side + 2) = bar1;
+        if (hp != was)                  /* the hit sent the HUD his value */
+            MKEvent_Add(3, 0, (long)*point_hp(side, 0), side);
+        if (hp <= 0 && !g_out[side]) {
+            g_out[side] = 1;
+            if (log_on())
+                printf("simul: side %d partner down\n", side);
+        }
+    }
+    if (log_on())
+        printf("simul: a strike on the other enemy (slot %d)\n", hit);
+    pp->him = keep_him;
+    pp->field00 = keep_plyr;
+    g_strike_busy = 0;
+    *ret = r;
+    return 1;
 }
 
 int simul_set_x_vel(MK3OBJ *obj)

@@ -50,6 +50,10 @@ void simul_repell(void);
 /* mk3.c DisplayUpdate: gravity for the partners */
 void simul_gravity(void);
 
+/* other.c strike_check_regs: a strike that misses its target is tried on
+ * the other enemy; 1 when it was handled, the result in *ret */
+int  simul_strike(struct MK3OBJ *obj, const uint32_t *p, long *ret);
+
 /* a side's partner: his object slot (-1 none), his health 0..166 */
 int  simul_slot(int side);
 int  simul_health(int side);

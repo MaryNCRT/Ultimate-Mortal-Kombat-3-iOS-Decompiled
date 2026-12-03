@@ -11475,13 +11475,21 @@ void (*PortStrikeHook)(const MK3BOX *attack, const MK3BOX *target, long hit);
 
 long strike_check_regs(MK3OBJ *obj, const uint32_t *p)
 {
-    uint32_t saved48 = obj->field48;
-    uint32_t saved38 = obj->field38;
-    uint32_t saved30 = obj->field30;
+    uint32_t saved48;
+    uint32_t saved38;
+    uint32_t saved30;
     uint32_t saved1c;
     MK3BOX box_a, box_b;
     MK3OBJ  *him;
     int32_t  dx;
+    long     simul_r;
+
+    /* port: SIMUL, a strike can hit either enemy (port_simul.c) */
+    if (simul_strike(obj, p, &simul_r))
+        return simul_r;
+    saved48 = obj->field48;
+    saved38 = obj->field38;
+    saved30 = obj->field30;
 
     obj->field48 = p[0];
     obj->field38 = p[1];
