@@ -18818,11 +18818,18 @@ static void palette_picker(void)
 
 int port_noob_saibot;                   /* port: umk3.ini noob_saibot= */
 
-/* Port, not in the binary: HUMAN SMOKE's portrait on the select grid --
- * a picture of the player's own, `aditional textures/smoke.png`, in place
- * of the game's IPADOLDSMOKEPORTRAIT, unless a mod (an HD pack) gives its
- * own. NULL: the game's. Not in the repository: it is the player's file. */
+/* Port, not in the binary: HUMAN SMOKE's portrait on the select grid, the
+ * face alone (drawn in the 48 x 59 the game's sheets keep theirs in), in
+ * place of the game's IPADOLDSMOKEPORTRAIT:
+ *
+ *   1. a mod that gives IPADOLDSMOKEPORTRAIT (an HD pack): NULL, the
+ *      game's slot, which takes the mod's;
+ *   2. a mod that gives OLDSMOKE_SELECTPORTRAIT (ESSENTIALS);
+ *   3. the player's own `aditional textures/smoke.png`.
+ *
+ * None of them is in the repository: the picture is the arcade's. */
 TEXTURE *lime_load_extra_texture(const char *file);
+TEXTURE *lime_load_res_picture(const char *file);
 int mods_find_texture(const char *stem, char *out, size_t n);
 
 TEXTURE *PortHumanSmokePortrait(void)
@@ -18833,7 +18840,11 @@ TEXTURE *PortHumanSmokePortrait(void)
 
     if (!checked) {
         checked = 1;
-        if (!mods_find_texture("IPADOLDSMOKEPORTRAIT", path, sizeof path))
+        if (mods_find_texture("IPADOLDSMOKEPORTRAIT", path, sizeof path))
+            return NULL;
+        if (mods_find_texture("OLDSMOKE_SELECTPORTRAIT", path, sizeof path))
+            t = lime_load_res_picture("OLDSMOKE_SELECTPORTRAIT.PNG");
+        if (!t)
             t = lime_load_extra_texture("smoke.png");
     }
     return t;
