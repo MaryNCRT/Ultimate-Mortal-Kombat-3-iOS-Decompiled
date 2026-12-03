@@ -10,6 +10,12 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **The Linux build links again:** 0.7.1 stopped at `undefined symbol:
+  glCopyTexSubImage2D` (rgl_post.c). Linux loads OpenGL at run time
+  (render/rgl_front.c) and that function was missing from its list.
+  Checked by a Linux cross-link of the render files; not yet built on a
+  Linux machine.
+
 ## 0.7.1 beta (2026-11-26)
 
 - **The light no longer changes as a fight starts** (seen fixed by Mary):

@@ -1024,6 +1024,15 @@ void *rgl_ff_proc(const char *name)
 
 /* ---------------------------------------------------------------- reads */
 
+/* only rgl_post.c's OpenGL path copies from the window; the backends have
+ * nothing to copy from, so a call is left as it is (no error) */
+void ff_glCopyTexSubImage2D(GLenum t, GLint level, GLint xo, GLint yo,
+                            GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    (void)t; (void)level; (void)xo; (void)yo;
+    (void)x; (void)y; (void)w; (void)h;
+}
+
 static void target_size(int target, int *w, int *h)
 {
     *w = *h = 0;
