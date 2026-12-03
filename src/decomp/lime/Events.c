@@ -679,6 +679,10 @@ void LIME_PlayFBXAtPos(limeMATRIX44 *m, long arg1, SCENEINFO *scene, long arg3)
 {
     SCENEEVENTTRACK *t = &g_fbxScratchTrack;    /* static, reused every call */
 
+    /* Port: a scene that was never loaded (Cyrax's self-destruct asked for
+     * in a SIMUL fight without Cyrax) is skipped, not dereferenced */
+    if (scene == NULL)
+        return;
     t->maxInstances = -1;               /* +0xd0 -- no cap */
 
     t->f08 = 1.0f;                      /* +0x08 */

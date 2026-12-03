@@ -70,9 +70,40 @@ the camera's view, the partners' full bars drain and their portraits dim
 when they fall, two rounds play with the partners going down, leaving and
 coming in again, and no tick is abandoned. Not played by Mary yet.
 
+## Phase 2b (2026-12-03, after Mary's first fights)
+
+- **Hits on either enemy.** `strike_check_regs` tests a strike against the
+  striker's target alone. `simul_strike` asks first which of the two
+  enemies it touches and resolves it on that one, his health swapped into
+  the side's bars.
+- **Turning to the attacker.** The engine's reactions send a fighter away
+  from the one he faces, so the fighter hit turns to whoever hit him
+  (`face_opponent`) and fights him back for 45 frames.
+- **Steadier targets.** A target is kept 30 frames and given up only for
+  one 0x30 nearer: switching every frame between two enemies about as far
+  turned fighters about and changed the drone's plan mid-move.
+- **Down, not out.** A fighter at 0 health falls and stays down (Pp 0x10 bit
+  6, which `t_check_stay_down` reads) while his partner fights on; the
+  round ends when both of a team are down. `bar_reducer` refuses every hit
+  while either side's bar is 0, so once a point fighter is down his side's
+  bars hold his partner's health (the HUD still shows the point's 0).
+  Downed fighters are kept in the camera's view.
+- **Smooth animations** now cover the partners (they are drawn from
+  projectile slots, which SMOOTH ANIMATIONS skipped), and the partners'
+  bars use the main bar's colours.
+- **A crash at FINISH HIM** (an event asking for Cyrax's self-destruct
+  scene, never loaded without Cyrax): `LIME_PlayFBXAtPos` skips a NULL
+  scene.
+
+Checked (scripted): a match to its end with a point fighter down while his
+partner fought on, the round ending on the team, a fatality and the return
+to the menu, no crash and no tick abandoned.
+
 ## Not done
 
 - **Finishers.** FINISH HIM with two still standing, and throws and grabs
   aimed at a partner, are untested per fighter.
 - **The camera** does not zoom out for a partner; he is held at its edge.
+- **Control** stays with the point fighter: when he is down, the human
+  watches his CPU partner (as in MUGEN's simul).
 - **More players.** A third and fourth human, then online.

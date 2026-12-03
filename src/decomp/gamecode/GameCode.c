@@ -3642,6 +3642,8 @@ void LIME_GLAPI glMultMatrixf(const float *m);
  * port_smooth_pose. */
 int port_smooth_anims;
 extern unsigned long port_frame_no;     /* runtime/lime_menu.c, limeBegin */
+extern int PortSimul;                   /* logic/port_simul.h */
+int simul_slot(int side);
 
 #define SMOOTH_MAX_TICKS 5
 #define SMOOTH_SLOTS     6
@@ -3680,8 +3682,14 @@ static void port_smooth_pose(long *w)
     int own = w[0x520 / 4] != g || t != 0.0f;   /* the game's own blend */
     int i;
 
-    if ((char *)w >= Players + 2 * 0x5f0 && (char *)w < Players + 8 * 0x5f0)
-        return;                         /* a projectile slot */
+    if ((char *)w >= Players + 2 * 0x5f0 && (char *)w < Players + 8 * 0x5f0) {
+        /* a projectile slot -- but SIMUL's partners are fighters drawn
+         * from these slots, and stepped beside the smoothed point fighters
+         * they looked wrong (Mary) */
+        long k = (long)(((char *)w - Players) / 0x5f0);
+        if (!(PortSimul && (k == simul_slot(0) || k == simul_slot(1))))
+            return;
+    }
     if (own)
         g = t >= 0.5f ? w[0x520 / 4] : g;   /* the frame it is mostly on */
     if (g < 0 || a == NULL)
@@ -10293,10 +10301,18 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
          * yellow-green */
         tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 1.0f : 0.3f);
         tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 20.0f * s, 0.0f, 0.0f, 0.0f, 0.75f);
-        tag_fill(edge, dir, 19.0f * s, 208.0f * s, y + 11.0f * s, 8.0f * s,
-                 0.55f, 0.05f, 0.05f, 1.0f);
-        tag_fill(edge, dir, 19.0f * s, (19.0f + 189.0f * hp) * s, y + 11.0f * s, 8.0f * s,
-                 0.20f, 0.75f, 0.10f, 1.0f);
+        /* the main bar's own colours (DrawPlayerPlate): the plate's bar,
+         * then the atlas's depleted column from the inner end (Mary) */
+        limeDrawSprite(HUDTPage, edge + dir * 19.0f * s, y + 11.0f * s,
+                       dir * 190.0f * s, 8.0f * s,
+                       1.0f / HUD_ATLAS, 0.0f,
+                       190.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+        if (hp < 1.0f)
+            limeDrawSprite(HUDTPage, edge + dir * 209.0f * s, y + 11.0f * s,
+                           dir * -190.0f * (1.0f - (hp > 0.0f ? hp : 0.0f)) * s,
+                           8.0f * s,
+                           1.0f / HUD_ATLAS, 0.125f,
+                           1.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
         limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 22.0f * s, y + 1.0f * s,
                      p ? 2 : 0, s * 0.6f, hp > 0.0f ? fontcol : grey);
         return;

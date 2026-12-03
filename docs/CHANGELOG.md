@@ -14,8 +14,12 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
   a side on the screen at once, each with his own health bar; the humans
   play the first pick, the CPU the partners, and a round ends when both of
   a team are down. The four push each other apart like the two fighters
-  do, and the partners are kept in the camera's view. Not played by Mary
-  yet. [research/SIMUL.md](research/SIMUL.md)
+  do, and the partners are kept in the camera's view. Every fighter can
+  hit both enemies; one out of health falls and stays down while his
+  partner fights on. [research/SIMUL.md](research/SIMUL.md)
+- **DLSS 5 no longer flashes bright as it starts:** its first frames show
+  the game's picture and fade into the neural result, as after a cut
+  (tools/neural/patch_aio.py; the add-on is rebuilt).
 - **TAG TEAM** (a new fight mode; PLAY > TAG TEAM, under 2 PLAYER). The
   design follows the arcade mod UMK3 TAG, watched in MAME; none of its code
   is used. It is built on the game's own endurance mechanism.

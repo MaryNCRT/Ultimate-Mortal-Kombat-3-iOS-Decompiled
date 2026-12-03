@@ -29,6 +29,9 @@ static int g_lock_on[4];                /* whom he fights back */
 #define AIM_HOLD   30                   /* frames a new target is kept */
 #define AIM_MARGIN 0x30                 /* how much nearer to switch */
 static int g_hold[4];
+#define STAY_DOWN 0x40u                 /* Pp 0x10: t_check_stay_down */
+static int g_down[2];                   /* a point fighter is down */
+static void down_sync(void);
 
 /* what simul_enter swapped, put back by simul_leave */
 static struct {
@@ -196,15 +199,30 @@ void simul_tick(void)
         return;
     if (!g_spawned) {
         g_spawned = 1;
-        for (s = 0; s < 2; s++)
+        for (s = 0; s < 2; s++) {
+            plyr(s)->field00->field10 &= ~STAY_DOWN;
+            g_down[s] = 0;
             if (PortTagTeam[s][1] >= 0)
                 spawn(s);
+        }
     }
-    for (s = 0; s < 2; s++)             /* a partner down leaves the stage */
+    /* A fighter out of health falls and stays down while his partner
+     * fights on: the engine's own stay-down bit (Pp 0x10 bit 6), which
+     * t_check_stay_down reads when he lands from the knockdown. The round
+     * ends when the referee sees both of a team at 0. */
+    for (s = 0; s < 2; s++)
         if (g_out[s] == 1 && g_slot[s] > 1) {
             g_out[s] = 2;
-            tag_send_out_slot(s, g_slot[s]);
-            g_slot[s] = -1;
+            plyr(g_slot[s])->field00->field10 |= STAY_DOWN;
+        }
+    for (s = 0; s < 2; s++)
+        if (!g_down[s] && (int)*barw(s) <= 0 && g_slot[s] > 1 && !g_out[s]) {
+            g_down[s] = 1;
+            plyr(s)->field00->field10 |= STAY_DOWN;
+            *barw(s) = (uint32_t)g_hp[s];
+            *barw(s + 2) = (uint32_t)g_hp[s];
+            if (log_on())
+                printf("simul: side %d point fighter down, the partner fights on\n", s);
         }
     for (s = 0; s < 2; s++) {
         if (alive(s))
@@ -245,18 +263,42 @@ void simul_enter(MK3THREAD *t)
     obj = (MK3OBJ *)t->proc;
     if (obj == NULL || obj->field00 == NULL)
         return;
-    if (is_partner((int)t->player, &s)) {
+    if (is_partner((int)t->player, &s) && !g_down[s]) {
         g_ctx.self_partner = 1;
         g_ctx.self_side = s;
         *barw(s) = (uint32_t)g_hp[s];
         *barw(s + 2) = (uint32_t)g_hp[s];
     }
     tslot = fighter_of(obj->field00->him);
-    if (tslot > 1 && is_partner(tslot, &ts)) {
+    if (tslot > 1 && is_partner(tslot, &ts) && !g_down[ts]) {
         g_ctx.tgt_partner = 1;
         g_ctx.tgt_side = ts;
         *barw(ts) = (uint32_t)g_hp[ts];
         *barw(ts + 2) = (uint32_t)g_hp[ts];
+    }
+}
+
+/* A side whose point fighter is down: bar_reducer refuses every hit while
+ * either side's bar is 0 ("somebody is already down"), so the side's bars
+ * hold the partner's health from then on, and the HUD's bar is sent the
+ * point fighter's 0 back whenever a hit sent it the partner's. */
+static void down_sync(void)
+{
+    int s, hp;
+
+    for (s = 0; s < 2; s++) {
+        if (!g_down[s])
+            continue;
+        hp = (int)*barw(s);
+        if (hp != g_hp[s]) {
+            g_hp[s] = hp;
+            MKEvent_Add(3, 0, 0, s);
+        }
+        if (hp <= 0 && !g_out[s] && g_slot[s] > 1) {
+            g_out[s] = 1;
+            if (log_on())
+                printf("simul: side %d partner down, the team is out\n", s);
+        }
     }
 }
 
@@ -298,6 +340,7 @@ void simul_leave(MK3THREAD *t)
                 printf("simul: side %d partner down\n", s);
         }
     }
+    down_sync();
 }
 
 /* ------------------------------------------------------------- the hits
@@ -484,6 +527,8 @@ int simul_strike(MK3OBJ *obj, const uint32_t *p, long *ret)
         *point_hp(side, 1) = *barw(side + 2);
         *barw(side) = bar0;
         *barw(side + 2) = bar1;
+    } else if (g_down[side]) {
+        down_sync();                    /* the bars are his already */
     } else {
         int hp = (int)*barw(side);
         int was = g_hp[side];
@@ -544,7 +589,7 @@ static int solid(int slot)
 {
     if ((*(uint32_t *)(void *)(grobj(slot) + 0x30) & 0x400u) != 0)
         return 0;                       /* off the arena (a pit fall) */
-    return slot <= 1 || alive(slot);
+    return alive(slot);                 /* one down lies where he fell */
 }
 
 static void push_pair(int a, int b)
@@ -608,7 +653,7 @@ void simul_repell(void)
     }
 view:
     for (s = 0; s < 2; s++)
-        if (g_slot[s] > 1 && alive(g_slot[s]))
+        if (g_slot[s] > 1)              /* standing or down: in view */
             keep_in_view(g_slot[s]);
 }
 
