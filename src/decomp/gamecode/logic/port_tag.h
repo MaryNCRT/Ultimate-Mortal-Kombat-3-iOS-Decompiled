@@ -52,8 +52,10 @@ int  tag_incoming(int side);
 /* the character of a member */
 long tag_char(int side, int member);
 
-/* the start of every round: both point fighters in, both bars full */
+/* the start of every round: both point fighters in, both bars full; and
+ * of the match (TEAM FATAL BLOW, once a match) */
 void tag_round_start(void);
+void tag_match_start(void);
 
 /* mk3.c mk3_update, before TranslateJoybits: HP+HK tags out (the two
  * buttons are taken out of the word that frame), the bench heals */

@@ -2551,7 +2551,7 @@ void PortTagLoad(void)
         if (PortTagTeam[s][1] >= 0)
             Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
     memset(g_tag_alt, 0, sizeof g_tag_alt);
-    tag_round_start();
+    tag_match_start();
     printf("tag team: %ld+%ld vs %ld+%ld\n", (long)PortTagTeam[0][0],
            (long)PortTagTeam[0][1], (long)PortTagTeam[1][0], (long)PortTagTeam[1][1]);
 }

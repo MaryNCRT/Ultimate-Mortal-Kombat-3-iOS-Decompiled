@@ -37,6 +37,7 @@ static int g_hurt[2];                   /* frames since the bar last fell */
 static int g_lastbar[2];
 static uint32_t g_clock[2];             /* the clock's digits, high and low */
 static int g_clock_resume;              /* a knock-out's partner came in */
+static int g_fatal[2];                  /* TEAM FATAL BLOW used this match */
 MK3THREAD *NewThread(void *owner, MK3THREADFUNC func);
 
 #define TAG_COOLDOWN   45               /* frames between two tags a side */
@@ -104,6 +105,12 @@ int tag_red(int side, int member)
     if (member == g_active[side])
         return (int)*bar(side);
     return g_red[side][member];
+}
+
+void tag_match_start(void)
+{
+    g_fatal[0] = g_fatal[1] = 0;
+    tag_round_start();
 }
 
 int tag_assist_which(int side)
@@ -265,30 +272,109 @@ static int breaker_ok(int side)
  * no assist in the last ASSIST_COOLDOWN frames. The partner comes in as a
  * clone of the point fighter in a free object slot (NewThread, mk3_clone)
  * and t_tag_assist turns the clone into him. */
-static void assist_tick(long *joy, int s, long prev)
+static int spawn_assist(int s, int which)
 {
     MK3THREAD *th;
     MK3OBJ *clone;
+
+    th = NewThread((void *)(Plyr + s * PLYR_STRIDE), (MK3THREADFUNC)t_tag_assist);
+    if (th == NULL)
+        return 0;
+    clone = (MK3OBJ *)th->proc;
+    th->pid = PORT_ASSIST_PID + (uint32_t)s;
+    g_aslot[s] = (int)th->player;
+    g_awhich[s] = which;
+    *(uint32_t *)(void *)((char *)clone + 0x30) =
+        (uint32_t)PortTagTeam[s][g_active[s] ^ 1];
+    g_acool[s] = ASSIST_COOLDOWN;
+    if (tag_log())
+        printf("tag: side %d assist %d, %ld\n", s, which,
+               (long)PortTagTeam[s][g_active[s] ^ 1]);
+    return 1;
+}
+
+static void assist_tick(long *joy, int s, long prev)
+{
     int fresh = ((joy[s] & (JOY_LP | JOY_LK)) == (JOY_LP | JOY_LK)
                  && (prev & (JOY_LP | JOY_LK)) != (JOY_LP | JOY_LK))
                 || ((joy[s] & PORT_JOY_ASSIST) && !(prev & PORT_JOY_ASSIST));
 
     if (!fresh || g_acool[s] || !can_tag(s))
         return;
-    th = NewThread((void *)(Plyr + s * PLYR_STRIDE), (MK3THREADFUNC)t_tag_assist);
-    if (th == NULL)
-        return;
-    clone = (MK3OBJ *)th->proc;
-    th->pid = PORT_ASSIST_PID + (uint32_t)s;
-    g_aslot[s] = (int)th->player;
     /* the stick picks the special: toward or none, away, up, down */
-    g_awhich[s] = (joy[s] & 1) ? 2 : (joy[s] & 2) ? 3 : away(s, joy[s]) ? 1 : 0;
-    *(uint32_t *)(void *)((char *)clone + 0x30) =
-        (uint32_t)PortTagTeam[s][g_active[s] ^ 1];
-    joy[s] &= ~(long)(JOY_LP | JOY_LK);
-    g_acool[s] = ASSIST_COOLDOWN;
+    if (spawn_assist(s, (joy[s] & 1) ? 2 : (joy[s] & 2) ? 3 : away(s, joy[s]) ? 1 : 0))
+        joy[s] &= ~(long)(JOY_LP | JOY_LK);
+}
+
+/* The CPU's side (no human drives the slot: Pp 0x10 bit 0 clear). Every
+ * second it looks at the bars: low on health, with a partner clearly
+ * healthier, it tags; and now and then it calls an assist -- never while
+ * being hit or in the air. On the engine's frame counter, so a rollback
+ * replays the same choices. */
+void MKEvent_Add(long type, long subtype, long param, long player);
+
+static int is_cpu(int s)
+{
+    return (((MK3OBJ *)(void *)(Plyr + s * PLYR_STRIDE))->field00->field10 & 1u) == 0;
+}
+
+static int cpu_free(int s)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + s * PLYR_STRIDE);
+
+    if (*(const uint16_t *)(const void *)(G_BYTES + 0x44e) == 0)
+        return 0;
+    if (g_hp[s][g_active[s] ^ 1] <= 0 || (int)*bar(s) <= 0 || (int)*bar(s ^ 1) <= 0)
+        return 0;
+    if (g_hurt[s] < 40 || g_entry[s] < 60)
+        return 0;
+    return am_i_airborn(obj) == 0;
+}
+
+static int cpu_tick(int s)
+{
+    uint32_t f = *(const uint32_t *)(const void *)(G_BYTES + 0xa8);
+    int b = g_active[s] ^ 1, hp = (int)*bar(s);
+
+    if (f % 60 == (uint32_t)s * 30 && !g_cool[s] && cpu_free(s)
+        && hp * 100 < TAG_FULL * 35 && g_hp[s][b] > hp + 40) {
+        if (tag_log())
+            printf("tag: side %d (cpu) tags\n", s);
+        bench(s);
+        send_out(s);
+        bring_in(s);
+        return 1;
+    }
+    if (f % 90 == 45 && (f / 90) % 3 == (uint32_t)s && !g_acool[s] && cpu_free(s))
+        spawn_assist(s, (int)((f / 270) % 4));
+    return 0;
+}
+
+/* TEAM FATAL BLOW: block + LP + LK (or block + ASSIST) at 30% health or
+ * less, once a match: a white flash, the partner's assist, and a quarter
+ * of the opponent's bar -- never his last point. */
+static int fatal_tick(long *joy, int s, long prev)
+{
+    long w = joy[s];
+    int o = s ^ 1, nb;
+    int now = (w & JOY_BL) && ((w & (JOY_LP | JOY_LK)) == (JOY_LP | JOY_LK) || (w & PORT_JOY_ASSIST));
+    int was = (prev & JOY_BL) && ((prev & (JOY_LP | JOY_LK)) == (JOY_LP | JOY_LK) || (prev & PORT_JOY_ASSIST));
+
+    if (!now || was || g_fatal[s] || (int)*bar(s) * 100 > TAG_FULL * 30 || !can_tag(s))
+        return 0;
+    g_fatal[s] = 1;
+    joy[s] &= ~(long)(JOY_BL | JOY_LP | JOY_LK);
+    MKEvent_Add(3, 6, 0, s);                    /* the flash (Blood.c) */
+    g_acool[s] = 0;
+    spawn_assist(s, 0);
+    nb = (int)*bar(o) - TAG_FULL / 4;
+    if (nb < 1)
+        nb = 1;
+    *bar(o) = (uint32_t)nb;
+    MKEvent_Add(3, 0, nb, o);
     if (tag_log())
-        printf("tag: side %d assist, %ld\n", s, (long)PortTagTeam[s][g_active[s] ^ 1]);
+        printf("tag: side %d TEAM FATAL BLOW\n", s);
+    return 1;
 }
 
 void tag_tick(long *joy)
@@ -375,7 +461,10 @@ void tag_tick(long *joy)
                    t ? (unsigned)*mk3_frame(t, t->frame + 1) : 0u, am_i_airborn(o));
         }
         if (!both || was || !can_tag(s)) {
-            assist_tick(joy, s, prev);  /* LP+LK / ASSIST, below */
+            if (!fatal_tick(joy, s, prev))  /* block + LP+LK first */
+                assist_tick(joy, s, prev);  /* LP+LK / ASSIST */
+            if (is_cpu(s))
+                cpu_tick(s);
             continue;
         }
 
