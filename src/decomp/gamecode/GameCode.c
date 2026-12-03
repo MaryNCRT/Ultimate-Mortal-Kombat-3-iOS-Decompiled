@@ -9251,6 +9251,18 @@ static void PortMvAllPage(long character, int p2)
     }
 }
 
+/* Port: the moves list's pages -- two, or four in TAG TEAM and SIMUL */
+extern int PortSimul;
+static long PortMovesPages(void)
+{
+    return (PortTag && GameMode == 6) ? 4 : 2;
+}
+
+static long PortMovesNext(long page)
+{
+    return (page + 1) % PortMovesPages();
+}
+
 void MovesList(void)
 {
     char title[128];                    /* sp+0x170 */
@@ -9271,8 +9283,8 @@ void MovesList(void)
      * BACK turn them. The original's five pages (the basic moves in three,
      * then DrawGenericPage / DrawCharacterPage) are no longer reached. */
     if (PortMovesTurn())
-        MoveListPage ^= 1;
-    if (MoveListPage > 1)
+        MoveListPage = PortMovesNext(MoveListPage);
+    if (MoveListPage >= PortMovesPages())
         MoveListPage = 0;
     page = MoveListPage;
     {
@@ -9283,9 +9295,20 @@ void MovesList(void)
         float gold[4];
         int k;
 
-        if (page == 1)
-            p2 = !p2;
-        character = p2 ? PLAYER2MODEL : PLAYER1MODEL;
+        if (PortMovesPages() == 4) {
+            /* port: TAG TEAM and SIMUL, four pages -- this side's fighter
+             * in play, his partner, then the other side's two */
+            int side = p2 ^ (page >= 2);
+            int m = tag_active(side) ^ (page & 1);
+            p2 = side;
+            character = tag_char(side, m);
+            if (character < 0 || character > 25)
+                character = side ? PLAYER2MODEL : PLAYER1MODEL;
+        } else {
+            if (page == 1)
+                p2 = !p2;
+            character = p2 ? PLAYER2MODEL : PLAYER1MODEL;
+        }
         (void)header;
         /* the header as in Mary's reference: the portrait, the name in
          * gold beside it, and under the name the side and the layout */
@@ -9305,6 +9328,18 @@ void MovesList(void)
         limeDrawFONT(&GameFont, limeUC(strBuf), 37.0f * FE_HeightScale,
                      15.0f * FE_HeightScale, 0, 0.4f * FE_WidthScale, fontcol);
         PortMvAllPage(character, p2);
+        if (PortMovesPages() == 4) {
+            /* port: the mode's own buttons, under the header */
+            int es = Language[0] == 'E' && Language[1] == 'S';
+            usprintf(strBuf, PortSimul
+                     ? (es ? UC("SIMUL (EXPERIMENTAL): %d/4 - LOS DOS DE CADA EQUIPO PELEAN A LA VEZ")
+                           : UC("SIMUL (EXPERIMENTAL): %d/4 - BOTH OF EACH TEAM FIGHT AT ONCE"))
+                     : (es ? UC("TAG TEAM (EXPERIMENTAL): %d/4 - CAMBIO: HP+HK O TAG - AYUDA: ASSIST")
+                           : UC("TAG TEAM (EXPERIMENTAL): %d/4 - TAG: HP+HK OR TAG - ASSIST: ASSIST")),
+                     (int)page + 1);
+            limeDrawFONT(&GameFont, limeUC(strBuf), 37.0f * FE_HeightScale,
+                         26.0f * FE_HeightScale, 0, 0.35f * FE_WidthScale, fontcol);
+        }
     }
     (void)DrawCharacterPage;
     (void)DrawGenericPage;
@@ -9317,7 +9352,7 @@ void MovesList(void)
      * turn with L1 / R1 and there is no NEXT */
     if (!PortHideControls) {
         if (DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1)) {
-            MoveListPage ^= 1;
+            MoveListPage = PortMovesNext(MoveListPage);
         }
 
         limeDrawFONT(&GameFont, GameText(8), (float)FE_X(423.0f),
@@ -9330,7 +9365,7 @@ void MovesList(void)
         PortFERightEdgeSet(2);
         PortNavAsOk = 2;
         if (DrawButtonNew(&BUTTON_BACK, 480 - 0x1a7, 0x130, 1)) {
-            MoveListPage ^= 1;
+            MoveListPage = (MoveListPage + PortMovesPages() - 1) % PortMovesPages();
         }
         limeDrawFONT(&GameFont, GameText(7), (float)FE_X(480.0f - 423.0f),
                      (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);

@@ -7194,8 +7194,10 @@ static void tag_select_banner(void)
     const int es = Language[0] == 'E' && Language[1] == 'S';
     char step[64];
 
-    snprintf(step, sizeof step, es ? "J1 %d/2     J2 %d/2" : "P1 %d/2     P2 %d/2",
-             tag_count(0), tag_count(1));
+    /* the mode is experimental: said on the screen (Mary, 2026-12-03) */
+    snprintf(step, sizeof step, es ? "J1 %d/2   %s (EXPERIMENTAL)   J2 %d/2"
+                                   : "P1 %d/2   %s (EXPERIMENTAL)   P2 %d/2",
+             tag_count(0), PortSimul ? "SIMUL" : "TAG TEAM", tag_count(1));
     /* the mod's title, in place of the game's SELECT YOUR FIGHTER */
     limeDrawFONT(&GameFont, es ? "ELIGE TUS EQUIPOS" : "SELECT YOUR TEAMS",
                  (float)FE_X(240.0f), (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
