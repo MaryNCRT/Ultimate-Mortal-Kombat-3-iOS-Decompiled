@@ -885,6 +885,7 @@ void DisplayUpdate(void)
     char      *g;
 
     repell_func();
+    simul_repell();                     /* port: SIMUL's four bodies */
 
     gravity_n_bounds((MK3OBJ *)(void *)Plyr);
     gravity_n_bounds((MK3OBJ *)(void *)(Plyr + PLYR_STRIDE));

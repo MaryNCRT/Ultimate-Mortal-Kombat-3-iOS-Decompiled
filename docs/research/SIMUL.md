@@ -33,9 +33,20 @@ save states keep it.
   velocity (G's fighter blocks; `set_x_vel_player` drops a third object's)
   only to its two fighters. The partners get both from `simul_gravity` /
   `simul_set_x_vel`.
-- **The HUD.** Each partner's health is TAG TEAM's partner line under the
-  plate (`tag_health` asks `simul_health`). A partner's hit sends the side's
-  HUD bar his value, so `simul_leave` sends the point fighter's back.
+- **The bodies** (phase 2). `repell_func` (mkrepell.c) pushes apart only
+  fighters 0 and 1: closer than 0x3c and overlapping in height, each is
+  driven away at 3.0 a frame. `simul_repell`, called right after it in
+  DisplayUpdate, runs the same rule (the same bounding-box test) for every
+  pair with a partner in it, and is off while G+0x456 holds the repel off
+  (fatalities, slams, thrown props), as `repell_func` is.
+- **The camera** (phase 2) still follows the point fighters, whom
+  `repell_func`'s leash keeps within 304 units. Each partner standing is
+  kept inside the camera's box (G+0x468 / 0x470, less 0x20), so the four
+  stay on the screen. Pit falls (GrObj 0x30 bit 10) are left alone.
+- **The HUD.** Each partner has a full bar of his own under the plate
+  (phase 2; `tag_health` asks `simul_health`), with his portrait and name
+  and no team meter. A partner's hit sends the side's HUD bar his value, so
+  `simul_leave` sends the point fighter's back.
 
 ## Test aid
 
@@ -54,11 +65,14 @@ two:
 - the match ends and the game returns to the menu;
 - no tick abandoned.
 
-## Phase 2 and on (not done)
+Phase 2 (the same match, 2026-12-03): the four are held apart and stay in
+the camera's view, the partners' full bars drain and their portraits dim
+when they fall, two rounds play with the partners going down, leaving and
+coming in again, and no tick is abandoned. Not played by Mary yet.
 
-- **Bodies.** They overlap: `repell_func` pushes only fighters 0 and 1.
-- **Camera.** It still frames the two point fighters.
-- **HUD.** The partners' bars are slim; they could be full plates.
+## Not done
+
 - **Finishers.** FINISH HIM with two still standing, and throws and grabs
   aimed at a partner, are untested per fighter.
+- **The camera** does not zoom out for a partner; he is held at its edge.
 - **More players.** A third and fourth human, then online.

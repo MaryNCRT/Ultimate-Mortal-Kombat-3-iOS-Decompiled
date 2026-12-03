@@ -184,8 +184,10 @@ rules that go with it.
 - **Discord Rich Presence** ([DISCORD-PRESENCE.md](DISCORD-PRESENCE.md)):
   joining a lobby from a friend's Join and Linux not tried.
 - **TAG TEAM** (2026-12-03, [research/TAG-TEAM.md](research/TAG-TEAM.md)):
-  built; waits for Mary's play and an online match. Next asked by Mary:
-  **SIMUL**, four fighters on screen at once, each with his own bar. The
+  built; waits for Mary's play and an online match. **SIMUL** (four
+  fighters at once, [research/SIMUL.md](research/SIMUL.md)) has phases 1
+  and 2 built on `claude/simul`; open are finishers on partners, more
+  human players and online. Background, from before SIMUL: the
   engine is wired to two fighters (targets, bars, camera, rules), but TAG
   TEAM's clones show that a third fighter can be drawn and animated (the
   renderer's TAG TEAM fixes, gravity and x velocity for clones). The test

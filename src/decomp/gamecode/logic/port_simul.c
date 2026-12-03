@@ -274,6 +274,97 @@ int simul_set_x_vel(MK3OBJ *obj)
     return 0;
 }
 
+/* ------------------------------------------------------------ the bodies
+ *
+ * The engine's repell_func (mkrepell.c) holds apart only its two fighters:
+ * closer than 0x3c and overlapping in height, each is driven away from the
+ * other at 3.0 a frame. simul_repell runs the same rule for every pair with
+ * a partner in it, right after repell_func and before gravity, and keeps
+ * each partner inside the camera's box (G+0x468 / 0x470), which follows
+ * the point fighters only. Off while G+0x456 holds the repel off (a
+ * fatality, a slam, a thrown prop), as repell_func is.
+ */
+#define NEAR_GAP   0x3c
+#define PUSH_VEL   0x30000
+#define CAM_MARGIN 0x20
+
+static long box(int slot, int off)
+{
+    return *(long *)(void *)(grobj(slot) + off);
+}
+
+static int solid(int slot)
+{
+    if ((*(uint32_t *)(void *)(grobj(slot) + 0x30) & 0x400u) != 0)
+        return 0;                       /* off the arena (a pit fall) */
+    return slot <= 1 || alive(slot);
+}
+
+static void push_pair(int a, int b)
+{
+    long xa = xpos(a), xb = xpos(b);
+    long ya = (int16_t)*(uint16_t *)(void *)(grobj(a) + 0x12);
+    long yb = (int16_t)*(uint16_t *)(void *)(grobj(b) + 0x12);
+    long d = xb - xa;
+
+    if (!solid(a) || !solid(b) || d > NEAR_GAP || d < -NEAR_GAP)
+        return;
+    if ((box(a, 0x40) - 0x30) + ya < box(b, 0x38) + yb)
+        return;                         /* a is over b */
+    if (ya + box(a, 0x38) > (box(b, 0x40) - 0x30) + yb)
+        return;                         /* b is over a */
+    *(int32_t *)(void *)(grobj(a) + 0x18) = xa >= xb ? PUSH_VEL : -PUSH_VEL;
+    *(int32_t *)(void *)(grobj(b) + 0x18) = xa >= xb ? -PUSH_VEL : PUSH_VEL;
+}
+
+static void keep_in_view(int slot)
+{
+    char *g = grobj(slot);
+    long lft = *(int32_t *)(void *)(G_BYTES + 0x468) + CAM_MARGIN;
+    long rgt = *(int32_t *)(void *)(G_BYTES + 0x470) - CAM_MARGIN;
+    long x = xpos(slot);
+    int32_t *vx = (int32_t *)(void *)(g + 0x18);
+
+    if ((*(uint32_t *)(void *)(g + 0x30) & 0x400u) != 0 || lft >= rgt)
+        return;
+    if (x < lft) {
+        *(uint16_t *)(void *)(g + 0x0e) = (uint16_t)lft;
+        if (*vx < 0)
+            *vx = 0;
+    } else if (x > rgt) {
+        *(uint16_t *)(void *)(g + 0x0e) = (uint16_t)rgt;
+        if (*vx > 0)
+            *vx = 0;
+    }
+}
+
+void simul_repell(void)
+{
+    int s, n = 0, f[4];
+
+    if (!PortSimul)
+        return;
+    for (s = 0; s < 2; s++)             /* the partners' own velocity */
+        if (g_slot[s] > 1)
+            plyr(g_slot[s])->field08->field18 = (uint32_t)g_vx[s];
+    if (*(uint16_t *)(void *)(G_BYTES + 0x456) != 0)
+        goto view;
+    f[n++] = 0;
+    f[n++] = 1;
+    for (s = 0; s < 2; s++)
+        if (g_slot[s] > 1)
+            f[n++] = g_slot[s];
+    for (s = 2; s < n; s++) {           /* each partner against the rest */
+        int k;
+        for (k = 0; k < s; k++)
+            push_pair(f[k], f[s]);
+    }
+view:
+    for (s = 0; s < 2; s++)
+        if (g_slot[s] > 1 && alive(g_slot[s]))
+            keep_in_view(g_slot[s]);
+}
+
 void simul_gravity(void)
 {
     int s;
@@ -281,9 +372,6 @@ void simul_gravity(void)
     if (!PortSimul)
         return;
     for (s = 0; s < 2; s++)
-        if (g_slot[s] > 1) {
-            MK3OBJ *o = plyr(g_slot[s]);
-            o->field08->field18 = (uint32_t)g_vx[s];
-            gravity_n_bounds(o);
-        }
+        if (g_slot[s] > 1)
+            gravity_n_bounds(plyr(g_slot[s]));
 }

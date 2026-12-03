@@ -43,7 +43,11 @@ void simul_round_start(void);
 /* other.c set_x_vel_player: a partner's own x velocity (the engine keeps
  * only its two fighters'); 1 when it was a partner */
 int  simul_set_x_vel(struct MK3OBJ *obj);
-/* mk3.c DisplayUpdate: gravity and x velocity for the partners */
+/* mk3.c DisplayUpdate, after repell_func: the partners' x velocity, the
+ * repel between every pair with a partner in it, and the partners kept in
+ * the camera's box */
+void simul_repell(void);
+/* mk3.c DisplayUpdate: gravity for the partners */
 void simul_gravity(void);
 
 /* a side's partner: his object slot (-1 none), his health 0..166 */

@@ -10240,6 +10240,7 @@ static void tag_fill(float edge, float dir, float x0, float x1, float y, float h
 }
 
 TEXTURE *PortFighterPortrait(long character);
+extern int PortSimul;                   /* logic/port_simul.h */
 
 static void tag_portrait(long c, float edge, float dir, float y, float s, float lit)
 {
@@ -10285,6 +10286,21 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
         return;
 
     tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);
+    if (PortSimul) {
+        /* SIMUL: the partner fights too, so a full bar of his own the
+         * plate's width under it (no team meter: nobody tags) -- the
+         * plate's frame, the depleted part red, the rest the plate's
+         * yellow-green */
+        tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 1.0f : 0.3f);
+        tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 20.0f * s, 0.0f, 0.0f, 0.0f, 0.75f);
+        tag_fill(edge, dir, 19.0f * s, 208.0f * s, y + 11.0f * s, 8.0f * s,
+                 0.55f, 0.05f, 0.05f, 1.0f);
+        tag_fill(edge, dir, 19.0f * s, (19.0f + 189.0f * hp) * s, y + 11.0f * s, 8.0f * s,
+                 0.20f, 0.75f, 0.10f, 1.0f);
+        limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 22.0f * s, y + 1.0f * s,
+                     p ? 2 : 0, s * 0.6f, hp > 0.0f ? fontcol : grey);
+        return;
+    }
     tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 0.45f : 0.2f);
 
     /* the team meter: border, dark blue, the tick at the inner end */
