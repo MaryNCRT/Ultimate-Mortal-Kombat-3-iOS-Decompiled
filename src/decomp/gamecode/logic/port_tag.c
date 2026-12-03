@@ -29,6 +29,7 @@ static int g_red[2][2];                 /* and what it heals back to */
 static int g_cool[2];                   /* frames before the next tag */
 static long g_prev[2];                  /* last frame's word, for the edge */
 static int g_acool[2];                  /* frames before the next assist */
+static int g_entry[2];                  /* frames since the partner came in */
 static int g_aslot[2] = { -1, -1 };     /* the assist's object slot */
 static int g_awhich[2];                 /* and which special */
 static int g_breaker[2];                /* KOMBO BREAKER used this round */
@@ -46,6 +47,7 @@ MK3THREAD *NewThread(void *owner, MK3THREADFUNC func);
 #define JOY_TOWARD     0x800u           /* GetReal6ButtonJoyBits */
 #define JOY_AWAY       0x1000u
 #define BREAKER_WINDOW 30               /* frames after a hit that count */
+#define ENTRY_KICK_AT  12               /* the entry flip's kick, frames in */
 #define TAG_HEAL_EVERY 6                /* a point of red life per 6 frames */
 #define JOY_HP         0x010u           /* GetReal6ButtonJoyBits' buttons[0] */
 #define JOY_HK         0x080u           /* and buttons[3] */
@@ -163,6 +165,7 @@ void tag_round_start(void)
         g_aslot[s] = -1;
         g_breaker[s] = 0;
         g_hurt[s] = 1000;
+        g_entry[s] = 1000;
         g_lastbar[s] = TAG_FULL;
         g_prev[s] = 0;
         for (m = 0; m < 2; m++) {
@@ -188,12 +191,28 @@ static void bench(int side)
     g_red[side][a] = hp > 0 ? hp + (red - hp) / 2 : 0;
 }
 
+/* the one going out, a clone that backflips away (other.c t_tag_exit),
+ * made before the slot is cleared */
+static void send_out(int side)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE);
+    MK3THREAD *th = NewThread((void *)obj, (MK3THREADFUNC)t_tag_exit);
+    MK3OBJ *clone;
+
+    if (th == NULL)
+        return;
+    clone = (MK3OBJ *)th->proc;
+    th->pid = PORT_EXIT_PID + (uint32_t)side;
+    clone->field08->field2c = obj->field08->field2c;    /* NewThread hides it */
+}
+
 static void bring_in(int side)
 {
     MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE);
 
     g_active[side] ^= 1;
     g_cool[side] = TAG_COOLDOWN;
+    g_entry[side] = 0;
     StartProcAt(obj, (MK3THREADFUNC)t_tag_in);
     /* read by t_tag_in when the thread first runs, as t_spawn_wingman
      * reads what t_spawn_endurance_guy leaves there */
@@ -298,6 +317,13 @@ void tag_tick(long *joy)
         if (g_acool[s] > 0)
             g_acool[s]--;
 
+        /* the partner's entry flip: high kick at its top, the engine's own
+         * jump kick (other.c t_tag_in) */
+        if (g_entry[s] < 1000)
+            g_entry[s]++;
+        if (g_entry[s] >= ENTRY_KICK_AT && g_entry[s] < ENTRY_KICK_AT + 3)
+            joy[s] |= (long)JOY_HK;
+
         /* the clock, while it runs, for after a knock-out (t_clock3) */
         if (*(const uint16_t *)(const void *)(G_BYTES + 0x460)
             + *(const uint16_t *)(const void *)(G_BYTES + 0x45e) != 0) {
@@ -322,6 +348,7 @@ void tag_tick(long *joy)
             if (tag_log())
                 printf("tag: side %d kombo breaker\n", s);
             bench(s);
+            send_out(s);
             bring_in(s);
             continue;
         }
@@ -354,6 +381,7 @@ void tag_tick(long *joy)
 
         joy[s] &= ~(long)(JOY_HP | JOY_HK);
         bench(s);
+        send_out(s);
         bring_in(s);
     }
 }

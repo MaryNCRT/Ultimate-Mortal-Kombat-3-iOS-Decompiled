@@ -1139,6 +1139,11 @@ long t_local_reaction_exit(MK3THREAD *thread)
 
     /* Port, not in the binary: TAG TEAM's assist (other.c t_tag_assist)
      * is a clone nobody drives; a special that ends here ends it. */
+    if ((thread->pid & ~1u) == PORT_EXIT_PID) {        /* the one going out */
+        obj->field08->field2c = 0xffffffffu;
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
     if ((thread->pid & ~1u) == PORT_ASSIST_PID) {
         obj->field08->field2c = 0xffffffffu;
         tag_assist_end((int)(thread->pid & 1u));

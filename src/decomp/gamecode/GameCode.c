@@ -13454,6 +13454,8 @@ static void RenderLevelPlayers_Pose(const long *w, long chr, float s,
  * objects, which carry the partner's character and his preloaded model
  * (logic/other.c t_tag_assist): their own, or Kung Lao's hat drew as
  * Sub-Zero's ice. */
+long *PortTagAnimFor(long c);           /* Players.c, port */
+
 static long rlp_scene_anim(long slot, const long *w, const long *owner)
 {
     if (slot > 1 && PortTag && GameMode == 6 && w[4 / 4] != 0
@@ -13737,7 +13739,7 @@ void RenderLevelPlayers(void)
                            slot, side, chr, frame, (unsigned)ou[GOBJ_FLAGS / 2]);
             }
             if (slot > 1 && PortTag && GameMode == 6 && frame != FRAME_NO_MODEL) {
-                long *pre = HavePreloadedCharacter(chr);
+                long *pre = PortTagAnimFor(chr);
                 if (pre != NULL && (long)(uintptr_t)pre != owner[4 / 4]) {
                     w[4 / 4]    = (long)(uintptr_t)pre;
                     w[0x14 / 4] = ((const short *)RLP_PTR(pre[0x2c / 4]))
@@ -13792,6 +13794,8 @@ void RenderLevelPlayers(void)
                 w[0x530 / 4] = owner[0x530 / 4];
 
                 pre = HavePreloadedCharacter(w[0]);
+                if (pre == NULL && PortTag && GameMode == 6)
+                    pre = PortTagAnimFor(w[0]);     /* port: a tagged-out clone */
                 if (pre != NULL) {
                     w[4 / 4]     = (long)(uintptr_t)pre;
                     w[0x528 / 4] = pre[0x14 / 4];

@@ -11747,6 +11747,8 @@ long t_spawn_wingman(MK3THREAD *thread)
  *     going out stood on -- where the wingman always lands behind.
  *   - He has control after 6 frames of stance, not 128.
  */
+long t_do_flip(MK3THREAD *thread);    /* joy.c */
+
 long t_tag_in(MK3THREAD *thread)
 {
     MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
@@ -11772,6 +11774,14 @@ long t_tag_in(MK3THREAD *thread)
             return 1;
         }
 
+        reset_proc_stack(thread);
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_local_reaction_exit;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x1720) {              /* the flip landed: his to drive */
         reset_proc_stack(thread);
         mk3_frame(thread, thread->frame)[1] =
             (uint32_t)(uintptr_t)t_local_reaction_exit;
@@ -11821,19 +11831,64 @@ long t_tag_in(MK3THREAD *thread)
     tsound_func(obj, c + 0x28);         /* his name, as the wingman's */
 
     obj->field00->field40 = (uint32_t)(int32_t)MK3_FIELD12_S(obj->field08);
+    (void)vel;
 
-    obj->field40 = 0x1a;
-    get_char_ani(obj);
+    /* in with the forward flip a player's up-forward gives -- plyrthread's
+     * 0x5dc pair and t_do_flip, which turns it toward the opponent; the
+     * jump kick at its top is the engine's own (port_tag.c presses high
+     * kick then), and its landing hands him back to whoever drives him */
+    obj->field48 = 0x40000;             /* +4.0 across */
+    obj->field34 = 0x40000 + 0x30000;
+    obj->field1c = 0x1a;
+    obj->field20 = 0x1a + 1;
 
-    obj->field1c = 3;
-    obj->field34 = 0;
-    obj->field20 = 0xfff60000u;         /* -10.0 */
-    obj->a10     = 0xfff60000u + 0xa8000u;
-
-    *mk3_frame(thread, thread->frame + 1) = 0x171a;
+    *mk3_frame(thread, thread->frame + 1) = 0x1720;
     thread->frame = thread->frame + 1;
-    mk3_frame(thread, thread->frame)[1] =
-        (uint32_t)(uintptr_t)t_gravity_ani;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+
+/* -------------------------------------------------------------- t_tag_exit
+ *
+ * **Port, not in the binary.** TAG TEAM's fighter going out, as the arcade
+ * mod has him: he backflips away and is gone, and cannot be hit on the way
+ * (nothing aims at him: he is a clone of the slot, made by port_tag.c before
+ * t_tag_in clears it, and the opponent's Pp still points at the slot). The
+ * back flip is plyrthread's own (state 0x5eb's -4.0 and 0x1a / 0x1b) through
+ * t_do_flip; when it lands, or ends in t_local_reaction_exit (joy.c), the
+ * clone is hidden and the thread done. Its pid is PORT_EXIT_PID + side.
+ */
+long t_tag_exit(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0x5b01) {
+        obj->field08->field2c = 0xffffffffu;
+        *mk3_frame(thread, thread->frame + 1) = 0x5b02;
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
+    if (token != 0)
+        return -3;
+
+    obj->field00->field10 &= ~1u;                       /* nobody drives it */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
+    set_noedge(obj);
+    if (getenv("UMK3_LOG_TAG"))
+        printf("tag: exit slot %u char %u x %d ani %d\n", (unsigned)thread->player,
+               (unsigned)obj->field08->field24, (int)(int16_t)MK3_FIELD0E(obj->field08),
+               (int)obj->field08->field2c);
+    obj->field20 = 0x1a;
+    obj->field1c = 0x1a + 1;
+    obj->field34 = 0;
+    obj->field48 = 0xfffc0000u;                         /* -4.0: away */
+
+    *mk3_frame(thread, thread->frame + 1) = 0x5b01;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
     *mk3_frame(thread, thread->frame + 1) = 0;
     return 0;
 }

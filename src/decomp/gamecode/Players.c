@@ -2598,3 +2598,18 @@ void PortTagRoundStart(void)
     PortTagSetModel(0, PortTagTeam[0][0]);
     PortTagSetModel(1, PortTagTeam[1][0]);
 }
+
+/* Port: TAG TEAM, the model of character c wherever it is -- the preload
+ * cache (the partners) or the fight's two originals (the point fighters,
+ * which a tag leaves off their side's PLAYER): the renderer draws a clone
+ * of either (GameCode.c RenderLevelPlayers). */
+long *PortTagAnimFor(long c)
+{
+    ANIMATEDCHARACTER *a = HavePreloadedCharacter((EPLAYER)c);
+    int s;
+
+    for (s = 0; !a && s < 2; s++)
+        if (OrigLoadedPlayers[s] && OrigLoadedPlayers[s]->id == c)
+            a = OrigLoadedPlayers[s];
+    return (long *)a;
+}
