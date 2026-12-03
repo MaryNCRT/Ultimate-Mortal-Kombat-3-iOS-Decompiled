@@ -5076,6 +5076,7 @@ extern float  FECAMPOSX;                /* 0x00101710 */
  * (its _FECAMPOSX): the fighters stand further in. On 4:3 only; 16:9 and
  * 21:9 keep the iPhone's, which leaves room beside the grid (Mary). */
 #define FE_CAMPOS_X  (PortIPadTall ? 2.3f : FECAMPOSX)
+#define TAG_FE_SPREAD 0.55f             /* port: TAG TEAM's first fighter, further out */
 extern float  FECAMPOSY;                /* 0x00101714 */
 extern float  FECAMPOSZ;                /* 0x00101718 */
 extern float  FEPlayer1Offset;          /* 0x00183d68 */
@@ -5150,6 +5151,8 @@ void *PortFESkinAnim(long slot, int id);   /* Players.c, port */
 
 static void *P32 fe_lent_own;           /* port: the slot's own fighter */
 
+static void render_fe_slot(int i, long which, float camx, long slot0, long slot1, int skin);
+
 void RenderFECharacters(long slot0, long slot1)
 {
     int i;
@@ -5180,16 +5183,38 @@ void RenderFECharacters(long slot0, long slot1)
     LIME_Slider(1, &SceneGroundOffset, "groundoff", -100.0f, 100.0f, 0, 0);
 
     for (i = 0; i < 2; i++) {
+        /* Port, not in the binary: TAG TEAM's partner step keeps each
+         * team's first fighter on the screen, nearer its edge, beside the
+         * partner being chosen -- both fighters a team, as the mod shows */
+        if (GameMode == 6 && PortTag && PortTagStage == 1
+            && PortTagTeam[i][0] >= 0 && PortTagTeam[i][0] < 26)
+            render_fe_slot(i, PortTagTeam[i][0],
+                           i == 0 ? FE_CAMPOS_X + TAG_FE_SPREAD
+                                  : -FE_CAMPOS_X - TAG_FE_SPREAD,
+                           i == 0 ? PortTagTeam[0][0] : slot0,
+                           i == 0 ? slot1 : PortTagTeam[1][0], 0);
+        if (FEChars[i] == -1)
+            continue;
+        render_fe_slot(i, FEChars[i],
+                       i == 0 ? FE_CAMPOS_X + FEPlayer1Offset
+                              : FEPlayer2Offset - FE_CAMPOS_X,
+                       slot0, slot1, skin[i]);
+    }
+}
+
+/* One fighter of the select screen, the camera at `camx`: the body of the
+ * binary's loop, lifted out so TAG TEAM can draw a second one a side. */
+static void render_fe_slot(int i, long which, float camx, long slot0, long slot1, int skin_id)
+{
+    {
         char  *ch;
         const PLAYERDEF *def;
         void *P32 *anim;
         float  scale;
-        long   which;
+        int skin[2];
 
-        if (i == 0)
-            FECamPos[0] = FE_CAMPOS_X + FEPlayer1Offset;
-        else
-            FECamPos[0] = FEPlayer2Offset - FE_CAMPOS_X;
+        skin[i] = skin_id;
+        FECamPos[0] = camx;
 
         FECamPos[1] = FECAMPOSY;
         FECamPos[2] = FECAMPOSZ;
@@ -5200,23 +5225,19 @@ void RenderFECharacters(long slot0, long slot1)
 
         SetToUseCamera(FECamPos);
 
-        which = FEChars[i];
-        if (which == -1)
-            continue;
-
         ch = TheFECharacters + which * FE_CHARACTER_STRIDE;
 
         if (!HaveFrameInList((const long *)(ch + 0x5f4),
                              *(const long *)(ch + 0x664)))
-            continue;
+            return;
 
-        *(long *)ch = FEChars[i];
-        GetCharacterOffsetPos((int)FEChars[i], (limeVECTOR3 *)(ch + 0x5c8));
+        *(long *)ch = which;
+        GetCharacterOffsetPos((int)which, (limeVECTOR3 *)(ch + 0x5c8));
 
         if (i != 0)
             *(float *)(ch + 0x5c8) = -*(float *)(ch + 0x5c8);
 
-        def = &PlayerDefs[FEChars[i]];
+        def = &PlayerDefs[which];
         scale = def->scale * PlayerSize;
 
         LIME_PushMatrix();
@@ -7081,12 +7102,15 @@ void FE_Task_Survival_Summary(void)
 static void tag_select_banner(void)
 {
     const int es = Language[0] == 'E' && Language[1] == 'S';
-    const char *t = PortTagStage == 0
-        ? (es ? "TAG TEAM: ELIGE TU LUCHADOR" : "TAG TEAM: CHOOSE YOUR FIGHTER")
-        : (es ? "TAG TEAM: ELIGE TU PAREJA" : "TAG TEAM: CHOOSE YOUR PARTNER");
+    const char *step = PortTagStage == 0
+        ? (es ? "1/2  EL PRIMER LUCHADOR" : "1/2  THE FIRST FIGHTER")
+        : (es ? "2/2  LA PAREJA" : "2/2  THE PARTNER");
 
-    limeDrawFONT(&GameFont, t, (float)FE_X(240.0f), (float)FE_Y(6.0f), 1,
-                 FE_WidthScale * 0.8f, fontcol);
+    /* the mod's title, in place of the game's SELECT YOUR FIGHTER */
+    limeDrawFONT(&GameFont, es ? "ELIGE TUS EQUIPOS" : "SELECT YOUR TEAMS",
+                 (float)FE_X(240.0f), (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
+    limeDrawFONT(&GameFont, step, (float)FE_X(240.0f), (float)FE_Y(22.0f), 1,
+                 FE_WidthScale * 0.55f, fontcol);
 }
 
 /* PLAY was pressed: 1 when both teams are complete and the fight goes on */
@@ -7234,8 +7258,11 @@ void FE_Task_Character_Select(void)
                    (float)limeScreenWidth, (float)limeScreenHeight,
                    0.0f, 0.0f, 0.9375f, 0.625f, col);
 
-    limeDrawFONT(&GameFont, GameText(0x4a), (float)FE_X(240.0f),
-                 (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
+    if (GameMode == 6 && PortTag)
+        tag_select_banner();            /* port: TAG TEAM's title */
+    else
+        limeDrawFONT(&GameFont, GameText(0x4a), (float)FE_X(240.0f),
+                     (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
 
     drawCharacterSelection(-1);
 
@@ -7331,9 +7358,6 @@ void FE_Task_Character_Select(void)
         }
     }
     PortNavSkip = 0;
-
-    if (GameMode == 6 && PortTag)
-        tag_select_banner();            /* port: TAG TEAM, which step */
 
     if (CharacterConfirmed == -1)
         return;
@@ -10718,7 +10742,7 @@ void FE_Task_Play(void)
     }
     {                                   /* port: tag team */
         LastTouch_PlayTag = Touch_PlayTag;
-        Touch_PlayTag = DrawOptionAsButton(limeUC("TAG TEAM"),
+        Touch_PlayTag = DrawOptionAsButton(PortUC("TAG TEAM"),
                                            FESlideOffset * PLAY_SLIDE_SPAN
                                                + PLAY_OPTION_X,
                                            PLAY_ROW0 + 5 * PLAY_ROW_PITCH,
