@@ -245,6 +245,9 @@ enum {
     PK_PH_RISE, PK_PH_SINK, PK_PH_ROLL_L, PK_PH_ROLL_R,
     PK_PH_RESET, PK_PH_HIDE, PK_PH_SHOT, PK_PH_TAB,
     PK_PH_PLAY,                         /* a replay: on under the camera, or held */
+    /* TAG TEAM (port, logic/port_tag.h): change fighter, and the partner's
+     * assist -- each player's own key */
+    PK_TAG, PK_ASSIST, PK_P2_TAG, PK_P2_ASSIST,
     PK_COUNT
 };
 

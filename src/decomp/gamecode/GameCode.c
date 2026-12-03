@@ -12836,6 +12836,12 @@ void     mk3_set_four_button(long side, long four);
 /* This machine's input now, as rollback.c sends it: the stick (JoystickState,
  * 0..15) and ButtonStates[0..6], one bit each above it. ReadControls reads
  * it; what it changed in the game's state is put back. */
+/* Port, not in the binary: TAG TEAM's CHANGE and ASSIST, each player's
+ * (game_main.c keyboard_buttons): bits 0x2000 and 0x4000 of the fight's
+ * word (logic/port_tag.h), and bits 11 and 12 of what an online fight sends,
+ * above the stick and the seven buttons. */
+int PortTagBtn[2], PortAssistBtn[2];
+
 uint16_t rb_game_local_input(void)
 {
     long js = JoystickState, p2c = P2Controls;
@@ -12851,6 +12857,10 @@ uint16_t rb_game_local_input(void)
     for (i = 0; i < 7; i++)
         if (ButtonStates[i])
             v |= (uint16_t)(0x10 << i);
+    if (PortTagBtn[0])
+        v |= 0x800;                     /* port: TAG TEAM, above */
+    if (PortAssistBtn[0])
+        v |= 0x1000;
     JoystickState = js;
     P2Controls = p2c;
     for (i = 0; i < 7; i++) {
@@ -12876,6 +12886,10 @@ static void rb_apply_inputs(void)
         LastButtonStatesP2[i] = ButtonStatesP2[i];
         ButtonStatesP2[i] = (b >> (4 + i)) & 1;
     }
+    PortTagBtn[0] = (a >> 11) & 1;      /* port: TAG TEAM's two */
+    PortAssistBtn[0] = (a >> 12) & 1;
+    PortTagBtn[1] = (b >> 11) & 1;
+    PortAssistBtn[1] = (b >> 12) & 1;
     P2Controls = 1;
 }
 
@@ -13029,6 +13043,15 @@ static void Task_GameMain_frame(void)
                               (const int *)ButtonStatesP2,
                               (Mk3Obj_t *)((char *)GameObjects + MK3OBJ_STRIDE),
                               &joy[1], 1);
+
+    if (PortTag && GameMode == 6) {     /* port: TAG TEAM's two keys */
+        if (PortTagBtn[0])    joy[0] |= PORT_JOY_TAG;
+        if (PortAssistBtn[0]) joy[0] |= PORT_JOY_ASSIST;
+        if (P2Controls != 0) {
+            if (PortTagBtn[1])    joy[1] |= PORT_JOY_TAG;
+            if (PortAssistBtn[1]) joy[1] |= PORT_JOY_ASSIST;
+        }
+    }
 
     if (GamePaused == 0 && LIME_Paused == 0) {
         if (P2Controls != 0)

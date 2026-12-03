@@ -412,6 +412,11 @@ static unsigned g_pad_rules = 1u << PB_SELECT;
 /* PHOTO MODE in and out (pad_photo=, photo_mode.c): both sticks pressed */
 static unsigned g_pad_photo = (1u << PB_L3) | (1u << PB_R3);
 static unsigned g_p2pad_rules = 1u << PB_SELECT;
+/* TAG TEAM (port, logic/port_tag.h): change fighter and the assist, each
+ * player's own (pad_tag=, pad_assist=): the left and the right stick
+ * pressed. HP+HK and LP+LK do the same with any layout. */
+static unsigned g_pad_tag = 1u << PB_L3, g_pad_assist = 1u << PB_R3;
+static unsigned g_p2pad_tag = 1u << PB_L3, g_p2pad_assist = 1u << PB_R3;
 
 /* Player two's pad, the same actions and defaults: the launcher's GAMEPAD
  * tab for player two writes p2pad_<action>= and p2pad5_<p|b|k|r>= (port). */
@@ -479,6 +484,19 @@ static void keyboard_buttons(void)
     for (b = 0; b < 7; b++)
         PortKeyButtonsP2[b] = live && duel && keys2[b][1] >= 0
             && (plat_key(keys2[b][1]) || (p2.buttons & padb2[b]));
+
+    /* TAG TEAM's two (GameCode.c puts them in the fight's word, and in
+     * what an online fight sends): player one's, and in a duel player
+     * two's from the second set and pad, as the buttons above */
+    {
+        extern int PortTagBtn[2], PortAssistBtn[2];
+        PortTagBtn[0] = live && (plat_key(PK_TAG) || (p1b & g_pad_tag)
+                                 || (two && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag))));
+        PortAssistBtn[0] = live && (plat_key(PK_ASSIST) || (p1b & g_pad_assist)
+                                    || (two && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist))));
+        PortTagBtn[1] = live && duel && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag));
+        PortAssistBtn[1] = live && duel && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist));
+    }
 }
 
 /* --fight: -1 until parsed. */
@@ -1115,6 +1133,14 @@ static void read_config_p2(const char *n, const char *v)
             g_p2pad_settings = pad_combo(v);
         else if (strcmp(n + 4, "rules") == 0)
             g_p2pad_rules = pad_combo(v);
+        else if (strcmp(n + 4, "tag") == 0)
+            g_p2pad_tag = pad_combo(v);
+        else if (strcmp(n + 4, "assist") == 0)
+            g_p2pad_assist = pad_combo(v);
+    } else if (strcmp(n, "key_tag") == 0) {
+        plat_bind_key(PK_P2_TAG, atoi(v));
+    } else if (strcmp(n, "key_assist") == 0) {
+        plat_bind_key(PK_P2_ASSIST, atoi(v));
     } else if (strncmp(n, "key5_", 5) == 0) {
         for (i = 0; i < 4; i++)
             if (strcmp(n + 5, names5[i]) == 0)
@@ -1399,6 +1425,10 @@ static void read_config(const char *dir)
                 g_pad_rules = pad_combo(v);
             else if (strcmp(line + 4, "photo") == 0)
                 g_pad_photo = pad_combo(v);
+            else if (strcmp(line + 4, "tag") == 0)
+                g_pad_tag = pad_combo(v);
+            else if (strcmp(line + 4, "assist") == 0)
+                g_pad_assist = pad_combo(v);
         }
         else if (strcmp(line, "pad") == 0) {  /* auto, off, xinput, vvvv:pppp */
             plat_pad_select(v);
@@ -1454,6 +1484,10 @@ static void read_config(const char *dir)
                 plat_bind_key(PK_SPECIAL, atoi(v));
             else if (strcmp(line + 4, "photo") == 0)
                 plat_bind_key(PK_PHOTO, atoi(v));
+            else if (strcmp(line + 4, "tag") == 0)
+                plat_bind_key(PK_TAG, atoi(v));
+            else if (strcmp(line + 4, "assist") == 0)
+                plat_bind_key(PK_ASSIST, atoi(v));
             else {
                 /* debug mode's keys, from the launcher's CONTROLS section */
                 static const struct { const char *n; int code; } dbg[] = {
@@ -3702,6 +3736,10 @@ unsigned *port_pad_action(int player, int i)
         return player ? &g_p2pad_settings : &g_pad_settings;
     if (i == 17)
         return player ? &g_p2pad_rules : &g_pad_rules;
+    if (i == 18)
+        return player ? &g_p2pad_tag : &g_pad_tag;
+    if (i == 19)
+        return player ? &g_p2pad_assist : &g_pad_assist;
     none = 0;
     return &none;
 }

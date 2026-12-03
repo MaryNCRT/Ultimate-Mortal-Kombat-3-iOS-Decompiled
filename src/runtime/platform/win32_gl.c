@@ -735,6 +735,9 @@ static int g_vk[PK_COUNT] = {
     [PK_PH_ROLL_L] = 'Z', [PK_PH_ROLL_R] = 'C',
     [PK_PH_RESET] = 'R', [PK_PH_HIDE] = 'H',
     [PK_PH_SHOT] = VK_SPACE, [PK_PH_TAB] = VK_TAB, [PK_PH_PLAY] = 'F',
+    /* TAG TEAM: change fighter, assist; player two's on the keypad */
+    [PK_TAG] = 'Y', [PK_ASSIST] = 'G',
+    [PK_P2_TAG] = VK_NUMPAD3, [PK_P2_ASSIST] = VK_NUMPAD2,
 };
 
 void plat_key_label(int code, char *out, int n)

@@ -34,6 +34,12 @@ extern int  PortTagRegen, PortTagTimeTeam;
 
 #define TAG_FULL  0xa6                  /* a full bar: recharge_bars' 166 */
 
+/* the fight's word (mk3_update's joy[]): TAG TEAM's own CHANGE and ASSIST
+ * keys, above every bit TranslateJoybits reads (0x3ff, 0x400 the special
+ * request, 0x800 / 0x1000 toward and away) -- GameCode.c sets them */
+#define PORT_JOY_TAG     0x2000
+#define PORT_JOY_ASSIST  0x4000
+
 /* which member is in, 0 or 1 */
 int  tag_active(int side);
 /* a member's health, 0..TAG_FULL: the fighter in reads the engine's own bar */

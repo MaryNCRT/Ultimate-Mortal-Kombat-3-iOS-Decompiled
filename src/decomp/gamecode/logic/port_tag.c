@@ -176,8 +176,10 @@ void tag_tick(long *joy)
             printf("tag: side %d word 0x%lx\n", s, (unsigned long)w);
         if (w & 0x400)                  /* a special-move request: not ours */
             continue;
-        both = (w & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK);
-        was = (g_prev[s] & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK);
+        /* HP+HK, or the CHANGE key (PORT_JOY_TAG) */
+        both = (w & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK) || (w & PORT_JOY_TAG);
+        was = (g_prev[s] & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK)
+              || (g_prev[s] & PORT_JOY_TAG);
         g_prev[s] = w;
         if (both && !was && tag_log()) {
             MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + s * PLYR_STRIDE);
