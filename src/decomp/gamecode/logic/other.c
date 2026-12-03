@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 /*
  * other.c — src/gamecode/logic/other.c (process scheduler)
  *
@@ -11816,6 +11817,111 @@ long t_tag_in(MK3THREAD *thread)
         (uint32_t)(uintptr_t)t_gravity_ani;
     *mk3_frame(thread, thread->frame + 1) = 0;
     return 0;
+}
+
+
+/* ------------------------------------------------------------ t_tag_assist
+ *
+ * **Port, not in the binary.** TAG TEAM's ASSIST (port_tag.h), on a clone
+ * of the point fighter that port_tag.c's assist_tick made with NewThread --
+ * mk3_clone, the copy of his Pp and GrObj entries in a free slot that
+ * Sub-Zero's decoy and every projectile start from. The clone is turned
+ * into the partner and does the partner's own special, the engine's:
+ *
+ *   token 0:      the character (left in 0x30) into the part's 0x24, so the
+ *                 renderer draws the partner's preloaded model and the
+ *                 animations are his; nobody drives it (Pp 0x10 bit 0 off,
+ *                 so t_local_reaction_exit never hands it to plyrthread) and
+ *                 it owns no projectile yet (Pp 0x64); placed in from the
+ *                 point fighter's side as t_tag_in places a fighter, facing
+ *                 the opponent; DoASpecial asked for his first special
+ *                 (which 0) without the transfer; a few frames of stance
+ *   token 0x5a01: the special, one level up, so its own "pop if I was
+ *                 called" end comes back here
+ *   token 0x5a02: hidden, and the thread done (MK3_THREAD_DONE frees the
+ *                 slot)
+ *
+ * A special that ends by installing t_local_reaction_exit instead lands
+ * there with this pid, and joy.c sends it back to 0x5a02's end.
+ */
+void DoASpecial(MK3OBJ *obj, uint32_t which);
+extern MK3THREADFUNC port_special_out;
+
+long t_tag_assist(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    uint32_t *g = (uint32_t *)G_BYTES;
+    MK3THREADFUNC special;
+    uint32_t c, facing;
+    int32_t x, mine, his;
+
+    if (token == 0x5a01) {
+        special = (MK3THREADFUNC)(uintptr_t)obj->a10;
+        *mk3_frame(thread, thread->frame + 1) = 0x5a02;
+        thread->frame = thread->frame + 1;              /* push a level */
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)special;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x5a02) {
+        if (getenv("UMK3_LOG_TAG"))
+            printf("tag: assist done, x %d ani %d char %u\n",
+                   (int)(int16_t)MK3_FIELD0E(obj->field08), (int)obj->field08->field2c,
+                   (unsigned)obj->field08->field24);
+        obj->field08->field2c = 0xffffffffu;            /* hidden */
+        *mk3_frame(thread, thread->frame + 1) = 0x5a03;
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
+
+    if (token != 0)
+        return -3;
+
+    c = obj->field30;
+    obj->field08->field24 = c;
+    /* NewThread's clone starts with no animation (0x2c = -1, invisible):
+     * the point fighter's, as tl_do_sz_decoy hands its decoy */
+    obj->field08->field2c = ((MK3OBJ *)(void *)(Plyr + obj->field00->field08
+                                                 * PLYR_STRIDE))->field08->field2c;
+    obj->field00->field10 &= ~1u;                       /* nobody drives it */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;     /* no projectile yet */
+
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E(
+               (MK3OBJ *)(uintptr_t)obj->field00->him);
+    /* just behind the point fighter, on his side, facing the opponent */
+    (void)g;
+    if (his <= mine) {
+        x      = mine + 0x38;
+        facing = 0x10;
+    } else {
+        x      = mine - 0x38;
+        facing = 0;
+    }
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
+    obj->field08->field28 = facing;
+    set_noedge(obj);
+    ground_ochar(obj);
+    stance_setup(obj);
+
+    port_special_peek = 1;
+    DoASpecial(obj, 0);
+    port_special_peek = 0;
+    if (port_special_out == 0) {
+        obj->field08->field2c = 0xffffffffu;
+        return MK3_THREAD_DONE;
+    }
+    obj->a10 = (uint32_t)(uintptr_t)port_special_out;
+    if (getenv("UMK3_LOG_TAG"))
+        printf("tag: assist slot %u char %u x %d (owner %d, him %d) ani %d flags %x\n",
+               (unsigned)thread->player, (unsigned)obj->field08->field24, (int)x, (int)mine,
+               (int)his, (int)obj->field08->field2c, (unsigned)obj->field08->field30);
+
+    *mk3_frame(thread, thread->frame + 1) = 0x5a01;
+    thread->fieldfc = 6;
+    return 6;
 }
 
 

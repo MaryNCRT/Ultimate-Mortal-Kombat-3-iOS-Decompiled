@@ -68,4 +68,14 @@ void tag_ko_spawn(unsigned winner);
 struct MK3THREAD;
 long t_tag_in(struct MK3THREAD *thread);
 
+/* the ASSIST: the partner comes in beside the point fighter as a clone of
+ * him in another object slot (mk3_clone, as Sub-Zero's decoy and every
+ * projectile are made), with the partner's character, does his special and
+ * goes -- other.c t_tag_assist. Its thread's pid is PORT_ASSIST_PID plus
+ * the side, which t_local_reaction_exit looks for. */
+#define PORT_ASSIST_PID  0x7a0
+long t_tag_assist(struct MK3THREAD *thread);
+/* moves.c: DoASpecial asked for its routine alone */
+extern int port_special_peek;
+
 #endif

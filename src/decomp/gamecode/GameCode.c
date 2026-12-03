@@ -13705,6 +13705,28 @@ void RenderLevelPlayers(void)
 
             s16 = RLP_DEF(chr)->scale;
 
+            /* Port, not in the binary: TAG TEAM's assist is a clone of the
+             * point fighter given the partner's character (logic/other.c
+             * t_tag_assist). Below, a projectile takes the preloaded
+             * character's model only AFTER the pose is built from the
+             * owner's, so another fighter's frames found nothing in the
+             * owner's list and he was never drawn. In TAG TEAM, his model
+             * and frame first. */
+            if (slot > 1 && getenv("UMK3_LOG_RLP")) {   /* port: a test aid */
+                static unsigned long nlog;
+                if (nlog++ < 300)
+                    printf("rlp: slot %ld side %ld chr %ld frame %ld flags %x\n",
+                           slot, side, chr, frame, (unsigned)ou[GOBJ_FLAGS / 2]);
+            }
+            if (slot > 1 && PortTag && GameMode == 6 && frame != FRAME_NO_MODEL) {
+                long *pre = HavePreloadedCharacter(chr);
+                if (pre != NULL && (long)(uintptr_t)pre != owner[4 / 4]) {
+                    w[4 / 4]    = (long)(uintptr_t)pre;
+                    w[0x14 / 4] = ((const short *)RLP_PTR(pre[0x2c / 4]))
+                                  [oi[GOBJ_FRAME / 2]];
+                }
+            }
+
             /* ---- pass 0 builds the lime matrix and the GL model matrix ---- */
             if (pass == 0 && w[0x14 / 4] != -1) {
                 float s = s16 * PlayerSize;
