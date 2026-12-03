@@ -13448,6 +13448,20 @@ static void RenderLevelPlayers_Pose(const long *w, long chr, float s,
     limeGetCurrentModelMatrix(out);
 }
 
+/* Port, not in the binary: the animation whose scene an extra object
+ * (slot > 1) hangs its attachments on and fires its events from -- the
+ * binary's owner, the fighter of its side, except a TAG TEAM assist's
+ * objects, which carry the partner's character and his preloaded model
+ * (logic/other.c t_tag_assist): their own, or Kung Lao's hat drew as
+ * Sub-Zero's ice. */
+static long rlp_scene_anim(long slot, const long *w, const long *owner)
+{
+    if (slot > 1 && PortTag && GameMode == 6 && w[4 / 4] != 0
+        && w[4 / 4] != owner[4 / 4])
+        return w[4 / 4];
+    return owner[4 / 4];
+}
+
 void RenderLevelPlayers(void)
 {
     float     mtx[16];                  /* sp+0x7c */
@@ -13674,6 +13688,10 @@ void RenderLevelPlayers(void)
                     || f2 == 0x129c || f2 == 0x129d || f2 == 0x129e) {
                     long   which = (ou[GOBJ_FLAGS / 2] >> 7) & 1;
                     float *sp    = (float *)RLP_PLAYER(which);
+                    /* port: TAG TEAM, an assist's spear starts at the
+                     * partner, not at the point fighter */
+                    if (PortTag && GameMode == 6 && tag_assist_slot((int)which) > 1)
+                        sp = (float *)RLP_PLAYER(tag_assist_slot((int)which));
 
                     ArcadePosTo3dPosNO_OFFSETS(obj, SpearEndPos[which]);
                     SpearStartPos[which][0] = sp[0x5c8 / 4];
@@ -13862,7 +13880,7 @@ void RenderLevelPlayers(void)
                     SkipFrame86 = 0;
                 } else if (flags100 == 0) {
                     LIME_RenderScene(slot + RLP_SCENE_BASE,
-                                     RLP_PTR(RLP_PTR(owner[4 / 4])[0x10 / 4]),
+                                     RLP_PTR(RLP_PTR(rlp_scene_anim(slot, w, owner))[0x10 / 4]),
                                      w[0x14 / 4], w[0x14 / 4], 0.0f,
                                      flags100, flags100, pass,
                                      RLP_PTR(w[0x528 / 4]), w[0x52c / 4], att);
@@ -13877,7 +13895,7 @@ void RenderLevelPlayers(void)
                 if (w[0x5e8 / 4] != w[0x5ec / 4]) {
                     if (slot > 1) {
                         LIME_TriggerEventsFromScene(
-                            RLP_PTR(RLP_PTR(owner[4 / 4])[0x10 / 4]),
+                            RLP_PTR(RLP_PTR(rlp_scene_anim(slot, w, owner))[0x10 / 4]),
                             w[0x14 / 4], &pf[0x548 / 4], w[0x540 / 4],
                             -1, 1, w[0x528 / 4], w[0x52c / 4]);
                     } else {

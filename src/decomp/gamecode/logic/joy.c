@@ -1141,6 +1141,7 @@ long t_local_reaction_exit(MK3THREAD *thread)
      * is a clone nobody drives; a special that ends here ends it. */
     if ((thread->pid & ~1u) == PORT_ASSIST_PID) {
         obj->field08->field2c = 0xffffffffu;
+        tag_assist_end((int)(thread->pid & 1u));
         thread->fieldfc = MK3_THREAD_DONE;
         return MK3_THREAD_DONE;
     }

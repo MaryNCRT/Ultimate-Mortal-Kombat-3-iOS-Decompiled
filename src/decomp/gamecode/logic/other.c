@@ -11871,6 +11871,7 @@ long t_tag_assist(MK3THREAD *thread)
                    (int)(int16_t)MK3_FIELD0E(obj->field08), (int)obj->field08->field2c,
                    (unsigned)obj->field08->field24);
         obj->field08->field2c = 0xffffffffu;            /* hidden */
+        tag_assist_end((int)obj->field00->field08);
         *mk3_frame(thread, thread->frame + 1) = 0x5a03;
         thread->fieldfc = MK3_THREAD_DONE;
         return MK3_THREAD_DONE;

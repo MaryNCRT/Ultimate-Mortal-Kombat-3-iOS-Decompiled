@@ -29,6 +29,7 @@ static int g_red[2][2];                 /* and what it heals back to */
 static int g_cool[2];                   /* frames before the next tag */
 static long g_prev[2];                  /* last frame's word, for the edge */
 static int g_acool[2];                  /* frames before the next assist */
+static int g_aslot[2] = { -1, -1 };     /* the assist's object slot */
 MK3THREAD *NewThread(void *owner, MK3THREADFUNC func);
 
 #define TAG_COOLDOWN   45               /* frames between two tags a side */
@@ -76,6 +77,16 @@ int tag_red(int side, int member)
     return g_red[side][member];
 }
 
+int tag_assist_slot(int side)
+{
+    return g_aslot[side & 1];
+}
+
+void tag_assist_end(int side)
+{
+    g_aslot[side & 1] = -1;
+}
+
 int tag_incoming(int side)
 {
     return g_hp[side & 1][g_active[side & 1]];
@@ -94,6 +105,7 @@ void tag_round_start(void)
         g_active[s] = 0;
         g_cool[s] = 0;
         g_acool[s] = 0;
+        g_aslot[s] = -1;
         g_prev[s] = 0;
         for (m = 0; m < 2; m++) {
             g_hp[s][m] = TAG_FULL;
@@ -174,6 +186,7 @@ static void assist_tick(long *joy, int s, long prev)
         return;
     clone = (MK3OBJ *)th->proc;
     th->pid = PORT_ASSIST_PID + (uint32_t)s;
+    g_aslot[s] = (int)th->player;
     *(uint32_t *)(void *)((char *)clone + 0x30) =
         (uint32_t)PortTagTeam[s][g_active[s] ^ 1];
     joy[s] &= ~(long)(JOY_LP | JOY_LK);

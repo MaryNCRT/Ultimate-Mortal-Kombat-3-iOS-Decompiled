@@ -75,6 +75,10 @@ long t_tag_in(struct MK3THREAD *thread);
  * the side, which t_local_reaction_exit looks for. */
 #define PORT_ASSIST_PID  0x7a0
 long t_tag_assist(struct MK3THREAD *thread);
+/* the object slot a side's assist is in while it lasts, else -1 (the
+ * renderer starts its spear there); and its end (other.c) */
+int  tag_assist_slot(int side);
+void tag_assist_end(int side);
 /* moves.c: DoASpecial asked for its routine alone */
 extern int port_special_peek;
 
