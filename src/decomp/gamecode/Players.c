@@ -2509,3 +2509,80 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
 
     return c;
 }
+
+
+/* ---------------------------------------------------------------- TAG TEAM
+ *
+ * **Port, not in the binary** (logic/port_tag.h). The model side of a tag:
+ *
+ *   - PortTagLoad, at the fight's load (Task_GameInit step 49, where
+ *     endurance preloads its queue): both partners into the preload cache,
+ *     with the scene, as endurance's `PreloadGameCharacters(list, 1)`.
+ *   - PortTagSetModel, on event (3, 0xa) (Blood.c): the side's PLAYER takes
+ *     the incoming member's model the way LoadGameCharacterCheckCache gives
+ *     one -- the id, the anim, 0x5e8 and 0x5ec -- from the side's own
+ *     original, the cache, or the other side's original (the same fighter
+ *     on both teams). The member going out keeps his alternate costume (the
+ *     second colours) for when he comes back.
+ *   - PortTagRoundStart, at every round's start: the two point fighters.
+ */
+#include "logic/port_tag.h"
+
+extern long PLAYER2MODEL;               /* 0x0014e1b8 */
+static TEXTURE *g_tag_alt[2][2];
+
+void PortTagLoad(void)
+{
+    int s;
+
+    for (s = 0; s < 2; s++)
+        if (PortTagTeam[s][1] >= 0)
+            Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
+    memset(g_tag_alt, 0, sizeof g_tag_alt);
+    tag_round_start();
+    printf("tag team: %ld+%ld vs %ld+%ld\n", (long)PortTagTeam[0][0],
+           (long)PortTagTeam[0][1], (long)PortTagTeam[1][0], (long)PortTagTeam[1][1]);
+}
+
+void PortTagSetModel(int side, long c)
+{
+    PLAYER *p = (PLAYER *)(Players + (side & 1) * PLAYER_STRIDE);
+    long *pw = (long *)p;
+    ANIMATEDCHARACTER *a = NULL;
+    int out = pw[0] == PortTagTeam[side][0] ? 0 : 1;
+    int in = c == PortTagTeam[side][0] ? 0 : 1;
+
+    side &= 1;
+    if (pw[0] == c)
+        return;
+    if (OrigLoadedPlayers[side] && OrigLoadedPlayers[side]->id == c)
+        a = OrigLoadedPlayers[side];
+    if (!a)
+        a = HavePreloadedCharacter((EPLAYER)c);
+    if (!a && OrigLoadedPlayers[side ^ 1] && OrigLoadedPlayers[side ^ 1]->id == c)
+        a = OrigLoadedPlayers[side ^ 1];
+    if (!a) {
+        printf("tag team: fighter %ld is not loaded\n", c);
+        return;
+    }
+
+    g_tag_alt[side][out] = p->altCostume;
+    p->altCostume = g_tag_alt[side][in];
+    g_tag_alt[side][in] = NULL;
+
+    pw[1]         = (long)(uintptr_t)a;
+    pw[0x5e8 / 4] = 0;
+    pw[0]         = c;
+    pw[0x5ec / 4] = -1;
+    if (side)
+        PLAYER2MODEL = c;
+    else
+        PLAYER1MODEL = c;
+}
+
+void PortTagRoundStart(void)
+{
+    tag_round_start();
+    PortTagSetModel(0, PortTagTeam[0][0]);
+    PortTagSetModel(1, PortTagTeam[1][0]);
+}

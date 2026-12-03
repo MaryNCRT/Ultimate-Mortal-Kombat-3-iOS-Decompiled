@@ -14,6 +14,7 @@
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 #include <string.h>
 #include "../../runtime/fatal_trainer.h"  /* port: the FATALITY TRAINER */
+#include "logic/port_tag.h"         /* port: TAG TEAM */
 #include <stdlib.h>
 #include <time.h>
 #include "mp_net.h"     /* port: ONLINE */
@@ -7072,6 +7073,48 @@ void FE_Task_Survival_Summary(void)
 }
 
 
+/* Port, not in the binary: TAG TEAM's select screen (logic/port_tag.h).
+ * The screen is the 2 PLAYER one, run twice: first each side picks its
+ * point fighter and presses PLAY, then its partner, who has to be someone
+ * else. PLAY on the first step keeps the two picks and clears the grid; BACK
+ * on the second step brings them back. */
+static void tag_select_banner(void)
+{
+    const int es = Language[0] == 'E' && Language[1] == 'S';
+    const char *t = PortTagStage == 0
+        ? (es ? "TAG TEAM: ELIGE TU LUCHADOR" : "TAG TEAM: CHOOSE YOUR FIGHTER")
+        : (es ? "TAG TEAM: ELIGE TU PAREJA" : "TAG TEAM: CHOOSE YOUR PARTNER");
+
+    limeDrawFONT(&GameFont, t, (float)FE_X(240.0f), (float)FE_Y(6.0f), 1,
+                 FE_WidthScale * 0.8f, fontcol);
+}
+
+/* PLAY was pressed: 1 when both teams are complete and the fight goes on */
+static int tag_select_step(void)
+{
+    if (PortTagStage == 0) {
+        PortTagTeam[0][0] = CharacterSelected;
+        PortTagTeam[1][0] = opponentCharacter;
+        PortTagTeam[0][1] = PortTagTeam[1][1] = -1;
+        PortTagStage = 1;
+        CharacterConfirmed = -1;
+        CharacterSelected = -1;
+        opponentCharacter = -1;
+        return 0;
+    }
+    if (CharacterSelected == PortTagTeam[0][0]
+        || opponentCharacter == PortTagTeam[1][0]) {
+        CharacterConfirmed = -1;        /* the same fighter twice: no */
+        return 0;
+    }
+    PortTagTeam[0][1] = CharacterSelected;
+    PortTagTeam[1][1] = opponentCharacter;
+    PortTagStage = 0;
+    CharacterConfirmed = CharacterSelected = PortTagTeam[0][0];
+    opponentCharacter = PortTagTeam[1][0];
+    return 1;
+}
+
 /* ------------------------------------------------------- FE_Task_Character_Select
  *
  * armv7 0x0000ab54, 1152 bytes.  **Complete.**
@@ -7204,7 +7247,13 @@ void FE_Task_Character_Select(void)
                      (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
         PortFERightEdge = 0;
 
-        if (back) {
+        if (back && PortTag && GameMode == 6 && PortTagStage == 1) {
+            /* port: TAG TEAM, back to the point fighters */
+            PortTagStage       = 0;
+            CharacterSelected  = PortTagTeam[0][0];
+            opponentCharacter  = PortTagTeam[1][0];
+            CharacterConfirmed = -1;
+        } else if (back) {
             PopFETaskDeferred();
             Character_SelectWait = 0;
             CharacterConfirmed   = -1;
@@ -7283,8 +7332,14 @@ void FE_Task_Character_Select(void)
     }
     PortNavSkip = 0;
 
+    if (GameMode == 6 && PortTag)
+        tag_select_banner();            /* port: TAG TEAM, which step */
+
     if (CharacterConfirmed == -1)
         return;
+
+    if (GameMode == 6 && PortTag && !tag_select_step())
+        return;                         /* port: TAG TEAM, the partners next */
 
     Character1 = CharacterConfirmed;
 
@@ -10499,11 +10554,12 @@ void DrawTower3D(void)
  * two players on one device (iPad _FE_Task_Play 0x1a854). The iPhone build
  * has the first four, 64 apart from y 48; the port shows the iPad's five
  * with every interface size (Mary). */
-/* Port, not in the binary: a sixth, TRAINING (GameText 0xc2, the game's
- * own word in every language), under 2 PLAYER, and a seventh, ONLINE
- * (FE_Task_Online, below) -- so the seven are 40 apart from y 30 to fit. */
+/* Port, not in the binary: a sixth, TAG TEAM (logic/port_tag.h), under
+ * 2 PLAYER; a seventh, TRAINING (GameText 0xc2, the game's own word in
+ * every language), and an eighth, ONLINE (FE_Task_Online, below) -- so the
+ * eight are 35 apart from y 30 to fit. */
 #define PLAY_ROW0          30.0f
-#define PLAY_ROW_PITCH     40.0f
+#define PLAY_ROW_PITCH     35.0f
 #define PLAY_TASK_RESUME   2
 #define PLAY_TASK_LOBBY    3
 #define PLAY_TASK_START    0x1b
@@ -10528,6 +10584,8 @@ static long Touch_PlayDuel, LastTouch_PlayDuel;
  * the clock stops (Players.c, other.c). */
 static long Touch_PlayTrain, LastTouch_PlayTrain;
 int PortPractice;
+/* Port, not in the binary: TAG TEAM, 2 PLAYER with two fighters a side */
+static long Touch_PlayTag, LastTouch_PlayTag;
 /* Port, not in the binary: ONLINE, play against someone by their code. */
 static long Touch_PlayOnline, LastTouch_PlayOnline;
 char *PortOnlineTitle(void);            /* FE_Task_Online's file part */
@@ -10658,12 +10716,25 @@ void FE_Task_Play(void)
             && limeTouchScreenX[0] == -1.0f)
             sel = 5;
     }
+    {                                   /* port: tag team */
+        LastTouch_PlayTag = Touch_PlayTag;
+        Touch_PlayTag = DrawOptionAsButton(limeUC("TAG TEAM"),
+                                           FESlideOffset * PLAY_SLIDE_SPAN
+                                               + PLAY_OPTION_X,
+                                           PLAY_ROW0 + 5 * PLAY_ROW_PITCH,
+                                           PLAY_OPTION_SCALE,
+                                           &mmfontcol[(LastTouch_PlayTag + 1) * 4],
+                                           FE_W(PLAY_OPTION_WIDTH));
+        if (LastTouch_PlayTag != 0 && Touch_PlayTag == 0
+            && limeTouchScreenX[0] == -1.0f)
+            sel = 13;
+    }
     {                                   /* port: training */
         LastTouch_PlayTrain = Touch_PlayTrain;
         Touch_PlayTrain = DrawOptionAsButton(GameText(0xc2),
                                              FESlideOffset * PLAY_SLIDE_SPAN
                                                  + PLAY_OPTION_X,
-                                             PLAY_ROW0 + 5 * PLAY_ROW_PITCH,
+                                             PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
                                              PLAY_OPTION_SCALE,
                                              &mmfontcol[(LastTouch_PlayTrain + 1) * 4],
                                              FE_W(PLAY_OPTION_WIDTH));
@@ -10676,7 +10747,7 @@ void FE_Task_Play(void)
         Touch_PlayOnline = DrawOptionAsButton(PortOnlineTitle(),
                                               FESlideOffset * PLAY_SLIDE_SPAN
                                                   + PLAY_OPTION_X,
-                                              PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
+                                              PLAY_ROW0 + 7 * PLAY_ROW_PITCH,
                                               PLAY_OPTION_SCALE,
                                               &mmfontcol[(LastTouch_PlayOnline + 1) * 4],
                                               FE_W(PLAY_OPTION_WIDTH));
@@ -10694,7 +10765,14 @@ void FE_Task_Play(void)
 
         if (sel >= 1 && sel <= 5)
             PortPractice = 0;           /* port: see PortPractice */
-        if (sel == 11) {
+        if (sel > 0)
+            PortTag = sel == 13;        /* port: TAG TEAM, logic/port_tag.h */
+        if (sel == 13) {
+            PortPractice = 0;           /* port: 2 PLAYER, two fighters a side */
+            PortTagStage = 0;
+            GameMode = PLAY_MODE_TWOUP;
+            PushFETaskDeferred(PLAY_TASK_START);
+        } else if (sel == 11) {
             PortPractice = 1;           /* port: 2 PLAYER as training */
             GameMode = PLAY_MODE_TWOUP;
             PushFETaskDeferred(PLAY_TASK_START);

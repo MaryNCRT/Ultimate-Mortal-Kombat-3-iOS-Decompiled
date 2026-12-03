@@ -41,6 +41,7 @@
 
 #include <stdio.h>
 #include "mk3logic.h"
+#include "port_tag.h"                   /* port: TAG TEAM */
 
 /* Blood.c types the queue; GameCode.c declares the same global as `long *`.
  * The typed form is the right one and is repeated here rather than shared,
@@ -1626,6 +1627,7 @@ long mk3_update(const long *joy, void **out)
 
     MKEvent_Clear();
     RaiseTurboBars();
+    tag_tick(jb);                      /* port: TAG TEAM's HP+HK, port_tag.c */
     TranslateJoybits(jb);
     swscan();
     UnstackSwitches();

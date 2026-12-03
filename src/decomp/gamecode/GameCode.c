@@ -12,6 +12,9 @@
 #include <stdlib.h>   /* port: getenv */
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 #include <string.h>   /* memset, for clearSpriteListsAndEvents */
+#include "logic/port_tag.h"            /* port: TAG TEAM */
+void PortTagLoad(void);                 /* Players.c */
+void PortTagRoundStart(void);
 int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
@@ -8551,6 +8554,14 @@ long GameInit_LoadABit(long step)
 
     case 49:
         puts("########## TASK_GAME_INIT: 7.05");
+        if (PortTag && GameMode == 6) {
+            TEXTURE *PortFighterPortrait(long character);
+            int ts, tm;
+            PortTagLoad();              /* port: TAG TEAM's partners, Players.c */
+            for (ts = 0; ts < 2; ts++)  /* and the HUD's four portraits */
+                for (tm = 0; tm < 2; tm++)
+                    (void)PortFighterPortrait(PortTagTeam[ts][tm]);
+        }
         if (IsEndurance == 0)
             return 0;
         PreloadGameCharacters(EnduranceCharacters, 1);
@@ -10212,6 +10223,83 @@ int   sprintf(char *dst, const char *fmt, ...);
 
 static void RoundSummaryUpdate(void);
 
+/* Port, not in the binary: TAG TEAM's HUD (logic/port_tag.h), laid out as
+ * the arcade UMK3 TAG mod draws it: the point fighter's portrait at the
+ * screen's edge beside his plate; under the plate a dark blue bar the
+ * plate's width with a tick at its inner end (the team meter, empty); and
+ * under that the partner -- his portrait dimmed at the edge, his name in
+ * grey and his health as a thin teal line, over the red he can still heal
+ * back on the bench. */
+static void tag_fill(float edge, float dir, float x0, float x1, float y, float h,
+                     float r, float g, float b, float a)
+{
+    float xa = edge + dir * x0, xb = edge + dir * x1;
+    if (xb < xa) { float t = xa; xa = xb; xb = t; }
+    if (xb > xa)
+        limeFillRect(xa, y, xb - xa, h, r, g, b, a);
+}
+
+TEXTURE *PortFighterPortrait(long character);
+
+static void tag_portrait(long c, float edge, float dir, float y, float s, float lit)
+{
+    TEXTURE *t = PortFighterPortrait(c);
+    float w = 16.0f * s, h = 20.0f * s;
+    float x = dir > 0.0f ? edge + 1.0f * s : edge - 1.0f * s - w;
+    float tint[4];
+
+    int tw, th;
+    float u0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+
+    if (!t)
+        return;
+    /* cropped, never stretched: the middle of a wide picture, the top
+     * (the face) of a tall one -- the game's sheets and an HD pack's
+     * 1080x1080 alike */
+    lime_extra_texture_size(t, &tw, &th);
+    if (tw > 0 && th > 0) {
+        float box = w / h, pic = (float)tw / (float)th;
+        if (pic > box) {
+            u0 = (1.0f - box / pic) * 0.5f;
+            u1 = 1.0f - u0;
+        } else
+            v1 = pic / box;
+    }
+    tint[0] = tint[1] = tint[2] = lit;
+    tint[3] = 1.0f;
+    tag_fill(edge, dir, 0.5f * s, 17.5f * s, y - 0.5f * s, h + 1.0f * s, 0.0f, 0.0f, 0.0f, 0.8f);
+    limeDrawSprite(t, x, y, w, h, u0, 0.0f, u1 - u0, v1, tint);  /* origin, size */
+}
+
+static void DrawTagPartner(long p, float edge, float dir, float s)
+{
+    int m = tag_active((int)p) ^ 1;
+    long c = tag_char((int)p, m);
+    long in = tag_char((int)p, m ^ 1);
+    float hp = (float)tag_health((int)p, m) / TAG_FULL;
+    float red = (float)tag_red((int)p, m) / TAG_FULL;
+    static const float grey[4] = { 0.62f, 0.62f, 0.66f, 1.0f };
+    const float y = 54.0f * s;
+
+    if (c < 0 || c > 25)
+        return;
+
+    tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);
+    tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 0.45f : 0.2f);
+
+    /* the team meter: border, dark blue, the tick at the inner end */
+    tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 7.0f * s, 0.22f, 0.24f, 0.30f, 1.0f);
+    tag_fill(edge, dir, 19.0f * s, 208.0f * s, y + 1.0f * s, 5.0f * s, 0.05f, 0.08f, 0.33f, 1.0f);
+    tag_fill(edge, dir, 211.0f * s, 213.0f * s, y + 1.0f * s, 5.0f * s, 0.10f, 0.42f, 0.60f, 1.0f);
+
+    limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 26.0f * s, y + 8.5f * s,
+                 p ? 2 : 0, s * 0.7f, grey);
+    tag_fill(edge, dir, 26.0f * s, (26.0f + 86.0f * red) * s, y + 19.0f * s, 2.0f * s,
+             0.45f, 0.06f, 0.06f, 1.0f);
+    tag_fill(edge, dir, 26.0f * s, (26.0f + 86.0f * hp) * s, y + 19.0f * s, 2.0f * s,
+             0.12f, 0.50f, 0.62f, 1.0f);
+}
+
 /* One player's plate, bars and name. `p` is 0 or 1: player 2 measures every x
  * from `limeScreenWidth` and comes out with positive bar widths, which is the
  * only difference apart from the text alignment. */
@@ -10244,6 +10332,9 @@ static void DrawPlayerPlate(long p)
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
                  p ? 2 : 0, s, fontcol);
+
+    if (PortTag && GameMode == 6)
+        DrawTagPartner(p, edge, dir, s);    /* port: TAG TEAM */
 }
 
 /* One coin a round won, 32 apart. The one-round kode reads the other player's
@@ -10261,11 +10352,11 @@ static void DrawRoundWinCoins(long p)
 
     if (wins > 0)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 50.0f : 18.0f) * s,
-                       54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     if (wins > 1)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 82.0f : 50.0f) * s,
-                       54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     /* Port, not in the binary: a Best of 5 (runtime/online_rules.h) wins
      * more than two rounds -- the third coin and on, 32 apart as the first
@@ -10275,7 +10366,7 @@ static void DrawRoundWinCoins(long p)
         for (k = 2; k < wins && k < 5; k++)
             limeDrawSprite(CoinTPage,
                            edge + dir * ((p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
-                           54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                           (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
     }
 }
@@ -11025,6 +11116,8 @@ static void RoundSummaryUpdate(void)
     } else {
         ((signed char *)RoundParam)[0x18] = -1;
     }
+    if (PortTag && GameMode == 6)
+        PortTagRoundStart();            /* port: TAG TEAM, the point fighters in */
 
     /* The fourth argument is AIOn, not 1 -- see the header. */
     switch (AIOn) {

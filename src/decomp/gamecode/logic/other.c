@@ -26,6 +26,7 @@
  */
 
 #include "mk3logic.h"
+#include "port_tag.h"                   /* port: TAG TEAM */
 
 
 /* ------------------------------------------------------------------------
@@ -8194,6 +8195,11 @@ long t_is_endurance_possible(MK3THREAD *thread)
 
     obj->field5c = 0;
 
+    if (PortTag) {                      /* port: the loser's partner */
+        obj->field5c = (uint32_t)tag_ko_possible(obj->field48);
+        return mk3_unwind(thread);
+    }
+
     who = obj->field48;
     if ((int32_t)who <= 1) {
         const char *entry = Pp + who * PP_STRIDE;
@@ -8747,6 +8753,16 @@ long t_spawn_endurance_guy(MK3THREAD *thread)
 
     if (token != 0)
         return -3;
+
+    if (PortTag) {                      /* port: TAG TEAM, port_tag.c */
+        tag_ko_spawn(obj->field48);
+        *mk3_frame(thread, thread->frame + 1) = 0x1784;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_continue_fighting;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
 
     head = *(const int8_t *)(rp + 0x18);
     for (k = 0; k < 9; k++)                     /* pop the head */
@@ -11688,6 +11704,114 @@ long t_spawn_wingman(MK3THREAD *thread)
 
     *mk3_frame(thread, thread->frame + 1) = 0x171a;
     thread->frame = thread->frame + 1;                  /* push a level */
+    mk3_frame(thread, thread->frame)[1] =
+        (uint32_t)(uintptr_t)t_gravity_ani;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+
+/* --------------------------------------------------------------- t_tag_in
+ *
+ * **Port, not in the binary.** TAG TEAM's arrival (port_tag.h): the whole of
+ * `t_spawn_wingman` above with four differences.
+ *
+ *   - The fighter comes in with HIS OWN health, the bench's (port_tag.c),
+ *     not two full bars, and the turbo bar is left as the side had it.
+ *   - The slot keeps who drives it. `Endurance_ClearPlayer` clears the Pp
+ *     entry from 0x0c on, and with it 0x10's bit 0 -- the "a human drives
+ *     me" bit `t_local_reaction_exit` hands the fighter back to `plyrthread`
+ *     on. Endurance only ever swaps the CPU; a tag swaps people too, so the
+ *     word is put back (all but 0x40, the collapse bit).
+ *   - He comes in from his own side of the opponent -- the side the fighter
+ *     going out stood on -- where the wingman always lands behind.
+ *   - He has control after 6 frames of stance, not 128.
+ */
+long t_tag_in(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    uint32_t *g = (uint32_t *)G_BYTES;
+    uint32_t i, c, facing, vel, keep, hp;
+    int32_t x, mine, his;
+
+    if (token == 0x171a) {
+        obj->a10 = 6;
+        stance_setup(obj);
+        *mk3_frame(thread, thread->frame + 1) = 0x171f;
+        thread->fieldfc = 1;
+        return 1;
+    }
+
+    if (token == 0x171f) {
+        next_anirate(obj);
+        obj->a10 = obj->a10 - 1;
+        if (obj->a10 != 0) {
+            *mk3_frame(thread, thread->frame + 1) = 0x171f;
+            thread->fieldfc = 1;
+            return 1;
+        }
+
+        reset_proc_stack(thread);
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_local_reaction_exit;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token != 0)
+        return -3;
+
+    i = obj->field00->field08;
+    c = obj->field30;
+    hp = (uint32_t)tag_incoming((int)i);
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E(
+               (MK3OBJ *)(uintptr_t)obj->field00->him);
+    keep = obj->field00->field10 & ~0x40u;
+
+    Endurance_ClearPlayer(i);
+    obj->field00->field10 = keep;
+    set_noedge(obj);
+
+    g[(0x370 + i * 4) / 4] = hp;
+    g[(0x368 + i * 4) / 4] = hp;
+
+    MKEvent_Add(3, 0, (long)hp, i);
+    MKEvent_Add(3, 0xa, (long)c, i);
+
+    if (his <= mine) {                  /* he was right of the opponent */
+        x      = (int32_t)g[0x470 / 4] + 0x3c;
+        facing = 0x10;
+        vel    = 0xfffd8000u;           /* -2.5 */
+    } else {
+        x      = (int32_t)g[0x468 / 4] - 0x3c;
+        facing = 0;
+        vel    = 0x00028000u;           /* +2.5 */
+    }
+
+    obj->field1c = vel;
+    set_x_vel_player(obj);
+
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
+    obj->field08->field28 = facing;
+    obj->field08->field24 = c;
+
+    ground_ochar(obj);
+    tsound_func(obj, c + 0x28);         /* his name, as the wingman's */
+
+    obj->field00->field40 = (uint32_t)(int32_t)MK3_FIELD12_S(obj->field08);
+
+    obj->field40 = 0x1a;
+    get_char_ani(obj);
+
+    obj->field1c = 3;
+    obj->field34 = 0;
+    obj->field20 = 0xfff60000u;         /* -10.0 */
+    obj->a10     = 0xfff60000u + 0xa8000u;
+
+    *mk3_frame(thread, thread->frame + 1) = 0x171a;
+    thread->frame = thread->frame + 1;
     mk3_frame(thread, thread->frame)[1] =
         (uint32_t)(uintptr_t)t_gravity_ani;
     *mk3_frame(thread, thread->frame + 1) = 0;

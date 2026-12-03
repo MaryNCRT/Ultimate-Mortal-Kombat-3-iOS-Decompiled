@@ -1,0 +1,65 @@
+/*
+ * port_tag.h -- TAG TEAM, two fighters a side. **Port, not in the binary.**
+ *
+ * The design follows the arcade UMK3 TAG mod's (morphus56k.com, observed by
+ * playing it; none of its code is used -- it ships TMS34010 patches of the
+ * arcade program, which this project does not take from). What it is built
+ * on is the engine's own endurance swap, from the iOS binary:
+ *
+ *   - `t_spawn_wingman` (other.c) clears one fighter slot and jumps a new
+ *     character into it, announcing his name; `t_tag_in` is the same arrival
+ *     for a tag, with the incoming fighter's own health.
+ *   - `t_one_on_one` asks `t_is_endurance_possible` after every round and,
+ *     when it says yes, `t_spawn_endurance_guy` brings the next fighter in
+ *     and the round goes on. With tag on, "possible" is "the loser's
+ *     partner is still standing".
+ *   - event (3, 0xa) swaps the model drawn (Blood.c); with tag on it swaps
+ *     the side's own, both sides, instead of endurance's player two.
+ *
+ * Everything the fight changes lives here, in a state file of the logic, so
+ * a save state and the rollback keep it with the rest of the fight.
+ */
+#ifndef PORT_TAG_H
+#define PORT_TAG_H
+
+/* TAG TEAM is on (the PLAY menu's TAG TEAM, a 2 PLAYER fight) */
+extern int  PortTag;
+/* the select screen's step: 0 the point fighters, 1 their partners */
+extern int  PortTagStage;
+/* [side][0] the point fighter, [side][1] the partner */
+extern int  PortTagTeam[2][2];
+/* umk3.ini, the TAG TEAM settings: the bench heals red life (tag_regen=),
+ * the combined health decides a time-out (tag_time_team=) */
+extern int  PortTagRegen, PortTagTimeTeam;
+
+#define TAG_FULL  0xa6                  /* a full bar: recharge_bars' 166 */
+
+/* which member is in, 0 or 1 */
+int  tag_active(int side);
+/* a member's health, 0..TAG_FULL: the fighter in reads the engine's own bar */
+int  tag_health(int side, int member);
+/* the most a benched member heals to (the red part of his bar) */
+int  tag_red(int side, int member);
+/* t_tag_in: the health the member coming in brings, the bench's (the
+ * member is already the side's active one when his thread runs) */
+int  tag_incoming(int side);
+/* the character of a member */
+long tag_char(int side, int member);
+
+/* the start of every round: both point fighters in, both bars full */
+void tag_round_start(void);
+
+/* mk3.c mk3_update, before TranslateJoybits: HP+HK tags out (the two
+ * buttons are taken out of the word that frame), the bench heals */
+void tag_tick(long *joy);
+
+/* other.c: t_is_endurance_possible's answer with tag on, for the round
+ * `winner` won -- the loser's partner can come in; and the spawn */
+int  tag_ko_possible(unsigned winner);
+void tag_ko_spawn(unsigned winner);
+
+/* other.c: the arrival, on the fighter's own thread */
+struct MK3THREAD;
+long t_tag_in(struct MK3THREAD *thread);
+
+#endif

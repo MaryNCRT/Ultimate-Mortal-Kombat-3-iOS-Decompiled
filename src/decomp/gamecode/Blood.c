@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include <stdio.h>     /* port: the csound diagnostic */
 #include <stdlib.h>    /* port: getenv, the event diagnostic */
+#include "logic/port_tag.h"           /* port: TAG TEAM */
+void PortTagSetModel(int side, long c);  /* Players.c */
 
 /* `_GameEvents` — 0x00370e18.
  *
@@ -886,6 +888,13 @@ void AddNewGameEvents(void)
                 break;
 
             case 10:
+                if (PortTag) {
+                    /* port: TAG TEAM -- the side's own model, no blood
+                     * (logic/port_tag.h, Players.c) */
+                    PortTagSetModel((int)p, arg);
+                    DangerMessage[p & 1] = 0;
+                    break;
+                }
                 /* the endurance swap: bleed the old opponent out, load the next */
                 limeMatrixCopy((const float *)(Players + PLAYER_STRIDE
                                                + PLAYER_MATRIX), m);

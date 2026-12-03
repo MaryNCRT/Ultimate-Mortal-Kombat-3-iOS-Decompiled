@@ -58,6 +58,7 @@
  *   UMK3_ARCADE=<destiny,stage> with --fight: that rung of an Arcade ladder
  *   UMK3_PRACTICE=1            with --fight: as TRAINING, player two stands still
  *   UMK3_TWOUP=1               with --fight: two players on one PC, the clock running
+ *   UMK3_TAG=<p1b,p2b>         with --fight: TAG TEAM, these the two partners
  *   UMK3_FT="p1,p2,stage,n"    the FATALITY TRAINER's fight, finisher n of p1's
  *   UMK3_LOG_FT=1              its measuring, every change (distance, range, yes)
  *   UMK3_FT_FIRE=<t,t,...>     its ONE-BUTTON at those ticks (with UMK3_FT)
@@ -4966,6 +4967,26 @@ int main(int argc, char **argv)
                  * for testing an online fight's rules (UMK3_RULES) alone */
                 else if (getenv("UMK3_TWOUP"))
                     GameMode = 6;
+                /* UMK3_TAG="p1-partner,p2-partner": TAG TEAM, the two
+                 * --fight fighters on point (logic/port_tag.h) */
+                {
+                    extern int PortTag;
+                    extern int PortTagTeam[2][2];
+                    const char *t = getenv("UMK3_TAG");
+                    PortTag = 0;
+                    if (t && strchr(t, ',')) {
+                        char a1[32];
+                        snprintf(a1, sizeof a1, "%.*s", (int)(strchr(t, ',') - t), t);
+                        PortTagTeam[0][0] = g_fight_p1;
+                        PortTagTeam[1][0] = g_fight_p2;
+                        PortTagTeam[0][1] = fighter_id(a1);
+                        PortTagTeam[1][1] = fighter_id(strchr(t, ',') + 1);
+                        if (PortTagTeam[0][1] >= 0 && PortTagTeam[1][1] >= 0) {
+                            GameMode = 6;
+                            PortTag = 1;
+                        }
+                    }
+                }
                 /* UMK3_VS_SCREEN=1: the local versus' VERSUS screen
                  * first (FrontEnd.c PortVsGate), a capture aid */
                 if (getenv("UMK3_VS_SCREEN") && GameMode == 6) {

@@ -1,0 +1,221 @@
+/*
+ * port_tag.c -- TAG TEAM's fight state. **Port, not in the binary.** See
+ * port_tag.h for what it is built on.
+ *
+ * The fighter who is in keeps his health where the engine keeps it, in G's
+ * bar (G+0x368, one word a side -- named by `recharge_bars`). The one on the
+ * bench keeps his here, with the most he can heal back to: the "red" part of
+ * his bar, half of what he lost the last time he went out.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include "mk3logic.h"
+#include "port_tag.h"
+
+int  PortTag;
+int  PortTagStage;
+int  PortTagTeam[2][2] = { { -1, -1 }, { -1, -1 } };
+int  PortTagRegen = 1;
+int  PortTagTimeTeam = 1;
+
+void StartProcAt(MK3OBJ *obj, MK3THREADFUNC func);
+long am_i_airborn(MK3OBJ *obj);
+long plyrthread(MK3THREAD *thread);
+
+static int g_active[2];                 /* which member is in */
+static int g_hp[2][2];                  /* the bench's health */
+static int g_red[2][2];                 /* and what it heals back to */
+static int g_cool[2];                   /* frames before the next tag */
+static long g_prev[2];                  /* last frame's word, for the edge */
+
+#define TAG_COOLDOWN   45               /* frames between two tags a side */
+#define TAG_HEAL_EVERY 6                /* a point of red life per 6 frames */
+#define JOY_HP         0x010u           /* GetReal6ButtonJoyBits' buttons[0] */
+#define JOY_HK         0x080u           /* and buttons[3] */
+
+/* a test aid: UMK3_LOG_TAG=1, every HP+HK and why it did or did not tag */
+static int tag_log(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("UMK3_LOG_TAG") != NULL;
+    return on;
+}
+
+static uint32_t *bar(int side)
+{
+    return (uint32_t *)(G_BYTES + 0x368) + side;
+}
+
+int tag_active(int side)
+{
+    return g_active[side & 1];
+}
+
+int tag_health(int side, int member)
+{
+    side &= 1;
+    member &= 1;
+    if (member == g_active[side])
+        return (int)*bar(side);
+    return g_hp[side][member];
+}
+
+int tag_red(int side, int member)
+{
+    side &= 1;
+    member &= 1;
+    if (member == g_active[side])
+        return (int)*bar(side);
+    return g_red[side][member];
+}
+
+int tag_incoming(int side)
+{
+    return g_hp[side & 1][g_active[side & 1]];
+}
+
+long tag_char(int side, int member)
+{
+    return PortTagTeam[side & 1][member & 1];
+}
+
+void tag_round_start(void)
+{
+    int s, m;
+
+    for (s = 0; s < 2; s++) {
+        g_active[s] = 0;
+        g_cool[s] = 0;
+        g_prev[s] = 0;
+        for (m = 0; m < 2; m++) {
+            g_hp[s][m] = TAG_FULL;
+            g_red[s][m] = TAG_FULL;
+        }
+    }
+}
+
+/* The member going out: what he has now, and half of what he lost since
+ * his red ceiling is his to heal back on the bench. */
+static void bench(int side)
+{
+    int a = g_active[side];
+    int hp = (int)*bar(side);
+    int red = g_red[side][a];
+
+    if (hp > TAG_FULL)
+        hp = TAG_FULL;
+    if (red < hp)
+        red = hp;
+    g_hp[side][a] = hp;
+    g_red[side][a] = hp > 0 ? hp + (red - hp) / 2 : 0;
+}
+
+static void bring_in(int side)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE);
+
+    g_active[side] ^= 1;
+    g_cool[side] = TAG_COOLDOWN;
+    StartProcAt(obj, (MK3THREADFUNC)t_tag_in);
+    /* read by t_tag_in when the thread first runs, as t_spawn_wingman
+     * reads what t_spawn_endurance_guy leaves there */
+    *(uint32_t *)(void *)((char *)obj + 0x30) =
+        (uint32_t)PortTagTeam[side][g_active[side]];
+}
+
+/* A tag is taken from a fighter standing or walking in the round -- the
+ * two states `plyrthread` parks in between frames (0x408 the stance read,
+ * 0x46d the walk loop) -- never mid-move, in the air or hit. */
+static int can_tag(int side)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE);
+    MK3THREAD *t = obj->thread;
+    uint32_t token;
+
+    if (*(const uint16_t *)(const void *)(G_BYTES + 0x44e) == 0)
+        return 0;                       /* the round has not started */
+    if (g_cool[side] || g_hp[side][g_active[side] ^ 1] <= 0)
+        return 0;
+    if ((int)*bar(side) <= 0 || (int)*bar(side ^ 1) <= 0)
+        return 0;
+    if (t == NULL || mk3_frame(t, t->frame)[1] != (uint32_t)(uintptr_t)plyrthread)
+        return 0;
+    token = *mk3_frame(t, t->frame + 1);
+    if (token != 0x408 && token != 0x46d)
+        return 0;
+    return am_i_airborn(obj) == 0;
+}
+
+void tag_tick(long *joy)
+{
+    int s;
+
+    if (tag_log()) {
+        static int last = -1;
+        if (last != PortTag)
+            printf("tag: PortTag %d\n", PortTag);
+        last = PortTag;
+    }
+    if (!PortTag)
+        return;
+
+    for (s = 0; s < 2; s++) {
+        int b = g_active[s] ^ 1;
+        long w = joy[s];
+        int both, was;
+
+        if (PortTagRegen && g_hp[s][b] > 0 && g_hp[s][b] < g_red[s][b]
+            && *(const uint32_t *)(const void *)(G_BYTES + 0xa8) % TAG_HEAL_EVERY == 0)
+            g_hp[s][b]++;
+        if (g_cool[s] > 0)
+            g_cool[s]--;
+
+        if (tag_log() && (w & 0x3f0) != (g_prev[s] & 0x3f0))
+            printf("tag: side %d word 0x%lx\n", s, (unsigned long)w);
+        if (w & 0x400)                  /* a special-move request: not ours */
+            continue;
+        both = (w & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK);
+        was = (g_prev[s] & (JOY_HP | JOY_HK)) == (JOY_HP | JOY_HK);
+        g_prev[s] = w;
+        if (both && !was && tag_log()) {
+            MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + s * PLYR_STRIDE);
+            MK3THREAD *t = o->thread;
+            printf("tag: side %d HP+HK, clock %u, bars %d/%d, bench %d, cool %d, "
+                   "top %s token 0x%x, air %ld\n", s,
+                   (unsigned)*(const uint16_t *)(const void *)(G_BYTES + 0x44e),
+                   (int)*bar(s), (int)*bar(s ^ 1), g_hp[s][b], g_cool[s],
+                   t && mk3_frame(t, t->frame)[1] == (uint32_t)(uintptr_t)plyrthread
+                       ? "plyrthread" : "other",
+                   t ? (unsigned)*mk3_frame(t, t->frame + 1) : 0u, am_i_airborn(o));
+        }
+        if (!both || was || !can_tag(s))
+            continue;
+
+        joy[s] &= ~(long)(JOY_HP | JOY_HK);
+        bench(s);
+        bring_in(s);
+    }
+}
+
+int tag_ko_possible(unsigned winner)
+{
+    int loser;
+
+    if (!PortTag || winner > 1)
+        return 0;
+    loser = (int)(winner ^ 1);
+    if ((int)*bar(loser) > 0)
+        return 0;                       /* a time-out, not a knock-out */
+    return g_hp[loser][g_active[loser] ^ 1] > 0;
+}
+
+void tag_ko_spawn(unsigned winner)
+{
+    int loser = (int)(winner ^ 1) & 1;
+
+    g_hp[loser][g_active[loser]] = 0;
+    g_red[loser][g_active[loser]] = 0;
+    bring_in(loser);
+}
