@@ -10,6 +10,39 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **TAG TEAM** (a new fight mode; PLAY > TAG TEAM, under 2 PLAYER). The
+  design follows the arcade mod UMK3 TAG, watched in MAME; none of its code
+  is used. It is built on the game's own endurance mechanism.
+  [research/TAG-TEAM.md](research/TAG-TEAM.md). Not yet played by Mary.
+  - **Teams:** each side picks two. The select screen shows both of each
+    team, and so does the VS screen.
+  - **Tag:** HP+HK, or the CHANGE key (`Y`, `L3`). The fighter going out
+    backflips away; the partner flips in from off the stage with a jump
+    kick.
+  - **Assist:** LP+LK, or the ASSIST key (`G`, `R3`). The partner flips in,
+    does his own special (the stick picks which), and flips out.
+  - **Kombo Breaker:** Toward + Block while being hit, once a round.
+  - **Team Fatal Blow:** Block + LP+LK at low health, once a match.
+  - **Rounds:** a round ends when both fighters of a team are down. After a
+    knock-out the partner comes in and the clock goes on.
+  - **Bench and time-out:** the bench heals red life. A time-out goes to the
+    healthier team.
+  - **CPU:** it tags and calls assists.
+  - **HUD:** laid out as the mod's, with the point fighter's portrait, the
+    team meter, and the partner's portrait, name and health. HD packs'
+    portraits are used and are cropped, not stretched.
+  - **Settings:** two rows in SETTINGS > GAME (`tag_regen=`,
+    `tag_time_team=`). The CHANGE and ASSIST keys are in CONTROLS, for both
+    players.
+- **The select grid:**
+  - **Human Smoke** has a cell of his own, under Kitana, so Smoke's cell no
+    longer needs holding.
+  - **Noob Saibot** (`noob_saibot=1`) sits under Scorpion, and now shows on
+    the select screen when picked.
+  - **Human Smoke's portrait:** an HD pack's, else the ESSENTIALS mod's
+    (1.1, on the Mod Hub), else the player's own
+    `aditional textures/smoke.png`.
+
 ## 0.7.1 beta (2026-11-26)
 
 - **The light no longer changes as a fight starts** (seen fixed by Mary):

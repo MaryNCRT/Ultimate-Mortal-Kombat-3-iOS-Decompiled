@@ -183,6 +183,15 @@ rules that go with it.
   textures (launcher).
 - **Discord Rich Presence** ([DISCORD-PRESENCE.md](DISCORD-PRESENCE.md)):
   joining a lobby from a friend's Join and Linux not tried.
+- **TAG TEAM** (2026-12-03, [research/TAG-TEAM.md](research/TAG-TEAM.md)):
+  built; waits for Mary's play and an online match. Next asked by Mary:
+  **SIMUL**, four fighters on screen at once, each with his own bar. The
+  engine is wired to two fighters (targets, bars, camera, rules), but TAG
+  TEAM's clones show that a third fighter can be drawn and animated (the
+  renderer's TAG TEAM fixes, gravity and x velocity for clones). The test
+  aids are `UMK3_TAG="p1b,p2b"` with `--fight`, `UMK3_TAG_SELECT=1` with
+  `UMK3_SCREENS="150:character_select"`, and `UMK3_LOG_TAG=1` /
+  `UMK3_LOG_RLP=1`.
 - **Mary's roadmap (2026-11-07)**: (1) the ONLINE menu's Deception /
   Armageddon finish; (2) the launcher's renewal in UMK3 Xbox 360's identity;
   (3) ONLINE infrastructure (lobbies done; matchmaking, quick match,
