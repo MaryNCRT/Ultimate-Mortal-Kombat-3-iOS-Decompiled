@@ -30,12 +30,22 @@ static int g_cool[2];                   /* frames before the next tag */
 static long g_prev[2];                  /* last frame's word, for the edge */
 static int g_acool[2];                  /* frames before the next assist */
 static int g_aslot[2] = { -1, -1 };     /* the assist's object slot */
+static int g_awhich[2];                 /* and which special */
+static int g_breaker[2];                /* KOMBO BREAKER used this round */
+static int g_hurt[2];                   /* frames since the bar last fell */
+static int g_lastbar[2];
+static uint32_t g_clock[2];             /* the clock's digits, high and low */
+static int g_clock_resume;              /* a knock-out's partner came in */
 MK3THREAD *NewThread(void *owner, MK3THREADFUNC func);
 
 #define TAG_COOLDOWN   45               /* frames between two tags a side */
 #define ASSIST_COOLDOWN 240             /* and between two assists */
 #define JOY_LP         0x020u           /* buttons[1] */
 #define JOY_LK         0x100u           /* buttons[4] */
+#define JOY_BL         0x040u           /* buttons[2] */
+#define JOY_TOWARD     0x800u           /* GetReal6ButtonJoyBits */
+#define JOY_AWAY       0x1000u
+#define BREAKER_WINDOW 30               /* frames after a hit that count */
 #define TAG_HEAL_EVERY 6                /* a point of red life per 6 frames */
 #define JOY_HP         0x010u           /* GetReal6ButtonJoyBits' buttons[0] */
 #define JOY_HK         0x080u           /* and buttons[3] */
@@ -47,6 +57,23 @@ static int tag_log(void)
     if (on < 0)
         on = getenv("UMK3_LOG_TAG") != NULL;
     return on;
+}
+
+/* toward / away the opponent from the stick's left and right (1 up, 2
+ * down, 4 left, 8 right), by where the two stand -- the word's own 0x800
+ * and 0x1000 are not there with every layout */
+static int toward(int side, long w)
+{
+    int mine = (int)(int16_t)MK3_FIELD0E(((MK3OBJ *)(void *)(GrObj + side * GROBJ_STRIDE)));
+    int his  = (int)(int16_t)MK3_FIELD0E(((MK3OBJ *)(void *)(GrObj + (side ^ 1) * GROBJ_STRIDE)));
+    return his >= mine ? (w & 8) != 0 : (w & 4) != 0;
+}
+
+static int away(int side, long w)
+{
+    int mine = (int)(int16_t)MK3_FIELD0E(((MK3OBJ *)(void *)(GrObj + side * GROBJ_STRIDE)));
+    int his  = (int)(int16_t)MK3_FIELD0E(((MK3OBJ *)(void *)(GrObj + (side ^ 1) * GROBJ_STRIDE)));
+    return his >= mine ? (w & 4) != 0 : (w & 8) != 0;
 }
 
 static uint32_t *bar(int side)
@@ -75,6 +102,34 @@ int tag_red(int side, int member)
     if (member == g_active[side])
         return (int)*bar(side);
     return g_red[side][member];
+}
+
+int tag_assist_which(int side)
+{
+    return g_awhich[side & 1];
+}
+
+int tag_take_clock(uint32_t *hi, uint32_t *lo)
+{
+    if (!PortTag || !g_clock_resume)
+        return 0;
+    g_clock_resume = 0;
+    if (g_clock[0] + g_clock[1] == 0 || g_clock[0] * 10 + g_clock[1] >= 99)
+        return 0;
+    *hi = g_clock[0];
+    *lo = g_clock[1];
+    return 1;
+}
+
+int tag_timeout_winner(void)
+{
+    int t0, t1;
+
+    if (!PortTag || !PortTagTimeTeam)
+        return -1;
+    t0 = tag_health(0, 0) + tag_health(0, 1);
+    t1 = tag_health(1, 0) + tag_health(1, 1);
+    return t0 > t1 ? 0 : t1 > t0 ? 1 : -1;
 }
 
 int tag_assist_slot(int side)
@@ -106,6 +161,9 @@ void tag_round_start(void)
         g_cool[s] = 0;
         g_acool[s] = 0;
         g_aslot[s] = -1;
+        g_breaker[s] = 0;
+        g_hurt[s] = 1000;
+        g_lastbar[s] = TAG_FULL;
         g_prev[s] = 0;
         for (m = 0; m < 2; m++) {
             g_hp[s][m] = TAG_FULL;
@@ -166,6 +224,23 @@ static int can_tag(int side)
     return am_i_airborn(obj) == 0;
 }
 
+/* KOMBO BREAKER's own test: in the round, both still standing, the
+ * partner too, and the fighter NOT free (that is a plain tag) */
+long plyrthread(MK3THREAD *thread);
+static int breaker_ok(int side)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE);
+    MK3THREAD *t = obj->thread;
+
+    if (*(const uint16_t *)(const void *)(G_BYTES + 0x44e) == 0)
+        return 0;
+    if (g_hp[side][g_active[side] ^ 1] <= 0)
+        return 0;
+    if ((int)*bar(side) <= 0 || (int)*bar(side ^ 1) <= 0)
+        return 0;
+    return t != NULL && mk3_frame(t, t->frame)[1] != (uint32_t)(uintptr_t)plyrthread;
+}
+
 /* The ASSIST: LP+LK pressed together, or the ASSIST key (PORT_JOY_ASSIST),
  * from a fighter standing or walking, with his partner still standing and
  * no assist in the last ASSIST_COOLDOWN frames. The partner comes in as a
@@ -187,6 +262,8 @@ static void assist_tick(long *joy, int s, long prev)
     clone = (MK3OBJ *)th->proc;
     th->pid = PORT_ASSIST_PID + (uint32_t)s;
     g_aslot[s] = (int)th->player;
+    /* the stick picks the special: toward or none, away, up, down */
+    g_awhich[s] = (joy[s] & 1) ? 2 : (joy[s] & 2) ? 3 : away(s, joy[s]) ? 1 : 0;
     *(uint32_t *)(void *)((char *)clone + 0x30) =
         (uint32_t)PortTagTeam[s][g_active[s] ^ 1];
     joy[s] &= ~(long)(JOY_LP | JOY_LK);
@@ -220,6 +297,34 @@ void tag_tick(long *joy)
             g_cool[s]--;
         if (g_acool[s] > 0)
             g_acool[s]--;
+
+        /* the clock, while it runs, for after a knock-out (t_clock3) */
+        if (*(const uint16_t *)(const void *)(G_BYTES + 0x460)
+            + *(const uint16_t *)(const void *)(G_BYTES + 0x45e) != 0) {
+            g_clock[0] = *(const uint16_t *)(const void *)(G_BYTES + 0x460);
+            g_clock[1] = *(const uint16_t *)(const void *)(G_BYTES + 0x45e);
+        }
+
+        /* KOMBO BREAKER: toward + block, pressed while being hit (the bar
+         * fell in the last BREAKER_WINDOW frames and he is not standing
+         * free), once a round: the partner cuts in */
+        if ((int)*bar(s) < g_lastbar[s])
+            g_hurt[s] = 0;
+        else if (g_hurt[s] < 1000)
+            g_hurt[s]++;
+        g_lastbar[s] = (int)*bar(s);
+        if (!g_breaker[s] && g_hurt[s] < BREAKER_WINDOW && !(w & 0x400)
+            && (w & JOY_BL) && toward(s, w)
+            && !(g_prev[s] & JOY_BL) && breaker_ok(s)) {
+            g_breaker[s] = 1;
+            g_prev[s] = w;
+            joy[s] &= ~(long)JOY_BL;
+            if (tag_log())
+                printf("tag: side %d kombo breaker\n", s);
+            bench(s);
+            bring_in(s);
+            continue;
+        }
 
         if (tag_log() && (w & 0x3f0) != (g_prev[s] & 0x3f0))
             printf("tag: side %d word 0x%lx\n", s, (unsigned long)w);
@@ -269,6 +374,8 @@ int tag_ko_possible(unsigned winner)
 void tag_ko_spawn(unsigned winner)
 {
     int loser = (int)(winner ^ 1) & 1;
+
+    g_clock_resume = 1;                 /* the clock goes on (t_clock3) */
 
     g_hp[loser][g_active[loser]] = 0;
     g_red[loser][g_active[loser]] = 0;

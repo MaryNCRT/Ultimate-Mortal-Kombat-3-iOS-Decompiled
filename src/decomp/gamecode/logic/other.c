@@ -5999,6 +5999,15 @@ long t_results_of_round(MK3THREAD *thread)
     case 2:  next = (MK3THREADFUNC)t_its_a_tie;     break;
     default: next = (MK3THREADFUNC)t_clock_ran_out; break;
     }
+    /* Port, not in the binary: TAG TEAM, a time-out goes to the team with
+     * more health between its two (port_tag.c, tag_time_team=) */
+    if (obj->field48 > 2) {
+        int t = tag_timeout_winner();
+        if (t == 0)
+            next = (MK3THREADFUNC)t_player_1_won;
+        else if (t == 1)
+            next = (MK3THREADFUNC)t_player_2_won;
+    }
 
     mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)next;
     *mk3_frame(thread, thread->frame + 1) = 0;
@@ -6838,6 +6847,16 @@ long t_clock3(MK3THREAD *thread)
                 left = 0;
             obj->field48 = (uint32_t)(left / 10);
             obj->a10 = (uint32_t)(left % 10);
+        }
+    }
+
+    /* Port, not in the binary: TAG TEAM -- after a knock-out's partner
+     * comes in the round goes on, and so does its clock (port_tag.c) */
+    {
+        uint32_t hi, lo;
+        if (tag_take_clock(&hi, &lo)) {
+            obj->field48 = hi;
+            obj->a10 = lo;
         }
     }
 
@@ -11908,7 +11927,9 @@ long t_tag_assist(MK3THREAD *thread)
     stance_setup(obj);
 
     port_special_peek = 1;
-    DoASpecial(obj, 0);
+    DoASpecial(obj, (uint32_t)tag_assist_which((int)obj->field00->field08));
+    if (port_special_out == 0)          /* he has none there: his first */
+        DoASpecial(obj, 0);
     port_special_peek = 0;
     if (port_special_out == 0) {
         obj->field08->field2c = 0xffffffffu;

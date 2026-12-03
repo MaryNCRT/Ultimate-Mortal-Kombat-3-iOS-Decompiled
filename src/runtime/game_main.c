@@ -1278,6 +1278,14 @@ static void read_config(const char *dir)
             extern int port_corner_buttons;
             port_corner_buttons = atoi(v) != 0;
         }
+        else if (strcmp(line, "tag_regen") == 0) {     /* logic/port_tag.c */
+            extern int PortTagRegen;
+            PortTagRegen = atoi(v) != 0;
+        }
+        else if (strcmp(line, "tag_time_team") == 0) {
+            extern int PortTagTimeTeam;
+            PortTagTimeTeam = atoi(v) != 0;
+        }
         else if (strcmp(line, "noob_saibot") == 0) {   /* FrontEnd.c */
             extern int port_noob_saibot;
             port_noob_saibot = atoi(v) == 1;

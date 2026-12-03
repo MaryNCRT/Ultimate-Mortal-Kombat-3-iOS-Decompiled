@@ -79,6 +79,15 @@ long t_tag_assist(struct MK3THREAD *thread);
  * renderer starts its spear there); and its end (other.c) */
 int  tag_assist_slot(int side);
 void tag_assist_end(int side);
+/* which special the assist does: DoASpecial's `which`, from the stick
+ * when it was called -- toward or none 0, away 1, up 2, down 3 */
+int  tag_assist_which(int side);
+/* other.c t_clock3: after a knock-out's partner comes in, the clock goes
+ * on from where it was, not from 99 (1 once, with the two digits) */
+int  tag_take_clock(uint32_t *hi, uint32_t *lo);
+/* other.c t_results_of_round, a time-out: the team with more health
+ * between its two wins (tag_time_team=): 0 or 1, -1 to leave it */
+int  tag_timeout_winner(void);
 /* moves.c: DoASpecial asked for its routine alone */
 extern int port_special_peek;
 

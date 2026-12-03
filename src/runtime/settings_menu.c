@@ -127,6 +127,7 @@ enum {
     R_AODBG,                            /* and its debug views (rgl_ao_debug) */
     R_PALT, R_PGRAD,                    /* the outfit; the gradient picker */
     R_NOOB,                             /* NOOB SAIBOT ON THE ROSTER (FrontEnd.c) */
+    R_TAGREGEN, R_TAGTIME,              /* TAG TEAM (logic/port_tag.c) */
     R_CORNER,                           /* the fight's INFO and PAUSE buttons (GameCode.c) */
     R_CLICKS,                           /* AUDIO: the menus' click sound (lime_menu.c) */
     R_SLIDE,                            /* KOMBO SLIDE (mkreact.c t_ccp3) */
@@ -731,6 +732,8 @@ static void key_row(int code)
         add(R_KEY, code, tx("LISTA DE MOVIMIENTOS", "MOVES LIST"), "%s", k);
 }
 
+extern int PortTagRegen, PortTagTimeTeam;   /* logic/port_tag.c, TAG TEAM */
+
 static void build(void)
 {
     char v[64];
@@ -934,6 +937,12 @@ static void build(void)
         add(R_SLIDE, 0, tx("DESLIZAMIENTO EN KOMBOS", "KOMBO SLIDE"), "< %s >",
             port_kombo_slide ? tx("EL ORIGINAL", "THE ORIGINAL'S") : tx("NO", "OFF"));
         add(R_HEAD, 0, tx("  SOLO OFFLINE: NUNCA EN EL ONLINE", "  OFFLINE ONLY: NEVER ONLINE"), "");
+        head("TAG TEAM");
+        add(R_TAGREGEN, 0, tx("RECUPERAR VIDA EN EL BANQUILLO", "BENCH HEALS RED LIFE"), "< %s >",
+            PortTagRegen ? tx("SI", "ON") : tx("NO", "OFF"));
+        add(R_TAGTIME, 0, tx("TIEMPO AGOTADO: GANA", "TIME-OUT GOES TO"), "< %s >",
+            PortTagTimeTeam ? tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM")
+                            : tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
         g_rows[g_n - 1].en = 0;
         break;
     }
@@ -1048,11 +1057,13 @@ pad:
     add(R_QUIT, 0, tx("SALIR DEL JUEGO", "QUIT THE GAME"), "");
 }
 
+extern int PortTagRegen, PortTagTimeTeam;   /* logic/port_tag.c, TAG TEAM */
+
 static int has_value(int kind)
 {
     switch (kind) {
     case R_DISPLAY: case R_MONITOR: case R_RES: case R_RRES: case R_AA: case R_TEXQ:
-    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
+    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
     case R_GQ: case R_CONTACT: case R_RTX: case R_BLOOM: case R_TONEMAP: case R_DLSS5: case R_DLSS5_STAGE: case R_DLSS5_FIGHT: case R_DLSS5_PRESET: case R_DLSS5_NR: case R_DLSS5_SCALE:
     case R_RTSHADOW: case R_AO: case R_AODBG: case R_DEVICE: case R_PICON: case R_PCOLOR: case R_PSHADE: case R_PCOLOR2:
     case R_PICONS:
@@ -1325,6 +1336,14 @@ static void change(int kind, int d)
         return;
     case R_NOOB:                        /* at the next select screen */
         port_noob_saibot = !port_noob_saibot;
+        g_dirty = 1;
+        return;
+    case R_TAGREGEN:                    /* TAG TEAM, at once */
+        PortTagRegen = !PortTagRegen;
+        g_dirty = 1;
+        return;
+    case R_TAGTIME:
+        PortTagTimeTeam = !PortTagTimeTeam;
         g_dirty = 1;
         return;
     case R_CORNER:                      /* at once (GameCode.c DrawHUD) */
@@ -1601,6 +1620,18 @@ static int drop_fill(int kind)
         snprintf(L[1], 48, "%s", tx("ACTIVADO", "ON"));
         n = 2;
         g_drop_cur = port_noob_saibot ? 1 : 0;
+        break;
+    case R_TAGREGEN:
+        snprintf(L[0], 48, "%s", tx("NO", "OFF"));
+        snprintf(L[1], 48, "%s", tx("SI", "ON"));
+        n = 2;
+        g_drop_cur = PortTagRegen ? 1 : 0;
+        break;
+    case R_TAGTIME:
+        snprintf(L[0], 48, "%s", tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
+        snprintf(L[1], 48, "%s", tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM"));
+        n = 2;
+        g_drop_cur = PortTagTimeTeam ? 1 : 0;
         break;
     case R_CORNER:
         snprintf(L[0], 48, "%s", tx("OCULTOS", "HIDDEN"));
@@ -2665,6 +2696,8 @@ static void save_ini(void)
                         : port_renderer() == RGL_D3D12 ? "d3d12" : "opengl");
     put("smooth_anims", "%d", port_smooth_anims);
     put("noob_saibot", "%d", port_noob_saibot);
+    put("tag_regen", "%d", PortTagRegen);
+    put("tag_time_team", "%d", PortTagTimeTeam);
     put("corner_buttons", "%d", port_corner_buttons);
     put("menu_clicks", "%d", port_menu_clicks);
     put("kombo_slide", "%d", port_kombo_slide);
