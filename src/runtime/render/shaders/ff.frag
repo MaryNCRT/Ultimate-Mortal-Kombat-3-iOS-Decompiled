@@ -143,6 +143,7 @@ struct Light { vec4 pos; vec4 col; vec4 dir; vec4 cone; };
 layout(std140, set = 0, binding = 2) uniform Lights {
     vec4 eye; vec4 sky; vec4 ground;
     vec4 aoproj; vec4 aoparm; vec4 aovp; vec4 aoparm2; vec4 aodbg;
+    vec4 rt;                            // RTX's (ff.hlsl): unused here
     ivec4 count; Light l[16];
 } lb;
 

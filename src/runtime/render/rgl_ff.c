@@ -2508,6 +2508,12 @@ static int hold_clear(const rgl_rect *sc, int color, const float rgba[4], int de
 int   rgl_ao = 2, rgl_ao_samples = 16, rgl_ao_blur = 1;
 float rgl_ao_radius = 0.6f, rgl_ao_intensity = 1.5f, rgl_ao_bias = 0.03f;   /* radius: world units */
 int   rgl_contact_shadows;             /* CONTACT SHADOWS (rgl.h), 0 off */
+int   rgl_rt;                          /* RTX (rgl.h), 0 off */
+
+int rgl_rt_available(void)
+{
+    return B && B->rt_ok && B->rt_scene && B->rt_ok();
+}
 float rgl_ao_floor = 0.40f, rgl_ao_scale = 0.5f;   /* Mary: a drop in fps, and hardly seen */
 int   rgl_ao_debug;                     /* the debug views (rgl.h) */
 
@@ -2597,6 +2603,13 @@ static void ao_block(rgl_light_block *b)
     b->aoparm2[2] = (float)rgl_ao_blur;
     b->aoparm2[3] = AO.have && rgl_ao && rgl_shadows && B && B->screen_map ? 1.0f : 0.0f;
     b->aodbg[0] = (float)rgl_ao_debug;
+    /* RTX: the way to the map's light in the world, for the traced
+     * shadows (ff.hlsl rt_light); w says they are on. The backend draws
+     * with them only once this frame's scene is built (rt_scene) */
+    b->rt[0] = SH.sun[0];
+    b->rt[1] = SH.sun[1];
+    b->rt[2] = SH.sun[2];
+    b->rt[3] = rgl_rt && rgl_shadows && SH.valid && rgl_rt_available() ? 1.0f : 0.0f;
     /* CONTACT SHADOWS: the way to the shadow map's light in the camera's
      * space as the shaders' view_at has it (x right, y up, z ahead), so the
      * scene can march towards it through the occlusion's distances; 0 off */
@@ -2976,6 +2989,12 @@ static void scene_flush(void)
                    g_sh_why == 0 ? "map" : g_sh_why == 1 ? "none: no caster"
                    : g_sh_why == 2 ? "none: no fighter" : "none: size", g_nheld, SH.scene);
         last = g_sh_why;
+    }
+    /* RTX: the casters' triangles, as the map was drawn from them, are the
+     * scene the receivers below trace their shadows against */
+    if (B->rt_scene) {
+        int on = rgl_rt && rgl_shadows && SH.valid && rgl_rt_available();
+        B->rt_scene(on ? SH.w : NULL, on ? SH.nw / 4 : 0);
     }
     ao_passes();                        /* AMBIENT OCCLUSION: before the draws (and
                                          * while the casters' triangles are held) */

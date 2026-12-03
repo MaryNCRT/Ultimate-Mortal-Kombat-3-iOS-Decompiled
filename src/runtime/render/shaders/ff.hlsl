@@ -150,7 +150,7 @@ float specular(float3 col, bool fighter)
 // face's from the screen derivatives, turned to the camera.
 struct Light { float4 pos; float4 col; float4 dir; float4 cone; };
 cbuffer Lights : register(b1) { float4 lb_eye; float4 lb_sky; float4 lb_ground;
-    float4 lb_aoproj; float4 lb_aoparm; float4 lb_aovp; float4 lb_aoparm2; float4 lb_aodbg; int4 lb_count; Light lb_l[16]; };
+    float4 lb_aoproj; float4 lb_aoparm; float4 lb_aovp; float4 lb_aoparm2; float4 lb_aodbg; float4 lb_rt; int4 lb_count; Light lb_l[16]; };
 
 // DYNAMIC LIGHTS' shadows (rgl_ff.c point_shadows): a point light's six
 // cube faces, each a tile of patlas -- three across, two rows a light --
@@ -411,6 +411,54 @@ float ao_at(float2 fc, bool fighter)
     return ws > 1e-4 ? dot(wt, float4(a00.r, a10.r, a01.r, a11.r)) / ws : 1.0;
 }
 
+#ifdef RT
+// RAY-TRACED SHADOWS (RTX; rgl_ff.c, rgl_d3d12.c dx_rt_scene), compiled
+// only into the DXIL variant (build.py, -D RT). The scene the shadow map is
+// drawn from -- the fighters and the stage about them, world triangles --
+// is an acceleration structure each frame, an instance per caster: the
+// stage's id 0, mask bit 0; fighter k's bit 1 + (k - 1) % 7. From the
+// pixel, eight rays towards the map's light (lb_rt.xyz), in a fixed ring
+// about it a degree or so wide, so the edge of a shadow is soft and the
+// same every frame -- no per-pixel noise. A fighter's own instance is left
+// out of his rays (as light_at skips his texels), so he does not shadow
+// himself; the stage does shadow itself. The same shades as light_at: a
+// fighter's darker (0.55) than the stage's (0.35). 1 lit.
+RaytracingAccelerationStructure tlas : register(t4);
+float rt_light(float3 P, float3 fn, int self)
+{
+    float3 L = normalize(lb_rt.xyz);
+    float3 N = dot(fn, fn) > 1e-20 ? normalize(fn) : L;
+    if (dot(N, L) < 0.0)
+        N = -N;
+    float d = length(P - lb_eye.xyz);
+    float3 O = P + N * (0.01 + 0.0015 * d);
+    float3 T = normalize(cross(L, abs(L.z) < 0.99 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
+    float3 B = cross(L, T);
+    uint mask = 0xFF;
+    if (self > 0)
+        mask &= ~(1u << (1 + (self - 1) % 7));
+    float nf = 0.0, ns = 0.0;
+    [unroll] for (int k = 0; k < 8; k++) {
+        float a = float(k) * 0.785398 + 0.39, r = (k & 1) ? 0.024 : 0.012;
+        RayDesc ray;
+        ray.Origin = O;
+        ray.Direction = normalize(L + (T * cos(a) + B * sin(a)) * r);
+        ray.TMin = 0.0;
+        ray.TMax = 1e5;
+        RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> q;
+        q.TraceRayInline(tlas, 0, mask, ray);
+        q.Proceed();
+        if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
+            if (q.CommittedInstanceID() > 0)
+                nf += 1.0;
+            else
+                ns += 1.0;
+        }
+    }
+    return 1.0 - (0.55 * nf + 0.35 * ns) / 8.0;
+}
+#endif
+
 // CONTACT SHADOWS: as ff.frag's contact_at
 float contact_at(float2 fc, bool fighter)
 {
@@ -608,7 +656,13 @@ float4 ps(PSIn i) : SV_Target
         return pack_depth(i.pos.w / lb_aoproj.z, (shadow >> 4) != 0 ? 255.0 : 0.0);
     if (sm == 1)
     {
-        float lt = light_at(p, qx, qy, shadow >> 4);
+        float lt;
+#ifdef RT
+        if (lb_rt.w > 0.5)
+            lt = rt_light(i.p, fn, shadow >> 4);   // RTX: the shadow traced
+        else
+#endif
+        lt = light_at(p, qx, qy, shadow >> 4);
         bool fighter = (shadow >> 4) != 0;
         lt = min(lt, contact_at(i.pos.xy, fighter));   // CONTACT SHADOWS
         // in linear light (gamma 2.2), as the walkthrough's: the relief and

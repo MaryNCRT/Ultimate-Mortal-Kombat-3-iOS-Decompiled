@@ -189,6 +189,14 @@ typedef struct rgl_backend {
     void (*draw_indexed)(const rgl_pipe *p, const rgl_frag *f, int tex, const rgl_samp *s,
                          const rgl_rect *viewport, const rgl_rect *scissor,
                          const rgl_vtx *v, int nv, const unsigned *idx, int ni);
+    /* RTX (rgl_rt): 1 when the device traces rays from the fragment stage
+     * (Direct3D 12: DXR tier 1.1); NULL or 0 not */
+    int  (*rt_ok)(void);
+    /* the scene the shadows are traced against, this frame: `nv` world
+     * vertices, x y z and the caster's id (0 the stage, a fighter from 1),
+     * three a triangle -- the shadow map's casters. The draws after it
+     * trace against it; 0 vertices: none. NULL: no ray tracing */
+    void (*rt_scene)(const float *xyzid, int nv);
 } rgl_backend;
 
 /* DYNAMIC LIGHTS (ENHANCED LIGHTING, rgl_ff.c): point, spot and directional
@@ -216,10 +224,13 @@ typedef struct {
                                             * x, y from the top, w, h */
     float aoparm2[4];                      /* samples, a fighter's share, the
                                             * blur, 1 when the map is valid */
-    float aodbg[4];                        /* x: rgl_ao_debug */
+    float aodbg[4];                        /* x: rgl_ao_debug; yzw CONTACT SHADOWS' light */
+    float rt[4];                           /* RTX: xyz towards the shadow map's
+                                            * light, world; w 1 while the
+                                            * shadows are traced */
     int   count, pad[3];
     rgl_light l[RGL_MAX_LIGHTS];
-} rgl_light_block;                         /* 1168 bytes */
+} rgl_light_block;                         /* 1184 bytes */
 
 extern rgl_backend rgl_vk;
 #ifdef _WIN32
@@ -258,6 +269,13 @@ extern int   rgl_ao, rgl_ao_samples, rgl_ao_blur;
  * marched through the occlusion's distances -- so only with ENHANCED
  * LIGHTING and AMBIENT OCCLUSION on, Vulkan and Direct3D 12 */
 extern int   rgl_contact_shadows;
+/* RTX (umk3.ini ray_tracing=0/1, rgl_ff.c; docs/research/GRAPHICS-OVERHAUL.md
+ * phase 3): the REAL-TIME SHADOWS traced as rays against the casters'
+ * triangles instead of read from the shadow map. Direct3D 12 with DXR 1.1
+ * only, and with ENHANCED LIGHTING on; elsewhere it does nothing.
+ * rgl_rt_available: 1 when what draws can (0 before the window opens) */
+extern int   rgl_rt;
+int rgl_rt_available(void);
 /* AMBIENT OCCLUSION's debug views (umk3.ini ao_debug=, the settings menu):
  * every lit 3D surface drawn as a grey image of one stage of it -- 1 the
  * occlusion after the blur, 2 before it, 3 the depth pass, 4 the normals
