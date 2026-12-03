@@ -11810,12 +11810,13 @@ long t_tag_in(MK3THREAD *thread)
     MKEvent_Add(3, 0, (long)hp, i);
     MKEvent_Add(3, 0xa, (long)c, i);
 
+    /* from outside the screen: the arcade's 0x3c is inside a 16:9 view */
     if (his <= mine) {                  /* he was right of the opponent */
-        x      = (int32_t)g[0x470 / 4] + 0x3c;
+        x      = (int32_t)g[0x470 / 4] + PORT_TAG_OFFSCREEN;
         facing = 0x10;
         vel    = 0xfffd8000u;           /* -2.5 */
     } else {
-        x      = (int32_t)g[0x468 / 4] - 0x3c;
+        x      = (int32_t)g[0x468 / 4] - PORT_TAG_OFFSCREEN;
         facing = 0;
         vel    = 0x00028000u;           /* +2.5 */
     }
@@ -11867,6 +11868,7 @@ long t_tag_exit(MK3THREAD *thread)
 
     if (token == 0x5b01) {
         obj->field08->field2c = 0xffffffffu;
+        tag_exit_end((int)(thread->pid & 1u));
         *mk3_frame(thread, thread->frame + 1) = 0x5b02;
         thread->fieldfc = MK3_THREAD_DONE;
         return MK3_THREAD_DONE;
@@ -11877,6 +11879,11 @@ long t_tag_exit(MK3THREAD *thread)
     obj->field00->field10 &= ~1u;                       /* nobody drives it */
     *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
     set_noedge(obj);
+    {
+        int32_t me = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+        int32_t he = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+        tag_clone_vx((int)(thread->pid & 1u), 1, he > me ? -0x40000 : 0x40000);
+    }
     if (getenv("UMK3_LOG_TAG"))
         printf("tag: exit slot %u char %u x %d ani %d\n", (unsigned)thread->player,
                (unsigned)obj->field08->field24, (int)(int16_t)MK3_FIELD0E(obj->field08),
@@ -11921,32 +11928,58 @@ long t_tag_exit(MK3THREAD *thread)
 void DoASpecial(MK3OBJ *obj, uint32_t which);
 extern MK3THREADFUNC port_special_out;
 
+static MK3THREADFUNC port_assist_fn[2];  /* the special each side's assist does */
+
 long t_tag_assist(MK3THREAD *thread)
 {
     MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
     uint32_t token = *mk3_frame(thread, thread->frame + 1);
     uint32_t *g = (uint32_t *)G_BYTES;
-    MK3THREADFUNC special;
+    uint32_t side = obj->field00->field08 & 1u;
     uint32_t c, facing;
     int32_t x, mine, his;
 
+    if (token == 0x5a05) {              /* landed: a breath, then the special */
+        tag_clone_vx((int)side, 0, 0);
+        if (getenv("UMK3_LOG_TAG"))
+            printf("tag: assist landed at x %d\n", (int)(int16_t)MK3_FIELD0E(obj->field08));
+        *mk3_frame(thread, thread->frame + 1) = 0x5a01;
+        thread->fieldfc = 2;
+        return 2;
+    }
+
     if (token == 0x5a01) {
-        special = (MK3THREADFUNC)(uintptr_t)obj->a10;
         *mk3_frame(thread, thread->frame + 1) = 0x5a02;
         thread->frame = thread->frame + 1;              /* push a level */
-        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)special;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)port_assist_fn[side];
         *mk3_frame(thread, thread->frame + 1) = 0;
         return 0;
     }
 
-    if (token == 0x5a02) {
+    if (token == 0x5a02) {              /* the special is over: out, a back flip */
+        his = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+        mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+        tag_clone_vx((int)side, 0, his > mine ? -0x40000 : 0x40000);
+        obj->field20 = 0x1a;
+        obj->field1c = 0x1a + 1;
+        obj->field34 = 0;
+        obj->field48 = 0xfffc0000u;                     /* -4.0: away */
+        *mk3_frame(thread, thread->frame + 1) = 0x5a06;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x5a06) {
         if (getenv("UMK3_LOG_TAG"))
-            printf("tag: assist done, x %d ani %d char %u\n",
-                   (int)(int16_t)MK3_FIELD0E(obj->field08), (int)obj->field08->field2c,
+            printf("tag: assist done, x %d char %u\n",
+                   (int)(int16_t)MK3_FIELD0E(obj->field08),
                    (unsigned)obj->field08->field24);
         obj->field08->field2c = 0xffffffffu;            /* hidden */
-        tag_assist_end((int)obj->field00->field08);
-        *mk3_frame(thread, thread->frame + 1) = 0x5a03;
+        tag_assist_end((int)side);
+        *mk3_frame(thread, thread->frame + 1) = 0x5a07;
         thread->fieldfc = MK3_THREAD_DONE;
         return MK3_THREAD_DONE;
     }
@@ -11958,47 +11991,53 @@ long t_tag_assist(MK3THREAD *thread)
     obj->field08->field24 = c;
     /* NewThread's clone starts with no animation (0x2c = -1, invisible):
      * the point fighter's, as tl_do_sz_decoy hands its decoy */
-    obj->field08->field2c = ((MK3OBJ *)(void *)(Plyr + obj->field00->field08
-                                                 * PLYR_STRIDE))->field08->field2c;
+    obj->field08->field2c = ((MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE))
+                                ->field08->field2c;
     obj->field00->field10 &= ~1u;                       /* nobody drives it */
     *(uint32_t *)((char *)obj->field00 + 0x64) = 0;     /* no projectile yet */
 
+    /* from outside the screen on the point fighter's side, as t_tag_in */
     mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
     his  = (int32_t)(int16_t)MK3_FIELD0E(
                (MK3OBJ *)(uintptr_t)obj->field00->him);
-    /* just behind the point fighter, on his side, facing the opponent */
-    (void)g;
     if (his <= mine) {
-        x      = mine + 0x38;
+        x      = (int32_t)g[0x470 / 4] + PORT_TAG_OFFSCREEN;
         facing = 0x10;
     } else {
-        x      = mine - 0x38;
+        x      = (int32_t)g[0x468 / 4] - PORT_TAG_OFFSCREEN;
         facing = 0;
     }
     MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
     obj->field08->field28 = facing;
     set_noedge(obj);
     ground_ochar(obj);
-    stance_setup(obj);
 
     port_special_peek = 1;
-    DoASpecial(obj, (uint32_t)tag_assist_which((int)obj->field00->field08));
+    DoASpecial(obj, (uint32_t)tag_assist_which((int)side));
     if (port_special_out == 0)          /* he has none there: his first */
         DoASpecial(obj, 0);
     port_special_peek = 0;
     if (port_special_out == 0) {
         obj->field08->field2c = 0xffffffffu;
+        tag_assist_end((int)side);
         return MK3_THREAD_DONE;
     }
-    obj->a10 = (uint32_t)(uintptr_t)port_special_out;
+    port_assist_fn[side] = port_special_out;
     if (getenv("UMK3_LOG_TAG"))
-        printf("tag: assist slot %u char %u x %d (owner %d, him %d) ani %d flags %x\n",
-               (unsigned)thread->player, (unsigned)obj->field08->field24, (int)x, (int)mine,
-               (int)his, (int)obj->field08->field2c, (unsigned)obj->field08->field30);
+        printf("tag: assist slot %u char %u in from x %d (owner %d, him %d)\n",
+               (unsigned)thread->player, (unsigned)c, (int)x, (int)mine, (int)his);
 
-    *mk3_frame(thread, thread->frame + 1) = 0x5a01;
-    thread->fieldfc = 6;
-    return 6;
+    /* in: the forward flip, as t_tag_in's, turned toward the opponent */
+    tag_clone_vx((int)side, 0, his > x ? 0x40000 : -0x40000);
+    obj->field48 = 0x40000;
+    obj->field34 = 0x40000 + 0x30000;
+    obj->field1c = 0x1a;
+    obj->field20 = 0x1a + 1;
+    *mk3_frame(thread, thread->frame + 1) = 0x5a05;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
 }
 
 

@@ -76,6 +76,9 @@ long t_tag_in(struct MK3THREAD *thread);
  * goes -- other.c t_tag_assist. Its thread's pid is PORT_ASSIST_PID plus
  * the side, which t_local_reaction_exit looks for. */
 #define PORT_ASSIST_PID  0x7a0
+/* how far outside the arcade's camera box a fighter comes in from: its
+ * own 0x3c is inside the port's 16:9 view */
+#define PORT_TAG_OFFSCREEN 0xa0
 long t_tag_assist(struct MK3THREAD *thread);
 /* the fighter going out: a clone backflips away (other.c t_tag_exit) */
 #define PORT_EXIT_PID    0x7a2
@@ -84,6 +87,9 @@ long t_tag_exit(struct MK3THREAD *thread);
  * renderer starts its spear there); and its end (other.c) */
 int  tag_assist_slot(int side);
 void tag_assist_end(int side);
+void tag_exit_end(int side);
+/* a clone's x velocity while it flips (out: the one going out), 0 none */
+void tag_clone_vx(int side, int out, int32_t vx);
 /* which special the assist does: DoASpecial's `which`, from the stick
  * when it was called -- toward or none 0, away 1, up 2, down 3 */
 int  tag_assist_which(int side);
@@ -93,6 +99,10 @@ int  tag_take_clock(uint32_t *hi, uint32_t *lo);
 /* other.c t_results_of_round, a time-out: the team with more health
  * between its two wins (tag_time_team=): 0 or 1, -1 to leave it */
 int  tag_timeout_winner(void);
+/* mk3.c DisplayUpdate: gravity for TAG TEAM's clones (the assist and the
+ * one going out), which the engine gives only its two fighters -- their
+ * flips never came down */
+void tag_clone_gravity(void);
 /* moves.c: DoASpecial asked for its routine alone */
 extern int port_special_peek;
 

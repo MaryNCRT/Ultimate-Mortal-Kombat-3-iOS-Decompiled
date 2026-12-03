@@ -887,6 +887,7 @@ void DisplayUpdate(void)
 
     gravity_n_bounds((MK3OBJ *)(void *)Plyr);
     gravity_n_bounds((MK3OBJ *)(void *)(Plyr + PLYR_STRIDE));
+    tag_clone_gravity();                /* port: TAG TEAM's clones fall too */
 
     /* The two fighters, unrolled. The binary reaches the second one with
      * absolute displacements -- 0x58 is 0x4c + 0x0c and 0x64 is 0x4c + 0x18 --

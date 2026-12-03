@@ -31,6 +31,12 @@ static long g_prev[2];                  /* last frame's word, for the edge */
 static int g_acool[2];                  /* frames before the next assist */
 static int g_entry[2];                  /* frames since the partner came in */
 static int g_aslot[2] = { -1, -1 };     /* the assist's object slot */
+static int g_xslot[2] = { -1, -1 };     /* the one going out's */
+/* their x velocity while they flip: the engine keeps its fighters' in G's
+ * two fighter blocks (G+0xb8 / 0x210, set_x_vel_player), so a clone's flip
+ * rose and fell on the spot */
+static int32_t g_avx[2], g_xvx[2];
+void gravity_n_bounds(MK3OBJ *obj);
 static int g_awhich[2];                 /* and which special */
 static int g_breaker[2];                /* KOMBO BREAKER used this round */
 static int g_hurt[2];                   /* frames since the bar last fell */
@@ -149,6 +155,43 @@ int tag_assist_slot(int side)
 void tag_assist_end(int side)
 {
     g_aslot[side & 1] = -1;
+    g_avx[side & 1] = 0;
+}
+
+void tag_exit_end(int side)
+{
+    g_xslot[side & 1] = -1;
+    g_xvx[side & 1] = 0;
+}
+
+void tag_clone_vx(int side, int out, int32_t vx)
+{
+    if (out)
+        g_xvx[side & 1] = vx;
+    else
+        g_avx[side & 1] = vx;
+}
+
+void tag_clone_gravity(void)
+{
+    int s;
+
+    if (!PortTag)
+        return;
+    for (s = 0; s < 2; s++) {
+        if (g_aslot[s] > 1) {
+            MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + g_aslot[s] * PLYR_STRIDE);
+            if (g_avx[s])
+                o->field08->field18 = (uint32_t)g_avx[s];
+            gravity_n_bounds(o);
+        }
+        if (g_xslot[s] > 1) {
+            MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + g_xslot[s] * PLYR_STRIDE);
+            if (g_xvx[s])
+                o->field08->field18 = (uint32_t)g_xvx[s];
+            gravity_n_bounds(o);
+        }
+    }
 }
 
 int tag_incoming(int side)
@@ -170,6 +213,8 @@ void tag_round_start(void)
         g_cool[s] = 0;
         g_acool[s] = 0;
         g_aslot[s] = -1;
+        g_xslot[s] = -1;
+        g_avx[s] = g_xvx[s] = 0;
         g_breaker[s] = 0;
         g_hurt[s] = 1000;
         g_entry[s] = 1000;
@@ -210,6 +255,7 @@ static void send_out(int side)
         return;
     clone = (MK3OBJ *)th->proc;
     th->pid = PORT_EXIT_PID + (uint32_t)side;
+    g_xslot[side] = (int)th->player;
     clone->field08->field2c = obj->field08->field2c;    /* NewThread hides it */
 }
 
