@@ -2539,6 +2539,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
  *   - PortTagRoundStart, at every round's start: the two point fighters.
  */
 #include "logic/port_tag.h"
+#include "logic/port_simul.h"
 
 extern long PLAYER2MODEL;               /* 0x0014e1b8 */
 static TEXTURE *g_tag_alt[2][2];
@@ -2551,6 +2552,7 @@ void PortTagLoad(void)
         if (PortTagTeam[s][1] >= 0)
             Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
     memset(g_tag_alt, 0, sizeof g_tag_alt);
+    simul_round_start();
     tag_match_start();
     printf("tag team: %ld+%ld vs %ld+%ld\n", (long)PortTagTeam[0][0],
            (long)PortTagTeam[0][1], (long)PortTagTeam[1][0], (long)PortTagTeam[1][1]);
@@ -2594,6 +2596,7 @@ void PortTagSetModel(int side, long c)
 
 void PortTagRoundStart(void)
 {
+    simul_round_start();                /* SIMUL: the partners come again */
     tag_round_start();
     PortTagSetModel(0, PortTagTeam[0][0]);
     PortTagSetModel(1, PortTagTeam[1][0]);

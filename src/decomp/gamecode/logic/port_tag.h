@@ -88,6 +88,8 @@ long t_tag_exit(struct MK3THREAD *thread);
 int  tag_assist_slot(int side);
 void tag_assist_end(int side);
 void tag_exit_end(int side);
+/* SIMUL: a fighter in `slot` leaves with the exit flip (t_tag_exit) */
+void tag_send_out_slot(int side, int slot);
 /* a clone's x velocity while it flips (out: the one going out), 0 none */
 void tag_clone_vx(int side, int out, int32_t vx);
 /* which special the assist does: DoASpecial's `which`, from the stick

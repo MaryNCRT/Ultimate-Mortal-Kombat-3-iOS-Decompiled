@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include "mk3logic.h"
 #include "port_tag.h"
+#include "port_simul.h"
 
 int  PortTag;
 int  PortTagStage;
@@ -99,6 +100,8 @@ int tag_health(int side, int member)
 {
     side &= 1;
     member &= 1;
+    if (PortSimul && member == 1)       /* SIMUL: the partner's own */
+        return simul_health(side);
     if (member == g_active[side])
         return (int)*bar(side);
     return g_hp[side][member];
@@ -108,6 +111,8 @@ int tag_red(int side, int member)
 {
     side &= 1;
     member &= 1;
+    if (PortSimul && member == 1)
+        return simul_health(side);
     if (member == g_active[side])
         return (int)*bar(side);
     return g_red[side][member];
@@ -257,6 +262,15 @@ static void send_out(int side)
     th->pid = PORT_EXIT_PID + (uint32_t)side;
     g_xslot[side] = (int)th->player;
     clone->field08->field2c = obj->field08->field2c;    /* NewThread hides it */
+}
+
+void tag_send_out_slot(int side, int slot)
+{
+    MK3OBJ *obj = (MK3OBJ *)(void *)(Plyr + slot * PLYR_STRIDE);
+
+    StartProcAt(obj, (MK3THREADFUNC)t_tag_exit);
+    obj->thread->pid = PORT_EXIT_PID + (uint32_t)(side & 1);
+    g_xslot[side & 1] = slot;
 }
 
 static void bring_in(int side)
@@ -433,7 +447,7 @@ void tag_tick(long *joy)
             printf("tag: PortTag %d\n", PortTag);
         last = PortTag;
     }
-    if (!PortTag)
+    if (!PortTag || PortSimul)          /* SIMUL: port_simul.c */
         return;
 
     for (s = 0; s < 2; s++) {
@@ -526,6 +540,8 @@ int tag_ko_possible(unsigned winner)
 {
     int loser;
 
+    if (PortSimul)                      /* both fight already */
+        return 0;
     if (!PortTag || winner > 1)
         return 0;
     loser = (int)(winner ^ 1);

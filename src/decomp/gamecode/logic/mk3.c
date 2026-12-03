@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include "mk3logic.h"
 #include "port_tag.h"                   /* port: TAG TEAM */
+#include "port_simul.h"                 /* port: SIMUL */
 
 /* Blood.c types the queue; GameCode.c declares the same global as `long *`.
  * The typed form is the right one and is repeated here rather than shared,
@@ -888,6 +889,7 @@ void DisplayUpdate(void)
     gravity_n_bounds((MK3OBJ *)(void *)Plyr);
     gravity_n_bounds((MK3OBJ *)(void *)(Plyr + PLYR_STRIDE));
     tag_clone_gravity();                /* port: TAG TEAM's clones fall too */
+    simul_gravity();                    /* port: and SIMUL's partners */
 
     /* The two fighters, unrolled. The binary reaches the second one with
      * absolute displacements -- 0x58 is 0x4c + 0x0c and 0x64 is 0x4c + 0x18 --
@@ -1338,6 +1340,7 @@ long mk3_init(long p1, long p2, void (*bbox_cb)(void), long unused)
         t->fieldfc = 0;
         t->proc    = Plyr + who * PLYR_STRIDE;
         t->func    = (MK3THREADFUNC)t_one_on_one;
+        simul_referee(t);               /* port: SIMUL's referee sees teams */
 
         *(int32_t *)(void *)(GrObj + who * GROBJ_STRIDE + 0x2c) = -1;
     }
@@ -1629,6 +1632,7 @@ long mk3_update(const long *joy, void **out)
     MKEvent_Clear();
     RaiseTurboBars();
     tag_tick(jb);                      /* port: TAG TEAM's HP+HK, port_tag.c */
+    simul_tick();                      /* port: SIMUL's partners, port_simul.c */
     TranslateJoybits(jb);
     swscan();
     UnstackSwitches();
@@ -1656,6 +1660,7 @@ long mk3_update(const long *joy, void **out)
             continue;
         }
 
+        simul_enter(t);                    /* port: SIMUL, per-fighter health */
         do {
             MK3THREADLONGFUNC f =
                 (MK3THREADLONGFUNC)(uintptr_t)mk3_frame(t, t->frame)[1];
@@ -1669,9 +1674,11 @@ long mk3_update(const long *joy, void **out)
                        "(level %u)\n", (void *)(uintptr_t)f,
                        (unsigned)*mk3_frame(t, t->frame + 1),
                        (unsigned)t->frame);
+                simul_leave(t);            /* port */
                 return 1;                  /* the whole frame is abandoned */
             }
         } while (r == 0);                  /* 0 means "ask me again, now" */
+        simul_leave(t);                    /* port: SIMUL */
 
         next = t->next;
 

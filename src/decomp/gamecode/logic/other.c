@@ -28,6 +28,7 @@
 
 #include "mk3logic.h"
 #include "port_tag.h"                   /* port: TAG TEAM */
+#include "port_simul.h"                 /* port: SIMUL */
 
 
 /* ------------------------------------------------------------------------
@@ -3969,6 +3970,9 @@ long intersect(const MK3BOX *a, const MK3BOX *b)
 void set_x_vel_player(MK3OBJ *obj)
 {
     uint32_t who = (uint32_t)(uintptr_t)obj->field08;
+
+    if (simul_set_x_vel(obj))           /* port: a SIMUL partner's own */
+        return;
 
     if (*(const uint32_t *)(G_BYTES + 0xbc) == who)
         *(uint32_t *)(G_BYTES + 0xb8) = obj->field1c;
@@ -11848,6 +11852,37 @@ long t_tag_in(MK3THREAD *thread)
     mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
     *mk3_frame(thread, thread->frame + 1) = 0;
     return 0;
+}
+
+
+/* --------------------------------------------------------- t_simul_partner
+ *
+ * **Port, not in the binary.** SIMUL's partner (port_simul.h): a clone of
+ * his side's point fighter (NewThread) made into the partner -- his
+ * character, nobody driving him, no projectile, a step behind the point
+ * fighter -- and handed to the engine's drone (t_drone_begin), which fights
+ * whoever port_simul.c aims him at.
+ */
+long t_drone_begin(MK3THREAD *thread);
+
+long t_simul_partner(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    int32_t mine, his;
+
+    if (token != 0)
+        return -3;
+
+    obj->field08->field24 = obj->field30;
+    obj->field00->field10 &= ~1u;                       /* the CPU drives him */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)(his > mine ? mine - 0x40 : mine + 0x40));
+    ground_ochar(obj);
+    stance_setup(obj);
+    return mk3_install(thread, (MK3THREADFUNC)t_drone_begin);
 }
 
 

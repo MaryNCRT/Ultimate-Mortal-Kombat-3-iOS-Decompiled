@@ -15,6 +15,7 @@
 #include <string.h>
 #include "../../runtime/fatal_trainer.h"  /* port: the FATALITY TRAINER */
 #include "logic/port_tag.h"         /* port: TAG TEAM */
+#include "logic/port_simul.h"       /* port: SIMUL */
 #include <stdlib.h>
 #include <time.h>
 #include "mp_net.h"     /* port: ONLINE */
@@ -10656,7 +10657,7 @@ void DrawTower3D(void)
  * every language), and an eighth, ONLINE (FE_Task_Online, below) -- so the
  * eight are 35 apart from y 30 to fit. */
 #define PLAY_ROW0          30.0f
-#define PLAY_ROW_PITCH     35.0f
+#define PLAY_ROW_PITCH     31.0f        /* port: nine since SIMUL */
 #define PLAY_TASK_RESUME   2
 #define PLAY_TASK_LOBBY    3
 #define PLAY_TASK_START    0x1b
@@ -10683,6 +10684,8 @@ static long Touch_PlayTrain, LastTouch_PlayTrain;
 int PortPractice;
 /* Port, not in the binary: TAG TEAM, 2 PLAYER with two fighters a side */
 static long Touch_PlayTag, LastTouch_PlayTag;
+/* Port, not in the binary: SIMUL, two fighters a side at once */
+static long Touch_PlaySimul, LastTouch_PlaySimul;
 /* Port, not in the binary: ONLINE, play against someone by their code. */
 static long Touch_PlayOnline, LastTouch_PlayOnline;
 char *PortOnlineTitle(void);            /* FE_Task_Online's file part */
@@ -10826,12 +10829,25 @@ void FE_Task_Play(void)
             && limeTouchScreenX[0] == -1.0f)
             sel = 13;
     }
+    {                                   /* port: simul */
+        LastTouch_PlaySimul = Touch_PlaySimul;
+        Touch_PlaySimul = DrawOptionAsButton(PortUC("SIMUL"),
+                                             FESlideOffset * PLAY_SLIDE_SPAN
+                                                 + PLAY_OPTION_X,
+                                             PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
+                                             PLAY_OPTION_SCALE,
+                                             &mmfontcol[(LastTouch_PlaySimul + 1) * 4],
+                                             FE_W(PLAY_OPTION_WIDTH));
+        if (LastTouch_PlaySimul != 0 && Touch_PlaySimul == 0
+            && limeTouchScreenX[0] == -1.0f)
+            sel = 14;
+    }
     {                                   /* port: training */
         LastTouch_PlayTrain = Touch_PlayTrain;
         Touch_PlayTrain = DrawOptionAsButton(GameText(0xc2),
                                              FESlideOffset * PLAY_SLIDE_SPAN
                                                  + PLAY_OPTION_X,
-                                             PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
+                                             PLAY_ROW0 + 7 * PLAY_ROW_PITCH,
                                              PLAY_OPTION_SCALE,
                                              &mmfontcol[(LastTouch_PlayTrain + 1) * 4],
                                              FE_W(PLAY_OPTION_WIDTH));
@@ -10844,7 +10860,7 @@ void FE_Task_Play(void)
         Touch_PlayOnline = DrawOptionAsButton(PortOnlineTitle(),
                                               FESlideOffset * PLAY_SLIDE_SPAN
                                                   + PLAY_OPTION_X,
-                                              PLAY_ROW0 + 7 * PLAY_ROW_PITCH,
+                                              PLAY_ROW0 + 8 * PLAY_ROW_PITCH,
                                               PLAY_OPTION_SCALE,
                                               &mmfontcol[(LastTouch_PlayOnline + 1) * 4],
                                               FE_W(PLAY_OPTION_WIDTH));
@@ -10862,9 +10878,11 @@ void FE_Task_Play(void)
 
         if (sel >= 1 && sel <= 5)
             PortPractice = 0;           /* port: see PortPractice */
-        if (sel > 0)
-            PortTag = sel == 13;        /* port: TAG TEAM, logic/port_tag.h */
-        if (sel == 13) {
+        if (sel > 0) {
+            PortTag = sel == 13 || sel == 14;   /* port: TAG TEAM, logic/port_tag.h */
+            PortSimul = sel == 14;      /* port: SIMUL, logic/port_simul.h */
+        }
+        if (sel == 13 || sel == 14) {
             PortPractice = 0;           /* port: 2 PLAYER, two fighters a side */
             tag_select_reset();
             GameMode = PLAY_MODE_TWOUP;

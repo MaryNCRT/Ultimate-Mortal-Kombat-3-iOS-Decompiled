@@ -59,6 +59,7 @@
  *   UMK3_PRACTICE=1            with --fight: as TRAINING, player two stands still
  *   UMK3_TWOUP=1               with --fight: two players on one PC, the clock running
  *   UMK3_TAG=<p1b,p2b>         with --fight: TAG TEAM, these the two partners
+ *   UMK3_SIMUL=1               with UMK3_TAG: SIMUL, both of a team at once
  *   UMK3_TAG_SELECT=1          with UMK3_SCREENS: the screen opened is TAG TEAM's
  *   UMK3_FT="p1,p2,stage,n"    the FATALITY TRAINER's fight, finisher n of p1's
  *   UMK3_LOG_FT=1              its measuring, every change (distance, range, yes)
@@ -5038,8 +5039,11 @@ int main(int argc, char **argv)
                         PortTagTeam[0][1] = fighter_id(a1);
                         PortTagTeam[1][1] = fighter_id(strchr(t, ',') + 1);
                         if (PortTagTeam[0][1] >= 0 && PortTagTeam[1][1] >= 0) {
+                            extern int PortSimul;
                             GameMode = 6;
                             PortTag = 1;
+                            /* UMK3_SIMUL=1: the same teams, both at once */
+                            PortSimul = getenv("UMK3_SIMUL") != NULL;
                         }
                     }
                 }
