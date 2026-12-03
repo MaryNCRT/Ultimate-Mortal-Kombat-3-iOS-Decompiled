@@ -1143,6 +1143,9 @@ extern const IdleSet IdlesPerPlayer[];  /* 0x00171288 */
  * The same pointer is passed as both the PLAYER and the FRONTEND_CHARACTER
  * argument -- one struct playing both parts.
  */
+extern long *IdleLists[26];             /* 0x0014e0d8, below */
+extern long  SizeofIdleLists[26];       /* 0x0014e140 */
+
 void LoadFrontEndCharacters(long who)
 {
     char *fc;
@@ -1166,8 +1169,17 @@ void LoadFrontEndCharacters(long who)
         *dst++ = *src++;
     *dst = -1;
 
-    Load1Character((PLAYER *)fc, (EPLAYER)((who == 0x17) ? 0 : who),
-                   (FRONTEND_CHARACTER *)fc, 0, 0);
+    /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (FrontEnd.c).
+     * The binary loads slot 23 with character 0's model and has no idle
+     * list for it (IdleLists[23] is NULL), so he never stood on the
+     * select screen -- it never offered him. His own model, then, and the
+     * idle list of Human Smoke, whose idle frames are his (IdlesPerPlayer
+     * 22 and 23 are the same list, 351-359). */
+    if (who == 0x17 && IdleLists[0x17] == NULL) {
+        IdleLists[0x17] = IdleLists[0x16];
+        SizeofIdleLists[0x17] = SizeofIdleLists[0x16];
+    }
+    Load1Character((PLAYER *)fc, (EPLAYER)who, (FRONTEND_CHARACTER *)fc, 0, 0);
 
     ((long *)fc)[0] = who;              /* stamped AFTER the load */
 }

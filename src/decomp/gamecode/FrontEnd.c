@@ -18818,6 +18818,27 @@ static void palette_picker(void)
 
 int port_noob_saibot;                   /* port: umk3.ini noob_saibot= */
 
+/* Port, not in the binary: HUMAN SMOKE's portrait on the select grid --
+ * a picture of the player's own, `aditional textures/smoke.png`, in place
+ * of the game's IPADOLDSMOKEPORTRAIT, unless a mod (an HD pack) gives its
+ * own. NULL: the game's. Not in the repository: it is the player's file. */
+TEXTURE *lime_load_extra_texture(const char *file);
+int mods_find_texture(const char *stem, char *out, size_t n);
+
+TEXTURE *PortHumanSmokePortrait(void)
+{
+    static int checked;
+    static TEXTURE *t;
+    char path[1200];
+
+    if (!checked) {
+        checked = 1;
+        if (!mods_find_texture("IPADOLDSMOKEPORTRAIT", path, sizeof path))
+            t = lime_load_extra_texture("smoke.png");
+    }
+    return t;
+}
+
 long drawCharacterSelection(long sel)
 {
     long row, cx;
@@ -18831,13 +18852,24 @@ long drawCharacterSelection(long sel)
     drop_catch();                       /* port: the OUTFIT and COLOR lists */
 
     /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (umk3.ini
-     * noob_saibot=1, the launcher's PLAY page and the settings menu's GAME
-     * tab). SetupLockedCharacters already makes him available (23 = 2); the
-     * grid just has no cell for him. He takes the empty cell right of Smoke,
-     * never online (GameMode 1: both machines' grids must match) nor in the
-     * one-character mode 2. */
-    CS_Layout[3][6] = CS_Layout2[3][6] =
-        port_noob_saibot && GameMode != 1 && GameMode != 2 ? 23 : -1;
+     * noob_saibot=1; the launcher's PLAY page and the settings
+     * menu's GAME tab). SetupLockedCharacters already makes him available
+     * (23 = 2); the grid just has no cell for him. He takes the empty cell
+     * under Scorpion (Mary), never online (GameMode 1: both machines' grids
+     * must match) nor in the one-character mode 2.
+     *
+     * And HUMAN SMOKE in a cell of his own, under Kitana (Mary), where the
+     * binary has him only as Smoke's cell held for three seconds
+     * (CS_SMOKE_HOLD): Smoke's cell is Smoke alone then. Offline only,
+     * for the same reason. */
+    {
+        int extra = GameMode != 1 && GameMode != 2;
+
+        CS_Layout[1][6] = CS_Layout2[1][6] = extra && port_noob_saibot ? 23 : -1;
+        CS_Layout[1][0] = CS_Layout2[1][0] = extra ? CS_SMOKE_GRANT : -1;
+        CS_Layout[3][6] = CS_Layout2[3][6] = -1;
+        CS_Layout2[3][5] = extra ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
+    }
 
     /* ---- pass one: the portraits ---- */
     for (row = 0; row < CS_ROWS; row++) {
@@ -18865,11 +18897,21 @@ long drawCharacterSelection(long sel)
                 colour   = midcol;
             }
 
-            limeDrawSprite((TEXTURE *)portrait,
-                           FE_X((float)x), FE_Y((float)y),
-                           FE_WidthScale * CS_PORTRAIT,
-                           FE_HeightScale * CS_PORTRAIT,
-                           0.0f, 0.0f, 1.0f, 1.0f, colour);
+            if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
+                /* port: HUMAN SMOKE's own picture (PortHumanSmokePortrait)
+                 * is the face alone, where the game's 64 x 64 sheets keep
+                 * theirs in the top-left 48 x 59 -- the cell the border and
+                 * the tap test frame -- so it fills that, not the 64 */
+                limeDrawSprite(PortHumanSmokePortrait(),
+                               FE_X((float)x), FE_Y((float)y),
+                               FE_WidthScale * 48.0f, FE_HeightScale * 59.0f,
+                               0.0f, 0.0f, 1.0f, 1.0f, colour);
+            } else
+                limeDrawSprite((TEXTURE *)portrait,
+                               FE_X((float)x), FE_Y((float)y),
+                               FE_WidthScale * CS_PORTRAIT,
+                               FE_HeightScale * CS_PORTRAIT,
+                               0.0f, 0.0f, 1.0f, 1.0f, colour);
 
             limeDrawSprite((TEXTURE *)PortraitBorderTexture,
                            FE_X((float)(cx * CS_COL_STEP + 56)),
@@ -18879,7 +18921,8 @@ long drawCharacterSelection(long sel)
                            0.0f, 0.0f, 1.0f, 1.0f, col);
 
             /* ---- hold on Human Smoke to unlock Smoke ---- */
-            if (c == CS_SMOKE_CELL) {
+            /* (port: not where he has a cell of his own, above) */
+            if (c == CS_SMOKE_CELL && CS_Layout[1][0] != CS_SMOKE_GRANT) {
                 if (PortNavHover                /* port: a pad's highlight */
                     || limeTouchScreenY[0] < FE_Y((float)y)
                     || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
