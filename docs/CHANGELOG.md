@@ -10,6 +10,16 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **QUICK MATCH (ONLINE)** -- FIND OPPONENT joins an open quick match on
+  the same netcode version, or opens one and waits (the clock and CANCEL
+  on screen). Once the opponent is in, the fight starts by itself five
+  seconds later on a random stage. The rules are the default preset (best of
+  3 rounds, one fight, time 99) or your own (EDIT RULES, DEFAULT to go
+  back); you only meet players with the same rules. After the fight both are back in the room:
+  READY is a rematch, LEAVE the way out; an opponent who leaves sends you
+  back to QUICK MATCH. Checked with two copies on one PC; not played by
+  Mary yet, not tried between two machines.
+
 ## 0.7.3 beta (2026-12-04)
 
 - **TAG TEAM / SIMUL: the teams start again after a fight** -- back on the

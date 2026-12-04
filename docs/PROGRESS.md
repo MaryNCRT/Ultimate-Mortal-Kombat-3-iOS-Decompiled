@@ -126,6 +126,20 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- QUICK MATCH (ONLINE stage 5)
+
+- mp_eos.c: lobby attribute `qm` (the netcode version, `rb_version()` in
+  rollback.c), `mplobby_set_quick`, `mplobby_search_quick`; a promoted
+  owner writes the tag back. FrontEnd.c: `PortQuick*` (search, join or
+  create, the waiting game's switch to an older lobby, READY off after a
+  quick fight, the opponent gone), QUICK MATCH's page, `UMK3_QUICK_TEST`.
+  CREATE LOBBY now sets the default room first (a quick lobby's options
+  stayed in `L_w_room`).
+- Checked with two copies on one PC: matched, the fight called by itself,
+  connected; the opponent closed -> back to QUICK MATCH. Not checked: a
+  fight played to its end and the rematch, two machines. Details:
+  [research/ONLINE-PHASE-PLAN.md](research/ONLINE-PHASE-PLAN.md).
+
 ### 2026-12-04 -- 0.7.3 beta
 
 - Issue #282 (Steam Deck): the link error was 0.7.2's fix; checked by

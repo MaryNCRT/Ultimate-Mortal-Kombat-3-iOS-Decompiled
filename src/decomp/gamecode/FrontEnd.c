@@ -12898,7 +12898,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_LOPTS, OB_LUP, OB_LDOWN, OB_LLINE, OB_LDISS, OB_LO0, OB_LO_END = OB_LO0 + 10,
        OB_LSTL = OB_LO_END, OB_LSTR, OB_LSTPICK, OB_LCLOSE, OB_LST0, OB_LCARD0 = OB_LST0 + 14,
        OB_LCARD_END = OB_LCARD0 + 8, OB_LVOTE, OB_LPUT, OB_LACCEPT, OB_LREJECT, OB_LPASS, OB_LCEDE, OB_LNOCEDE,
-       OB_QFIND, OB_QCANCEL,            /* QUICK MATCH */
+       OB_QFIND, OB_QCANCEL, OB_QRULES, OB_QDEFAULT,  /* QUICK MATCH */
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
@@ -16242,15 +16242,36 @@ static float PortQuickNext;             /* PortOnlineT of the next search while 
 static int   PortQuickTries;            /* joins that failed (full, gone) in a row */
 static char  PortQuickTo[128];          /* QM_SWITCH: the lobby to join once ours is left */
 static int   PortQuickMatched;          /* in a quick lobby with an opponent found */
+static online_rules PortQuickDraft;     /* the rules searched with (Mary: chosen at will, */
+static int   PortQuickDraftSet;         /* the preset by default) */
 int rb_version(void);                   /* runtime/rollback.c */
 
 static void PortQuickRules(char *t, int n, char *tag, int tn)
 {
-    online_rules r;
-
-    rules_default(&r);
-    rules_encode(&r, t, n);
+    if (!PortQuickDraftSet) {
+        rules_default(&PortQuickDraft);
+        PortQuickDraftSet = 1;
+    }
+    rules_encode(&PortQuickDraft, t, n);
     snprintf(tag, (size_t)tn, "n%d", rb_version());
+}
+
+static void PortQuickDraftDone(const online_rules *r)
+{
+    PortQuickDraft = *r;
+    PortQuickDraftSet = 1;
+}
+
+/* 1 while QUICK MATCH's rules are the preset (rules_default) */
+static int PortQuickIsPreset(void)
+{
+    online_rules d;
+    char a[ONLINE_RULES_TEXT], b[ONLINE_RULES_TEXT], tag[16];
+
+    rules_default(&d);
+    rules_encode(&d, a, sizeof a);
+    PortQuickRules(b, sizeof b, tag, sizeof tag);
+    return strcmp(a, b) == 0;
 }
 
 static void PortQuickFind(void)
@@ -16317,8 +16338,7 @@ static void PortQuickTick(void)
             mplobby_leave();
             PortOnlineSection = OS_QUICK;
             PortLobbySay(PortFrTx("TU RIVAL SE FUE", "YOUR OPPONENT LEFT"));
-            printf("online: quick match: the opponent left
-");
+            printf("online: quick match: the opponent left\n");
         }
         return;
     }
@@ -16454,6 +16474,17 @@ static void PortLobbyTick(void)
             PortLobbyMe();
             if (mplobby_join(id))
                 PortLobbySay(PortFrTx("ENTRANDO A LA SALA DESDE DISCORD...", "JOINING THE LOBBY FROM DISCORD..."));
+        }
+    }
+    {
+        /* a test aid: UMK3_QUICK_TEST=1 presses FIND OPPONENT once (two
+         * games on one PC, as UMK3_LOBBY_TEST's) */
+        static int pressed;
+        if (!pressed && getenv("UMK3_QUICK_TEST") && mpeos_state() == MPEOS_READY
+            && st == MPLOBBY_NONE && !isMPConnected()) {
+            pressed = 1;
+            PortOnlineSection = OS_QUICK;
+            PortQuickStart();
         }
     }
     PortQuickTick();                    /* QUICK MATCH, looking or waiting */
@@ -17714,7 +17745,7 @@ static void PortOnlineQuick(float cx, float cw, float a)
             : PortQuick == QM_JOIN || PortQuick == QM_SWITCH
             ? PortFrTx("ENTRANDO A LA PARTIDA...", "JOINING THE MATCH...")
             : PortFrTx("BUSCANDO RIVAL...", "LOOKING FOR AN OPPONENT...");
-        OnStatus(what, OnGold, cx + lw * 0.5f - 110.0f, 120.0f, 220.0f, a, 1);
+        OnStatus(what, OnGold, cx + lw * 0.5f - 72.0f, 120.0f, 220.0f, a, 1);
         snprintf(line, sizeof line, "%d:%02d", s / 60, s % 60);
         OnText(line, cx + lw * 0.5f, 146.0f, 1, 0.80f, 0.0f, OnWhite, a);
         OnText(PortFrTx("LA PELEA EMPIEZA SOLA AL LLEGAR EL RIVAL",
@@ -17726,8 +17757,8 @@ static void PortOnlineQuick(float cx, float cw, float a)
     } else {
         PortOnlineEmpty(on ? PortFrTx("UN RIVAL CON TU MISMA VERSI\xc3\x93N", "AN OPPONENT ON YOUR VERSION")
                            : PortFrTx("SIN CONEXI\xc3\x93N A INTERNET", "NOT CONNECTED TO THE INTERNET"),
-                        on ? PortFrTx("REGLAS EST\xc3\x81NDAR, ESCENARIO AL AZAR",
-                                      "STANDARD RULES, A RANDOM STAGE")
+                        on ? PortFrTx("CON TUS MISMAS REGLAS, ESCENARIO AL AZAR",
+                                      "WITH YOUR SAME RULES, A RANDOM STAGE")
                            : PortFrTx("ACTIVA EL JUEGO EN L\xc3\x8dNEA EN AJUSTES",
                                       "TURN ON ONLINE PLAY IN SETTINGS"),
                         cx, 150.0f, lw, a);
@@ -17746,15 +17777,30 @@ static void PortOnlineQuick(float cx, float cw, float a)
            rw - 24.0f, OnDim, a);
     OnText(PortFrTx("DESPU\xc3\x89S: LISTO PARA LA REVANCHA", "AFTER: READY FOR A REMATCH"), rx + 12.0f,
            144.0f, 0, 0.40f, rw - 24.0f, OnDim, a);
-    OnRule(rx + 12.0f, 164.0f, rw - 24.0f, a);
-    OnText(PortFrTx("REGLAS", "RULES"), rx + 12.0f, 172.0f, 0, 0.40f, rw - 24.0f, OnPale, a);
+    OnRule(rx + 12.0f, 160.0f, rw - 24.0f, a);
     {
+        int preset = PortQuickIsPreset(), idle = PortQuick == QM_IDLE && st == MPLOBBY_NONE;
         char t[ONLINE_RULES_TEXT], tag[16];
+        snprintf(line, sizeof line, "%s%s", PortFrTx("REGLAS", "RULES"),
+                 preset ? PortFrTx(" (POR DEFECTO)", " (DEFAULT)") : PortFrTx(" (TUYAS)", " (YOURS)"));
+        OnText(line, rx + 12.0f, 166.0f, 0, 0.40f, rw - 24.0f, OnPale, a);
         PortQuickRules(t, sizeof t, tag, sizeof tag);
         PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
+        OnText(l1, rx + 12.0f, 179.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
+        OnText(l2, rx + 12.0f, 189.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
+        OnText(PortFrTx("SOLO TE EMPAREJA CON QUIEN USE LAS MISMAS",
+                        "ONLY MATCHES PLAYERS WITH THE SAME ONES"),
+               rx + 12.0f, 200.0f, 0, 0.30f, rw - 24.0f, OnDim, a);
+        /* the rules window (debug_menu.c), and back to the preset */
+        if (OnButton(OB_QRULES, PortFrTx("EDITAR REGLAS", "EDIT RULES"), rx + 10.0f, 216.0f,
+                     rw * 0.58f - 12.0f, 20.0f, idle ? BT_NORMAL : BT_OFF, a))
+            lobby_rules_open(&PortQuickDraft, PortQuickDraftDone);
+        if (OnButton(OB_QDEFAULT, PortFrTx("POR DEFECTO", "DEFAULT"), rx + rw * 0.58f + 2.0f, 216.0f,
+                     rw * 0.42f - 12.0f, 20.0f, idle && !preset ? BT_NORMAL : BT_OFF, a)) {
+            rules_default(&PortQuickDraft);
+            PortLobbySay(PortFrTx("REGLAS POR DEFECTO", "DEFAULT RULES"));
+        }
     }
-    OnText(l1, rx + 12.0f, 185.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
-    OnText(l2, rx + 12.0f, 195.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
 }
 
 static void PortOnlineLater(int section, float cx, float cw, float a)
