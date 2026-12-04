@@ -143,6 +143,7 @@ static uint32_t g_saves;
 
 /* --------------------------------------------------------------- helpers */
 
+static uint32_t mix(uint32_t h);
 static double now_ms(void)
 {
 #ifdef _WIN32
@@ -726,6 +727,18 @@ static void take_input(void)
 {
     uint32_t want = g_frame + (uint32_t)g_delay;
     uint16_t v = rb_game_local_input();
+    const char *mash = getenv("UMK3_RB_MASH");
+
+    /* a test aid: UMK3_RB_MASH=<seed> plays this side's input itself, a new
+     * stick and buttons every 6 frames from the seed and the frame, so a
+     * test's fights have hits in them (and end), not only the clock */
+    if (mash) {
+        uint32_t h = mix((uint32_t)atol(mash) * 0x9e3779b9u ^ (g_frame / 6) * 0x85ebca6bu);
+        static const uint16_t stick[8] = { 0, 0, 0, 4, 8, 2, 1, 6 };
+        v = stick[h & 7];
+        if ((h >> 3) & 1)
+            v |= (uint16_t)(0x10 << ((h >> 4) % 7));
+    }
 
     for (; g_local_upto <= want; g_local_upto++) {
         g_in[g_me][g_local_upto % RB_RING] = v;

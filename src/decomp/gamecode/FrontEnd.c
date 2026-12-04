@@ -9265,6 +9265,36 @@ void FE_Task_Multiplayer_Character_Select(void)
     if (charSelectButtonPressed > 0)
         charSelectButtonPressed--;
 
+    /* Port, a test aid: with UMK3_LOBBY_TEST, after 3 s on this screen a
+     * fighter is picked -- another each time the screen opens, from
+     * UMK3_RB_MASH's seed -- and PLAY pressed (FE_Task_Character_Select's
+     * aid is not on the online screen: tests stood here for good) */
+    if (getenv("UMK3_LOBBY_TEST")) {
+        extern unsigned PortTick;       /* the frames, below */
+        static unsigned last, since;
+        static int round_n;
+        if (PortTick - last > 3) {      /* the screen opened again */
+            since = PortTick;
+            round_n++;
+        }
+        last = PortTick;
+        if (PortTick - since > 180 && playerCharacter == -1) {
+            const char *m = getenv("UMK3_RB_MASH");
+            long c = ((m ? atol(m) : 0) * 7 + round_n * 5) % 15;
+            CharacterSelected = CharacterConfirmed = playerCharacter = c;
+            sendCharacterPacket(c);
+            printf("lobby test: fighter %ld picked online (screen %d)\n", c, round_n);
+        }
+        if (PortTick - since > 300 && playerCharacter != -1 && opponentCharacter != -1
+            && pressedPlay == 0 && sel != MPCS_PLAY_SENTINEL) {
+            static int said;
+            sel = MPCS_PLAY_SENTINEL;
+            if (said != round_n)
+                printf("lobby test: PLAY pressed\n");
+            said = round_n;
+        }
+    }
+
     if (sel == MPCS_PLAY_SENTINEL) {
         if (opponentPressedPlay != 0) {
             PushFETaskDeferred(MPCS_TASK_VERSUS);

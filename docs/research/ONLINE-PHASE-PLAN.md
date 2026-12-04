@@ -370,6 +370,19 @@ fights in one game's run had not been tried before this stage (each
 earlier test started the games anew). Something of the first fight is
 left in the state rollback hashes; not found yet.
 
+**Closed (2026-12-04).** 23 desyncs is every hash of a 23-second fight
+differing from the first second on: the mark of `FrameCompensation`
+(GameCode.c), the engine's step accumulator, which the binary never resets
+and which the 2026-11-19 fix sets to 0 at each online fight's first frame
+(rollback.c `start()`). That fix had been checked with time-outs only. Now
+in the case first seen, with inputs (`UMK3_RB_MASH`) and the select screen
+picked by the test aid: three copies in a ROTATION room (`o1;a0;n1;e1;p4`),
+B and C taking turns against the host, each coming in after waiting a
+fight out -- 11 fights, 0 desyncs on all three, each fight ending on the
+same frame on both sides; two copies in 1 VS 1, 7 fights in a row with
+other fighters each time, rollbacks up to 7 deep, 0 desyncs. The fights
+were time-outs or near (TIME 30); not yet between two machines.
+
 Not seen: ROUNDS 1's FINISH HIM since it is played as kode 0x13, a
 series' rematch, the READY clock running out, ASK TO PASS answered,
 JOINING ON REQUEST's window in play, MAX STREAK, more than three players.
@@ -441,7 +454,7 @@ PARTY OF PLAYER, private, 2/8, ROTATION, the leader's stage and call.
 | 2 | EOS lobby core (`mp_eos.c` `mplobby_*`) | done, probes against the service |
 | 3 | LOBBIES in the ONLINE screen: list, CREATE LOBBY, invites | done (0.4.6) |
 | 4 | Rules checked in HELLO, HOST ADVANTAGE OFF's draw | done (#215) |
-| 4b | The room: its page, 1 VS 1 / ROTATION, the line, the stage, joining, READY clock, DISSOLVE / MAKE LEADER | done; partly seen in play by Mary; a second fight's desyncs open |
+| 4b | The room: its page, 1 VS 1 / ROTATION, the line, the stage, joining, READY clock, DISSOLVE / MAKE LEADER | done; partly seen in play by Mary; the second fight's desyncs closed (2026-12-04, see "Known problem" below) |
 | 4b | Engine: a tie on time, ROUNDS 1 as kode 0x13, ROUNDS 5 at three | done; ROUNDS 1's FINISH HIM to be seen in play |
 | 4c | Spectators: the room watches the fight live (replays, rollback) | in progress (2026-11-21): WATCH in the room, the host streams confirmed inputs, rollback.c runs them; tested with three copies on one PC |
 | 5 | QUICK MATCH: FIND OPPONENT, join or open a quick lobby, the fight by itself | done (2026-12-04), see "QUICK MATCH" below; two copies on one PC |
