@@ -7770,6 +7770,9 @@ void lime_extra_texture_size(const TEXTURE *t, int *w, int *h);
 static float PortMvScale = 1.0f;
 static int   PortMvMeasure;
 
+int  PortTagGlyph(int assist, int p, char *out, int n);    /* game_main.c */
+static int PortMvTagSide = -1;          /* the moves list's side, for 30/31 */
+
 static long PortMoveListGlyphs(long value, long cursor, int right, float y)
 {
     int who = PortMovePlayers(), p, k = 0, i;
@@ -7777,11 +7780,19 @@ static long PortMoveListGlyphs(long value, long cursor, int right, float y)
     float w[2] = { 0, 0 }, total = 0, x0;
     char file[160];
 
-    if (!who || value < 6 || value > 14)
+    /* port: 30 and 31, TAG TEAM's switch and assist buttons (MovesList) */
+    if (value == 30 || value == 31)
+        who = PortMvTagSide >= 0 ? 1 << PortMvTagSide : 1;
+    else if (!who || value < 6 || value > 14)
         return -1;
     for (p = 0; p < 2; p++) {
         int tw, th;
-        if (!(who & (1 << p)) || !PortMoveGlyph(value, p, file, sizeof file))
+        if (!(who & (1 << p)))
+            continue;
+        if (value == 30 || value == 31) {
+            if (!PortTagGlyph(value == 31, p, file, sizeof file))
+                continue;
+        } else if (!PortMoveGlyph(value, p, file, sizeof file))
             continue;
         t[k] = lime_load_extra_texture(file);
         if (!t[k])
@@ -7836,6 +7847,14 @@ static long DrawMoveListEntry(long value, long cursor, int right, float y,
             return next;
     }
 
+    if (value == 30 || value == 31) {   /* port: no picture: the word */
+        usprintf(buf, value == 30 ? UC("TAG ") : UC("ASSIST "));
+        if (!PortMvMeasure)
+            limeDrawFONT(&GameFont, limeUC(buf), x, y,
+                         right ? 2 : 0, 0.75f * FE_WidthScale * PortMvScale, fontcol);
+        return cursor + (long)((double)limeGetStringWidth(&GameFont, limeUC(buf))
+                               * 0.75 * (double)FE_WidthScale * PortMvScale);
+    }
     if (value >= 16 && value <= 22) {
         switch (value) {
         case 16: text = GameTextNoHeader(0x3a8); break;
@@ -9251,6 +9270,56 @@ static void PortMvAllPage(long character, int p2)
     }
 }
 
+/* Port: the foot of TAG TEAM's and SIMUL's moves list -- the mode, the
+ * page, and the switch and the assist drawn with the list's own icons:
+ * HP + HK / the TAG button, LP + LK / the ASSIST button (the key or the
+ * pad's picture bound). Measured first, then drawn centred. */
+static void PortMvTagRow(int side, long page, int es, float y)
+{
+    static const int sw[] = { 6, 15, 8, 20, 30, -1 };
+    static const int as[] = { 7, 15, 9, 20, 31, -1 };
+    char head[96], buf[128];
+    const char *l1 = es ? "  CAMBIAR:  " : "  SWITCH:  ";
+    const char *l2 = es ? "   LLAMAR AL COMPANERO:  " : "   CALL PARTNER:  ";
+    float sc = 0.42f * FE_WidthScale, x, total;
+    long  cur, i, pass;
+
+    snprintf(head, sizeof head, "%s (EXPERIMENTAL)  %d/4",
+             PortSimul ? "SIMUL" : "TAG TEAM", (int)page + 1);
+    if (PortSimul) {
+        limeDrawFONT(&GameFont, head, (float)FE_X(240.0f), y, 1, sc, fontcol);
+        return;
+    }
+    PortMvTagSide = side;
+    PortMvScale = 0.7f;
+    total = 0.0f;
+    for (pass = 0; pass < 2; pass++) {
+        PortMvMeasure = pass == 0;
+        x = pass == 0 ? 0.0f : ((float)limeScreenWidth - total) * 0.5f;
+        if (pass)
+            limeDrawFONT(&GameFont, head, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, head) * sc;
+        if (pass)
+            limeDrawFONT(&GameFont, l1, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, l1) * sc;
+        cur = (long)x;
+        for (i = 0; sw[i] != -1; i++)
+            cur = DrawMoveListEntry(sw[i], cur, 0, y, buf);
+        x = (float)cur;
+        if (pass)
+            limeDrawFONT(&GameFont, l2, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, l2) * sc;
+        cur = (long)x;
+        for (i = 0; as[i] != -1; i++)
+            cur = DrawMoveListEntry(as[i], cur, 0, y, buf);
+        if (pass == 0)
+            total = (float)cur;
+    }
+    PortMvMeasure = 0;
+    PortMvScale = 1.0f;
+    PortMvTagSide = -1;
+}
+
 /* Port: the moves list's pages -- two, or four in TAG TEAM and SIMUL */
 extern int PortSimul;
 void port_tag_controls_text(int player, int assist, char *out, int n);   /* settings_menu.c */
@@ -9332,22 +9401,7 @@ void MovesList(void)
         if (PortMovesPages() == 4) {
             /* port: the mode's own buttons, under the header */
             int es = Language[0] == 'E' && Language[1] == 'S';
-            char tg[96], as[96], line[256];
-            port_tag_controls_text(p2, 0, tg, sizeof tg);
-            port_tag_controls_text(p2, 1, as, sizeof as);
-            /* plain ASCII, as the team select screen's banner draws it */
-            if (PortSimul)
-                snprintf(line, sizeof line, es
-                         ? "SIMUL (EXPERIMENTAL)  %d/4  -  LOS DOS DE CADA EQUIPO PELEAN A LA VEZ"
-                         : "SIMUL (EXPERIMENTAL)  %d/4  -  BOTH OF EACH TEAM FIGHT AT ONCE",
-                         (int)page + 1);
-            else
-                snprintf(line, sizeof line, es
-                         ? "TAG TEAM (EXPERIMENTAL)  %d/4  -  CAMBIAR: %s  -  LLAMAR AL COMPANERO: %s"
-                         : "TAG TEAM (EXPERIMENTAL)  %d/4  -  SWITCH: %s  -  CALL PARTNER: %s",
-                         (int)page + 1, tg, as);
-            limeDrawFONT(&GameFont, line, (float)FE_X(240.0f), (float)FE_Y(291.0f),
-                         1, 0.42f * FE_WidthScale, fontcol);
+            PortMvTagRow(p2, page, es, (float)FE_Y(289.0f));
         }
     }
     (void)DrawCharacterPage;

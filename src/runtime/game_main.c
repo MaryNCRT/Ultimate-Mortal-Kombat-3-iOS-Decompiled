@@ -2012,6 +2012,36 @@ int PortStartGlyph(char *out, int n)
 
 /* The picture for atlas value `value` (6..14, a button) for player p (0 or
  * 1), as a file under "aditional textures/" in `out`; 0 when there is none. */
+/* Port: TAG TEAM's switch (assist 0) or assist button, as PortMoveGlyph
+ * draws the others: the pad's picture when one is in, else the key's */
+int PortTagGlyph(int assist, int p, char *out, int n)
+{
+    const PLAT_PAD *pad = p ? &g_pad2 : &g_pad;
+    char tok[128], *a, *z;
+
+    if (n <= 0)
+        return 0;
+    if (pad->connected) {
+        unsigned mask = *port_pad_action(p, assist ? 19 : 18);
+        int pb;
+
+        for (pb = 0; pb < PB_COUNT && !(mask & (1u << pb)); pb++)
+            ;
+        if (pb == PB_COUNT)
+            return 0;
+        plat_pad_glyph(plat_pad_glyph_kind(p, pad->kind), pb, tok, sizeof tok);
+    } else
+        plat_key_glyph(p ? (assist ? PK_P2_ASSIST : PK_P2_TAG)
+                         : (assist ? PK_ASSIST : PK_TAG), tok, sizeof tok);
+    a = strchr(tok, 1);
+    z = a ? strchr(a + 1, 1) : NULL;
+    if (!z)
+        return 0;
+    *z = 0;
+    snprintf(out, (size_t)n, "glyphs/%s.png", a + 1);
+    return 1;
+}
+
 int PortMoveGlyph(umk3_long value, int p, char *out, int n)
 {
     /* the atlas's buttons: 6-button pad action and key, 5-button ones */
