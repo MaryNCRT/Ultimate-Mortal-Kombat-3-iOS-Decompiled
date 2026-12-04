@@ -12899,6 +12899,9 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_LSTL = OB_LO_END, OB_LSTR, OB_LSTPICK, OB_LCLOSE, OB_LST0, OB_LCARD0 = OB_LST0 + 14,
        OB_LCARD_END = OB_LCARD0 + 8, OB_LVOTE, OB_LPUT, OB_LACCEPT, OB_LREJECT, OB_LPASS, OB_LCEDE, OB_LNOCEDE,
        OB_QFIND, OB_QCANCEL, OB_QRULES, OB_QDEFAULT,  /* QUICK MATCH */
+       OB_PCREATE, OB_PRULES, OB_PDEFAULT, OB_PUP, OB_PDOWN,  /* PARTY */
+       OB_PINV0, OB_PINV_END = OB_PINV0 + 6, OB_PJOIN0 = OB_PINV_END, OB_PNO0 = OB_PJOIN0 + 2,
+       OB_PNO_END = OB_PNO0 + 2,
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
@@ -16434,6 +16437,114 @@ static void PortQuickTick(void)
     }
 }
 
+/* ---------------------------------------------------------------- PARTY
+ *
+ * Port, not in the binary (docs/research/ONLINE-PHASE-PLAN.md, stage 6): a
+ * private lobby of friends, the leader's. CREATE PARTY makes one (private,
+ * up to 8, "PARTY OF <name>") whose room is the leader's: ROTATION, the
+ * line moved by the leader alone, each fight called by the leader (FIGHT),
+ * the stage the leader's, no passing. The friends are invited from the
+ * PARTY page (one INVITE each: the party is made first if there is none,
+ * the invites go out one by one once it is) or from the room's INVITE. An
+ * invite received is on the PARTY page too, JOIN or X. The room's page does
+ * the rest. */
+static online_rules PortPartyDraft;
+static int   PortPartyDraftSet;
+static char  PortPartyQueue[8][16];     /* friends' codes to invite once in the party */
+static int   PortPartyQueued;
+static int   PortPartyPage;             /* the friends' list page */
+
+static online_rules *PortPartyRules(void)
+{
+    if (!PortPartyDraftSet) {
+        rules_default(&PortPartyDraft);
+        PortPartyDraftSet = 1;
+    }
+    return &PortPartyDraft;
+}
+
+static void PortPartyDraftDone(const online_rules *r)
+{
+    PortPartyDraft = *r;
+    PortPartyDraftSet = 1;
+}
+
+static int PortPartyIsPreset(void)
+{
+    online_rules d;
+    char a[ONLINE_RULES_TEXT], b[ONLINE_RULES_TEXT];
+
+    rules_default(&d);
+    rules_encode(&d, a, sizeof a);
+    rules_encode(PortPartyRules(), b, sizeof b);
+    return strcmp(a, b) == 0;
+}
+
+static int PortPartyCreate(void)
+{
+    const struct profile *me = prof_get();
+    char t[ONLINE_RULES_TEXT], ot[LQ_OPTS_TEXT], name[48];
+    lq_opts o;
+
+    if (mplobby_state() != MPLOBBY_NONE || mpeos_state() != MPEOS_READY)
+        return 0;
+    rules_encode(PortPartyRules(), t, sizeof t);
+    lq_opts_default(&o);
+    o.mode = LQ_ROTATION;               /* each fight the leader's call */
+    o.line = LQ_LINE_LEADER;
+    o.autostart = 0;
+    o.stage = LQ_STAGE_LEADER;
+    o.ask = 0;
+    o.cede = 0;
+    lq_opts_encode(&o, ot, sizeof ot);
+    mplobby_set_room(ot);
+    mplobby_set_key("");
+    snprintf(name, sizeof name, PortFrTx("GRUPO DE %s", "PARTY OF %s"), me ? OnName(me->name) : "?");
+    PortLobbyReady = 0;
+    PortLobbyMe();
+    printf("online: party: made\n");
+    if (!mplobby_create(name, t, 1, MPLOBBY_MAX_MEMBERS)) {
+        PortLobbySay(PortFrTx("NO SE PUDO CREAR EL GRUPO", "THE PARTY COULD NOT BE MADE"));
+        return 0;
+    }
+    return 1;
+}
+
+/* a friend to invite: now when in a lobby, else once the party is made */
+static void PortPartyInvite(const char *code)
+{
+    int i;
+
+    for (i = 0; i < PortPartyQueued; i++)
+        if (!strcmp(PortPartyQueue[i], code))
+            return;
+    if (PortPartyQueued < 8)
+        snprintf(PortPartyQueue[PortPartyQueued++], 16, "%s", code);
+    if (mplobby_state() == MPLOBBY_NONE && !PortPartyCreate())
+        PortPartyQueued = 0;
+}
+
+static void PortPartyTick(void)
+{
+    int st = mplobby_state(), ist;
+
+    if (!PortPartyQueued)
+        return;
+    if (st == MPLOBBY_NONE) {           /* the party failed or was left */
+        PortPartyQueued = 0;
+        return;
+    }
+    if (st != MPLOBBY_IN)
+        return;
+    ist = mplobby_invite_status();
+    if (ist == 1 || ist == 3)
+        return;                         /* one at a time */
+    printf("online: party: inviting %s\n", PortPartyQueue[0]);
+    mplobby_invite(PortPartyQueue[0]);
+    memmove(PortPartyQueue[0], PortPartyQueue[1], sizeof PortPartyQueue[0] * (size_t)(PortPartyQueued - 1));
+    PortPartyQueued--;
+}
+
 /* the room's page waits while QUICK MATCH is still looking (alone in its
  * lobby) */
 static int PortQuickBusy(void)
@@ -16488,6 +16599,28 @@ static void PortLobbyTick(void)
         }
     }
     PortQuickTick();                    /* QUICK MATCH, looking or waiting */
+    {
+        /* a test aid: UMK3_PARTY_TEST=<player code> makes a party and
+         * invites that player; UMK3_PARTY_TEST=accept joins the first
+         * invite received (two games on one PC, as UMK3_LOBBY_TEST's) */
+        static int done;
+        const char *e = getenv("UMK3_PARTY_TEST");
+        if (!done && e && mpeos_state() == MPEOS_READY && st == MPLOBBY_NONE && !isMPConnected()) {
+            PortOnlineSection = OS_PARTY;
+            if (strcmp(e, "accept") == 0) {
+                struct mplobby_invite iv[2];
+                if (mplobby_invites(iv, 2) > 0) {
+                    done = 1;
+                    PortLobbyMe();
+                    printf("party test: accepting %s's invite (%d)\n", iv[0].from, mplobby_accept_invite(0));
+                }
+            } else {
+                done = 1;
+                PortPartyInvite(e);
+            }
+        }
+    }
+    PortPartyTick();                    /* PARTY: the friends' invites, one by one */
     if (st == MPLOBBY_IN)
         PortRoomTick();                 /* the line, the fights' ends */
     else if (PortLobbyWasState == MPLOBBY_IN)
@@ -17803,6 +17936,110 @@ static void PortOnlineQuick(float cx, float cw, float a)
     }
 }
 
+/* PARTY's page: you as the leader, the invites received, CREATE PARTY and
+ * its rules; right, the friends with INVITE */
+static void PortOnlineParty(float cx, float cw, float a)
+{
+    const struct profile *me = prof_get();
+    float lw = cw * 0.55f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y;
+    int on = mpeos_state() == MPEOS_READY, st = mplobby_state(), idle = on && st == MPLOBBY_NONE;
+    int i, ninv, nf, pages, rows = 6;
+    struct mplobby_invite inv[8];
+    char fc[24][16], fn[24][32], line[96], l1[96], l2[96];
+
+    OnPanel(cx, 64.0f, lw, 212.0f, a, 1);
+    OnHeading(PortFrTx("GRUPO", "PARTY"), -1, cx + 10.0f, 69.0f, lw - 20.0f, a);
+    {
+        float dx, t = OnEnter(0, &dx);
+        OnCard(OB_CARD0, "", me ? me->name : "", PortFrTx("L\xc3\x8d" "DER", "LEADER"), OnGold, 0,
+               cx + 12.0f + dx, 92.0f, lw - 20.0f, 36.0f, 0.0f, a * t);
+    }
+    y = 134.0f;
+    ninv = mplobby_invites(inv, 8);
+    if (ninv > 2)
+        ninv = 2;
+    for (i = 0; i < ninv; i++, y += 25.0f) {    /* an invite received: JOIN, X */
+        static const float g0[4] = { 0.55f, 0.40f, 0.10f, 0.45f }, g1[4] = { 0.20f, 0.12f, 0.03f, 0.25f };
+        OnVGrad(cx + 8.0f, y, lw - 16.0f, 23.0f, g0, g1, a);
+        OnFrame(cx + 8.0f, y, lw - 16.0f, 23.0f, 0.8f, 1.0f, 0.70f, 0.25f, a);
+        snprintf(line, sizeof line, PortFrTx("%s TE INVITA", "%s INVITES YOU"), OnName(inv[i].from));
+        OnText(line, cx + 13.0f, y + 2.0f, 0, 0.46f, lw - 120.0f, OnWhite, a);
+        OnText(OnName(inv[i].name), cx + 13.0f, y + 13.0f, 0, 0.32f, lw - 120.0f, OnAmber, a);
+        if (OnButton(OB_PJOIN0 + i, PortFrTx("ENTRAR", "JOIN"), cx + lw - 100.0f, y + 3.0f, 60.0f, 17.0f,
+                     idle ? BT_MAIN : BT_OFF, a)) {
+            PortLobbyMe();
+            if (mplobby_accept_invite(i))
+                PortLobbySay(PortFrTx("ENTRANDO AL GRUPO...", "JOINING THE PARTY..."));
+        }
+        if (OnButton(OB_PNO0 + i, "X", cx + lw - 36.0f, y + 3.0f, 22.0f, 17.0f, BT_NORMAL, a))
+            mplobby_drop_invite(i);
+    }
+    if (!ninv)
+        OnText(PortFrTx("T\xc3\x9a ELIGES QUI\xc3\x89N PELEA; LOS DEM\xc3\x81S MIRAN Y ESPERAN",
+                        "YOU PICK WHO FIGHTS; THE OTHERS WATCH AND WAIT"),
+               cx + lw * 0.5f, 140.0f, 1, 0.34f, lw - 24.0f, OnDim, a);
+    /* the rules: the preset or the leader's */
+    snprintf(line, sizeof line, "%s%s", PortFrTx("REGLAS", "RULES"),
+             PortPartyIsPreset() ? PortFrTx(" (POR DEFECTO)", " (DEFAULT)") : PortFrTx(" (TUYAS)", " (YOURS)"));
+    OnText(line, cx + 12.0f, 188.0f, 0, 0.38f, lw * 0.5f, OnPale, a);
+    {
+        char t[ONLINE_RULES_TEXT];
+        rules_encode(PortPartyRules(), t, sizeof t);
+        PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
+    }
+    OnText(l1, cx + 12.0f, 200.0f, 0, 0.32f, lw - 24.0f, OnDim, a);
+    OnText(l2, cx + 12.0f, 209.0f, 0, 0.32f, lw - 24.0f, OnDim, a);
+    if (OnButton(OB_PRULES, PortFrTx("EDITAR", "EDIT"), cx + lw - 132.0f, 186.0f, 60.0f, 14.0f,
+                 st == MPLOBBY_NONE ? BT_NORMAL : BT_OFF, a))
+        lobby_rules_open(PortPartyRules(), PortPartyDraftDone);
+    if (OnButton(OB_PDEFAULT, PortFrTx("POR DEFECTO", "DEFAULT"), cx + lw - 70.0f, 186.0f, 60.0f, 14.0f,
+                 st == MPLOBBY_NONE && !PortPartyIsPreset() ? BT_NORMAL : BT_OFF, a))
+        rules_default(PortPartyRules());
+    if (OnButton(OB_PCREATE, st == MPLOBBY_CREATING ? PortFrTx("CREANDO...", "CREATING...")
+                                                    : PortFrTx("CREAR GRUPO", "CREATE PARTY"),
+                 cx + lw * 0.5f - 80.0f, 238.0f, 160.0f, 26.0f, idle ? BT_MAIN : BT_OFF, a))
+        PortPartyCreate();
+
+    /* the friends, INVITE each */
+    OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
+    OnHeading(PortFrTx("AMIGOS", "FRIENDS"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
+    nf = PortOnlineList(FK_FRIEND, fc, fn, 24);
+    pages = (nf + rows - 1) / rows;
+    if (PortPartyPage >= pages)
+        PortPartyPage = pages ? pages - 1 : 0;
+    if (pages > 1) {
+        snprintf(line, sizeof line, "%d/%d", PortPartyPage + 1, pages);
+        if (OnButton(OB_PUP, "<", rx + rw - 74.0f, 88.0f, 18.0f, 15.0f, PortPartyPage > 0 ? BT_NORMAL : BT_OFF, a))
+            PortPartyPage--;
+        OnText(line, rx + rw - 42.0f, 89.0f, 1, 0.38f, 28.0f, OnDim, a);
+        if (OnButton(OB_PDOWN, ">", rx + rw - 28.0f, 88.0f, 18.0f, 15.0f,
+                     PortPartyPage < pages - 1 ? BT_NORMAL : BT_OFF, a))
+            PortPartyPage++;
+    }
+    if (!nf)
+        PortOnlineEmpty(PortFrTx("SIN AMIGOS A\xc3\x9aN", "NO FRIENDS YET"),
+                        PortFrTx("A\xc3\x91\xc3\x81" "DELOS EN PERFIL > AMIGOS", "ADD THEM IN PROFILE > FRIENDS"),
+                        rx, 150.0f, rw, a);
+    for (i = 0; i < rows && PortPartyPage * rows + i < nf; i++) {
+        int k = PortPartyPage * rows + i, q, queued = 0;
+        float yy = 108.0f + 22.0f * (float)i;
+        for (q = 0; q < PortPartyQueued; q++)
+            if (!strcmp(PortPartyQueue[q], fc[k]))
+                queued = 1;
+        OnText(OnName(fn[k]), rx + 12.0f, yy + 2.0f, 0, 0.40f, rw - 96.0f, OnWhite, a);
+        OnText(fc[k], rx + 12.0f, yy + 11.0f, 0, 0.28f, rw - 96.0f, OnDim, a);
+        if (OnButton(OB_PINV0 + i, queued ? PortFrTx("EN COLA", "QUEUED") : PortFrTx("INVITAR", "INVITE"),
+                     rx + rw - 78.0f, yy + 2.0f, 66.0f, 16.0f, on && !queued && st != MPLOBBY_LEAVING
+                     ? BT_NORMAL : BT_OFF, a)) {
+            PortPartyInvite(fc[k]);
+            snprintf(line, sizeof line, PortFrTx("INVITANDO A %s", "INVITING %s"), OnName(fn[k]));
+            PortLobbySay(line);
+        }
+    }
+    OnText(PortFrTx("DEBEN TENER ABIERTA SU PANTALLA EN L\xc3\x8dNEA", "THEIR ONLINE SCREEN MUST BE OPEN"),
+           rx + rw * 0.5f, 258.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
+}
+
 static void PortOnlineLater(int section, float cx, float cw, float a)
 {
     const struct profile *me = prof_get();
@@ -18150,6 +18387,7 @@ void FE_Task_Online(void)
     case OS_PROFILE: PortOnlineProfile(cx, cw, a, searching, nin, fin); break;
     case OS_LOBBIES: PortOnlineLobbies(cx, cw, a); break;
     case OS_QUICK:   PortOnlineQuick(cx, cw, a); break;
+    case OS_PARTY:   PortOnlineParty(cx, cw, a); break;
     default:         PortOnlineLater(PortOnlineSection, cx, cw, a); break;
     }
 room_drawn:
