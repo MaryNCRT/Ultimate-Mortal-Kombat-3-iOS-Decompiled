@@ -82,6 +82,8 @@ struct mplobby_info {
     char room[48];                      /* lobby_queue.h lq_opts text */
     char go[96];                        /* the last fight call */
     int  priv;
+    char qm[16];                        /* QUICK MATCH's tag, "" not a quick lobby */
+    int  quick;
     int  members, max_members;
 };
 
@@ -112,6 +114,14 @@ void mplobby_leave(void);
  * rules. mplobby_results: -1 searching, else how many (copied into out). */
 void mplobby_search(const char *rules, const char *key);
 int  mplobby_results(struct mplobby_info *out, int max);
+
+/* QUICK MATCH (ONLINE-PHASE-PLAN.md stage 5). mplobby_set_quick: the next
+ * lobby created is a quick one, its attribute "qm" `tag` (the netcode's
+ * version: only games that can fight each other meet), private (never in
+ * the browser). mplobby_search_quick: the quick lobbies with `tag` and these
+ * rules that have a free place, as mplobby_results gives them. */
+void mplobby_set_quick(const char *tag);
+void mplobby_search_quick(const char *rules, const char *tag);
 
 /* The lobby this game is in (NULL when none) and its members. */
 const struct mplobby_info *mplobby_info(void);
