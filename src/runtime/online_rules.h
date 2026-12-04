@@ -24,6 +24,11 @@
  *                  KOMBO SLIDE off (issue #114)
  *     host_adv     1 the host is player 1 and picks the stage, as today;
  *                  0 the side and the stage are drawn (Mary, 2026-11-12)
+ *     mode         ONLINE_MODE_1V1 one fighter a side, as always;
+ *                  ONLINE_MODE_TAG TEAM, two a side, one in at a time
+ *                  (logic/port_tag.h); ONLINE_MODE_SIMUL, the four at once
+ *                  (logic/port_simul.h). The text has "g<mode>" only when
+ *                  it is not 1 VS 1, so a 1 VS 1 block reads as before
  */
 #ifndef UMK3_ONLINE_RULES_H
 #define UMK3_ONLINE_RULES_H
@@ -39,7 +44,10 @@ typedef struct online_rules {
     unsigned kodes;
     int kombo_slide;
     int host_adv;
+    int mode;                           /* ONLINE_MODE_* */
 } online_rules;
+
+enum { ONLINE_MODE_1V1, ONLINE_MODE_TAG, ONLINE_MODE_SIMUL };
 
 void rules_default(online_rules *r);
 /* Text for a lobby attribute or a hello; returns its length. */

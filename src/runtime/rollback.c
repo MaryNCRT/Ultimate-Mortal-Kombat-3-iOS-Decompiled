@@ -68,6 +68,8 @@ void     rb_game_buttons(int p1, int p2);   /* GameCode.c */
 void     disableHeartbeat(void);        /* limeMPGameSpecific.c */
 long     isMPConnected(void);           /* limeMPGameSpecific.c */
 extern int mpLevelList[14];             /* gamecode_globals.c: the binary's online stages */
+extern umk3_long FinishHimHer;         /* Blood.c: FINISH HIM (1) / HER (2) on screen */
+static int g_finish_said;               /* said in the log this fight */
 extern float FrameCompensation;         /* GameCode.c: the engine's 55.93 Hz step */
 extern umk3_long  SpeedNormal;               /* GameCode.c: 0 slow motion */
 void     disconnected(void);            /* limeMPGameSpecific.c */
@@ -736,8 +738,12 @@ static void take_input(void)
         uint32_t h = mix((uint32_t)atol(mash) * 0x9e3779b9u ^ (g_frame / 6) * 0x85ebca6bu);
         static const uint16_t stick[8] = { 0, 0, 0, 4, 8, 2, 1, 6 };
         v = stick[h & 7];
-        if ((h >> 3) & 1)
-            v |= (uint16_t)(0x10 << ((h >> 4) % 7));
+        if ((h >> 3) & 3)               /* a button three times in four */
+            v |= (uint16_t)(0x10 << ((h >> 5) % 7));
+        if (((h >> 12) & 31) == 0)      /* now and then TAG TEAM's CHANGE */
+            v |= 0x800;
+        else if (((h >> 12) & 31) == 1) /* or its ASSIST */
+            v |= 0x1000;
     }
 
     for (; g_local_upto <= want; g_local_upto++) {
@@ -813,6 +819,7 @@ static char      g_watch_who[40];       /* the host */
 static double    g_watch_ask_ms, g_watch_since_ms, g_watch_heard_ms;
 static uint32_t  g_watch_id, g_watch_upto, g_watch_final = NONE;
 static int32_t   g_watch_setup[5];      /* c1, c2, level, buttons 1 and 2 */
+static int32_t   g_watch_partner[2] = { -1, -1 };   /* TAG TEAM / SIMUL: players one's and two's */
 static char      g_watch_rules[ONLINE_RULES_TEXT];
 static uint32_t *g_watch_hist;
 static int       g_watch_none;          /* no fight came to watch */
@@ -822,7 +829,9 @@ static void sp_put(unsigned char *p, uint32_t v) { put32(p, v); }
 
 static void sp_send_setup(const char *who)
 {
-    unsigned char b[1 + 24 + ONLINE_RULES_TEXT];
+    unsigned char b[1 + 24 + ONLINE_RULES_TEXT + 8];
+    extern int PortTagTeam[2][2];       /* logic/port_tag.h: the fight's teams */
+    extern int PortTag;
 
     memset(b, 0, sizeof b);
     b[0] = SP_SETUP;
@@ -833,6 +842,10 @@ static void sp_send_setup(const char *who)
     sp_put(b + 17, (uint32_t)g_sp_btn[0]);
     sp_put(b + 21, (uint32_t)g_sp_btn[1]);
     memcpy(b + 25, g_my_rules, ONLINE_RULES_TEXT);
+    /* after the rules, TAG TEAM's partners (a watcher of an older build
+     * reads the packet's first part, as before) */
+    sp_put(b + 25 + ONLINE_RULES_TEXT, (uint32_t)(PortTag ? PortTagTeam[0][1] : -1));
+    sp_put(b + 29 + ONLINE_RULES_TEXT, (uint32_t)(PortTag ? PortTagTeam[1][1] : -1));
     mpnet_spec_send(who, b, (int)sizeof b);
 }
 
@@ -1058,6 +1071,11 @@ void rb_spec_packet(const char *who, const unsigned char *b, int n)
                 g_watch_setup[i] = (int32_t)get32(b + 5 + 4 * i);
             memcpy(g_watch_rules, b + 25, ONLINE_RULES_TEXT);
             g_watch_rules[ONLINE_RULES_TEXT - 1] = 0;
+            g_watch_partner[0] = g_watch_partner[1] = -1;
+            if (n >= 33 + ONLINE_RULES_TEXT) {
+                g_watch_partner[0] = (int32_t)get32(b + 25 + ONLINE_RULES_TEXT);
+                g_watch_partner[1] = (int32_t)get32(b + 29 + ONLINE_RULES_TEXT);
+            }
             if (!g_watch_hist)
                 g_watch_hist = (uint32_t *)calloc(SP_FRAMES, sizeof *g_watch_hist);
             g_watch_upto = 0;
@@ -1293,6 +1311,10 @@ void rb_frame(void (*frame)(void))
     }
     if (g_dump_at >= 0 && g_frame == (uint32_t)g_dump_at)
         dump_write();
+    if (FinishHimHer && !g_finish_said) {   /* for a test's log */
+        g_finish_said = 1;
+        printf("rollback: FINISH %s at frame %u\n", FinishHimHer == 2 ? "HER" : "HIM", g_frame);
+    }
     g_frame++;
     sp_host_tick();                     /* spectators: the frames confirmed */
     send_hash();
@@ -1598,6 +1620,17 @@ void rb_gate_reset(void)
     g_swap = 0;
 }
 
+/* a spectator: the fight's partners, players one's and two's (FrontEnd.c
+ * PortOnlineTeams); 0 when this game is not one */
+int rb_watch_partners(long *p1, long *p2)
+{
+    if (g_watch < 2)
+        return 0;
+    *p1 = g_watch_partner[0];
+    *p2 = g_watch_partner[1];
+    return 1;
+}
+
 int rb_local_p1(void)
 {
     return (isParent() != 0) ^ g_swap;
@@ -1627,6 +1660,7 @@ void rb_online_begin(int c1, int c2, int level)
     if (g_delay_fixed)
         g_delay = *e - '0';
     g_frame = 0;
+    g_finish_said = 0;
     memset(g_in, 0, sizeof g_in);
     memset(g_used, 0, sizeof g_used);
     memset(g_hash_frame, 0xff, sizeof g_hash_frame);

@@ -10,6 +10,35 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.5 beta (2026-12-04)
+
+- **TAG TEAM and SIMUL online.** A lobby's rules have a MODE: 1 VS 1, TAG
+  TEAM or SIMUL (EDIT RULES; QUICK MATCH and PARTY too). In a team lobby
+  each player picks two on the online select screen -- the fighter, then
+  the partner (another cell changes the partner until PLAY) -- and the
+  VERSUS screen shows both of each team. Spectators see the partners too.
+  The bench healing and the time-out by team health play by their defaults
+  online, whatever each machine's umk3.ini says. Checked with two copies on
+  one PC: TAG TEAM, 5 fights with time-outs, a series of 3, 0 desyncs;
+  SIMUL, 4 fights, 0 desyncs. Not yet between two machines.
+- **TAG TEAM: no more frozen fight on a time-out.** A round that ran out of
+  time was sent the way of a knock-out: the loser fell with health left,
+  the fight waited for a KO that never came and stood for good, the
+  fighters walking off and the fallen one's textures garbled (Mary). The
+  round now ends as the original's time-out, the team with more health
+  winning it.
+- **Online: a series of fights counts every fight.** A fight could go
+  uncounted when the other game's end came a moment earlier, so a 2-0
+  series went on to a third fight; each fight now counts once.
+- **Online: the CPU's difficulty is the same on both machines** (each read
+  its own last Arcade ladder); SIMUL's CPU partners parted the two fights
+  from the first seconds.
+- Seen online with two copies: ROUNDS 1's FINISH HIM, the same frame on
+  both; a series' rematch by itself; a fight called by a PARTY's leader,
+  to its end.
+- Test aids: `UMK3_PARTY_TEST` now also readies both and has the leader
+  call each fight; online fights log FINISH HIM.
+
 - **Online: the second fight's desyncs are closed.** The known problem of
   0.5.x (a second fight in one session counting desyncs) was the engine's
   step accumulator, reset since the 2026-11-19 fix; it is now checked in

@@ -20,6 +20,13 @@ int  PortTagTeam[2][2] = { { -1, -1 }, { -1, -1 } };
 int  PortTagRegen = 1;
 int  PortTagTimeTeam = 1;
 
+/* Online both machines play by the same rules, so umk3.ini's two TAG TEAM
+ * settings (this machine's) give way to their defaults there: one side
+ * healing its bench and not the other would part the fights */
+extern int  GameMode;                    /* 0x0014faa4, 4 bytes everywhere */
+#define TAG_REGEN     (GameMode == 1 ? 1 : PortTagRegen)
+#define TAG_TIME_TEAM (GameMode == 1 ? 1 : PortTagTimeTeam)
+
 void StartProcAt(MK3OBJ *obj, MK3THREADFUNC func);
 long am_i_airborn(MK3OBJ *obj);
 long plyrthread(MK3THREAD *thread);
@@ -145,11 +152,31 @@ int tag_timeout_winner(void)
 {
     int t0, t1;
 
-    if (!PortTag || !PortTagTimeTeam)
+    if (!PortTag || !TAG_TIME_TEAM)
         return -1;
     t0 = tag_health(0, 0) + tag_health(0, 1);
     t1 = tag_health(1, 0) + tag_health(1, 1);
     return t0 > t1 ? 0 : t1 > t0 ? 1 : -1;
+}
+
+void tag_timeout_bars(int winner)
+{
+    uint32_t *w, *l;
+
+    if (!PortTag || PortSimul || winner < 0 || winner > 1)
+        return;
+    w = bar(winner);
+    l = bar(winner ^ 1);
+    if (*l < *w)
+        return;                         /* the engine's comparison says it already */
+    if (*w < 2)
+        *w = 2;
+    *l = *w - 1;                        /* one point under, the bar barely moves */
+    l[2] = *l;                          /* and the second copy (0x370 / 0x374) */
+    w[2] = *w;
+    if (tag_log())
+        printf("tag: time out, the team of side %d has more health: bars %u / %u\n",
+               winner, (unsigned)*bar(0), (unsigned)*bar(1));
 }
 
 int tag_assist_slot(int side)
@@ -521,7 +548,7 @@ void tag_tick(long *joy)
         long w = joy[s], prev;
         int both, was;
 
-        if (PortTagRegen && g_hp[s][b] > 0 && g_hp[s][b] < g_red[s][b]
+        if (TAG_REGEN && g_hp[s][b] > 0 && g_hp[s][b] < g_red[s][b]
             && *(const uint32_t *)(const void *)(G_BYTES + 0xa8) % TAG_HEAL_EVERY == 0)
             g_hp[s][b]++;
         if (g_cool[s] > 0)

@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.5",
+      "date": "2026-12-04",
+      "ES": [
+        "TAG TEAM y SIMUL online: el MODO en las reglas de la sala; cada jugador elige dos.",
+        "La pantalla VS online muestra a los compañeros.",
+        "TAG TEAM ya no se congela cuando se acaba el tiempo.",
+        "Las series de peleas cuentan cada pelea."
+      ],
+      "EN": [
+        "TAG TEAM and SIMUL online: the MODE in a lobby's rules; each player picks two.",
+        "The online VERSUS screen shows the partners.",
+        "TAG TEAM no longer freezes when time runs out.",
+        "Series of fights count every fight."
+      ]
+    },
+    {
       "version": "0.7.4",
       "date": "2026-12-04",
       "ES": [
