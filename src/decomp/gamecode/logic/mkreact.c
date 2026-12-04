@@ -4617,7 +4617,12 @@ long t_ccp3(MK3THREAD *thread)
     }
 
     obj->field1c = obj->field00->field4c;
-    if ((long)obj->field1c < (long)obj->field34 || PortNoKomboSlide) {
+    /* Port (issue #252): with KOMBO SLIDE off the separation is skipped
+     * only on the ground. In the air it runs as in the original -- skipped
+     * there too, a juggle of punches never ended (away_x_vel's air test) */
+    if ((long)obj->field1c < (long)obj->field34
+        || (PortNoKomboSlide && !(obj->field08
+              && (uint32_t)(int32_t)(int16_t)MK3_FIELD12(obj->field08) != obj->field00->field40))) {
         if ((long)thread->frame > 0) {
             thread->frame = thread->frame - 1;
             return 0;

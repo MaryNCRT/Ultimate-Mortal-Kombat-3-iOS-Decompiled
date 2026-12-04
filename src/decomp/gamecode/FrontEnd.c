@@ -7124,6 +7124,11 @@ void FE_Task_Survival_Summary(void)
 static int tag_order[4];                /* the side of each pick, in order */
 extern int PortPractice, PortVsCpu;     /* below, and GameCode.c */
 
+/* Port: set by a TAG TEAM / SIMUL fight's load (Players.c PortTagLoad);
+ * the select screen, back from the fight, starts the teams again (Mary:
+ * the partners were still picked) */
+int PortTagFought;
+
 void tag_select_reset(void)
 {
     PortTagStage = 0;
@@ -7337,6 +7342,14 @@ void FE_Task_Character_Select(void)
                    (float)limeScreenWidth, (float)limeScreenHeight,
                    0.0f, 0.0f, 0.9375f, 0.625f, col);
 
+    if (PortTagFought) {                /* port: back from a TAG TEAM fight */
+        PortTagFought = 0;
+        if (GameMode == 6 && PortTag) {
+            tag_select_reset();
+            tag_sync();
+            CharacterConfirmed = -1;
+        }
+    }
     if (GameMode == 6 && PortTag)
         tag_select_banner();            /* port: TAG TEAM's title */
     else
@@ -18837,6 +18850,9 @@ static void palette_picker(void)
 }
 
 int port_noob_saibot;                   /* port: umk3.ini noob_saibot= */
+/* port: umk3.ini human_smoke_cell= -- 1 Human Smoke has his own cell, 0 he
+ * stays the original's secret: Smoke's cell held for three seconds */
+int port_human_smoke_cell = 1;
 
 /* Port, not in the binary: HUMAN SMOKE's portrait on the select grid, the
  * face alone (drawn in the 48 x 59 the game's sheets keep theirs in), in
@@ -18897,9 +18913,11 @@ long drawCharacterSelection(long sel)
         int extra = GameMode != 1 && GameMode != 2;
 
         CS_Layout[1][6] = CS_Layout2[1][6] = extra && port_noob_saibot ? 23 : -1;
-        CS_Layout[1][0] = CS_Layout2[1][0] = extra ? CS_SMOKE_GRANT : -1;
+        int cell = extra && port_human_smoke_cell;  /* port: or the secret (Mary) */
+
+        CS_Layout[1][0] = CS_Layout2[1][0] = cell ? CS_SMOKE_GRANT : -1;
         CS_Layout[3][6] = CS_Layout2[3][6] = -1;
-        CS_Layout2[3][5] = extra ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
+        CS_Layout2[3][5] = cell ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
     }
 
     /* ---- pass one: the portraits ---- */
