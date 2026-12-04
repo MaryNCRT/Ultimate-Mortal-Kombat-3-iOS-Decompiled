@@ -126,6 +126,20 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- the second fight's desyncs: checked closed
+
+- The known problem of 2026-11-13 (a room's second fight counting 23
+  desyncs) matches `FrameCompensation`, reset at each online fight's start
+  since 2026-11-19; that fix had been checked with time-outs only.
+- Test aids: rollback.c `UMK3_RB_MASH=<seed>` (this side's input played by
+  itself, a new stick and button every 6 frames); FrontEnd.c, with
+  `UMK3_LOBBY_TEST`, the online select screen (FE_Task_Multiplayer_Character_Select)
+  picks a fighter after 3 s -- another each time -- and presses PLAY after
+  5 s (FE_Task_Character_Select's aid never ran there: the 2026-11-19 note).
+- Checked with copies on one PC: two in 1 VS 1, 7 fights in a row, 0
+  desyncs; three in ROTATION, B and C taking turns against the host (the
+  first case), 11 fights, 0 desyncs on all three. Not between two machines.
+
 ### 2026-12-04 -- PARTY (ONLINE stage 6)
 
 - FrontEnd.c `PortParty*`: CREATE PARTY (a private lobby, 8 players, the

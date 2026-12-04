@@ -10,6 +10,17 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **Online: the second fight's desyncs are closed.** The known problem of
+  0.5.x (a second fight in one session counting desyncs) was the engine's
+  step accumulator, reset since the 2026-11-19 fix; it is now checked in
+  the case first seen: three copies in a ROTATION room, the one who waited
+  a fight out coming in against one who had fought -- 11 fights in a row,
+  0 desyncs on all three; and two copies, 7 fights in a row with inputs,
+  0 desyncs. Not yet between two machines.
+- Test aids: `UMK3_RB_MASH=<seed>` plays a side's input by itself in an
+  online fight; with `UMK3_LOBBY_TEST` the online select screen picks a
+  fighter (another each fight) and presses PLAY.
+
 ## 0.7.4 beta (2026-12-04)
 
 - **PARTY (ONLINE)** -- CREATE PARTY makes a private room for up to 8,
