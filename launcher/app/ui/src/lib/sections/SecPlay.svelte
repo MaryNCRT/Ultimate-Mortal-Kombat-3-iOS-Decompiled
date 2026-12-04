@@ -40,6 +40,8 @@
         onchange={e => save({ discord: e.currentTarget.checked })}><span>{tx('discordOn')}</span></label>
     <label class="chk"><input type="checkbox" checked={!!app.cfg.noobSaibot}
         onchange={e => save({ noobSaibot: e.currentTarget.checked })}><span>{tx('noob')}</span></label>
+    <label class="chk"><input type="checkbox" checked={app.cfg.humanSmokeCell === false}
+        onchange={e => save({ humanSmokeCell: !e.currentTarget.checked })}><span>{tx('hsmokeSecret')}</span></label>
     <label class="chk"><input type="checkbox" checked={app.cfg.komboSlide === false}
         onchange={e => save({ komboSlide: !e.currentTarget.checked })}><span>{tx('noSlide')}</span></label>
     <label class="chk"><input type="checkbox" checked={!!app.cfg.compileShaders}

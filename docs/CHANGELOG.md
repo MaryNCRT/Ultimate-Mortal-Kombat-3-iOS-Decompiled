@@ -10,6 +10,15 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **TAG TEAM / SIMUL: the teams start again after a fight** -- back on the
+  select screen the partners were still picked (Mary).
+- **HUMAN SMOKE: a cell of his own, or the secret** (settings > GAME, the
+  launcher's PLAY page, umk3.ini `human_smoke_cell=0`): secret, he is
+  picked as in the original, by holding Smoke's cell.
+- **The HD pack's Sindel, colour 5** (HD CHARACTERS 1.2 on the MOD HUB):
+  the yellow is made from her purple instead of her cyan, whose mottled
+  shading left skin-toned patches on the suit's front; matte, less shine.
+
 - **KOMBO SLIDE off no longer allows endless juggles** (issue #252): after
   a kombo's hit count, the engine separates the fighters (`t_ccp3` ->
   `t_separate_us`); with the option off that was skipped everywhere. Now it

@@ -2552,6 +2552,10 @@ void PortTagLoad(void)
         if (PortTagTeam[s][1] >= 0)
             Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
     memset(g_tag_alt, 0, sizeof g_tag_alt);
+    {
+        extern int PortTagFought;       /* FrontEnd.c: the teams start again after */
+        PortTagFought = 1;
+    }
     simul_round_start();
     tag_match_start();
     printf("tag team: %ld+%ld vs %ld+%ld\n", (long)PortTagTeam[0][0],

@@ -1287,6 +1287,10 @@ static void read_config(const char *dir)
             extern int PortTagTimeTeam;
             PortTagTimeTeam = atoi(v) != 0;
         }
+        else if (strcmp(line, "human_smoke_cell") == 0) {  /* FrontEnd.c */
+            extern int port_human_smoke_cell;
+            port_human_smoke_cell = atoi(v) != 0;
+        }
         else if (strcmp(line, "noob_saibot") == 0) {   /* FrontEnd.c */
             extern int port_noob_saibot;
             port_noob_saibot = atoi(v) == 1;

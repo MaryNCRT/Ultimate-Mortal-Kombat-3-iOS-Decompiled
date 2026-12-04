@@ -190,6 +190,7 @@ function defaultConfig() {
         tonemap: false,              /* tonemap=1 */
         dlss5: false,                /* dlss5=1: DLSS 5 at the next start (neural_mod.c) */
         noobSaibot: false,           /* noob_saibot=1: Noob Saibot on the select grid (offline only) */
+        humanSmokeCell: true,        /* human_smoke_cell=0: Human Smoke the original's secret (Smoke held) */
         komboSlide: true,            /* kombo_slide=0: no push apart mid-kombo (offline only) */
         language: 0,                 /* "" = follow Windows */
         ui: 'EN',                    /* the launcher's own language */
@@ -278,6 +279,7 @@ function load(p) {
         else if (key === 'tonemap') cfg.tonemap = num === 1;
         else if (key === 'dlss5') cfg.dlss5 = num === 1;
         else if (key === 'noob_saibot') cfg.noobSaibot = num === 1;
+        else if (key === 'human_smoke_cell') cfg.humanSmokeCell = num !== 0;
         else if (key === 'kombo_slide') cfg.komboSlide = num !== 0;
         else if (key === 'language') {
             const i = LANGS.findIndex(l => l.code.toUpperCase() === val.toUpperCase());
@@ -404,6 +406,7 @@ function save(p, cfg) {
         'dlss5=' + (cfg.dlss5 ? 1 : 0),
         'graphics_preset=' + graphicsPreset(cfg),
         'noob_saibot=' + (cfg.noobSaibot ? 1 : 0),
+        'human_smoke_cell=' + (cfg.humanSmokeCell === false ? 0 : 1),
         'kombo_slide=' + (cfg.komboSlide === false ? 0 : 1),
         'buttons=' + (cfg.buttons === 6 ? 6 : 5),
         'pad=' + (cfg.pad || 'auto'),
