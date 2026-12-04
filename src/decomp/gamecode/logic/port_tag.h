@@ -40,6 +40,12 @@ extern int  PortTagRegen, PortTagTimeTeam;
 #define PORT_JOY_TAG     0x2000
 #define PORT_JOY_ASSIST  0x4000
 
+/* other.c t_results_of_round, a round out of time: the team with more health
+ * (tag_timeout_winner, -1 none) gets the higher bar of the two in, so the
+ * engine's own time-out names it */
+int  tag_timeout_winner(void);
+void tag_timeout_bars(int winner);
+
 /* which member is in, 0 or 1 */
 int  tag_active(int side);
 /* a member's health, 0..TAG_FULL: the fighter in reads the engine's own bar */

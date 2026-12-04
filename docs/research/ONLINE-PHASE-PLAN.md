@@ -383,6 +383,11 @@ same frame on both sides; two copies in 1 VS 1, 7 fights in a row with
 other fighters each time, rollbacks up to 7 deep, 0 desyncs. The fights
 were time-outs or near (TIME 30); not yet between two machines.
 
+Seen since (2026-12-04, two copies, scripted inputs): ROUNDS 1's FINISH HIM
+on the same frame on both, a series' rematch by itself (and a series that
+skipped a fight, fixed: rules_series_won counts once a fight, not by the
+fade).
+
 Not seen: ROUNDS 1's FINISH HIM since it is played as kode 0x13, a
 series' rematch, the READY clock running out, ASK TO PASS answered,
 JOINING ON REQUEST's window in play, MAX STREAK, more than three players.
@@ -445,6 +450,39 @@ the second with `UMK3_EOS_NEW_DEVICE=1`, `profiles_j.ini`, an absolute save
 folder, inviting the first's code -- started the other way round both got
 the same EOS user): the invite came, the guest joined, the room showed
 PARTY OF PLAYER, private, 2/8, ROTATION, the leader's stage and call.
+A fight called by the leader in the party (2026-12-04, the aid now readies
+both and calls it): on the leader's stage, SCORPION'S LAIR, to its end, 0
+desyncs, the same last frame on both.
+
+## TAG TEAM and SIMUL online (2026-12-04)
+
+The rules block has a MODE (online_rules.h `mode`, "g1" TAG TEAM, "g2"
+SIMUL, nothing for 1 VS 1, so a 1 VS 1 block reads as before); the rules
+window shows it in a lobby (debug_menu.c VR_MODE). On the online select
+screen (FrontEnd.c FE_Task_Multiplayer_Character_Select) the first cell is
+the binary's own pick, the next the partner (`PortNetPartner[0]`), sent as
+packet 27 (`PORT_PKT_PARTNER`, limeMPGameSpecific.c) with every character
+packet; PLAY waits for both partners. `PortOnlineTeams` sets PortTag,
+PortSimul and the teams: the select screen's layout there, the fight's at
+the VERSUS screen and after the gate (rb_local_p1, so a drawn side takes
+its partner with it); a 1 VS 1 online fight turns TAG TEAM off. The fight
+code's `PortTag && GameMode == 6` gates take GameMode 1 too. Spectators get
+the partners after the rules in SP_SETUP (`rb_watch_partners`). Online,
+tag_regen and tag_time_team are their defaults, and RoundParam's CPU
+difficulty and ladder (0x0c, 0x14) mk3_init's -- they came from each
+machine's Destiny, and SIMUL's CPU partners parted the fights at frame 120
+(UMK3_RB_DUMP).
+
+Found on the way, for every TAG TEAM fight: a time-out went to
+t_player_N_won, a knock-out's way -- the loser fell with health, the fight
+stood for good (Mary saw it, with the fallen fighter's textures garbled).
+It is the engine's own time-out now, `tag_timeout_bars` setting the two
+bars so its comparison names the team with more health.
+
+Checked with two copies on one PC: TAG TEAM, best of 3 rounds of 30 s, a
+series of 3, five fights with time-outs both ways, 0 desyncs, each fight
+ending on the same frame; SIMUL, four fights, 0 desyncs. Not seen: two
+machines, a human partner in SIMUL (the CPU's, as locally).
 
 ## The phases: the checklist (2026-11-13)
 
@@ -460,6 +498,7 @@ PARTY OF PLAYER, private, 2/8, ROTATION, the leader's stage and call.
 | 5 | QUICK MATCH: FIND OPPONENT, join or open a quick lobby, the fight by itself | done (2026-12-04), see "QUICK MATCH" below; two copies on one PC |
 | 6 | PARTY: a private room of friends, the leader's; INVITE from the friends list | done (2026-12-04), see "PARTY" below; two copies on one PC |
 | 7 | Tests on two machines, every rule, desyncs 0 | partly: one PC, two and three copies |
+| 8 | TAG TEAM and SIMUL online: the rules' MODE, two picks a player | done (2026-12-04), see "TAG TEAM and SIMUL online" below; two copies on one PC |
 
 Within 4b, not seen yet in play: a ROUNDS 1 fight won by a KO (FINISH
 HIM, then the room), a series' rematch, the READY clock running out, ASK

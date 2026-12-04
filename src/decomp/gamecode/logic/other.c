@@ -6004,14 +6004,15 @@ long t_results_of_round(MK3THREAD *thread)
     default: next = (MK3THREADFUNC)t_clock_ran_out; break;
     }
     /* Port, not in the binary: TAG TEAM, a time-out goes to the team with
-     * more health between its two (port_tag.c, tag_time_team=) */
-    if (obj->field48 > 2) {
-        int t = tag_timeout_winner();
-        if (t == 0)
-            next = (MK3THREADFUNC)t_player_1_won;
-        else if (t == 1)
-            next = (MK3THREADFUNC)t_player_2_won;
-    }
+     * more health between its two (port_tag.c, tag_time_team=). It stays the
+     * engine's own time-out (t_clock_ran_out, which compares the two bars);
+     * tag_timeout_bars sets the point fighters' bars so that comparison
+     * names the team. It sent the round to t_player_N_won before -- a KO's
+     * way: the loser fell with health left, the engine waited on a knock-out
+     * that never came and the fight stood for good, the fighters walking off
+     * (two copies online, 2026-12-04). */
+    if (obj->field48 > 2)
+        tag_timeout_bars(tag_timeout_winner());
 
     mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)next;
     *mk3_frame(thread, thread->frame + 1) = 0;

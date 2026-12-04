@@ -23,6 +23,7 @@ void rules_default(online_rules *r)
     r->kodes = 0;
     r->kombo_slide = 1;                 /* the original's rule */
     r->host_adv = 1;                    /* as today */
+    r->mode = ONLINE_MODE_1V1;
 }
 
 static int valid(const online_rules *r)
@@ -33,13 +34,18 @@ static int valid(const online_rules *r)
         && (r->time == 0 || r->time == 30 || r->time == 60 || r->time == 99)
         && r->kodes < (1u << 20)
         && (r->kombo_slide == 0 || r->kombo_slide == 1)
-        && (r->host_adv == 0 || r->host_adv == 1);
+        && (r->host_adv == 0 || r->host_adv == 1)
+        && r->mode >= ONLINE_MODE_1V1 && r->mode <= ONLINE_MODE_SIMUL;
 }
 
 int rules_encode(const online_rules *r, char *out, int n)
 {
-    return snprintf(out, (size_t)n, "r%d;b%d;m%d;t%d;k%u;s%d;h%d", r->version,
-                    r->best_of, r->series, r->time, r->kodes, r->kombo_slide, r->host_adv);
+    int len = snprintf(out, (size_t)n, "r%d;b%d;m%d;t%d;k%u;s%d;h%d", r->version,
+                       r->best_of, r->series, r->time, r->kodes, r->kombo_slide, r->host_adv);
+
+    if (r->mode != ONLINE_MODE_1V1 && len > 0 && len < n)   /* TAG TEAM, SIMUL */
+        len += snprintf(out + len, (size_t)(n - len), ";g%d", r->mode);
+    return len;
 }
 
 /* "r2;b3;m1;t99;k0;s1;h1": fields in any order, all seven needed. Version
@@ -76,11 +82,12 @@ int rules_decode(const char *s, online_rules *r)
         case 'k': k = v;                  bit = 3; break;
         case 's': t.kombo_slide = (int)v; bit = 4; break;
         case 'h': t.host_adv = (int)v;    bit = 5; break;
+        case 'g': t.mode = (int)v;        bit = 7; break;   /* optional: 1 VS 1 */
         default:  return 0;
         }
         seen |= 1u << bit;
     }
-    if (seen != 0x7f)
+    if ((seen & 0x7f) != 0x7f)
         return 0;
     if (t.version == 1) {               /* one kode, -1 none */
         if (k < -1 || k > 19)
@@ -102,7 +109,8 @@ int rules_equal(const online_rules *a, const online_rules *b)
     return a->version == b->version && a->best_of == b->best_of
         && a->series == b->series
         && a->time == b->time && a->kodes == b->kodes
-        && a->kombo_slide == b->kombo_slide && a->host_adv == b->host_adv;
+        && a->kombo_slide == b->kombo_slide && a->host_adv == b->host_adv
+        && a->mode == b->mode;
 }
 
 void rules_describe(const online_rules *r, char *out, int n)
@@ -121,7 +129,8 @@ void rules_describe(const online_rules *r, char *out, int n)
             if (r->kodes & (1u << i))
                 o += snprintf(k + o, sizeof k - (size_t)o, " %d", i);
     }
-    snprintf(out, (size_t)n, "BEST OF %d ROUNDS, %s, TIME %s, %s, KOMBO SLIDE %s, HOST ADVANTAGE %s",
+    snprintf(out, (size_t)n, "%sBEST OF %d ROUNDS, %s, TIME %s, %s, KOMBO SLIDE %s, HOST ADVANTAGE %s",
+             r->mode == ONLINE_MODE_TAG ? "TAG TEAM, " : r->mode == ONLINE_MODE_SIMUL ? "SIMUL, " : "",
              r->best_of, r->series > 1 ? (r->series == 3 ? "BEST OF 3 FIGHTS" : "BEST OF 5 FIGHTS") : "ONE FIGHT",
              t, k, r->kombo_slide ? "ON" : "OFF", r->host_adv ? "ON" : "OFF");
 }
@@ -147,6 +156,7 @@ void rules_clear_active(void)
 
 static int g_series[2];                 /* by player: [0] the host's (player one locally) */
 static int g_series_swap;               /* this fight: the host on the right */
+static int g_series_counted;            /* this fight is in the count (rules_fight_begin clears it) */
 
 void rules_series_swap(int swapped)
 {
@@ -181,8 +191,9 @@ void rules_series_won(int side)
 {
     int need = rules_series_needed();
 
-    if (!need || side < 0 || side > 1)
+    if (!need || side < 0 || side > 1 || g_series_counted)
         return;
+    g_series_counted = 1;               /* once a fight, however it is ended */
     if (g_series[0] >= need || g_series[1] >= need)
         rules_series_reset();           /* the last one was over: a new series */
     g_series[side ^ g_series_swap]++;
@@ -289,6 +300,7 @@ void rules_fight_begin(void)
     const online_rules *r = rules_active();
 
     PortRoundTime = !r || r->time == 99 ? 0 : r->time == 0 ? -1 : r->time;
+    g_series_counted = 0;
 }
 
 static int g_room_level = -1;

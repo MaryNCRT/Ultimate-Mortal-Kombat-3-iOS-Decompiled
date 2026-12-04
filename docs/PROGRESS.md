@@ -126,6 +126,25 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- TAG TEAM and SIMUL online; series, TAG time-out fixes
+
+- online_rules: `mode` (1 VS 1, TAG TEAM, SIMUL); the lobby rules window's
+  MODE. FrontEnd.c: the partner pick on the online select screen,
+  `PortNetPartner`, packet 27, `PortOnlineTeams`, the online VERSUS
+  screen's partners. GameCode.c: TAG TEAM's fight gates open to GameMode 1;
+  the online CPU difficulty fixed. rollback.c: spectators' partners.
+  port_tag.c: umk3.ini's TAG settings their defaults online;
+  `tag_timeout_bars` (other.c t_results_of_round keeps the time-out).
+- Series: rules_series_won once a fight (rules_fight_begin clears it); the
+  fade test missed fights whose end the other game's quit came before.
+- Test aids: `UMK3_PARTY_TEST` readies both, the leader calls each fight;
+  rollback.c logs FINISH HIM; `UMK3_RB_MASH` presses TAG's CHANGE and
+  ASSIST now and then.
+- Checked, two copies on one PC: TAG TEAM 5 fights, SIMUL 4, 0 desyncs; a
+  series of 3 with ROUNDS 1, FINISH HIM on both, the rematch by itself.
+  Mary saw the old TAG time-out freeze and garbled textures (fixed, not
+  yet seen again by her). Not between two machines.
+
 ### 2026-12-04 -- the second fight's desyncs: checked closed
 
 - The known problem of 2026-11-13 (a room's second fight counting 23

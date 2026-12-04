@@ -6197,12 +6197,16 @@ extern int    achievementTracker[24];   /* 0x00379c60, see achievements.c */
 const char *getLayoutName(int buttons, int custom);
 
 /* Port, not in the binary: a series of fights (runtime/online_rules.h)
- * counts each one as it ends -- once, before the fade out this starts. */
+ * counts each one as it ends, once a fight (rules_series_won keeps the
+ * count from rules_fight_begin on). It waited for no fade out before: online
+ * the other side's end of the fight (its quit) can start this side's fade
+ * before this side's own last frame, and the fight was not counted -- a
+ * 2-0 series went on to a third fight (two copies on one PC, 2026-12-04). */
 static void port_series_count(int side)
 {
     extern void rules_series_won(int side);
 
-    if ((GameMode == 1 || GameMode == 6) && *FE_FadeAddP == 0.0f)
+    if (GameMode == 1 || GameMode == 6)
         rules_series_won(side);
 }
 
@@ -6905,8 +6909,11 @@ void Task_GameInit(void)
             return;
         rb_setup();                     /* Port, not in the binary */
         PortTrainReset();               /* Port: training's input column */
-        if (GameMode == 1)              /* Port: rollback netcode */
+        if (GameMode == 1) {            /* Port: rollback netcode */
+            void PortOnlineTeams(int fight);   /* FrontEnd.c: TAG TEAM / SIMUL online */
             rb_online_begin((int)Character1, (int)Character2, (int)*LevelSelectP);
+            PortOnlineTeams(1);         /* the sides as the gate left them */
+        }
     }
 
     *InGameLevelSelect = *LevelSelectP;
@@ -8599,7 +8606,7 @@ long GameInit_LoadABit(long step)
 
     case 49:
         puts("########## TASK_GAME_INIT: 7.05");
-        if (PortTag && GameMode == 6) {
+        if (PortTag && (GameMode == 6 || GameMode == 1)) {
             TEXTURE *PortFighterPortrait(long character);
             int ts, tm;
             PortTagLoad();              /* port: TAG TEAM's partners, Players.c */
@@ -8690,6 +8697,15 @@ long GameInit_LoadABit(long step)
             extern int port_cpu_difficulty(void);   /* game_main.c */
             if (port_cpu_difficulty() >= 0)
                 RoundParam[0x0c / 4] = port_cpu_difficulty();
+        }
+        /* Port, not in the binary: online, the same on both machines. The
+         * lines above read this machine's Destiny (its last Arcade ladder)
+         * and its debug menu; SIMUL's partners are the CPU's, which plays
+         * by 0x0c -- two copies with other ladders behind them parted at
+         * frame 120 (UMK3_RB_DUMP, 2026-12-04). mk3_init's own values. */
+        if (GameMode == 1) {
+            RoundParam[0x0c / 4] = 5;
+            RoundParam[0x14 / 4] = 0;
         }
 
         Player1Pos[0] = 1.36f;
@@ -9343,7 +9359,7 @@ extern int PortSimul;
 void port_tag_controls_text(int player, int assist, char *out, int n);   /* settings_menu.c */
 static long PortMovesPages(void)
 {
-    return (PortTag && GameMode == 6) ? 4 : 2;
+    return (PortTag && (GameMode == 6 || GameMode == 1)) ? 4 : 2;
 }
 
 static long PortMovesNext(long page)
@@ -10481,7 +10497,7 @@ static void DrawPlayerPlate(long p)
                  edge + dir * 24.0f * s, 27.0f * s,
                  p ? 2 : 0, s, fontcol);
 
-    if (PortTag && GameMode == 6)
+    if (PortTag && (GameMode == 6 || GameMode == 1))
         DrawTagPartner(p, edge, dir, s);    /* port: TAG TEAM */
 }
 
@@ -10500,11 +10516,11 @@ static void DrawRoundWinCoins(long p)
 
     if (wins > 0)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 50.0f : 18.0f) * s,
-                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     if (wins > 1)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 82.0f : 50.0f) * s,
-                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     /* Port, not in the binary: a Best of 5 (runtime/online_rules.h) wins
      * more than two rounds -- the third coin and on, 32 apart as the first
@@ -10514,7 +10530,7 @@ static void DrawRoundWinCoins(long p)
         for (k = 2; k < wins && k < 5; k++)
             limeDrawSprite(CoinTPage,
                            edge + dir * ((p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
-                           (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+                           (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
     }
 }
@@ -11264,7 +11280,7 @@ static void RoundSummaryUpdate(void)
     } else {
         ((signed char *)RoundParam)[0x18] = -1;
     }
-    if (PortTag && GameMode == 6)
+    if (PortTag && (GameMode == 6 || GameMode == 1))
         PortTagRoundStart();            /* port: TAG TEAM, the point fighters in */
 
     /* The fourth argument is AIOn, not 1 -- see the header. */
@@ -13192,7 +13208,7 @@ static void Task_GameMain_frame(void)
                               (Mk3Obj_t *)((char *)GameObjects + MK3OBJ_STRIDE),
                               &joy[1], 1);
 
-    if (PortTag && GameMode == 6) {     /* port: TAG TEAM's two keys */
+    if (PortTag && (GameMode == 6 || GameMode == 1)) {     /* port: TAG TEAM's two keys */
         if (PortTagBtn[0])    joy[0] |= PORT_JOY_TAG;
         if (PortAssistBtn[0]) joy[0] |= PORT_JOY_ASSIST;
         if (P2Controls != 0) {
@@ -13606,7 +13622,7 @@ long *PortTagAnimFor(long c);           /* Players.c, port */
 
 static long rlp_scene_anim(long slot, const long *w, const long *owner)
 {
-    if (slot > 1 && PortTag && GameMode == 6 && w[4 / 4] != 0
+    if (slot > 1 && PortTag && (GameMode == 6 || GameMode == 1) && w[4 / 4] != 0
         && w[4 / 4] != owner[4 / 4])
         return w[4 / 4];
     return owner[4 / 4];
@@ -13840,7 +13856,7 @@ void RenderLevelPlayers(void)
                     float *sp    = (float *)RLP_PLAYER(which);
                     /* port: TAG TEAM, an assist's spear starts at the
                      * partner, not at the point fighter */
-                    if (PortTag && GameMode == 6 && tag_assist_slot((int)which) > 1)
+                    if (PortTag && (GameMode == 6 || GameMode == 1) && tag_assist_slot((int)which) > 1)
                         sp = (float *)RLP_PLAYER(tag_assist_slot((int)which));
 
                     ArcadePosTo3dPosNO_OFFSETS(obj, SpearEndPos[which]);
@@ -13886,7 +13902,7 @@ void RenderLevelPlayers(void)
                     printf("rlp: slot %ld side %ld chr %ld frame %ld flags %x\n",
                            slot, side, chr, frame, (unsigned)ou[GOBJ_FLAGS / 2]);
             }
-            if (slot > 1 && PortTag && GameMode == 6 && frame != FRAME_NO_MODEL) {
+            if (slot > 1 && PortTag && (GameMode == 6 || GameMode == 1) && frame != FRAME_NO_MODEL) {
                 long *pre = PortTagAnimFor(chr);
                 if (pre != NULL && (long)(uintptr_t)pre != owner[4 / 4]) {
                     w[4 / 4]    = (long)(uintptr_t)pre;
@@ -13942,7 +13958,7 @@ void RenderLevelPlayers(void)
                 w[0x530 / 4] = owner[0x530 / 4];
 
                 pre = HavePreloadedCharacter(w[0]);
-                if (pre == NULL && PortTag && GameMode == 6)
+                if (pre == NULL && PortTag && (GameMode == 6 || GameMode == 1))
                     pre = PortTagAnimFor(w[0]);     /* port: a tagged-out clone */
                 if (pre != NULL) {
                     w[4 / 4]     = (long)(uintptr_t)pre;

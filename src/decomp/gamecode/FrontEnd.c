@@ -26,6 +26,12 @@
 #include "lobby_queue.h"   /* port: a lobby's line */
 #include "profiles.h"
 
+/* port: TAG TEAM / SIMUL online, below (beside the palettes) */
+int  PortOnlineMode(void);
+void PortOnlineTeams(int fight);
+extern long PortNetPartner[2];
+void sendPartnerPacket(long who);
+
 /* Both live in the slice's data and both hold 1.0f as shipped. */
 extern float FE_WidthScale;             /* 0x000ff9b8 */
 extern float FE_HeightScale;            /* 0x000ff9bc */
@@ -5190,7 +5196,7 @@ void RenderFECharacters(long slot0, long slot1)
         /* Port, not in the binary: TAG TEAM's partner step keeps each
          * team's first fighter on the screen, nearer its edge, beside the
          * partner being chosen -- both fighters a team, as the mod shows */
-        if (GameMode == 6 && PortTag
+        if ((GameMode == 6 || GameMode == 1) && PortTag
             && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 26) {
             /* behind the point fighter, further back and a little to the
              * outside, sliding in when picked as player two does; drawn
@@ -9217,6 +9223,42 @@ void FE_Task_Multiplayer_Character_Select(void)
     /* the argument is re-derived from the same flag the line above tested */
     sel = drawCharacterSelection(pressedPlay ? 1 : -1);
 
+    /* Port, not in the binary: TAG TEAM / SIMUL online (PortOnlineMode).
+     * The first cell picked is the point fighter, the binary's own; the
+     * next is the partner -- the point fighter put back -- and any cell
+     * after that changes the partner, until PLAY. */
+    {
+        static long point = -1;
+        if (PortOnlineMode() == ONLINE_MODE_1V1 || playerCharacter == -1) {
+            point = -1;
+            if (PortNetPartner[0] != -1) {
+                PortNetPartner[0] = -1;
+                sendPartnerPacket(-1);
+            }
+        } else if (point == -1)
+            point = playerCharacter;
+        else if (playerCharacter != point && !pressedPlay) {
+            PortNetPartner[0] = playerCharacter;
+            CharacterSelected = CharacterConfirmed = playerCharacter = (int)point;
+            sendCharacterPacket(point);
+            sendPartnerPacket(PortNetPartner[0]);
+            printf("online: TAG TEAM partner %ld\n", PortNetPartner[0]);
+        }
+        if (opponentCharacter == -1)
+            PortNetPartner[1] = -1;     /* sent again with the character */
+        PortOnlineTeams(0);
+        if (PortTag && !pressedPlay) {
+            const int es = Language[0] == 'E' && Language[1] == 'S';
+            const char *step = playerCharacter == -1 ? (es ? "ELIGE TU LUCHADOR" : "PICK YOUR FIGHTER")
+                             : PortNetPartner[0] == -1 ? (es ? "AHORA TU COMPA\xd1" "ERO" : "NOW YOUR PARTNER")
+                             : PortNetPartner[1] == -1 ? (es ? "ESPERANDO AL RIVAL" : "WAITING FOR THE OPPONENT")
+                             : (es ? "OTRA CASILLA CAMBIA EL COMPA\xd1" "ERO" : "ANOTHER CELL CHANGES THE PARTNER");
+            limeDrawFONT(&GameFont, PortSimul ? "SIMUL" : "TAG TEAM", FE_X(240.0f), FE_Y(24.0f), 1,
+                         FE_WidthScale * 0.55f, fontcol);
+            limeDrawFONT(&GameFont, step, FE_X(240.0f), FE_Y(38.0f), 1, FE_WidthScale * 0.5f, fontcol);
+        }
+    }
+
     PortFERightEdge = 1;
     back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
     limeDrawFONT(&GameFont, GameText(7),
@@ -9237,7 +9279,8 @@ void FE_Task_Multiplayer_Character_Select(void)
         enableHeartbeat(2);
     }
 
-    if (playerCharacter != -1 && opponentCharacter != -1) {
+    if (playerCharacter != -1 && opponentCharacter != -1
+        && (!PortTag || (PortNetPartner[0] != -1 && PortNetPartner[1] != -1))) {   /* port: TAG TEAM */
         /* ---- both picked: the Play button ---- */
         /* Port: START (or the pause key) presses it too, as in VS and
          * Arcade (Mary: the pad's START did nothing online) */
@@ -9269,7 +9312,7 @@ void FE_Task_Multiplayer_Character_Select(void)
      * fighter is picked -- another each time the screen opens, from
      * UMK3_RB_MASH's seed -- and PLAY pressed (FE_Task_Character_Select's
      * aid is not on the online screen: tests stood here for good) */
-    if (getenv("UMK3_LOBBY_TEST")) {
+    if (getenv("UMK3_LOBBY_TEST") || getenv("UMK3_PARTY_TEST")) {
         extern unsigned PortTick;       /* the frames, below */
         static unsigned last, since;
         static int round_n;
@@ -9285,7 +9328,14 @@ void FE_Task_Multiplayer_Character_Select(void)
             sendCharacterPacket(c);
             printf("lobby test: fighter %ld picked online (screen %d)\n", c, round_n);
         }
+        if (PortTick - since > 240 && PortTag && playerCharacter != -1 && PortNetPartner[0] == -1) {
+            long q = (playerCharacter + 4) % 15;
+            PortNetPartner[0] = q;
+            sendPartnerPacket(q);
+            printf("lobby test: partner %ld picked online\n", q);
+        }
         if (PortTick - since > 300 && playerCharacter != -1 && opponentCharacter != -1
+            && (!PortTag || (PortNetPartner[0] != -1 && PortNetPartner[1] != -1))
             && pressedPlay == 0 && sel != MPCS_PLAY_SENTINEL) {
             static int said;
             sel = MPCS_PLAY_SENTINEL;
@@ -9321,6 +9371,8 @@ void FE_Task_Multiplayer_Character_Select(void)
         sendCharacterPacket(playerCharacter);
         sendPalettePacket(PortNetPalette[0]);   /* port: the colour pick */
         PortSendMySkin();                       /* port: the added skin */
+        if (PortTag)
+            sendPartnerPacket(PortNetPartner[0]);   /* port: TAG TEAM's partner */
         if ((unsigned long)(syncCharacters - 1) <= 3)
             syncCharacters++;
         puts("sending character packet");
@@ -16649,6 +16701,36 @@ static void PortLobbyTick(void)
                 PortPartyInvite(e);
             }
         }
+        /* in the party: READY, and the leader calls the next fight 10 s
+         * after the line's first two are ready (a party's room calls by
+         * hand) -- so a test plays fights in a party */
+        if (e && st == MPLOBBY_IN && !isMPConnected()) {
+            static float next_call;
+            struct mplobby_member m[MPLOBBY_MAX_MEMBERS];
+            lq_line l;
+            int n = mplobby_members(m, MPLOBBY_MAX_MEMBERS);
+            const struct mplobby_member *p0, *p1;
+            if (!PortLobbyReady) {      /* (the room clears it while one waits) */
+                static int said;
+                PortLobbyReady = 1;
+                mplobby_set_ready(1);
+                if (!said++)
+                    printf("party test: ready\n");
+            }
+            if (strcmp(e, "accept") && !mplobby_info()->go[0] && lq_decode(mplobby_line(), &l) && l.n >= 2
+                && (p0 = PortRoomMember(m, n, l.id[0])) && (p1 = PortRoomMember(m, n, l.id[1]))
+                && p0->ready && p1->ready) {
+                if (next_call == 0.0f)
+                    next_call = PortOnlineT + 10.0f;
+                else if (PortOnlineT >= next_call) {
+                    lq_opts lo;
+                    printf("party test: the leader calls %s vs %s\n", p0->name, p1->name);
+                    PortRoomOpts(&lo);
+                    PortRoomCallNext(m, n, &l, &lo);
+                    next_call = 0.0f;
+                }
+            }
+        }
     }
     PortPartyTick();                    /* PARTY: the friends' invites, one by one */
     if (st == MPLOBBY_IN)
@@ -18738,6 +18820,60 @@ static int cpu_palette(long c1, long c2, int p0)
     return pick;
 }
 
+/* Port, not in the binary: TAG TEAM and SIMUL online (online_rules.h's
+ * mode). Each player picks two on the online select screen, the point
+ * fighter (the binary's playerCharacter) then the partner: [0] this
+ * machine's partner, [1] the other's (packet 27, limeMPGameSpecific.c),
+ * -1 none yet. */
+long PortNetPartner[2] = { -1, -1 };
+void sendPartnerPacket(long who);       /* limeMPGameSpecific.c */
+int  rb_local_p1(void);                 /* rollback.c */
+int  rb_watch_partners(long *p1, long *p2);   /* rollback.c: a spectator's */
+
+/* the lobby's mode, ONLINE_MODE_1V1 when there is none */
+int PortOnlineMode(void)
+{
+    const online_rules *r = rules_online();
+    return r ? r->mode : ONLINE_MODE_1V1;
+}
+
+/* PortTag, PortSimul and the teams for an online fight. `fight` 0: the
+ * select screen's layout (side 0 this machine, as it draws them); 1: the
+ * fight's, side 0 player one -- this machine's side as the gate left it
+ * (rb_local_p1), or a spectator's from the host's setup. A 1 VS 1 online
+ * fight turns TAG TEAM off: a local TAG TEAM left it on. */
+void PortOnlineTeams(int fight)
+{
+    int mode = PortOnlineMode();
+    long p1, p2;
+
+    PortTag = mode != ONLINE_MODE_1V1;
+    PortSimul = mode == ONLINE_MODE_SIMUL;
+    if (!PortTag)
+        return;
+    if (fight && rb_watch_partners(&p1, &p2)) {
+        PortTagTeam[0][0] = Character1;
+        PortTagTeam[0][1] = p1;
+        PortTagTeam[1][0] = Character2;
+        PortTagTeam[1][1] = p2;
+        return;
+    }
+    if (!fight) {
+        PortTagTeam[0][0] = playerCharacter;
+        PortTagTeam[0][1] = PortNetPartner[0];
+        PortTagTeam[1][0] = opponentCharacter;
+        PortTagTeam[1][1] = PortNetPartner[1];
+        return;
+    }
+    {
+        int me = rb_local_p1() ? 0 : 1;
+        PortTagTeam[me][0] = me ? Character2 : Character1;
+        PortTagTeam[me][1] = PortNetPartner[0];
+        PortTagTeam[me ^ 1][0] = me ? Character1 : Character2;
+        PortTagTeam[me ^ 1][1] = PortNetPartner[1];
+    }
+}
+
 /* A network match: [0] this machine's pick, [1] the other's (packet 23,
  * limeMPGameSpecific.c); 0 none. With none, the binary's rule: the guest
  * takes the second palette in a mirror match. Two equal picks in a mirror
@@ -20723,6 +20859,8 @@ void FE_Task_Multiplayer_Versus_Screen(void)
     long  lines = 0;                    /* sp+0x10c */
     long  left, right, i;
 
+    PortOnlineTeams(1);                 /* port: TAG TEAM online, the fight's sides */
+
     /* ---- who is drawn on the left ---- */
     if (isParentBasedOnSpeed() ? (isParent() != 0) : (isParent() == 0)) {
         left  = Character1;
@@ -20784,6 +20922,29 @@ void FE_Task_Multiplayer_Versus_Screen(void)
     }
 
     limeEnableAlphaBlending_Basic();
+
+    /* Port, not in the binary: TAG TEAM / SIMUL online, each side's
+     * partner behind its point fighter, as the local VERSUS screen draws
+     * them (Mary: the online one showed no partners) */
+    if (PortTag) {
+        int k;
+        for (k = 0; k < 2; k++) {
+            long pt = k == 0 ? left : right;
+            long c = PortTagTeam[pt == Character1 ? 0 : 1][1];
+            float w = VS_PORTRAIT * 0.78f;
+            float x = k == 0 ? 0.0f - FE_WidthScale * VSScroll + FE_WidthScale * VS_PORTRAIT * 0.52f
+                             : (float)limeScreenWidth + FE_WidthScale * VSScroll
+                               - FE_WidthScale * (VS_PORTRAIT * 0.52f + w);
+            static const float dim[4] = { 0.62f, 0.62f, 0.62f, 1.0f };
+            if (c < 0 || c >= VS_BOSS_FIRST)
+                continue;
+            limeDrawSprite((TEXTURE *)CharacterVSTexture[c], x,
+                           (float)limeScreenHeight + FE_HeightScale * -(w * 0.86f),
+                           FE_WidthScale * w, FE_HeightScale * w,
+                           k == 0 ? VS_EDGE : 1.0f - VS_EDGE, 0.0f,
+                           k == 0 ? 1.0f - 2.0f * VS_EDGE : -(1.0f - 2.0f * VS_EDGE), 1.0f, dim);
+        }
+    }
 
     /* ---- the two portraits ---- */
     /* The binary draws them through FE_X / FE_W / FE_H, inside the middle

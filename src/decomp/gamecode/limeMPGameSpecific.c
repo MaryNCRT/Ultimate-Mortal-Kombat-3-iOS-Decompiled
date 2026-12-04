@@ -585,6 +585,16 @@ void sendPalettePacket(int pick)
         mpnet_send(PORT_PKT_PALETTE, &w, 4, 1);
 }
 
+/* Port, not in the binary: TAG TEAM / SIMUL online, this machine's partner
+ * (FrontEnd.c PortNetPartner), -1 none yet. */
+void sendPartnerPacket(long who)
+{
+    int32_t w = (int32_t)who;
+
+    if (mpnet_session_exists())
+        mpnet_send(PORT_PKT_PARTNER, &w, 4, 1);
+}
+
 /* Port, not in the binary: this machine's added skin for its fighter
  * (FrontEnd.c PortSkinOf), named as mods_skin_key names it, "" none: the
  * fighter's number then the name, 64 bytes. */
@@ -1081,6 +1091,12 @@ void processPacket(const void *payload, long len, long type)
         extern int PortNetPalette[2];
         if (len == 4 && w[0] >= 0 && w[0] <= 6)   /* colours 3..6: palettes.c */
             PortNetPalette[1] = w[0];
+        break;
+    }
+    case PORT_PKT_PARTNER: {            /* port: the other side's TAG TEAM partner */
+        extern long PortNetPartner[2];
+        if (len == 4 && w[0] >= -1 && w[0] < 26)
+            PortNetPartner[1] = w[0];
         break;
     }
     case PORT_PKT_SKIN: {               /* port: the other side's added skin */

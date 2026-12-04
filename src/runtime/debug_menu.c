@@ -3377,7 +3377,7 @@ void stage_menu_keys(int left, int right, int up, int down, int ok, int back,
 void set_menu_put_key(const char *k, const char *v);   /* settings_menu.c */
 const char *GameTextNoHeader(long id);                  /* the game's texts, UTF-16 */
 
-enum { VR_ROUNDS, VR_FIGHTS, VR_TIME, VR_SLIDE, VR_KODE, VR_HOST, VR_ROWS,
+enum { VR_ROUNDS, VR_FIGHTS, VR_TIME, VR_SLIDE, VR_KODE, VR_HOST, VR_MODE, VR_ROWS,
        VR_ORIGINAL = VR_ROWS, VR_OK, VR_ITEMS };
 /* the kodes the checklist offers: blocking off, dark kombat, infinite run,
  * the four handicaps, the bars hidden, throwing off */
@@ -3512,15 +3512,19 @@ static void vr_step(int row, int d)
     case VR_HOST:
         g_vr.host_adv = !g_vr.host_adv;
         break;
+    case VR_MODE:                       /* 1 VS 1, TAG TEAM, SIMUL */
+        g_vr.mode = (g_vr.mode + d + 3) % 3;
+        break;
     }
 }
 
-/* the next row up or down; HOST ADVANTAGE is a lobby's alone */
+/* the next row up or down; HOST ADVANTAGE and the MODE are a lobby's
+ * alone (the local versus has TAG TEAM and SIMUL in its own menu) */
 static int vr_next(int row, int d)
 {
     do
         row = (row + d + VR_ITEMS) % VR_ITEMS;
-    while (row == VR_HOST && !g_vr_lobby);
+    while ((row == VR_HOST || row == VR_MODE) && !g_vr_lobby);
     return row;
 }
 
@@ -3581,6 +3585,11 @@ static void vr_value(int row, char *out, int n)
     case VR_HOST:
         snprintf(out, (size_t)n, "%s", g_vr.host_adv ? st_tx("SI: EL ANFITRION ES EL 1", "ON: THE HOST IS PLAYER 1")
                                                      : st_tx("NO: LADO Y ESCENARIO AL AZAR", "OFF: SIDE AND STAGE DRAWN"));
+        break;
+    case VR_MODE:
+        snprintf(out, (size_t)n, "%s", g_vr.mode == ONLINE_MODE_TAG ? st_tx("TAG TEAM (2 POR LADO)", "TAG TEAM (2 A SIDE)")
+                                     : g_vr.mode == ONLINE_MODE_SIMUL ? st_tx("SIMUL (4 A LA VEZ)", "SIMUL (4 AT ONCE)")
+                                     : "1 VS 1");
         break;
     default: {                          /* none, the one's name, or how many */
         int i, c = 0, one = -1;
@@ -3669,10 +3678,11 @@ static void vk_draw(void)
 void vs_rules_draw(void)
 {
     static const char *const es[VR_ROWS] = { "RONDAS POR PELEA", "PELEAS", "TIEMPO", "KOMBO SLIDE", "KODES",
-                                             "VENTAJA DEL ANFITRION" };
+                                             "VENTAJA DEL ANFITRION", "MODO" };
     static const char *const en[VR_ROWS] = { "ROUNDS A FIGHT", "FIGHTS", "TIME", "KOMBO SLIDE", "KODES",
-                                             "HOST ADVANTAGE" };
-    float pw, ph = g_vr_lobby ? 292 : 262, px, py, a, rh = 30, ry, t;
+                                             "HOST ADVANTAGE", "MODE" };
+    /* a lobby's seven rows a little closer, inside the 320 */
+    float pw, ph = g_vr_lobby ? 296 : 262, px, py, a, rh = g_vr_lobby ? 26 : 30, ry, t;
     char v[64];
     int i;
 
@@ -3711,7 +3721,7 @@ void vs_rules_draw(void)
 
     ry = py + 54;
     for (i = 0; i < VR_ROWS; i++, ry += rh) {
-        if (i == VR_HOST && !g_vr_lobby) {
+        if ((i == VR_HOST || i == VR_MODE) && !g_vr_lobby) {
             ry -= rh;
             continue;
         }
@@ -3721,17 +3731,17 @@ void vs_rules_draw(void)
 
         if (i == g_vr_row)
             PortSkinGlow(px + 12, ry + 2, pw - 24, rh - 4, 0.55f * a);
-        PortSkinText(st_tx(es[i], en[i]), lx, ry + 9, 0, 0.50f, vx - lx - 8,
+        PortSkinText(st_tx(es[i], en[i]), lx, ry + rh / 2 - 6, 0, 0.50f, vx - lx - 8,
                      i == g_vr_row ? 1 : 0, a);
         vr_value(i, v, sizeof v);
         if (i == VR_KODE) {             /* the checklist: one chevron, it opens */
-            PortSkinText(v, vx + (vw - cw) / 2, ry + 9, 1, 0.50f, vw - cw - 12,
+            PortSkinText(v, vx + (vw - cw) / 2, ry + rh / 2 - 6, 1, 0.50f, vw - cw - 12,
                          g_vr_on ? 0 : 2, a);
             PortSkinChevron(vx + vw - cw * 0.62f + nudge, ry + 6, cw * 0.62f, rh - 12, 1,
                             (0.55f + 0.45f * l) * a);
             vr_hit(px + 12, ry, pw - 24, rh, i, 0);
         } else {
-            PortSkinText(v, vx + vw / 2, ry + 9, 1, 0.50f, vw - 2 * cw - 12,
+            PortSkinText(v, vx + vw / 2, ry + rh / 2 - 6, 1, 0.50f, vw - 2 * cw - 12,
                          g_vr_on ? 0 : 2, a);
             PortSkinChevron(vx - nudge, ry + 6, cw * 0.62f, rh - 12, 0, (0.55f + 0.45f * l) * a);
             PortSkinChevron(vx + vw - cw * 0.62f + nudge, ry + 6, cw * 0.62f, rh - 12, 1,
