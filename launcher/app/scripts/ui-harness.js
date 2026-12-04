@@ -67,7 +67,7 @@ const calls = {
     stagePics: () => [],
     stageEditsLoad: id => { try { return JSON.parse(fs.readFileSync(editFile(id), 'utf8')); } catch { return null; } },
     stageEditsSave: (id, json) => { fs.mkdirSync(path.dirname(editFile(id)), { recursive: true }); fs.writeFileSync(editFile(id), json); return true; },
-    listPads: () => [], listMonitors: () => [], glyphs: () => ({}), replaysList: () => [],
+    listPads: () => [], listMonitors: () => [], glyphs: () => ({}), replaysList: () => require('../lib/replays').list(root),
     'steam.status': () => steamsync.status(root, steamOpts),
     'steam.account': ref => steamsync.chooseAccount(root, ref),
     'steam.add': ref => steamsync.add(root, ref, Object.assign({ closeSteam: true, shutdown: async () => true, start: () => true }, steamOpts)),

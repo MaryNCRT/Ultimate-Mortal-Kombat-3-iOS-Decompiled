@@ -9,7 +9,8 @@
  *                            imported from another player
  *
  * A file is "UMK3RPL4" (or the older "UMK3RPL3"), the build, the setup's word count and words (the two
- * fighters first, the level sixth), the two seeds, then 120 bytes a tick.
+ * fighters first, the level sixth, word 17 the mode: one on one, TAG TEAM
+ * or SIMUL), the two seeds, then 120 bytes a tick.
  * The game plays one with `--replay replays/<folder>/<file>`.
  */
 
@@ -49,7 +50,13 @@ function readHeader(file) {
         const dataAt = 16 + 4 * n + 8;
         const size = fs.fstatSync(fd).size;
         const ticks = Math.max(0, Math.floor((size - dataAt) / TICK_BYTES));
-        return { p1: setup[0], p2: setup[1], level: setup[5], mode: setup[6], ticks, size };
+        /* setup word 17 (GameCode.c rb_setup): TAG TEAM bit 2, SIMUL bit 3,
+         * the partners plus one in bits 16.. and 22..; older files have
+         * none and are one-on-one fights */
+        const w17 = n > 17 ? setup[17] : 0;
+        const kind = (w17 & 4) ? ((w17 & 8) ? 'simul' : 'tag') : 'single';
+        const partners = (w17 & 4) ? [((w17 >> 16) & 63) - 1, ((w17 >> 22) & 63) - 1] : null;
+        return { p1: setup[0], p2: setup[1], level: setup[5], mode: setup[6], kind, partners, ticks, size };
     } catch (_) {
         return null;
     } finally {

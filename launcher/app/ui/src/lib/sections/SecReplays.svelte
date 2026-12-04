@@ -10,6 +10,16 @@
     import Page from '#lib/components/Page.svelte';
 
     let lists = $state({ recent: [], saved: [] });
+    /* the game's EXTRAS > REPLAYS pages: one each, TAG TEAM, SIMUL */
+    const KINDS = ['single', 'tag', 'simul'];
+    let kind = $state('single');
+    const shown = folder => (lists[folder] || []).filter(r => (r.kind || 'single') === kind);
+    const count = k => [...(lists.recent || []), ...(lists.saved || [])].filter(r => (r.kind || 'single') === k).length;
+    /* the game's characters by number (gamecode_globals.c CharacterNames) */
+    const NAMES = ['KANO', 'SONYA', 'JAX', 'NIGHTWOLF', 'SUB-ZERO', 'STRYKER', 'SINDEL', 'SEKTOR',
+        'CYRAX', 'KUNG LAO', 'KABAL', 'SHEEVA', 'SHANG TSUNG', 'LIU KANG', 'SMOKE', 'KITANA',
+        'JADE', 'MILEENA', 'SCORPION', 'REPTILE', 'ERMAC', 'SUB-ZERO', 'SMOKE', 'NOOB SAIBOT',
+        'MOTARO', 'SHAO KAHN'];
 
     async function refresh() {
         lists = await api.replaysList();
@@ -26,7 +36,12 @@
 
     const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const pretty = n => (n || '').replace(/-/g, ' ').toUpperCase();
-    const title = r => r.n1 ? `${pretty(r.n1)}  VS  ${pretty(r.n2)}` : r.name.replace(/\.umkr$/i, '').toUpperCase();
+    const title = r => {
+        const base = r.n1 ? [pretty(r.n1), pretty(r.n2)] : null;
+        if (base && r.partners && r.partners[0] >= 0 && r.partners[1] >= 0)
+            return `${base[0]} + ${NAMES[r.partners[0]] || '?'}  VS  ${base[1]} + ${NAMES[r.partners[1]] || '?'}`;
+        return base ? `${base[0]}  VS  ${base[1]}` : r.name.replace(/\.umkr$/i, '').toUpperCase();
+    };
 
     async function watch(r) {
         selectBlip();
@@ -78,15 +93,22 @@
     <label class="chk"><input type="checkbox" checked={app.cfg.replays !== false}
         onchange={e => save({ replays: e.currentTarget.checked })}><span>{tx('rpKeepOn')}</span></label>
 
+    <div class="kinds">
+        {#each KINDS as k}
+            <button class="btn" class:hot={kind === k} onpointerenter={hoverBlip}
+                onclick={() => { selectBlip(); kind = k; }}>{tx(k === 'single' ? 'rpKindSingle' : k === 'tag' ? 'rpKindTag' : 'rpKindSimul')} ({count(k)})</button>
+        {/each}
+    </div>
+
     <h3>{tx('rpRecent')}</h3>
-    {#each lists.recent as r (r.name)}{@render row(r)}{:else}<div class="none">{tx('rpNoneRecent')}</div>{/each}
+    {#each shown('recent') as r (r.name)}{@render row(r)}{:else}<div class="none">{tx('rpNoneRecent')}</div>{/each}
 
     <h3>{tx('rpSaved')}</h3>
     <div class="tools">
         <button class="btn" onpointerenter={hoverBlip} onclick={imp}>{tx('rpImport')}</button>
         <button class="btn" onpointerenter={hoverBlip} onclick={() => { selectBlip(); api.replaysOpen(); }}>{tx('rpOpen')}</button>
     </div>
-    {#each lists.saved as r (r.name)}{@render row(r)}{:else}<div class="none">{tx('rpNone')}</div>{/each}
+    {#each shown('saved') as r (r.name)}{@render row(r)}{:else}<div class="none">{tx('rpNone')}</div>{/each}
 
     <p class="how">{tx('rpHow')}</p>
 </Page>
@@ -110,6 +132,8 @@
     }
     .meta { color: var(--dim); font-size: calc(var(--u) * 1.25); letter-spacing: .04em; }
     .tools { display: flex; gap: calc(var(--u) * .8); margin-bottom: calc(var(--u) * .8); }
+    .kinds { display: flex; gap: calc(var(--u) * .8); margin: calc(var(--u) * .8) 0; }
+    .kinds .btn { flex: 1; }
     .none {
         color: var(--dim); font-size: calc(var(--u) * 1.35); padding: calc(var(--u) * .8) calc(var(--u) * 1.2);
         background: var(--sunk); border-left: calc(var(--u) * .35) solid #2e3846; margin-bottom: calc(var(--u) * .5);

@@ -10,6 +10,17 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **KOMBO SLIDE off no longer allows endless juggles** (issue #252): after
+  a kombo's hit count, the engine separates the fighters (`t_ccp3` ->
+  `t_separate_us`); with the option off that was skipped everywhere. Now it
+  is skipped only on the ground, as the push already was (`away_x_vel`).
+  Not yet checked in a fight.
+- **The launcher's REPLAYS has the game's three pages:** 1 VS 1, TAG TEAM
+  and SIMUL, each with its count, and a TAG TEAM / SIMUL replay is named
+  with both of each team (`lib/replays.js` reads setup word 17).
+- **Steam Deck / Linux** (issue #282): 0.7.2's fix checked by a full Linux
+  link of the game: no OpenGL function is left unresolved.
+
 ## 0.7.2 beta (2026-12-03)
 
 TAG TEAM and SIMUL are **experimental**: the game says so on their select
