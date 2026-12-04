@@ -12888,7 +12888,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
-       OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 2,
+       OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 3,
        OB_N };
 static long  PortOnlineWas[OB_N];
 static float PortOnlineLit[OB_N];       /* each button's light, eased */
@@ -22598,29 +22598,46 @@ void FE_Task_Packs(void) { FE_Task_ModsPage(1); }
 /* REPLAYS */
 void PortReplayGo(const char *rel);     /* game_main.c */
 
+int rp_replay_mode(const char *rel);    /* rollback_probe.c, port */
+
 void FE_Task_Replays(void)
 {
     static char rel[16][176], label[16][48];
-    static int n, recent, age;
+    static int n, recent, age, mode[16], tab;
     int es = Language[0] == 'E' && Language[1] == 'S';
-    int i;
-    float x, w, y = 40.0f;
+    int i, k, idx[16], m = 0;
+    float x, w, y = 58.0f;
+    static const char *const tabs[3] = { "1 VS 1", "TAG TEAM", "SIMUL" };
 
     if (age-- <= 0) {
         n = rp_menu_list(rel, label, 16, &recent);
+        for (i = 0; i < n; i++)
+            mode[i] = rp_replay_mode(rel[i]);
         age = 60;
     }
+    /* port (Mary): a page for each mode -- one each, TAG TEAM and SIMUL */
+    for (i = 0; i < n; i++)
+        if (mode[i] == tab)
+            idx[m++] = i;
     xp_frame(es ? "REPETICIONES" : "REPLAYS", &x, &w);
-    xp_scroll(2, n, x, w, OB_XPUP, OB_XPDN);
-    if (!n)
-        OnText(es ? "AUN NO HAY REPETICIONES: CADA PELEA SE GUARDA SOLA AL TERMINAR."
-                  : "NO REPLAYS YET: EVERY FIGHT IS KEPT WHEN IT ENDS.",
+    for (k = 0; k < 3; k++)
+        if (OnButton(OB_XPTAB0 + k, tabs[k], x + (w / 3.0f) * (float)k, 36.0f,
+                     w / 3.0f - 2.0f, 16.0f, tab == k ? BT_MAIN : BT_NORMAL, 1.0f)) {
+            tab = k;
+            xp_top[2] = 0;
+        }
+    xp_scroll(2, m, x, w, OB_XPUP, OB_XPDN);
+    if (!m)
+        OnText(n == 0 ? (es ? "AUN NO HAY REPETICIONES: CADA PELEA SE GUARDA SOLA AL TERMINAR."
+                            : "NO REPLAYS YET: EVERY FIGHT IS KEPT WHEN IT ENDS.")
+                      : (es ? "NO HAY REPETICIONES DE ESTE MODO." : "NO REPLAYS OF THIS MODE."),
                x + w * 0.5f, 120.0f, 1, 0.46f, w, OnDim, 1.0f);
-    for (i = xp_top[2]; i < n && i < xp_top[2] + XP_ROWS; i++, y += 22.0f) {
+    for (k = xp_top[2]; k < m && k < xp_top[2] + XP_ROWS - 1; k++, y += 22.0f) {
         char line[96];
+        i = idx[k];
         snprintf(line, sizeof line, "%s%s", i < recent ? "" : (es ? "GUARDADA: " : "KEPT: "),
                  OnName(label[i]));
-        if (OnButton(OB_XP0 + (i - xp_top[2]), line, x, y, w, 19.0f, BT_NORMAL, 1.0f)) {
+        if (OnButton(OB_XP0 + (k - xp_top[2]), line, x, y, w, 19.0f, BT_NORMAL, 1.0f)) {
             printf("replays: %s from EXTRAS\n", rel[i]);
             PortReplayGo(rel[i]);
         }

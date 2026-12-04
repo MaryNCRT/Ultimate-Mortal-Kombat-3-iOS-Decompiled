@@ -6824,6 +6824,13 @@ static void rb_setup(void)
     /* training in bit 0; DUELO against the CPU, its level in bits 8.. (port,
      * so the word count and older replays stay as they were) */
     v[17] = PortPractice | (PortVsCpu ? PortVsCpuLevel << 8 : 0);
+    /* TAG TEAM (bit 2), SIMUL (bit 3) and the two partners plus one (bits
+     * 16.. and 22..), port: a replay plays in its own mode, and REPLAYS
+     * sorts them by it (rollback_probe.c rp_replay_mode) */
+    if (PortTag && GameMode == 6)
+        v[17] |= 4 | (PortSimul ? 8 : 0)
+                 | (int32_t)((PortTagTeam[0][1] + 1) & 63) << 16
+                 | (int32_t)((PortTagTeam[1][1] + 1) & 63) << 22;
     {
         /* Port, not in the binary: every fight starts the engine's 55.93 Hz
          * step (Task_GameMain, FrameCompensation) from 0. The binary never
@@ -6839,9 +6846,20 @@ static void rb_setup(void)
         for (i = 0; i < 10; i++)
             Settings[i] = v[7 + i];
         PortPractice = v[17] & 1;
-        PortVsCpu = (v[17] >> 8) != 0;
+        PortVsCpu = ((v[17] >> 8) & 0xff) != 0;
         if (PortVsCpu)
-            PortVsCpuLevel = v[17] >> 8;
+            PortVsCpuLevel = (v[17] >> 8) & 0xff;
+        if (v[17] & 4) {                /* port: a TAG TEAM or SIMUL fight */
+            PortTag = 1;
+            PortSimul = (v[17] & 8) != 0;
+            PortTagTeam[0][0] = v[0];
+            PortTagTeam[1][0] = v[1];
+            PortTagTeam[0][1] = ((v[17] >> 16) & 63) - 1;
+            PortTagTeam[1][1] = ((v[17] >> 22) & 63) - 1;
+        } else {                        /* a fight of one each */
+            PortTag = 0;
+            PortSimul = 0;
+        }
     }
     Character1         = v[0];
     Character2         = v[1];
