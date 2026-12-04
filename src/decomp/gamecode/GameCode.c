@@ -10937,6 +10937,39 @@ void DrawHUD(void)
         }
     }
 
+    /* Port, not in the binary: KING OF THE HILL (FrontEnd.c PortKothHud) --
+     * a crown and the streak under the king's plate, and NEW CHALLENGER at
+     * the fight's start */
+    {
+        extern int PortKothHud(int *king_side, int *streak, const char **king, const char **chal);
+        extern int PortKothBanner;
+        int ks, st;
+        const char *kn, *cn;
+        if (PortKothHud(&ks, &st, &kn, &cn)) {
+            int es = Language[0] == 'E' && Language[1] == 'S';
+            char line[96];
+            if (ks == 0 || ks == 1) {
+                float edge = ks ? (float)limeScreenWidth : 0.0f, dir = ks ? -1.0f : 1.0f;
+                float cx0 = edge + dir * 30.0f * s, cy = 6.0f * s, cw = 22.0f * s;
+                float x0 = ks ? cx0 - cw : cx0;
+                /* the crown: a band and three points, gold */
+                limeFillRect(x0, cy + 10.0f * s, cw, 6.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
+                limeFillRect(x0, cy + 2.0f * s, 4.0f * s, 8.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
+                limeFillRect(x0 + cw * 0.5f - 2.0f * s, cy, 4.0f * s, 10.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
+                limeFillRect(x0 + cw - 4.0f * s, cy + 2.0f * s, 4.0f * s, 8.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
+                snprintf(line, sizeof line, es ? "REY  RACHA %d" : "KING  STREAK %d", st);
+                limeDrawFONT(&GameFont, line, edge + dir * (56.0f + 0.0f) * s, 10.0f * s, ks ? 2 : 0,
+                             s * 0.55f, fontcol);
+            }
+            if (PortKothBanner > 0) {
+                PortKothBanner--;
+                snprintf(line, sizeof line, "%s", es ? "NUEVO RETADOR" : "NEW CHALLENGER");
+                limeDrawFONT(&GameFont, line, (float)(limeScreenWidth / 2), s * 104.0f, 1, s * 1.1f, fontcol);
+                limeDrawFONT(&GameFont, cn, (float)(limeScreenWidth / 2), s * 130.0f, 1, s * 0.8f, fontcol);
+            }
+        }
+    }
+
     if (DangerMessage[1])
         limeDrawSprite(DangerTPage,
                        (float)limeScreenWidth - s * 82.0f, s * 86.0f,

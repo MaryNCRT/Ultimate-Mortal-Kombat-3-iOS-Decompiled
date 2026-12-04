@@ -59,4 +59,43 @@ int prof_make_files(void);
 /* Changes whenever the icon would look different. */
 unsigned prof_look_key(const struct profile *p);
 
+/* ---- the player's record (the ONLINE screen's PROFILE > MY RECORD): the
+ * online fights' counts, KING OF THE HILL's, the last matches and the
+ * player's message. Its own file beside the profile's: <profile file's
+ * name>_record.ini (profiles_record.ini), this machine's. */
+#define PROF_RECENT  10
+#define PROF_MSG_MAX 40                 /* characters */
+
+enum { PM_LOBBY, PM_QUICK, PM_PARTY, PM_KOTH, PM_N };   /* where a match was played */
+
+struct prof_match {
+    long long when;                     /* time(), seconds */
+    int  kind;                          /* PM_* */
+    int  team;                          /* online_rules.h's mode: 1 VS 1, TAG TEAM, SIMUL */
+    char opp[64];                       /* the opponent's name, UTF-8 */
+    int  mine, theirs;                  /* the two point fighters, -1 unknown */
+    char res;                           /* 'W', 'L' or 'D' */
+};
+
+struct prof_record {
+    int fights, wins, losses, draws;
+    int streak, best_streak;            /* fights won in a row: now, the best */
+    int koth_wins, koth_crowns;         /* KING OF THE HILL: fights won, times crowned */
+    int koth_best;                      /* the longest reign, in fights won as king */
+    int koth_respect;                   /* respect points the spectators gave */
+    int kind_fights[PM_N];              /* fights by where they were played */
+    int n;                              /* matches in recent[] */
+    struct prof_match recent[PROF_RECENT];   /* the newest first */
+    char msg[PROF_MSG_MAX * 4 + 1];     /* the message, UTF-8, "" none */
+};
+
+struct prof_record *prof_rec(void);     /* never NULL */
+/* an online fight's end: the counts, the streaks, recent[], saved */
+void prof_rec_match(int kind, int team, const char *opp, int mine, int theirs, char res);
+/* KING OF THE HILL: a reign of `wins` fights ended (crowns +1 at the first),
+ * respect points received */
+void prof_rec_koth(int crowned, int reign, int respect);
+void prof_rec_set_msg(const char *msg);
+void prof_rec_save(void);
+
 #endif

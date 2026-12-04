@@ -59,6 +59,9 @@ int  mplobby_am_owner(void) { return 0; }
 void mplobby_set_me(const char *code, const char *name, const char *look, int ready)
 { (void)code; (void)name; (void)look; (void)ready; }
 void mplobby_set_ready(int ready) { (void)ready; }
+void mplobby_set_kh(const char *kh) { (void)kh; }
+void mplobby_set_rv(const char *rv) { (void)rv; }
+void mplobby_set_msg(const char *msg) { (void)msg; }
 void mplobby_set_rules(const char *rules) { (void)rules; }
 void mplobby_set_name(const char *name) { (void)name; }
 void mplobby_set_priv(int priv) { (void)priv; }
@@ -699,6 +702,7 @@ static char L_w_name[48], L_w_rules[64], L_w_key[MPLOBBY_KEY_MAX + 4], L_w_go[96
 static char L_w_room[48], L_w_q[520];   /* the room's options, its line (lobby_queue.h) */
 static char L_info_q[520];              /* the lobby's line, as read */
 static char L_me_want[72], L_me_res[32];
+static char L_me_kh[40], L_me_rv[64], L_me_msg[200];   /* KING OF THE HILL, the PROFILE */
 static int  L_me_wins, L_me_vote = -1;
 static int  L_want_n;
 static char L_my_go[24];                /* the number of the last call this game was in */
@@ -789,8 +793,9 @@ static void read_info(EOS_HLobbyDetails d, struct mplobby_info *out)
     attr_text(d, "priv", NULL, t, sizeof t);
     out->priv = t[0] == '1';
     attr_text(d, "qm", NULL, t, sizeof t);
-    out->quick = t[0] != 0 && strcmp(t, "0") != 0;
-    copy_str(out->qm, sizeof out->qm, out->quick ? t : "");
+    copy_str(out->qm, sizeof out->qm, t[0] && strcmp(t, "0") ? t : "");
+    out->quick = out->qm[0] == 'n';     /* QUICK MATCH's "n<version>" */
+    out->koth = !strcmp(out->qm, "koth");
 }
 
 static void EOS_CALL on_destroyed_quiet(const EOS_Lobby_DestroyLobbyCallbackInfo *d)
@@ -817,6 +822,7 @@ static void lobby_reset(int ev)
     L_call = 0;
     L_info_q[0] = 0;
     L_me_want[0] = L_me_res[0] = 0;
+    L_me_kh[0] = L_me_rv[0] = 0;        /* (the message stays: it is the profile's) */
     L_me_wins = 0;
     L_me_vote = -1;
     L_my_go[0] = 0;
@@ -870,6 +876,9 @@ static void lobby_refresh(void)
         m->wins = atoi(t);
         attr_text(d, "vote", m->who, t, sizeof t);
         m->vote = t[0] ? atoi(t) : -1;
+        attr_text(d, "kh", m->who, m->kh, sizeof m->kh);
+        attr_text(d, "rv", m->who, m->rv, sizeof m->rv);
+        attr_text(d, "msg", m->who, m->msg, sizeof m->msg);
         m->owner = !strcmp(m->who, L_info.owner);
         L_nmem++;
     }
@@ -996,6 +1005,12 @@ static void lobby_flush(void)
         ok &= add_attr(m, 1, "wins", tw);
         snprintf(tv, sizeof tv, "%d", L_me_vote);
         ok &= add_attr(m, 1, "vote", tv);
+        if (L_me_kh[0])
+            ok &= add_attr(m, 1, "kh", L_me_kh);
+        if (L_me_rv[0])
+            ok &= add_attr(m, 1, "rv", L_me_rv);
+        if (L_me_msg[0])
+            ok &= add_attr(m, 1, "msg", L_me_msg);
     }
     if (!ok)
         printf("online: lobby: an attribute was refused\n");
@@ -1180,8 +1195,9 @@ int mplobby_create(const char *name, const char *rules, int priv, int max_member
     L_w_priv = priv != 0;
     copy_str(L_w_qm, sizeof L_w_qm, L_next_qm);
     L_next_qm[0] = 0;
-    if (L_w_qm[0])
-        L_w_priv = 1;                   /* QUICK MATCH: never in the browser */
+    if (L_w_qm[0] == 'n')
+        L_w_priv = 1;                   /* QUICK MATCH: never in the browser (a
+                                         * KING OF THE HILL is listed) */
     L_w_max = max_members;
     L_w_go[0] = 0;
     L_w_q[0] = 0;                       /* the owner's line, made as members come */
@@ -1454,6 +1470,18 @@ void mplobby_set_me(const char *code, const char *name, const char *look, int re
             L_attr_dirty = 1;           /* the owner's name is the lobby's "host" */
     }
 }
+
+static void set_me_text(char *dst, size_t n, const char *v)
+{
+    if (strcmp(dst, v ? v : "")) {
+        copy_str(dst, n, v);
+        L_me_dirty = 1;
+    }
+}
+
+void mplobby_set_kh(const char *kh)   { set_me_text(L_me_kh, sizeof L_me_kh, kh); }
+void mplobby_set_rv(const char *rv)   { set_me_text(L_me_rv, sizeof L_me_rv, rv); }
+void mplobby_set_msg(const char *msg) { set_me_text(L_me_msg, sizeof L_me_msg, msg); }
 
 void mplobby_set_ready(int ready)
 {

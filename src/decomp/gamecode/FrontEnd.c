@@ -26,6 +26,17 @@
 #include "lobby_queue.h"   /* port: a lobby's line */
 #include "profiles.h"
 
+/* port: KING OF THE HILL and the PROFILE's record, below */
+static void PortRecordFight(const char *res);
+static void PortKothCalled(const struct mplobby_member *m, int n, const char *mine, const char *ga,
+                           const char *gb);
+static void PortKothTick(void);
+static void PortOnlineRecord(float cx, float cw, float y0, float a);
+static void PortOnlineKoth(float cx, float cw, float a);
+static void PortKothRespectWin(float vw, float a);
+static void PortKothScoresWin(const struct mplobby_member *m, int n, const lq_line *l, float vw, float a);
+int  rb_local_p1(void);                 /* rollback.c */
+
 /* port: TAG TEAM / SIMUL online, below (beside the palettes) */
 int  PortOnlineMode(void);
 void PortOnlineTeams(int fight);
@@ -9312,7 +9323,7 @@ void FE_Task_Multiplayer_Character_Select(void)
      * fighter is picked -- another each time the screen opens, from
      * UMK3_RB_MASH's seed -- and PLAY pressed (FE_Task_Character_Select's
      * aid is not on the online screen: tests stood here for good) */
-    if (getenv("UMK3_LOBBY_TEST") || getenv("UMK3_PARTY_TEST")) {
+    if (getenv("UMK3_LOBBY_TEST") || getenv("UMK3_PARTY_TEST") || getenv("UMK3_KOTH_TEST")) {
         extern unsigned PortTick;       /* the frames, below */
         static unsigned last, since;
         static int round_n;
@@ -12933,8 +12944,8 @@ extern int   limeScreenWidth;
 
 /* the sections (Mary 2026-11-06: FRIENDS and INVITATIONS are inside
  * PROFILE now, with MY PROFILE) and PROFILE's pages */
-enum { OS_HOME, OS_PROFILE, OS_LOBBIES, OS_QUICK, OS_PARTY, OS_N };
-enum { PS_ME, PS_FRIENDS, PS_IN, PS_OUT, PS_N };
+enum { OS_HOME, OS_PROFILE, OS_LOBBIES, OS_QUICK, OS_PARTY, OS_KOTH, OS_N };
+enum { PS_ME, PS_RECORD, PS_FRIENDS, PS_IN, PS_OUT, PS_N };
 static int PortOnlineSub;
 int   PortOnlineSection;
 int   PortOnlineFriendsOn;              /* kept for older readers: 0 */
@@ -12981,6 +12992,8 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_LSTL = OB_LO_END, OB_LSTR, OB_LSTPICK, OB_LCLOSE, OB_LST0, OB_LCARD0 = OB_LST0 + 14,
        OB_LCARD_END = OB_LCARD0 + 8, OB_LVOTE, OB_LPUT, OB_LACCEPT, OB_LREJECT, OB_LPASS, OB_LCEDE, OB_LNOCEDE,
        OB_QFIND, OB_QCANCEL, OB_QRULES, OB_QDEFAULT,  /* QUICK MATCH */
+       OB_KCREATE, OB_KFIND, OB_KRULES, OB_KDEFAULT, OB_KSTREAK, OB_KSCORES, OB_KSCLOSE,   /* KING OF THE HILL */
+       OB_KJOIN0, OB_KRESP0 = OB_KJOIN0 + 5, OB_RMSG = OB_KRESP0 + 5, OB_RSAVE,   /* and PROFILE > MY RECORD */
        OB_PCREATE, OB_PRULES, OB_PDEFAULT, OB_PUP, OB_PDOWN,  /* PARTY */
        OB_PINV0, OB_PINV_END = OB_PINV0 + 6, OB_PJOIN0 = OB_PINV_END, OB_PNO0 = OB_PJOIN0 + 2,
        OB_PNO_END = OB_PNO0 + 2,
@@ -15668,8 +15681,9 @@ static void PortOnlineRequests(int kind, float cx, float cw, float y0, float a)
 
 static void PortOnlineProfile(float cx, float cw, float a, int searching, int nin, int fin)
 {
-    static const char *const es[PS_N] = { "MI PERFIL", "AMIGOS", "SOLICITUDES RECIBIDAS", "SOLICITUDES ENVIADAS" };
-    static const char *const en[PS_N] = { "MY PROFILE", "FRIENDS", "REQUESTS RECEIVED", "REQUESTS SENT" };
+    static const char *const es[PS_N] = { "MI PERFIL", "MI R\xc3\x89" "CORD", "AMIGOS", "SOLICITUDES RECIBIDAS",
+                                          "SOLICITUDES ENVIADAS" };
+    static const char *const en[PS_N] = { "MY PROFILE", "MY RECORD", "FRIENDS", "REQUESTS RECEIVED", "REQUESTS SENT" };
     float sw = cw / (float)PS_N, y0 = 86.0f;
     int i, st;
 
@@ -15703,6 +15717,7 @@ static void PortOnlineProfile(float cx, float cw, float a, int searching, int ni
     }
     switch (PortOnlineSub) {
     case PS_ME:      PortOnlineMe(cx, cw, y0, a); break;
+    case PS_RECORD:  PortOnlineRecord(cx, cw, y0, a); break;
     case PS_FRIENDS: PortOnlineFriends(cx, cw, y0, a, searching); break;
     case PS_IN:      PortOnlineRequests(FK_IN, cx, cw, y0, a); break;
     default:         PortOnlineRequests(FK_OUT, cx, cw, y0, a); break;
@@ -15804,6 +15819,8 @@ void PortLobbyFightOver(int side)
 
 static void PortRoomReport(int lost)
 {
+    if (PortLobbyFightRes[0] && !lost)
+        PortRecordFight(PortLobbyFightRes);     /* port: the PROFILE's record, a hill's streak */
     mplobby_report(PortLobbyFightRes[0] && !lost ? PortLobbyFightRes : "X0");
     PortLobbyFightRes[0] = 0;
     PortRoomCalledAt = 0.0f;            /* told: the call's watch ends */
@@ -16054,6 +16071,8 @@ static void PortRoomTick(void)
             snprintf(PortRoomLevelGo, sizeof PortRoomLevelGo, "%s", gn);
             rules_set_room_level(stage_room_level(mplobby_go_stage(in->go)));
             PortRoomCalledAt = PortOnlineT;
+            if (in->koth)
+                PortKothCalled(m, n, mine, ga, gb);     /* the king, for the fight's HUD */
         } else if (PortRoomCalledAt > 0.0f && !isMPConnected() && mplobby_am_owner() == 0
                    && strstr(mplobby_line(), gn) && PortOnlineT - PortRoomCalledAt > 1.0f) {
             /* the leader CALLED IT OFF (the call counted in the line) before
@@ -16251,6 +16270,7 @@ static void PortLobbyMe(void)
              me->dark == 1 ? 'D' : me->dark == 2 ? 'C' : 'L', me->color2 & 0xffffffu, ang,
              me->alt);
     mplobby_set_me(me->id, me->name, look, PortLobbyReady);
+    mplobby_set_msg(prof_rec()->msg);   /* port: the PROFILE's message, with the banner */
 }
 
 /* the rules in two short lines */
@@ -16585,6 +16605,7 @@ static int PortPartyCreate(void)
     PortLobbyReady = 0;
     PortLobbyMe();
     printf("online: party: made\n");
+    mplobby_set_quick("party");         /* the PROFILE's record knows it */
     if (!mplobby_create(name, t, 1, MPLOBBY_MAX_MEMBERS)) {
         PortLobbySay(PortFrTx("NO SE PUDO CREAR EL GRUPO", "THE PARTY COULD NOT BE MADE"));
         return 0;
@@ -16625,6 +16646,352 @@ static void PortPartyTick(void)
     mplobby_invite(PortPartyQueue[0]);
     memmove(PortPartyQueue[0], PortPartyQueue[1], sizeof PortPartyQueue[0] * (size_t)(PortPartyQueued - 1));
     PortPartyQueued--;
+}
+
+/* ------------------------------------------------------ KING OF THE HILL
+ *
+ * Port, not in the binary (docs/research/ONLINE-PHASE-PLAN.md, "KING OF
+ * THE HILL"). A hill is a public lobby tagged "koth" (mp_eos.c's "qm"),
+ * eight places, "HILL OF <name>", its room the hill's: ROTATION, the winner
+ * stays and the loser goes to the back, the next fight called by itself,
+ * the stage drawn, in and out of the line freely. The king is the first of
+ * the line once he has won.
+ *
+ * Each player keeps his own numbers in the hill as the member attribute
+ * "kh" -- streak, best streak, crowns, respect, wins -- written after each
+ * of his fights; everyone reads everyone's for the crown, the room's
+ * SCOREBOARD and the fight's HUD (GameCode.c PortKothHud). Spectators rate
+ * each fight they watched, 1 to 5 RESPECT ("rv": "<call>:<points>"), and
+ * each fighter adds the points given to his call. A reign that ends goes to
+ * the PROFILE's record (profiles.c prof_rec_koth). */
+static online_rules PortKothDraft;
+static int   PortKothDraftSet;
+static int   PortKothStreak;            /* the room's MAX STREAK: 0 none, 3, 5, 10 */
+static int   PortKothSearching;         /* waiting on mplobby_results */
+static float PortKothSearchAt;
+static struct mplobby_info PortKothRes[6];
+static int   PortKothResN = -1;         /* -1 never searched */
+/* this player's numbers in the hill (kh) */
+static int   PortKothMyStreak, PortKothMyBest, PortKothMyCrowns, PortKothMyRespect, PortKothMyWins;
+static char  PortKothMyCall[24];        /* the call this player last fought in */
+static char  PortKothCounted[MPLOBBY_MAX_MEMBERS * 2][72];   /* respect votes already added */
+/* the RESPECT window: the call to rate, until when */
+static char  PortKothRateCall[24];
+static char  PortKothRated[24];
+static float PortKothRateUntil;
+/* the fight's HUD (PortKothHud): who is the king, his streak, the names */
+static int   PortKothHudOn, PortKothHudMine, PortKothHudStreak;
+static char  PortKothHudKing[64], PortKothHudChal[64];
+int PortKothBanner;                     /* frames left of NEW CHALLENGER (GameCode.c) */
+
+static online_rules *PortKothRules(void)
+{
+    if (!PortKothDraftSet) {
+        rules_default(&PortKothDraft);
+        PortKothDraftSet = 1;
+    }
+    return &PortKothDraft;
+}
+
+static void PortKothDraftDone(const online_rules *r)
+{
+    PortKothDraft = *r;
+    PortKothDraftSet = 1;
+}
+
+static int PortKothIsPreset(void)
+{
+    online_rules d;
+    char a[ONLINE_RULES_TEXT], b[ONLINE_RULES_TEXT];
+
+    rules_default(&d);
+    rules_encode(&d, a, sizeof a);
+    rules_encode(PortKothRules(), b, sizeof b);
+    return strcmp(a, b) == 0;
+}
+
+/* a member's numbers in the hill, from "kh" */
+static void PortKothParse(const struct mplobby_member *p, int *streak, int *best, int *crowns, int *resp,
+                          int *wins)
+{
+    int v[5] = { 0, 0, 0, 0, 0 };
+
+    if (p && p->kh[0])
+        sscanf(p->kh, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]);
+    if (streak) *streak = v[0];
+    if (best)   *best = v[1];
+    if (crowns) *crowns = v[2];
+    if (resp)   *resp = v[3];
+    if (wins)   *wins = v[4];
+}
+
+static void PortKothPublish(void)
+{
+    char kh[40];
+
+    snprintf(kh, sizeof kh, "%d,%d,%d,%d,%d", PortKothMyStreak, PortKothMyBest, PortKothMyCrowns,
+             PortKothMyRespect, PortKothMyWins);
+    mplobby_set_kh(kh);
+}
+
+static void PortKothReset(void)
+{
+    PortKothMyStreak = PortKothMyBest = PortKothMyCrowns = PortKothMyRespect = PortKothMyWins = 0;
+    PortKothMyCall[0] = PortKothRateCall[0] = PortKothRated[0] = 0;
+    PortKothRateUntil = 0.0f;
+    memset(PortKothCounted, 0, sizeof PortKothCounted);
+    PortKothHudOn = 0;
+}
+
+/* the king of the room: the first of the line once he has a streak; -1 none */
+static int PortKothKing(const struct mplobby_member *m, int n, const lq_line *l)
+{
+    int i, s;
+
+    if (!l || l->n < 1)
+        return -1;
+    for (i = 0; i < n; i++)
+        if (!strcmp(m[i].who, l->id[0])) {
+            PortKothParse(&m[i], &s, NULL, NULL, NULL, NULL);
+            return s > 0 ? i : -1;
+        }
+    return -1;
+}
+
+static int PortKothCreate(void)
+{
+    const struct profile *me = prof_get();
+    char t[ONLINE_RULES_TEXT], ot[LQ_OPTS_TEXT], name[48];
+    lq_opts o;
+
+    if (mplobby_state() != MPLOBBY_NONE || mpeos_state() != MPEOS_READY)
+        return 0;
+    rules_encode(PortKothRules(), t, sizeof t);
+    lq_opts_default(&o);
+    o.mode = LQ_ROTATION;
+    o.after = LQ_WINNER_STAYS;          /* the king stays, the loser to the back */
+    o.streak = PortKothStreak;
+    o.line = LQ_LINE_INOUT;
+    o.autostart = 1;
+    o.stage = LQ_STAGE_RANDOM;
+    o.ask = 0;
+    o.cede = 0;
+    o.readyt = 15;
+    lq_opts_encode(&o, ot, sizeof ot);
+    mplobby_set_room(ot);
+    mplobby_set_key("");
+    mplobby_set_quick("koth");
+    snprintf(name, sizeof name, PortFrTx("COLINA DE %s", "HILL OF %s"), me ? OnName(me->name) : "?");
+    PortKothReset();
+    PortLobbyReady = 1;                 /* in the line, ready: the hill turns by itself */
+    PortLobbyMe();
+    printf("online: king of the hill: made\n");
+    if (!mplobby_create(name, t, 0, MPLOBBY_MAX_MEMBERS)) {
+        PortLobbySay(PortFrTx("NO SE PUDO CREAR LA COLINA", "THE HILL COULD NOT BE MADE"));
+        return 0;
+    }
+    return 1;
+}
+
+static void PortKothSearch(void)
+{
+    if (mpeos_state() != MPEOS_READY || mplobby_state() != MPLOBBY_NONE)
+        return;
+    mplobby_search_quick(NULL, "koth");
+    PortKothSearching = 1;
+    PortKothSearchAt = PortOnlineT;
+}
+
+static void PortKothJoin(int i)
+{
+    if (i < 0 || i >= PortKothResN || mplobby_state() != MPLOBBY_NONE)
+        return;
+    PortKothReset();
+    PortLobbyReady = 1;
+    PortLobbyMe();
+    printf("online: king of the hill: joining %s\n", PortKothRes[i].name);
+    mplobby_join(PortKothRes[i].id);
+}
+
+/* PortRoomReport, every fight's end in a lobby: the PROFILE's record, and in
+ * a hill the streak, the crown and the reign */
+static void PortRecordFight(const char *res)
+{
+    const struct mplobby_info *in = mplobby_info();
+    const struct profile *me = prof_get();
+    struct mplobby_member m[MPLOBBY_MAX_MEMBERS];
+    int n = mplobby_members(m, MPLOBBY_MAX_MEMBERS), i, kind;
+    char gn[24], ga[40], gb[40];
+    const char *mine = NULL, *opp = NULL, *oppname = "?";
+    const online_rules *r = rules_online();
+    int myside = rb_local_p1() ? 0 : 1;
+    long c1 = Character1, c2 = Character2;
+
+    if (!in || !res || (res[0] != 'W' && res[0] != 'L' && res[0] != 'D'))
+        return;
+    for (i = 0; me && i < n; i++)
+        if (!strcmp(m[i].code, me->id))
+            mine = m[i].who;
+    if (mplobby_go_parts(in->go, gn, sizeof gn, ga, sizeof ga, gb, sizeof gb) && mine)
+        opp = !strcmp(mine, ga) ? gb : ga;
+    for (i = 0; opp && i < n; i++)
+        if (!strcmp(m[i].who, opp))
+            oppname = m[i].name;
+    kind = in->koth ? PM_KOTH : in->quick ? PM_QUICK : !strcmp(in->qm, "party") ? PM_PARTY : PM_LOBBY;
+    prof_rec_match(kind, r ? r->mode : 0, oppname, (int)(myside ? c2 : c1), (int)(myside ? c1 : c2), res[0]);
+
+    if (!in->koth)
+        return;
+    snprintf(PortKothMyCall, sizeof PortKothMyCall, "%s", gn);
+    if (res[0] == 'W') {
+        PortKothMyWins++;
+        if (++PortKothMyStreak == 1) {
+            PortKothMyCrowns++;         /* a challenger who wins takes the crown */
+            prof_rec_koth(1, 0, 0);
+        }
+        if (PortKothMyStreak > PortKothMyBest)
+            PortKothMyBest = PortKothMyStreak;
+        printf("online: king of the hill: won, streak %d\n", PortKothMyStreak);
+    } else {
+        if (PortKothMyStreak > 0) {     /* a reign ends */
+            prof_rec_koth(0, PortKothMyStreak, 0);
+            printf("online: king of the hill: the reign ended at %d\n", PortKothMyStreak);
+        }
+        PortKothMyStreak = 0;
+    }
+    PortKothPublish();
+}
+
+/* GameCode.c, the fight's HUD: 1 in a hill's fight, with the king's side
+ * (-1 no king yet: two challengers), his streak and the two names */
+int PortKothHud(int *king_side, int *streak, const char **king, const char **chal)
+{
+    int myside;
+
+    if (!PortKothHudOn || GameMode != 1)
+        return 0;
+    myside = rb_local_p1() ? 0 : 1;
+    *king_side = PortKothHudMine < 0 ? -1 : PortKothHudMine ? myside : myside ^ 1;
+    *streak = PortKothHudStreak;
+    *king = PortKothHudKing;
+    *chal = PortKothHudChal;
+    return 1;
+}
+
+/* PortRoomTick, this player called to fight in a hill: who is the king */
+static void PortKothCalled(const struct mplobby_member *m, int n, const char *mine, const char *ga,
+                           const char *gb)
+{
+    const struct mplobby_member *pa = PortRoomMember(m, n, ga), *pb = PortRoomMember(m, n, gb);
+    const struct mplobby_member *me = PortRoomMember(m, n, mine), *other;
+    int sa = 0, sb = 0;
+
+    PortKothHudOn = 1;
+    PortKothParse(pa, &sa, NULL, NULL, NULL, NULL);
+    PortKothParse(pb, &sb, NULL, NULL, NULL, NULL);
+    other = me == pa ? pb : pa;
+    PortKothHudMine = -1;
+    PortKothHudStreak = 0;
+    PortKothHudKing[0] = PortKothHudChal[0] = 0;
+    if (sa > 0 || sb > 0) {
+        const struct mplobby_member *k = sa >= sb ? pa : pb, *c = k == pa ? pb : pa;
+        PortKothHudMine = k == me;
+        PortKothHudStreak = sa >= sb ? sa : sb;
+        snprintf(PortKothHudKing, sizeof PortKothHudKing, "%s", k ? OnName(k->name) : "?");
+        snprintf(PortKothHudChal, sizeof PortKothHudChal, "%s", c ? OnName(c->name) : "?");
+    } else
+        snprintf(PortKothHudChal, sizeof PortKothHudChal, "%s", other ? OnName(other->name) : "?");
+    PortKothBanner = 240;               /* NEW CHALLENGER, four seconds of the fight */
+}
+
+/* every frame in a lobby: the hill's respect votes and the window to rate */
+static void PortKothTick(void)
+{
+    const struct mplobby_info *in = mplobby_info();
+    const struct profile *me = prof_get();
+    struct mplobby_member m[MPLOBBY_MAX_MEMBERS];
+    int n, i, k, over;
+    char gn[24], ga[40], gb[40];
+    const char *mine = NULL;
+
+    if (mplobby_state() != MPLOBBY_IN || !in || !in->koth)
+        return;
+    n = mplobby_members(m, MPLOBBY_MAX_MEMBERS);
+    for (i = 0; me && i < n; i++)
+        if (!strcmp(m[i].code, me->id))
+            mine = m[i].who;
+    {
+        /* the message on the banner, the numbers once (a game that came in) */
+        static int primed;
+        if (!primed) {
+            primed = 1;
+            PortKothPublish();
+        }
+        mplobby_set_msg(prof_rec()->msg);
+    }
+    /* a hill turns by itself: one who comes up to the first two is READY
+     * (out of the line, with OUT, to stop) */
+    {
+        static int was_up;
+        lq_line l;
+        int up = mine && lq_decode(mplobby_line(), &l) && lq_find(&l, mine) >= 0 && lq_find(&l, mine) < 2;
+        if (up && !was_up && !PortLobbyReady && !isMPConnected()) {
+            PortLobbyReady = 1;
+            mplobby_set_ready(1);
+        }
+        was_up = up;
+    }
+    /* respect given to the call this player fought in */
+    if (PortKothMyCall[0])
+        for (i = 0; i < n; i++) {
+            char key[72];
+            int pts = 0;
+            const char *c = strchr(m[i].rv, ':');
+            if (!c || strncmp(m[i].rv, PortKothMyCall, (size_t)(c - m[i].rv))
+                || strlen(PortKothMyCall) != (size_t)(c - m[i].rv))
+                continue;
+            pts = atoi(c + 1);
+            if (pts < 1 || pts > 5)
+                continue;
+            snprintf(key, sizeof key, "%s|%s", m[i].who, m[i].rv);
+            for (k = 0; k < MPLOBBY_MAX_MEMBERS * 2 && strcmp(PortKothCounted[k], key); k++)
+                ;
+            if (k < MPLOBBY_MAX_MEMBERS * 2)
+                continue;               /* counted */
+            memmove(PortKothCounted[1], PortKothCounted[0], sizeof PortKothCounted[0] * (MPLOBBY_MAX_MEMBERS * 2 - 1));
+            snprintf(PortKothCounted[0], sizeof PortKothCounted[0], "%s", key);
+            PortKothMyRespect += pts;
+            prof_rec_koth(0, 0, pts);
+            PortKothPublish();
+            printf("online: king of the hill: %d respect from %s\n", pts, m[i].name);
+        }
+    /* a fight this player watched (not in it) has ended: RESPECT, 1 to 5 */
+    if (mine && mplobby_go_parts(in->go, gn, sizeof gn, ga, sizeof ga, gb, sizeof gb)
+        && strcmp(mine, ga) && strcmp(mine, gb) && strcmp(gn, PortKothRated) && strcmp(gn, PortKothRateCall)) {
+        const struct mplobby_member *pa = PortRoomMember(m, n, ga);
+        if (pa && PortRoomRes(pa, gn, &over)) {
+            snprintf(PortKothRateCall, sizeof PortKothRateCall, "%s", gn);
+            PortKothRateUntil = PortOnlineT + 15.0f;
+            if (PortRoomWin == 0)
+                PortRoomWin = 4;
+        }
+    }
+    if (PortRoomWin == 4 && PortOnlineT > PortKothRateUntil) {
+        PortRoomWin = 0;
+        snprintf(PortKothRated, sizeof PortKothRated, "%s", PortKothRateCall);
+    }
+    (void)over;
+}
+
+static void PortKothRate(int pts)
+{
+    char rv[64];
+
+    snprintf(rv, sizeof rv, "%s:%d", PortKothRateCall, pts);
+    mplobby_set_rv(rv);
+    snprintf(PortKothRated, sizeof PortKothRated, "%s", PortKothRateCall);
+    PortRoomWin = 0;
+    printf("online: king of the hill: rated call %s with %d\n", PortKothRateCall, pts);
 }
 
 /* the room's page waits while QUICK MATCH is still looking (alone in its
@@ -16733,6 +17100,38 @@ static void PortLobbyTick(void)
         }
     }
     PortPartyTick();                    /* PARTY: the friends' invites, one by one */
+    {
+        /* a test aid: UMK3_KOTH_TEST=host makes a hill, =join enters the
+         * first one found; UMK3_KOTH_RATE=<1..5> answers RESPECT by itself */
+        static int done;
+        static float again;
+        const char *e = getenv("UMK3_KOTH_TEST");
+        if (e && !done && mpeos_state() == MPEOS_READY && st == MPLOBBY_NONE && !isMPConnected()) {
+            PortOnlineSection = OS_KOTH;
+            if (!strcmp(e, "host")) {
+                online_rules kr;        /* UMK3_KOTH_RULES=<rules text>: the hill's */
+                done = 1;
+                if (getenv("UMK3_KOTH_RULES") && rules_decode(getenv("UMK3_KOTH_RULES"), &kr))
+                    PortKothDraftDone(&kr);
+                PortKothCreate();
+            } else if (PortKothResN > 0) {
+                done = 1;
+                PortKothJoin(0);
+            } else if (!PortKothSearching && PortOnlineT > again) {
+                again = PortOnlineT + 4.0f;
+                PortKothSearch();
+            } else if (PortKothSearching) {
+                int r = mplobby_results(PortKothRes, 6);
+                if (r >= 0) {
+                    PortKothResN = r;
+                    PortKothSearching = 0;
+                }
+            }
+        }
+        if (getenv("UMK3_KOTH_RATE") && PortRoomWin == 4 && PortOnlineT > PortKothRateUntil - 12.0f)
+            PortKothRate(atoi(getenv("UMK3_KOTH_RATE")));
+    }
+    PortKothTick();                     /* KING OF THE HILL: respect, the window to rate */
     if (st == MPLOBBY_IN)
         PortRoomTick();                 /* the line, the fights' ends */
     else if (PortLobbyWasState == MPLOBBY_IN)
@@ -17253,8 +17652,18 @@ static void PortRoomCard(int id, const struct mplobby_member *p, const lq_line *
     {
         /* the wins, and the place in the line, on the banner's right */
         char t[24];
+        const struct mplobby_info *inf = mplobby_info();
+        int ks = 0;
+        if (inf && inf->koth)
+            PortKothParse(p, &ks, NULL, NULL, NULL, NULL);
+        if (inf && inf->koth && ks > 0) {       /* port: the hill's king, his streak */
+            snprintf(t, sizeof t, place == 0 ? PortFrTx("REY  RACHA %d", "KING  STREAK %d")
+                                             : PortFrTx("RACHA %d", "STREAK %d"), ks);
+            OnText(t, x + w - 6.0f, y + h - 13.0f, 2, 0.34f, 90.0f, OnGold, a);
+        } else {
         snprintf(t, sizeof t, PortFrTx("%d GAN.", "%d WON"), p->wins);
         OnText(t, x + w - 6.0f, y + h - 13.0f, 2, 0.34f, 60.0f, p->wins ? OnGold : OnDim, a);
+        }
         if (place >= 0) {
             snprintf(t, sizeof t, "%d", place + 1);
             OnText(t, x + w - 8.0f, y + 2.0f, 2, h > 30.0f ? 0.62f : 0.48f, 30.0f,
@@ -17557,7 +17966,11 @@ static void PortRoomPage(float vw, float a)
     OnText(in->priv ? PortFrTx("PRIVADA", "PRIVATE") : PortFrTx("P\xc3\x9a" "BLICA", "PUBLIC"),
            vw - 12.0f, 21.0f, 2, 0.34f, colw, in->priv ? OnAmber : OnDim, a);
     OnText(PortFrTx("MODO", "MODE"), x1, 38.0f, 0, 0.32f, colw, OnAmber, a);
-    OnText(PortRoomModeText(&o), x1 + 34.0f, 38.0f, 0, 0.36f, colw - 34.0f, OnWhite, a);
+    OnText(in->koth ? PortFrTx("REY DE LA COLINA", "KING OF THE HILL") : PortRoomModeText(&o), x1 + 34.0f, 38.0f,
+           0, 0.36f, colw - 34.0f, in->koth ? OnGold : OnWhite, a);
+    if (in->koth && OnButton(OB_KSCORES, PortFrTx("MARCADOR", "SCOREBOARD"), 70.0f, 20.0f, 72.0f, 13.0f,
+                             BT_MAIN, a))
+        PortRoomWin = 3;                /* port: the hill's SCOREBOARD */
     OnText(PortFrTx("ESCENARIO", "STAGE"), x2, 38.0f, 0, 0.32f, colw, OnAmber, a);
     OnText(PortRoomStageWho(o.stage), x2 + 56.0f, 38.0f, 0, 0.36f, colw - 56.0f, OnWhite, a);
     for (i = 0; i < n; i++)
@@ -17951,6 +18364,10 @@ window:
     }
     if (PortRoomWin == 1)
         PortRoomOptionsWin(in, &o, owner, vw, a);
+    else if (PortRoomWin == 3)
+        PortKothScoresWin(m, n, &l, vw, a);     /* port: KING OF THE HILL */
+    else if (PortRoomWin == 4)
+        PortKothRespectWin(vw, a);
     else if (PortRoomWin == 2) {
         if (!canpick || busy)
             PortRoomWin = 0;
@@ -18152,6 +18569,279 @@ static void PortOnlineParty(float cx, float cw, float a)
            rx + rw * 0.5f, 258.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
 }
 
+/* KING OF THE HILL's page: the hills open (JOIN), CREATE HILL, its rules and
+ * MAX STREAK; right, how it works and this player's crowns */
+static void PortOnlineKoth(float cx, float cw, float a)
+{
+    const struct prof_record *rec = prof_rec();
+    float lw = cw * 0.58f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y;
+    int on = mpeos_state() == MPEOS_READY, st = mplobby_state(), idle = on && st == MPLOBBY_NONE, i;
+    char line[112], l1[96], l2[96];
+
+    if (PortKothSearching) {
+        int r = mplobby_results(PortKothRes, 6);
+        if (r >= 0) {
+            PortKothResN = r;
+            PortKothSearching = 0;
+        } else if (PortOnlineT - PortKothSearchAt > 10.0f)
+            PortKothSearching = 0;
+    } else if (idle && (PortKothResN < 0 || PortOnlineT - PortKothSearchAt > 8.0f))
+        PortKothSearch();               /* the list kept fresh while the page is open */
+
+    OnPanel(cx, 64.0f, lw, 212.0f, a, 1);
+    OnHeading(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), PortKothResN > 0 ? PortKothResN : -1,
+              cx + 10.0f, 69.0f, lw - 20.0f, a);
+    y = 92.0f;
+    if (!on)
+        PortOnlineEmpty(PortFrTx("SIN CONEXI\xc3\x93N A INTERNET", "NOT CONNECTED TO THE INTERNET"),
+                        PortFrTx("ACTIVA EL JUEGO EN L\xc3\x8dNEA EN AJUSTES", "TURN ON ONLINE PLAY IN SETTINGS"),
+                        cx, 140.0f, lw, a);
+    else if (PortKothResN <= 0)
+        PortOnlineEmpty(PortKothResN < 0 || PortKothSearching ? PortFrTx("BUSCANDO COLINAS...", "LOOKING FOR HILLS...")
+                                                              : PortFrTx("NO HAY COLINAS ABIERTAS", "NO HILLS OPEN"),
+                        PortFrTx("CREA LA TUYA Y S\xc3\x89 EL PRIMER REY", "MAKE YOURS AND BE THE FIRST KING"),
+                        cx, 140.0f, lw, a);
+    for (i = 0; i < PortKothResN && i < 5; i++, y += 25.0f) {
+        static const float g0[4] = { 0.45f, 0.32f, 0.08f, 0.40f }, g1[4] = { 0.16f, 0.10f, 0.03f, 0.22f };
+        const struct mplobby_info *h = &PortKothRes[i];
+        OnVGrad(cx + 8.0f, y, lw - 16.0f, 23.0f, g0, g1, a);
+        OnFrame(cx + 8.0f, y, lw - 16.0f, 23.0f, 0.8f, 0.9f, 0.62f, 0.22f, a);
+        OnText(OnName(h->name), cx + 13.0f, y + 2.0f, 0, 0.44f, lw - 120.0f, OnWhite, a);
+        PortLobbyRulesText(h->rules, l1, sizeof l1, l2, sizeof l2);
+        snprintf(line, sizeof line, "%d/%d  %s", h->members, h->max_members, l1);
+        OnText(line, cx + 13.0f, y + 13.0f, 0, 0.30f, lw - 120.0f, OnAmber, a);
+        if (OnButton(OB_KJOIN0 + i, PortFrTx("ENTRAR", "JOIN"), cx + lw - 78.0f, y + 3.0f, 64.0f, 17.0f,
+                     idle && h->members < h->max_members ? BT_MAIN : BT_OFF, a))
+            PortKothJoin(i);
+    }
+    if (OnButton(OB_KFIND, PortFrTx("ACTUALIZAR", "REFRESH"), cx + 12.0f, 244.0f, 90.0f, 22.0f,
+                 idle && !PortKothSearching ? BT_NORMAL : BT_OFF, a))
+        PortKothSearch();
+    if (OnButton(OB_KCREATE, st == MPLOBBY_CREATING ? PortFrTx("CREANDO...", "CREATING...")
+                                                   : PortFrTx("CREAR COLINA", "CREATE HILL"),
+                 cx + lw - 172.0f, 240.0f, 160.0f, 26.0f, idle ? BT_MAIN : BT_OFF, a))
+        PortKothCreate();
+
+    OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
+    OnHeading(PortFrTx("C\xc3\x93MO FUNCIONA", "HOW IT WORKS"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
+    OnText(PortFrTx("EL QUE GANA SE QUEDA: ES EL REY", "THE WINNER STAYS: THE KING"), rx + 12.0f, 92.0f, 0, 0.36f,
+           rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("EL QUE PIERDE VA AL FINAL DE LA FILA", "THE LOSER GOES TO THE BACK"), rx + 12.0f, 105.0f, 0,
+           0.36f, rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("LOS QUE MIRAN DAN RESPETO (1 A 5)", "WATCHERS GIVE RESPECT (1 TO 5)"), rx + 12.0f, 118.0f, 0,
+           0.36f, rw - 24.0f, OnDim, a);
+    OnRule(rx + 12.0f, 133.0f, rw - 24.0f, a);
+    snprintf(line, sizeof line, "%s%s", PortFrTx("REGLAS", "RULES"),
+             PortKothIsPreset() ? PortFrTx(" (POR DEFECTO)", " (DEFAULT)") : PortFrTx(" (TUYAS)", " (YOURS)"));
+    OnText(line, rx + 12.0f, 138.0f, 0, 0.38f, rw - 24.0f, OnPale, a);
+    {
+        char t[ONLINE_RULES_TEXT];
+        rules_encode(PortKothRules(), t, sizeof t);
+        PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
+    }
+    OnText(l1, rx + 12.0f, 150.0f, 0, 0.30f, rw - 24.0f, OnDim, a);
+    OnText(l2, rx + 12.0f, 159.0f, 0, 0.30f, rw - 24.0f, OnDim, a);
+    if (OnButton(OB_KRULES, PortFrTx("EDITAR", "EDIT"), rx + 10.0f, 172.0f, rw * 0.5f - 13.0f, 16.0f,
+                 st == MPLOBBY_NONE ? BT_NORMAL : BT_OFF, a))
+        lobby_rules_open(PortKothRules(), PortKothDraftDone);
+    if (OnButton(OB_KDEFAULT, PortFrTx("POR DEFECTO", "DEFAULT"), rx + rw * 0.5f + 3.0f, 172.0f, rw * 0.5f - 13.0f,
+                 16.0f, st == MPLOBBY_NONE && !PortKothIsPreset() ? BT_NORMAL : BT_OFF, a))
+        rules_default(PortKothRules());
+    snprintf(line, sizeof line, PortFrTx("RACHA M\xc3\x81XIMA: %s", "MAX STREAK: %s"),
+             PortKothStreak ? (PortKothStreak == 3 ? "3" : PortKothStreak == 5 ? "5" : "10")
+                            : PortFrTx("SIN L\xc3\x8dMITE", "NO LIMIT"));
+    if (OnButton(OB_KSTREAK, line, rx + 10.0f, 192.0f, rw - 20.0f, 16.0f, st == MPLOBBY_NONE ? BT_NORMAL : BT_OFF, a))
+        PortKothStreak = PortKothStreak == 0 ? 3 : PortKothStreak == 3 ? 5 : PortKothStreak == 5 ? 10 : 0;
+    OnRule(rx + 12.0f, 214.0f, rw - 24.0f, a);
+    OnText(PortFrTx("TU REINADO", "YOUR REIGN"), rx + 12.0f, 219.0f, 0, 0.38f, rw - 24.0f, OnPale, a);
+    snprintf(line, sizeof line, PortFrTx("CORONAS %d   MEJOR RACHA %d", "CROWNS %d   BEST REIGN %d"),
+             rec->koth_crowns, rec->koth_best);
+    OnText(line, rx + 12.0f, 232.0f, 0, 0.34f, rw - 24.0f, OnGold, a);
+    snprintf(line, sizeof line, PortFrTx("VICTORIAS %d   RESPETO %d", "WINS %d   RESPECT %d"), rec->koth_wins,
+             rec->koth_respect);
+    OnText(line, rx + 12.0f, 245.0f, 0, 0.34f, rw - 24.0f, OnGold, a);
+}
+
+/* PROFILE > MY RECORD: the counts, KING OF THE HILL's, the message; right,
+ * the last matches */
+static char PortRecMsg[PROF_MSG_MAX * 4 + 1];
+static int  PortRecMsgOn;
+
+static const char *PortRecKind(int k)
+{
+    switch (k) {
+    case PM_QUICK: return PortFrTx("R\xc3\x81PIDA", "QUICK");
+    case PM_PARTY: return PortFrTx("GRUPO", "PARTY");
+    case PM_KOTH:  return PortFrTx("COLINA", "HILL");
+    default:       return PortFrTx("SALA", "LOBBY");
+    }
+}
+
+static void PortOnlineRecord(float cx, float cw, float y0, float a)
+{
+    const struct prof_record *r = prof_rec();
+    float lw = cw * 0.46f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y = y0 + 22.0f;
+    char line[128];
+    int i, pct = r->fights ? (r->wins * 100 + r->fights / 2) / r->fights : 0;
+
+    if (!PortRecMsgOn) {
+        snprintf(PortRecMsg, sizeof PortRecMsg, "%s", r->msg);
+        PortRecMsgOn = 1;
+    }
+    OnPanel(cx, y0, lw, 276.0f - y0, a, 1);
+    OnHeading(PortFrTx("MI R\xc3\x89" "CORD", "MY RECORD"), -1, cx + 10.0f, y0 + 4.0f, lw - 20.0f, a);
+#define REC_ROW(es, en, fmt, ...)                                                          \
+    do {                                                                                   \
+        OnText(PortFrTx(es, en), cx + 12.0f, y, 0, 0.36f, lw * 0.55f, OnPale, a);        \
+        snprintf(line, sizeof line, fmt, __VA_ARGS__);                                     \
+        OnText(line, cx + lw - 12.0f, y, 2, 0.38f, lw * 0.4f, OnWhite, a);                \
+        y += 12.0f;                                                                        \
+    } while (0)
+    REC_ROW("PELEAS EN L\xc3\x8dNEA", "ONLINE FIGHTS", "%d", r->fights);
+    REC_ROW("GANADAS", "WON", "%d (%d%%)", r->wins, pct);
+    REC_ROW("PERDIDAS", "LOST", "%d", r->losses);
+    REC_ROW("EMPATES", "DRAWN", "%d", r->draws);
+    REC_ROW("RACHA ACTUAL", "CURRENT STREAK", "%d", r->streak);
+    REC_ROW("MEJOR RACHA", "BEST STREAK", "%d", r->best_streak);
+    OnRule(cx + 12.0f, y + 1.0f, lw - 24.0f, a);
+    y += 5.0f;
+    OnText(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), cx + 12.0f, y, 0, 0.38f, lw - 24.0f, OnAmber, a);
+    y += 12.0f;
+    REC_ROW("CORONAS", "CROWNS", "%d", r->koth_crowns);
+    REC_ROW("REINADO M\xc3\x81S LARGO", "LONGEST REIGN", "%d", r->koth_best);
+    REC_ROW("RESPETO", "RESPECT", "%d", r->koth_respect);
+    snprintf(line, sizeof line, PortFrTx("SALAS %d  R\xc3\x81PIDA %d  GRUPO %d  COLINA %d",
+                                         "LOBBY %d  QUICK %d  PARTY %d  HILL %d"),
+             r->kind_fights[PM_LOBBY], r->kind_fights[PM_QUICK], r->kind_fights[PM_PARTY], r->kind_fights[PM_KOTH]);
+    OnText(line, cx + lw * 0.5f, y + 1.0f, 1, 0.28f, lw - 20.0f, OnDim, a);
+#undef REC_ROW
+    /* the message: shown with the player's banner in the lobbies */
+    OnText(PortFrTx("TU MENSAJE (OPCIONAL)", "YOUR MESSAGE (OPTIONAL)"), cx + 12.0f, 232.0f, 0, 0.34f, lw - 24.0f,
+           OnPale, a);
+    {
+        int r2 = OnTextBox(OB_RMSG, PortRecMsg, PROF_MSG_MAX, TB_NAME, cx + 10.0f, 244.0f, lw - 76.0f, 22.0f,
+                           PortFrTx("ESCRIBE ALGO", "SAY SOMETHING"), a);
+        int changed = strcmp(PortRecMsg, r->msg) != 0;
+        if (OnButton(OB_RSAVE, PortFrTx("GUARDAR", "SAVE"), cx + lw - 62.0f, 244.0f, 52.0f, 22.0f,
+                     changed ? BT_MAIN : BT_OFF, a) || (r2 == 2 && changed)) {
+            prof_rec_set_msg(PortRecMsg);
+            mplobby_set_msg(prof_rec()->msg);
+            PortLobbySay(PortFrTx("MENSAJE GUARDADO", "MESSAGE SAVED"));
+        }
+    }
+
+    OnPanel(rx, y0, rw, 276.0f - y0, a, 0);
+    OnHeading(PortFrTx("\xc3\x9aLTIMAS PARTIDAS", "LAST MATCHES"), r->n ? r->n : -1, rx + 10.0f, y0 + 4.0f,
+              rw - 20.0f, a);
+    if (!r->n)
+        PortOnlineEmpty(PortFrTx("A\xc3\x9aN NO HAS PELEADO EN L\xc3\x8dNEA", "NO ONLINE FIGHTS YET"),
+                        PortFrTx("TUS PELEAS APARECEN AQU\xc3\x8d", "YOUR FIGHTS SHOW HERE"), rx, y0 + 70.0f, rw, a);
+    for (i = 0; i < r->n && i < PROF_RECENT; i++) {
+        const struct prof_match *mt = &r->recent[i];
+        float yy = y0 + 24.0f + 16.0f * (float)i;
+        long ago = (long)((long long)time(NULL) - mt->when);
+        const float *rc = mt->res == 'W' ? OnGreen : mt->res == 'L' ? OnRed : OnDim;
+        char when[24], who[96];
+        if (ago < 3600)
+            snprintf(when, sizeof when, PortFrTx("HACE %ld MIN", "%ld MIN AGO"), ago / 60);
+        else if (ago < 86400)
+            snprintf(when, sizeof when, PortFrTx("HACE %ld H", "%ld H AGO"), ago / 3600);
+        else
+            snprintf(when, sizeof when, PortFrTx("HACE %ld D", "%ld D AGO"), ago / 86400);
+        OnText(mt->res == 'W' ? PortFrTx("G", "W") : mt->res == 'L' ? PortFrTx("P", "L") : PortFrTx("E", "D"),
+               rx + 14.0f, yy, 1, 0.46f, 14.0f, rc, a);
+        snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
+                                                           : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
+        OnText(who, rx + 26.0f, yy, 0, 0.38f, rw * 0.42f, OnWhite, a);
+        if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
+            snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
+            OnText(line, rx + 26.0f + rw * 0.42f, yy + 1.0f, 0, 0.28f, rw * 0.30f, OnPale, a);
+        }
+        snprintf(line, sizeof line, "%s  %s", PortRecKind(mt->kind), when);
+        OnText(line, rx + rw - 10.0f, yy + 1.0f, 2, 0.26f, rw * 0.22f, OnDim, a);
+    }
+}
+
+/* the room's SCOREBOARD (a hill's): everyone's numbers, the king first */
+static void PortKothScoresWin(const struct mplobby_member *m, int n, const lq_line *l, float vw, float a)
+{
+    float w = 380.0f, h = 70.0f + 18.0f * (float)n, x = (vw - w) * 0.5f, y = (320.0f - h) * 0.5f;
+    int order[MPLOBBY_MAX_MEMBERS], i, j, king = PortKothKing(m, n, l);
+    char line[96];
+
+    if (h > 290.0f)
+        h = 290.0f;
+    for (i = 0; i < n; i++)
+        order[i] = i;
+    for (i = 0; i < n; i++)             /* by wins, the king on top */
+        for (j = i + 1; j < n; j++) {
+            int wi, wj;
+            PortKothParse(&m[order[i]], NULL, NULL, NULL, NULL, &wi);
+            PortKothParse(&m[order[j]], NULL, NULL, NULL, NULL, &wj);
+            if ((order[j] == king && order[i] != king) || (order[i] != king && wj > wi)) {
+                int t = order[i];
+                order[i] = order[j];
+                order[j] = t;
+            }
+        }
+    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 0.55f);
+    OnShadow(x, y, w, h, a);
+    OnPanel(x, y, w, h, a, 1);
+    OnHeading(PortFrTx("MARCADOR DE LA COLINA", "THE HILL'S SCOREBOARD"), -1, x + 10.0f, y + 5.0f, w - 20.0f, a);
+    OnText(PortFrTx("GAN.", "WON"), x + w - 182.0f, y + 26.0f, 1, 0.30f, 40.0f, OnAmber, a);
+    OnText(PortFrTx("RACHA", "STREAK"), x + w - 140.0f, y + 26.0f, 1, 0.30f, 44.0f, OnAmber, a);
+    OnText(PortFrTx("MEJOR", "BEST"), x + w - 96.0f, y + 26.0f, 1, 0.30f, 40.0f, OnAmber, a);
+    OnText(PortFrTx("CORONAS", "CROWNS"), x + w - 56.0f, y + 26.0f, 1, 0.30f, 44.0f, OnAmber, a);
+    OnText(PortFrTx("RESP.", "RESP."), x + w - 18.0f, y + 26.0f, 1, 0.30f, 30.0f, OnAmber, a);
+    for (i = 0; i < n && y + 40.0f + 18.0f * (float)i < y + h - 30.0f; i++) {
+        const struct mplobby_member *p = &m[order[i]];
+        float yy = y + 40.0f + 18.0f * (float)i;
+        int s, b, c, r, wv;
+        PortKothParse(p, &s, &b, &c, &r, &wv);
+        if (order[i] == king)
+            OnText(PortFrTx("REY", "KING"), x + 14.0f, yy, 0, 0.32f, 30.0f, OnGold, a);
+        OnText(OnName(p->name), x + 44.0f, yy, 0, 0.38f, w - 250.0f, order[i] == king ? OnGold : OnWhite, a);
+        if (p->msg[0]) {
+            snprintf(line, sizeof line, "\"%s\"", p->msg);
+            OnText(line, x + 44.0f, yy + 9.0f, 0, 0.24f, w - 250.0f, OnDim, a);
+        }
+#define SC_COL(v, cxo) do { snprintf(line, sizeof line, "%d", v); \
+        OnText(line, x + w - (cxo), yy, 1, 0.38f, 40.0f, OnWhite, a); } while (0)
+        SC_COL(wv, 182.0f);
+        SC_COL(s, 140.0f);
+        SC_COL(b, 96.0f);
+        SC_COL(c, 56.0f);
+        SC_COL(r, 18.0f);
+#undef SC_COL
+    }
+    if (OnButton(OB_KSCLOSE, PortFrTx("CERRAR", "CLOSE"), x + w * 0.5f - 50.0f, y + h - 28.0f, 100.0f, 20.0f,
+                 BT_NORMAL, a))
+        PortRoomWin = 0;
+}
+
+/* RESPECT: the fight watched, rated 1 to 5 (both fighters get the points) */
+static void PortKothRespectWin(float vw, float a)
+{
+    float w = 280.0f, h = 92.0f, x = (vw - w) * 0.5f, y = 104.0f, bw = (w - 36.0f) / 5.0f;
+    int i, left = (int)(PortKothRateUntil - PortOnlineT) + 1;
+    char line[64];
+
+    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 0.45f);
+    OnShadow(x, y, w, h, a);
+    OnPanel(x, y, w, h, a, 1);
+    OnHeading(PortFrTx("RESPETO", "RESPECT"), -1, x + 10.0f, y + 5.0f, w - 20.0f, a);
+    snprintf(line, sizeof line, PortFrTx("\xc2\xbf" "QU\xc3\x89 TAL ESTUVO LA PELEA? (%d)", "HOW GOOD WAS THAT FIGHT? (%d)"),
+             left > 0 ? left : 0);
+    OnText(line, x + w * 0.5f, y + 30.0f, 1, 0.40f, w - 20.0f, OnWhite, a);
+    for (i = 0; i < 5; i++) {
+        char t[4];
+        snprintf(t, sizeof t, "%d", i + 1);
+        if (OnButton(OB_KRESP0 + i, t, x + 12.0f + (bw + 3.0f) * (float)i, y + 50.0f, bw, 24.0f,
+                     i == 4 ? BT_MAIN : BT_NORMAL, a))
+            PortKothRate(i + 1);
+    }
+}
+
 static void PortOnlineLater(int section, float cx, float cw, float a)
 {
     const struct profile *me = prof_get();
@@ -18280,9 +18970,11 @@ static void PortOnlineBackdrop(void)
 
 void FE_Task_Online(void)
 {
-    static const char *const tab_en[OS_N] = { "HOME", "PROFILE", "LOBBIES", "QUICK MATCH", "PARTY" };
+    static const char *const tab_en[OS_N] = { "HOME", "PROFILE", "LOBBIES", "QUICK MATCH", "PARTY",
+                                              "KING OF THE HILL" };
     static const char *const tab_es[OS_N] = { "INICIO", "PERFIL", "SALAS",
-                                              "PARTIDA R\xc3\x81PIDA", "GRUPO" };
+                                              "PARTIDA R\xc3\x81PIDA", "GRUPO",
+                                              "REY DE LA COLINA" };
     static float tab_lit[OS_N];
     static int was_section = -1, was_sub = -1;
     const char *status = NULL;
@@ -18500,6 +19192,7 @@ void FE_Task_Online(void)
     case OS_LOBBIES: PortOnlineLobbies(cx, cw, a); break;
     case OS_QUICK:   PortOnlineQuick(cx, cw, a); break;
     case OS_PARTY:   PortOnlineParty(cx, cw, a); break;
+    case OS_KOTH:    PortOnlineKoth(cx, cw, a); break;
     default:         PortOnlineLater(PortOnlineSection, cx, cw, a); break;
     }
 room_drawn:
