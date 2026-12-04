@@ -10,6 +10,8 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.4 beta (2026-12-04)
+
 - **PARTY (ONLINE)** -- CREATE PARTY makes a private room for up to 8,
   "PARTY OF <you>", where you are the leader: you order the line, pick the
   stage and call each fight; the others wait and can WATCH. Its rules are
