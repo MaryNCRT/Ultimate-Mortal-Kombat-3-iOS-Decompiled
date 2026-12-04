@@ -107,6 +107,7 @@ Closed problems are in the detailed log and the CHANGELOG, not here.
 | A seam on THE STREET (Mary, 2026-11-26) | not seen in the current captures; may have been the parallax stripes fixed in 0.7.0; waits for Mary |
 | Real displacement (tessellation) of the stages (Mary's spec, 2026-11-26) | **parked by decision with Mary** after steps 1-2 (pipeline, displacement in the domain shader): in a side-view fighting game it shows only at the floor's front edge, parallax gives nearly all of the look, and it costs ~2 ms of GPU. Kept off by default, `tess=1` (with `rt=1`) to experiment; adaptive LOD, recomputed normals and displaced shadows not done |
 | PHOTO MODE's presets, HEIGHT and depth order (0.7.0) | built, not yet played by Mary |
+| TAG TEAM (unreleased) | built and checked in scripted fights; not yet played by Mary; online tag between two machines not tried; the CPU's tag not reached in a test; the exit flip leaves through the top of the screen |
 
 ### Where to look next
 
@@ -124,6 +125,76 @@ stage with RTX on.
 
 
 ## Detailed log (newest first)
+
+### 2026-12-03 (evening) -- 0.7.2 beta: TAG TEAM and SIMUL, experimental
+
+- SIMUL phase 2 and Mary's first fights: hits on either enemy
+  (`simul_strike`, around `strike_check_regs`), the fighter hit turns to his
+  attacker, targets kept 30 frames, a fighter at 0 falls and stays down
+  (Pp 0x10 bit 6) while his partner fights on -- `bar_reducer` refuses every
+  hit while a bar is 0, so a downed point's side holds the partner's health
+  -- smooth animations for the partners, bars in the main colours.
+- TAG TEAM from Mary's replays (two Sindels, one hanging in the air): every
+  clone gets gravity by pid, no tag or assist with a clone still on, an
+  assist still on after 150 frames leaves with the backflip, a clone after
+  300 is hidden. The moves list has four pages and the switch and assist
+  drawn with the list's icons (`PortTagGlyph`).
+- Replays: setup word 17 bits 2/3 and 16../22.. carry the mode and the
+  partners; EXTRAS > REPLAYS has 1 VS 1 / TAG TEAM / SIMUL pages.
+- A crash at FINISH HIM (`LIME_PlayFBXAtPos` with a scene never loaded)
+  and the Linux link (`glCopyTexSubImage2D` in rgl_front.c's list).
+- DLSS 5's start counts as a cut in `tools/neural/patch_aio.py` (120 frames
+  of the game's picture, then the fade).
+- Checked in scripted fights and by replaying Mary's two replays with the
+  mode passed in; Mary has not played this build's SIMUL. Lag in her log is
+  the card's ("presenting"), with DLSS 5 + 8x AA + RTX shadows.
+
+### 2026-12-03 -- TAG TEAM; Human Smoke and Noob Saibot on the grid
+
+- **TAG TEAM**, a new mode, is under 2 PLAYER. The design follows the arcade
+  mod UMK3 TAG, played in MAME from Mary's own ROM; none of its code is used
+  (TMS34010 patches of the arcade program). It is built on the binary's
+  endurance routines:
+  - `t_spawn_wingman`, `t_is_endurance_possible` and
+    `t_spawn_endurance_guy`;
+  - event 3/0xa;
+  - `mk3_clone` / `NewThread`, which make the assist and the fighter going
+    out;
+  - `DoASpecial`, the assist's special;
+  - `t_do_flip`, the entry and exit flips.
+
+  The state is in a logic state file (`port_tag.c`), so the rollback and
+  save states keep it. Full description:
+  [research/TAG-TEAM.md](research/TAG-TEAM.md).
+- **Found on the way:** the engine gives gravity
+  (`gravity_n_bounds` on Plyr 0 and 1) and an x velocity (G's fighter
+  blocks) only to its two fighters, so a clone's jump rose forever.
+  `tag_clone_gravity` and `tag_clone_vx` give them to TAG TEAM's clones.
+- **Two renderer fixes, for TAG TEAM only.** An extra object (slot > 1) in
+  the binary:
+  - builds its pose from the owner's model before it takes a preloaded
+    character's. Another fighter's clone was therefore never drawn.
+  - hangs its attachments on the owner's scene. Kung Lao's hat drew as
+    Sub-Zero's ice.
+- **The select grid:**
+  - Human Smoke has his own cell under Kitana.
+  - Noob Saibot moves under Scorpion. The binary loads his select slot with
+    character 0's model and no idle list, so it never showed; it now loads
+    his own model and Human Smoke's idle list, which is the same as his.
+  - Human Smoke's portrait comes from an HD pack, the ESSENTIALS mod 1.1, or
+    `aditional textures/smoke.png`. The ESSENTIALS mod 1.1 is published on
+    the Mod Hub; the picture is not in this repository.
+- **Checked in scripted fights (`UMK3_TAG`, `UMK3_TAG_SELECT`):**
+  - tags both ways, and a knock-out's partner coming in;
+  - the round ending only when both are down, and the clock going on;
+  - assists by eight partners, each with his own projectile art;
+  - the Kombo Breaker, and the Team Fatal Blow;
+  - the CPU's assists;
+  - the select screen and the VS screen, and the HUD with HD portraits.
+- **Not checked:**
+  - the CPU's tag (its bar never fell under 35%);
+  - online tag;
+  - Mary's play.
 
 ### 2026-11-26 (6) -- stage review with RTX; bloom outline; light at a fight's start
 

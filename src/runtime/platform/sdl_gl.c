@@ -412,6 +412,9 @@ static SDL_Scancode g_scancode[PK_COUNT] = {
     [PK_PH_RESET] = SDL_SCANCODE_R, [PK_PH_HIDE] = SDL_SCANCODE_H,
     [PK_PH_SHOT] = SDL_SCANCODE_SPACE, [PK_PH_TAB] = SDL_SCANCODE_TAB,
     [PK_PH_PLAY] = SDL_SCANCODE_F,
+    /* TAG TEAM: change fighter, assist; player two's on the keypad */
+    [PK_TAG] = SDL_SCANCODE_Y, [PK_ASSIST] = SDL_SCANCODE_G,
+    [PK_P2_TAG] = SDL_SCANCODE_KP_3, [PK_P2_ASSIST] = SDL_SCANCODE_KP_2,
 };
 
 void plat_key_label(int code, char *out, int n)

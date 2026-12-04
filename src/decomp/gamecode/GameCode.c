@@ -12,6 +12,9 @@
 #include <stdlib.h>   /* port: getenv */
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 #include <string.h>   /* memset, for clearSpriteListsAndEvents */
+#include "logic/port_tag.h"            /* port: TAG TEAM */
+void PortTagLoad(void);                 /* Players.c */
+void PortTagRoundStart(void);
 int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
@@ -3639,6 +3642,8 @@ void LIME_GLAPI glMultMatrixf(const float *m);
  * port_smooth_pose. */
 int port_smooth_anims;
 extern unsigned long port_frame_no;     /* runtime/lime_menu.c, limeBegin */
+extern int PortSimul;                   /* logic/port_simul.h */
+int simul_slot(int side);
 
 #define SMOOTH_MAX_TICKS 5
 #define SMOOTH_SLOTS     6
@@ -3677,8 +3682,14 @@ static void port_smooth_pose(long *w)
     int own = w[0x520 / 4] != g || t != 0.0f;   /* the game's own blend */
     int i;
 
-    if ((char *)w >= Players + 2 * 0x5f0 && (char *)w < Players + 8 * 0x5f0)
-        return;                         /* a projectile slot */
+    if ((char *)w >= Players + 2 * 0x5f0 && (char *)w < Players + 8 * 0x5f0) {
+        /* a projectile slot -- but SIMUL's partners are fighters drawn
+         * from these slots, and stepped beside the smoothed point fighters
+         * they looked wrong (Mary) */
+        long k = (long)(((char *)w - Players) / 0x5f0);
+        if (!(PortSimul && (k == simul_slot(0) || k == simul_slot(1))))
+            return;
+    }
     if (own)
         g = t >= 0.5f ? w[0x520 / 4] : g;   /* the frame it is mostly on */
     if (g < 0 || a == NULL)
@@ -6813,6 +6824,13 @@ static void rb_setup(void)
     /* training in bit 0; DUELO against the CPU, its level in bits 8.. (port,
      * so the word count and older replays stay as they were) */
     v[17] = PortPractice | (PortVsCpu ? PortVsCpuLevel << 8 : 0);
+    /* TAG TEAM (bit 2), SIMUL (bit 3) and the two partners plus one (bits
+     * 16.. and 22..), port: a replay plays in its own mode, and REPLAYS
+     * sorts them by it (rollback_probe.c rp_replay_mode) */
+    if (PortTag && GameMode == 6)
+        v[17] |= 4 | (PortSimul ? 8 : 0)
+                 | (int32_t)((PortTagTeam[0][1] + 1) & 63) << 16
+                 | (int32_t)((PortTagTeam[1][1] + 1) & 63) << 22;
     {
         /* Port, not in the binary: every fight starts the engine's 55.93 Hz
          * step (Task_GameMain, FrameCompensation) from 0. The binary never
@@ -6828,9 +6846,20 @@ static void rb_setup(void)
         for (i = 0; i < 10; i++)
             Settings[i] = v[7 + i];
         PortPractice = v[17] & 1;
-        PortVsCpu = (v[17] >> 8) != 0;
+        PortVsCpu = ((v[17] >> 8) & 0xff) != 0;
         if (PortVsCpu)
-            PortVsCpuLevel = v[17] >> 8;
+            PortVsCpuLevel = (v[17] >> 8) & 0xff;
+        if (v[17] & 4) {                /* port: a TAG TEAM or SIMUL fight */
+            PortTag = 1;
+            PortSimul = (v[17] & 8) != 0;
+            PortTagTeam[0][0] = v[0];
+            PortTagTeam[1][0] = v[1];
+            PortTagTeam[0][1] = ((v[17] >> 16) & 63) - 1;
+            PortTagTeam[1][1] = ((v[17] >> 22) & 63) - 1;
+        } else {                        /* a fight of one each */
+            PortTag = 0;
+            PortSimul = 0;
+        }
     }
     Character1         = v[0];
     Character2         = v[1];
@@ -7759,6 +7788,9 @@ void lime_extra_texture_size(const TEXTURE *t, int *w, int *h);
 static float PortMvScale = 1.0f;
 static int   PortMvMeasure;
 
+int  PortTagGlyph(int assist, int p, char *out, int n);    /* game_main.c */
+static int PortMvTagSide = -1;          /* the moves list's side, for 30/31 */
+
 static long PortMoveListGlyphs(long value, long cursor, int right, float y)
 {
     int who = PortMovePlayers(), p, k = 0, i;
@@ -7766,11 +7798,19 @@ static long PortMoveListGlyphs(long value, long cursor, int right, float y)
     float w[2] = { 0, 0 }, total = 0, x0;
     char file[160];
 
-    if (!who || value < 6 || value > 14)
+    /* port: 30 and 31, TAG TEAM's switch and assist buttons (MovesList) */
+    if (value == 30 || value == 31)
+        who = PortMvTagSide >= 0 ? 1 << PortMvTagSide : 1;
+    else if (!who || value < 6 || value > 14)
         return -1;
     for (p = 0; p < 2; p++) {
         int tw, th;
-        if (!(who & (1 << p)) || !PortMoveGlyph(value, p, file, sizeof file))
+        if (!(who & (1 << p)))
+            continue;
+        if (value == 30 || value == 31) {
+            if (!PortTagGlyph(value == 31, p, file, sizeof file))
+                continue;
+        } else if (!PortMoveGlyph(value, p, file, sizeof file))
             continue;
         t[k] = lime_load_extra_texture(file);
         if (!t[k])
@@ -7825,6 +7865,14 @@ static long DrawMoveListEntry(long value, long cursor, int right, float y,
             return next;
     }
 
+    if (value == 30 || value == 31) {   /* port: no picture: the word */
+        usprintf(buf, value == 30 ? UC("TAG ") : UC("ASSIST "));
+        if (!PortMvMeasure)
+            limeDrawFONT(&GameFont, limeUC(buf), x, y,
+                         right ? 2 : 0, 0.75f * FE_WidthScale * PortMvScale, fontcol);
+        return cursor + (long)((double)limeGetStringWidth(&GameFont, limeUC(buf))
+                               * 0.75 * (double)FE_WidthScale * PortMvScale);
+    }
     if (value >= 16 && value <= 22) {
         switch (value) {
         case 16: text = GameTextNoHeader(0x3a8); break;
@@ -8551,6 +8599,14 @@ long GameInit_LoadABit(long step)
 
     case 49:
         puts("########## TASK_GAME_INIT: 7.05");
+        if (PortTag && GameMode == 6) {
+            TEXTURE *PortFighterPortrait(long character);
+            int ts, tm;
+            PortTagLoad();              /* port: TAG TEAM's partners, Players.c */
+            for (ts = 0; ts < 2; ts++)  /* and the HUD's four portraits */
+                for (tm = 0; tm < 2; tm++)
+                    (void)PortFighterPortrait(PortTagTeam[ts][tm]);
+        }
         if (IsEndurance == 0)
             return 0;
         PreloadGameCharacters(EnduranceCharacters, 1);
@@ -9232,6 +9288,69 @@ static void PortMvAllPage(long character, int p2)
     }
 }
 
+/* Port: the foot of TAG TEAM's and SIMUL's moves list -- the mode, the
+ * page, and the switch and the assist drawn with the list's own icons:
+ * HP + HK / the TAG button, LP + LK / the ASSIST button (the key or the
+ * pad's picture bound). Measured first, then drawn centred. */
+static void PortMvTagRow(int side, long page, int es, float y)
+{
+    static const int sw[] = { 6, 15, 8, 20, 30, -1 };
+    static const int as[] = { 7, 15, 9, 20, 31, -1 };
+    char head[96], buf[128];
+    const char *l1 = es ? "  CAMBIAR:  " : "  SWITCH:  ";
+    const char *l2 = es ? "   LLAMAR AL COMPANERO:  " : "   CALL PARTNER:  ";
+    float sc = 0.42f * FE_WidthScale, x, total;
+    long  cur, i, pass;
+
+    snprintf(head, sizeof head, "%s (EXPERIMENTAL)  %d/4",
+             PortSimul ? "SIMUL" : "TAG TEAM", (int)page + 1);
+    if (PortSimul) {
+        limeDrawFONT(&GameFont, head, (float)FE_X(240.0f), y, 1, sc, fontcol);
+        return;
+    }
+    PortMvTagSide = side;
+    PortMvScale = 0.7f;
+    total = 0.0f;
+    for (pass = 0; pass < 2; pass++) {
+        PortMvMeasure = pass == 0;
+        x = pass == 0 ? 0.0f : ((float)limeScreenWidth - total) * 0.5f;
+        if (pass)
+            limeDrawFONT(&GameFont, head, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, head) * sc;
+        if (pass)
+            limeDrawFONT(&GameFont, l1, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, l1) * sc;
+        cur = (long)x;
+        for (i = 0; sw[i] != -1; i++)
+            cur = DrawMoveListEntry(sw[i], cur, 0, y, buf);
+        x = (float)cur;
+        if (pass)
+            limeDrawFONT(&GameFont, l2, x, y, 0, sc, fontcol);
+        x += limeGetStringWidth(&GameFont, l2) * sc;
+        cur = (long)x;
+        for (i = 0; as[i] != -1; i++)
+            cur = DrawMoveListEntry(as[i], cur, 0, y, buf);
+        if (pass == 0)
+            total = (float)cur;
+    }
+    PortMvMeasure = 0;
+    PortMvScale = 1.0f;
+    PortMvTagSide = -1;
+}
+
+/* Port: the moves list's pages -- two, or four in TAG TEAM and SIMUL */
+extern int PortSimul;
+void port_tag_controls_text(int player, int assist, char *out, int n);   /* settings_menu.c */
+static long PortMovesPages(void)
+{
+    return (PortTag && GameMode == 6) ? 4 : 2;
+}
+
+static long PortMovesNext(long page)
+{
+    return (page + 1) % PortMovesPages();
+}
+
 void MovesList(void)
 {
     char title[128];                    /* sp+0x170 */
@@ -9252,8 +9371,8 @@ void MovesList(void)
      * BACK turn them. The original's five pages (the basic moves in three,
      * then DrawGenericPage / DrawCharacterPage) are no longer reached. */
     if (PortMovesTurn())
-        MoveListPage ^= 1;
-    if (MoveListPage > 1)
+        MoveListPage = PortMovesNext(MoveListPage);
+    if (MoveListPage >= PortMovesPages())
         MoveListPage = 0;
     page = MoveListPage;
     {
@@ -9264,9 +9383,20 @@ void MovesList(void)
         float gold[4];
         int k;
 
-        if (page == 1)
-            p2 = !p2;
-        character = p2 ? PLAYER2MODEL : PLAYER1MODEL;
+        if (PortMovesPages() == 4) {
+            /* port: TAG TEAM and SIMUL, four pages -- this side's fighter
+             * in play, his partner, then the other side's two */
+            int side = p2 ^ (page >= 2);
+            int m = tag_active(side) ^ (page & 1);
+            p2 = side;
+            character = tag_char(side, m);
+            if (character < 0 || character > 25)
+                character = side ? PLAYER2MODEL : PLAYER1MODEL;
+        } else {
+            if (page == 1)
+                p2 = !p2;
+            character = p2 ? PLAYER2MODEL : PLAYER1MODEL;
+        }
         (void)header;
         /* the header as in Mary's reference: the portrait, the name in
          * gold beside it, and under the name the side and the layout */
@@ -9286,6 +9416,11 @@ void MovesList(void)
         limeDrawFONT(&GameFont, limeUC(strBuf), 37.0f * FE_HeightScale,
                      15.0f * FE_HeightScale, 0, 0.4f * FE_WidthScale, fontcol);
         PortMvAllPage(character, p2);
+        if (PortMovesPages() == 4) {
+            /* port: the mode's own buttons, under the header */
+            int es = Language[0] == 'E' && Language[1] == 'S';
+            PortMvTagRow(p2, page, es, (float)FE_Y(289.0f));
+        }
     }
     (void)DrawCharacterPage;
     (void)DrawGenericPage;
@@ -9298,7 +9433,7 @@ void MovesList(void)
      * turn with L1 / R1 and there is no NEXT */
     if (!PortHideControls) {
         if (DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1)) {
-            MoveListPage ^= 1;
+            MoveListPage = PortMovesNext(MoveListPage);
         }
 
         limeDrawFONT(&GameFont, GameText(8), (float)FE_X(423.0f),
@@ -9311,7 +9446,7 @@ void MovesList(void)
         PortFERightEdgeSet(2);
         PortNavAsOk = 2;
         if (DrawButtonNew(&BUTTON_BACK, 480 - 0x1a7, 0x130, 1)) {
-            MoveListPage ^= 1;
+            MoveListPage = (MoveListPage + PortMovesPages() - 1) % PortMovesPages();
         }
         limeDrawFONT(&GameFont, GameText(7), (float)FE_X(480.0f - 423.0f),
                      (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
@@ -10212,6 +10347,107 @@ int   sprintf(char *dst, const char *fmt, ...);
 
 static void RoundSummaryUpdate(void);
 
+/* Port, not in the binary: TAG TEAM's HUD (logic/port_tag.h), laid out as
+ * the arcade UMK3 TAG mod draws it: the point fighter's portrait at the
+ * screen's edge beside his plate; under the plate a dark blue bar the
+ * plate's width with a tick at its inner end (the team meter, empty); and
+ * under that the partner -- his portrait dimmed at the edge, his name in
+ * grey and his health as a thin teal line, over the red he can still heal
+ * back on the bench. */
+static void tag_fill(float edge, float dir, float x0, float x1, float y, float h,
+                     float r, float g, float b, float a)
+{
+    float xa = edge + dir * x0, xb = edge + dir * x1;
+    if (xb < xa) { float t = xa; xa = xb; xb = t; }
+    if (xb > xa)
+        limeFillRect(xa, y, xb - xa, h, r, g, b, a);
+}
+
+TEXTURE *PortFighterPortrait(long character);
+extern int PortSimul;                   /* logic/port_simul.h */
+
+static void tag_portrait(long c, float edge, float dir, float y, float s, float lit)
+{
+    TEXTURE *t = PortFighterPortrait(c);
+    float w = 16.0f * s, h = 20.0f * s;
+    float x = dir > 0.0f ? edge + 1.0f * s : edge - 1.0f * s - w;
+    float tint[4];
+
+    int tw, th;
+    float u0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+
+    if (!t)
+        return;
+    /* cropped, never stretched: the middle of a wide picture, the top
+     * (the face) of a tall one -- the game's sheets and an HD pack's
+     * 1080x1080 alike */
+    lime_extra_texture_size(t, &tw, &th);
+    if (tw > 0 && th > 0) {
+        float box = w / h, pic = (float)tw / (float)th;
+        if (pic > box) {
+            u0 = (1.0f - box / pic) * 0.5f;
+            u1 = 1.0f - u0;
+        } else
+            v1 = pic / box;
+    }
+    tint[0] = tint[1] = tint[2] = lit;
+    tint[3] = 1.0f;
+    tag_fill(edge, dir, 0.5f * s, 17.5f * s, y - 0.5f * s, h + 1.0f * s, 0.0f, 0.0f, 0.0f, 0.8f);
+    limeDrawSprite(t, x, y, w, h, u0, 0.0f, u1 - u0, v1, tint);  /* origin, size */
+}
+
+static void DrawTagPartner(long p, float edge, float dir, float s)
+{
+    int m = tag_active((int)p) ^ 1;
+    long c = tag_char((int)p, m);
+    long in = tag_char((int)p, m ^ 1);
+    float hp = (float)tag_health((int)p, m) / TAG_FULL;
+    float red = (float)tag_red((int)p, m) / TAG_FULL;
+    static const float grey[4] = { 0.62f, 0.62f, 0.66f, 1.0f };
+    const float y = 54.0f * s;
+
+    if (c < 0 || c > 25)
+        return;
+
+    tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);
+    if (PortSimul) {
+        /* SIMUL: the partner fights too, so a full bar of his own the
+         * plate's width under it (no team meter: nobody tags) -- the
+         * plate's frame, the depleted part red, the rest the plate's
+         * yellow-green */
+        tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 1.0f : 0.3f);
+        tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 20.0f * s, 0.0f, 0.0f, 0.0f, 0.75f);
+        /* the main bar's own colours (DrawPlayerPlate): the plate's bar,
+         * then the atlas's depleted column from the inner end (Mary) */
+        limeDrawSprite(HUDTPage, edge + dir * 19.0f * s, y + 11.0f * s,
+                       dir * 190.0f * s, 8.0f * s,
+                       1.0f / HUD_ATLAS, 0.0f,
+                       190.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+        if (hp < 1.0f)
+            limeDrawSprite(HUDTPage, edge + dir * 209.0f * s, y + 11.0f * s,
+                           dir * -190.0f * (1.0f - (hp > 0.0f ? hp : 0.0f)) * s,
+                           8.0f * s,
+                           1.0f / HUD_ATLAS, 0.125f,
+                           1.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+        limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 22.0f * s, y + 1.0f * s,
+                     p ? 2 : 0, s * 0.6f, hp > 0.0f ? fontcol : grey);
+        return;
+    }
+    tag_portrait(c, edge, dir, y, s, hp > 0.0f ? 0.45f : 0.2f);
+
+    /* the team meter: border, dark blue, the tick at the inner end */
+    tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 7.0f * s, 0.22f, 0.24f, 0.30f, 1.0f);
+    tag_fill(edge, dir, 19.0f * s, 208.0f * s, y + 1.0f * s, 5.0f * s, 0.05f, 0.08f, 0.33f, 1.0f);
+    tag_fill(edge, dir, 211.0f * s, 213.0f * s, y + 1.0f * s, 5.0f * s, 0.10f, 0.42f, 0.60f, 1.0f);
+
+    limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 26.0f * s, y + 8.5f * s,
+                 p ? 2 : 0, s * 0.7f, grey);
+    tag_fill(edge, dir, 26.0f * s, (26.0f + 86.0f * red) * s, y + 19.0f * s, 2.0f * s,
+             0.45f, 0.06f, 0.06f, 1.0f);
+    tag_fill(edge, dir, 26.0f * s, (26.0f + 86.0f * hp) * s, y + 19.0f * s, 2.0f * s,
+             0.12f, 0.50f, 0.62f, 1.0f);
+}
+
 /* One player's plate, bars and name. `p` is 0 or 1: player 2 measures every x
  * from `limeScreenWidth` and comes out with positive bar widths, which is the
  * only difference apart from the text alignment. */
@@ -10244,6 +10480,9 @@ static void DrawPlayerPlate(long p)
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
                  p ? 2 : 0, s, fontcol);
+
+    if (PortTag && GameMode == 6)
+        DrawTagPartner(p, edge, dir, s);    /* port: TAG TEAM */
 }
 
 /* One coin a round won, 32 apart. The one-round kode reads the other player's
@@ -10261,11 +10500,11 @@ static void DrawRoundWinCoins(long p)
 
     if (wins > 0)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 50.0f : 18.0f) * s,
-                       54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     if (wins > 1)
         limeDrawSprite(CoinTPage, edge + dir * (p ? 82.0f : 50.0f) * s,
-                       54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                       (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     /* Port, not in the binary: a Best of 5 (runtime/online_rules.h) wins
      * more than two rounds -- the third coin and on, 32 apart as the first
@@ -10275,7 +10514,7 @@ static void DrawRoundWinCoins(long p)
         for (k = 2; k < wins && k < 5; k++)
             limeDrawSprite(CoinTPage,
                            edge + dir * ((p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
-                           54.0f * s, HUD_COIN * s, HUD_COIN * s,
+                           (PortTag && GameMode == 6 ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
     }
 }
@@ -11025,6 +11264,8 @@ static void RoundSummaryUpdate(void)
     } else {
         ((signed char *)RoundParam)[0x18] = -1;
     }
+    if (PortTag && GameMode == 6)
+        PortTagRoundStart();            /* port: TAG TEAM, the point fighters in */
 
     /* The fourth argument is AIOn, not 1 -- see the header. */
     switch (AIOn) {
@@ -12743,6 +12984,12 @@ void     mk3_set_four_button(long side, long four);
 /* This machine's input now, as rollback.c sends it: the stick (JoystickState,
  * 0..15) and ButtonStates[0..6], one bit each above it. ReadControls reads
  * it; what it changed in the game's state is put back. */
+/* Port, not in the binary: TAG TEAM's CHANGE and ASSIST, each player's
+ * (game_main.c keyboard_buttons): bits 0x2000 and 0x4000 of the fight's
+ * word (logic/port_tag.h), and bits 11 and 12 of what an online fight sends,
+ * above the stick and the seven buttons. */
+int PortTagBtn[2], PortAssistBtn[2];
+
 uint16_t rb_game_local_input(void)
 {
     long js = JoystickState, p2c = P2Controls;
@@ -12758,6 +13005,10 @@ uint16_t rb_game_local_input(void)
     for (i = 0; i < 7; i++)
         if (ButtonStates[i])
             v |= (uint16_t)(0x10 << i);
+    if (PortTagBtn[0])
+        v |= 0x800;                     /* port: TAG TEAM, above */
+    if (PortAssistBtn[0])
+        v |= 0x1000;
     JoystickState = js;
     P2Controls = p2c;
     for (i = 0; i < 7; i++) {
@@ -12783,6 +13034,10 @@ static void rb_apply_inputs(void)
         LastButtonStatesP2[i] = ButtonStatesP2[i];
         ButtonStatesP2[i] = (b >> (4 + i)) & 1;
     }
+    PortTagBtn[0] = (a >> 11) & 1;      /* port: TAG TEAM's two */
+    PortAssistBtn[0] = (a >> 12) & 1;
+    PortTagBtn[1] = (b >> 11) & 1;
+    PortAssistBtn[1] = (b >> 12) & 1;
     P2Controls = 1;
 }
 
@@ -12936,6 +13191,15 @@ static void Task_GameMain_frame(void)
                               (const int *)ButtonStatesP2,
                               (Mk3Obj_t *)((char *)GameObjects + MK3OBJ_STRIDE),
                               &joy[1], 1);
+
+    if (PortTag && GameMode == 6) {     /* port: TAG TEAM's two keys */
+        if (PortTagBtn[0])    joy[0] |= PORT_JOY_TAG;
+        if (PortAssistBtn[0]) joy[0] |= PORT_JOY_ASSIST;
+        if (P2Controls != 0) {
+            if (PortTagBtn[1])    joy[1] |= PORT_JOY_TAG;
+            if (PortAssistBtn[1]) joy[1] |= PORT_JOY_ASSIST;
+        }
+    }
 
     if (GamePaused == 0 && LIME_Paused == 0) {
         if (P2Controls != 0)
@@ -13332,6 +13596,22 @@ static void RenderLevelPlayers_Pose(const long *w, long chr, float s,
     limeGetCurrentModelMatrix(out);
 }
 
+/* Port, not in the binary: the animation whose scene an extra object
+ * (slot > 1) hangs its attachments on and fires its events from -- the
+ * binary's owner, the fighter of its side, except a TAG TEAM assist's
+ * objects, which carry the partner's character and his preloaded model
+ * (logic/other.c t_tag_assist): their own, or Kung Lao's hat drew as
+ * Sub-Zero's ice. */
+long *PortTagAnimFor(long c);           /* Players.c, port */
+
+static long rlp_scene_anim(long slot, const long *w, const long *owner)
+{
+    if (slot > 1 && PortTag && GameMode == 6 && w[4 / 4] != 0
+        && w[4 / 4] != owner[4 / 4])
+        return w[4 / 4];
+    return owner[4 / 4];
+}
+
 void RenderLevelPlayers(void)
 {
     float     mtx[16];                  /* sp+0x7c */
@@ -13558,6 +13838,10 @@ void RenderLevelPlayers(void)
                     || f2 == 0x129c || f2 == 0x129d || f2 == 0x129e) {
                     long   which = (ou[GOBJ_FLAGS / 2] >> 7) & 1;
                     float *sp    = (float *)RLP_PLAYER(which);
+                    /* port: TAG TEAM, an assist's spear starts at the
+                     * partner, not at the point fighter */
+                    if (PortTag && GameMode == 6 && tag_assist_slot((int)which) > 1)
+                        sp = (float *)RLP_PLAYER(tag_assist_slot((int)which));
 
                     ArcadePosTo3dPosNO_OFFSETS(obj, SpearEndPos[which]);
                     SpearStartPos[which][0] = sp[0x5c8 / 4];
@@ -13588,6 +13872,28 @@ void RenderLevelPlayers(void)
             }
 
             s16 = RLP_DEF(chr)->scale;
+
+            /* Port, not in the binary: TAG TEAM's assist is a clone of the
+             * point fighter given the partner's character (logic/other.c
+             * t_tag_assist). Below, a projectile takes the preloaded
+             * character's model only AFTER the pose is built from the
+             * owner's, so another fighter's frames found nothing in the
+             * owner's list and he was never drawn. In TAG TEAM, his model
+             * and frame first. */
+            if (slot > 1 && getenv("UMK3_LOG_RLP")) {   /* port: a test aid */
+                static unsigned long nlog;
+                if (nlog++ < 300)
+                    printf("rlp: slot %ld side %ld chr %ld frame %ld flags %x\n",
+                           slot, side, chr, frame, (unsigned)ou[GOBJ_FLAGS / 2]);
+            }
+            if (slot > 1 && PortTag && GameMode == 6 && frame != FRAME_NO_MODEL) {
+                long *pre = PortTagAnimFor(chr);
+                if (pre != NULL && (long)(uintptr_t)pre != owner[4 / 4]) {
+                    w[4 / 4]    = (long)(uintptr_t)pre;
+                    w[0x14 / 4] = ((const short *)RLP_PTR(pre[0x2c / 4]))
+                                  [oi[GOBJ_FRAME / 2]];
+                }
+            }
 
             /* ---- pass 0 builds the lime matrix and the GL model matrix ---- */
             if (pass == 0 && w[0x14 / 4] != -1) {
@@ -13636,6 +13942,8 @@ void RenderLevelPlayers(void)
                 w[0x530 / 4] = owner[0x530 / 4];
 
                 pre = HavePreloadedCharacter(w[0]);
+                if (pre == NULL && PortTag && GameMode == 6)
+                    pre = PortTagAnimFor(w[0]);     /* port: a tagged-out clone */
                 if (pre != NULL) {
                     w[4 / 4]     = (long)(uintptr_t)pre;
                     w[0x528 / 4] = pre[0x14 / 4];
@@ -13724,7 +14032,7 @@ void RenderLevelPlayers(void)
                     SkipFrame86 = 0;
                 } else if (flags100 == 0) {
                     LIME_RenderScene(slot + RLP_SCENE_BASE,
-                                     RLP_PTR(RLP_PTR(owner[4 / 4])[0x10 / 4]),
+                                     RLP_PTR(RLP_PTR(rlp_scene_anim(slot, w, owner))[0x10 / 4]),
                                      w[0x14 / 4], w[0x14 / 4], 0.0f,
                                      flags100, flags100, pass,
                                      RLP_PTR(w[0x528 / 4]), w[0x52c / 4], att);
@@ -13739,7 +14047,7 @@ void RenderLevelPlayers(void)
                 if (w[0x5e8 / 4] != w[0x5ec / 4]) {
                     if (slot > 1) {
                         LIME_TriggerEventsFromScene(
-                            RLP_PTR(RLP_PTR(owner[4 / 4])[0x10 / 4]),
+                            RLP_PTR(RLP_PTR(rlp_scene_anim(slot, w, owner))[0x10 / 4]),
                             w[0x14 / 4], &pf[0x548 / 4], w[0x540 / 4],
                             -1, 1, w[0x528 / 4], w[0x52c / 4]);
                     } else {

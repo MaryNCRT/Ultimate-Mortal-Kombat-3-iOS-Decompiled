@@ -10,6 +10,67 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.2 beta (2026-12-03)
+
+TAG TEAM and SIMUL are **experimental**: the game says so on their select
+screen and in their moves list. Mary played TAG TEAM's first fights; her
+replays found the bugs fixed below, but neither mode is finished.
+
+- **TAG TEAM fixes from Mary's replays:** no clone is left floating or
+  standing on the stage (every clone gets gravity; no tag or assist while
+  one of that side's is still on; an assist still on after 2.5 s leaves
+  with the backflip -- Sindel's levitation hung in the air); the moves list
+  has four pages (both of each team) and names the switch and the assist
+  with the list's own icons (the key or the pad button bound).
+- **REPLAYS** keep TAG TEAM / SIMUL and the partners, play back in their
+  own mode, and EXTRAS > REPLAYS has a page for each: 1 VS 1, TAG TEAM,
+  SIMUL. Replays from before this version are 1 VS 1.
+- **A crash at FINISH HIM** in SIMUL (an event asking for a scene never
+  loaded) is fixed.
+- **The Linux build links again** (it stopped at `glCopyTexSubImage2D`).
+- **SIMUL** (a new fight mode; PLAY > SIMUL, under TAG TEAM): two fighters
+  a side on the screen at once, each with his own health bar; the humans
+  play the first pick, the CPU the partners, and a round ends when both of
+  a team are down. The four push each other apart like the two fighters
+  do, and the partners are kept in the camera's view. Every fighter can
+  hit both enemies; one out of health falls and stays down while his
+  partner fights on. [research/SIMUL.md](research/SIMUL.md)
+- **DLSS 5 no longer flashes bright as it starts:** its first frames show
+  the game's picture and fade into the neural result, as after a cut
+  (tools/neural/patch_aio.py; the add-on is rebuilt).
+- **TAG TEAM** (a new fight mode; PLAY > TAG TEAM, under 2 PLAYER). The
+  design follows the arcade mod UMK3 TAG, watched in MAME; none of its code
+  is used. It is built on the game's own endurance mechanism.
+  [research/TAG-TEAM.md](research/TAG-TEAM.md). Not yet played by Mary.
+  - **Teams:** each side picks two. The select screen shows both of each
+    team, and so does the VS screen.
+  - **Tag:** HP+HK, or the CHANGE key (`Y`, `L3`). The fighter going out
+    backflips away; the partner flips in from off the stage with a jump
+    kick.
+  - **Assist:** LP+LK, or the ASSIST key (`G`, `R3`). The partner flips in,
+    does his own special (the stick picks which), and flips out.
+  - **Kombo Breaker:** Toward + Block while being hit, once a round.
+  - **Team Fatal Blow:** Block + LP+LK at low health, once a match.
+  - **Rounds:** a round ends when both fighters of a team are down. After a
+    knock-out the partner comes in and the clock goes on.
+  - **Bench and time-out:** the bench heals red life. A time-out goes to the
+    healthier team.
+  - **CPU:** it tags and calls assists.
+  - **HUD:** laid out as the mod's, with the point fighter's portrait, the
+    team meter, and the partner's portrait, name and health. HD packs'
+    portraits are used and are cropped, not stretched.
+  - **Settings:** two rows in SETTINGS > GAME (`tag_regen=`,
+    `tag_time_team=`). The CHANGE and ASSIST keys are in CONTROLS, for both
+    players.
+- **The select grid:**
+  - **Human Smoke** has a cell of his own, under Kitana, so Smoke's cell no
+    longer needs holding.
+  - **Noob Saibot** (`noob_saibot=1`) sits under Scorpion, and now shows on
+    the select screen when picked.
+  - **Human Smoke's portrait:** an HD pack's, else the ESSENTIALS mod's
+    (1.1, on the Mod Hub), else the player's own
+    `aditional textures/smoke.png`.
+
 ## 0.7.1 beta (2026-11-26)
 
 - **The light no longer changes as a fight starts** (seen fixed by Mary):

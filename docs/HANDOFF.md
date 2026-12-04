@@ -1,6 +1,6 @@
 # Handoff: how to pick up the work
 
-**Last updated:** 2026-11-26 (release 0.7.1 beta: the light steady as a fight starts -- rgl_ff.c sky/stage light measured once (SKY_SETTLE), AIO patch #7 fades DLSS 5 in after a scene cut; soft bloom in ff.hlsl/ff.frag/rgl_post.c; tessellated displacement off by default, `tess=1`. Before that, release 0.7.0 beta: RTX on Direct3D 12 -- `rt=1`, `src/runtime/render/rgl_d3d12.c` `dx_rt_scene`, `shaders/ff.hlsl` `UMK3_RT` built with dxc (`shaders/build.py <glslang> <fxc> <dxc>`), planar reflections `rgl_ff.c refl_pass`; DLSS 5 built in with our ReShade and AIO builds (`tools/neural/stage_dlss5.py` before make_release.py), the interface kept out, NEURAL RENDERING, presets, SCALING; the D3D12 present no longer waits for the GPU (`settle()`), the pacer counts the present's work. Before that, release 0.6.0 beta: PHOTO MODE complete. Earlier history: [CHANGELOG.md](CHANGELOG.md).
+**Last updated:** 2026-12-03 (release 0.7.2 beta: TAG TEAM and SIMUL, experimental -- `logic/port_tag.c`, `logic/port_simul.c`, docs/research/TAG-TEAM.md and SIMUL.md; replays carry the mode in setup word 17 and EXTRAS > REPLAYS has a page per mode; the AIO patch fades DLSS 5 in at its start. Before that, release 0.7.1 beta: the light steady as a fight starts -- rgl_ff.c sky/stage light measured once (SKY_SETTLE), AIO patch #7 fades DLSS 5 in after a scene cut; soft bloom in ff.hlsl/ff.frag/rgl_post.c; tessellated displacement off by default, `tess=1`. Before that, release 0.7.0 beta: RTX on Direct3D 12 -- `rt=1`, `src/runtime/render/rgl_d3d12.c` `dx_rt_scene`, `shaders/ff.hlsl` `UMK3_RT` built with dxc (`shaders/build.py <glslang> <fxc> <dxc>`), planar reflections `rgl_ff.c refl_pass`; DLSS 5 built in with our ReShade and AIO builds (`tools/neural/stage_dlss5.py` before make_release.py), the interface kept out, NEURAL RENDERING, presets, SCALING; the D3D12 present no longer waits for the GPU (`settle()`), the pacer counts the present's work. Before that, release 0.6.0 beta: PHOTO MODE complete. Earlier history: [CHANGELOG.md](CHANGELOG.md).
 
 This is for whoever continues the project — a person or an AI agent — with
 no context. It says what to read, how the pieces are built and checked,
@@ -183,6 +183,17 @@ rules that go with it.
   textures (launcher).
 - **Discord Rich Presence** ([DISCORD-PRESENCE.md](DISCORD-PRESENCE.md)):
   joining a lobby from a friend's Join and Linux not tried.
+- **TAG TEAM** (2026-12-03, [research/TAG-TEAM.md](research/TAG-TEAM.md)):
+  built; waits for Mary's play and an online match. **SIMUL** (four
+  fighters at once, [research/SIMUL.md](research/SIMUL.md)) has phases 1
+  and 2 built on `claude/simul`; open are finishers on partners, more
+  human players and online. Background, from before SIMUL: the
+  engine is wired to two fighters (targets, bars, camera, rules), but TAG
+  TEAM's clones show that a third fighter can be drawn and animated (the
+  renderer's TAG TEAM fixes, gravity and x velocity for clones). The test
+  aids are `UMK3_TAG="p1b,p2b"` with `--fight`, `UMK3_TAG_SELECT=1` with
+  `UMK3_SCREENS="150:character_select"`, and `UMK3_LOG_TAG=1` /
+  `UMK3_LOG_RLP=1`.
 - **Mary's roadmap (2026-11-07)**: (1) the ONLINE menu's Deception /
   Armageddon finish; (2) the launcher's renewal in UMK3 Xbox 360's identity;
   (3) ONLINE infrastructure (lobbies done; matchmaking, quick match,

@@ -14,6 +14,8 @@
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 #include <string.h>
 #include "../../runtime/fatal_trainer.h"  /* port: the FATALITY TRAINER */
+#include "logic/port_tag.h"         /* port: TAG TEAM */
+#include "logic/port_simul.h"       /* port: SIMUL */
 #include <stdlib.h>
 #include <time.h>
 #include "mp_net.h"     /* port: ONLINE */
@@ -5075,6 +5077,8 @@ extern float  FECAMPOSX;                /* 0x00101710 */
  * (its _FECAMPOSX): the fighters stand further in. On 4:3 only; 16:9 and
  * 21:9 keep the iPhone's, which leaves room beside the grid (Mary). */
 #define FE_CAMPOS_X  (PortIPadTall ? 2.3f : FECAMPOSX)
+#define TAG_FE_SPREAD 0.35f             /* port: TAG TEAM's partner, a little out */
+#define TAG_FE_BACK  -2.5f              /* and further back */
 extern float  FECAMPOSY;                /* 0x00101714 */
 extern float  FECAMPOSZ;                /* 0x00101718 */
 extern float  FEPlayer1Offset;          /* 0x00183d68 */
@@ -5149,6 +5153,10 @@ void *PortFESkinAnim(long slot, int id);   /* Players.c, port */
 
 static void *P32 fe_lent_own;           /* port: the slot's own fighter */
 
+static void render_fe_slot(int i, long which, float camx, long slot0, long slot1, int skin);
+void LIME_GLAPI glClear(unsigned int mask);
+static float tag_fe_back;               /* port: TAG TEAM, the partner's camera pulled back */
+
 void RenderFECharacters(long slot0, long slot1)
 {
     int i;
@@ -5179,18 +5187,56 @@ void RenderFECharacters(long slot0, long slot1)
     LIME_Slider(1, &SceneGroundOffset, "groundoff", -100.0f, 100.0f, 0, 0);
 
     for (i = 0; i < 2; i++) {
+        /* Port, not in the binary: TAG TEAM's partner step keeps each
+         * team's first fighter on the screen, nearer its edge, beside the
+         * partner being chosen -- both fighters a team, as the mod shows */
+        if (GameMode == 6 && PortTag
+            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 26) {
+            /* behind the point fighter, further back and a little to the
+             * outside, sliding in when picked as player two does; drawn
+             * first, the depth then cleared so the two never cut into
+             * each other */
+            static long last[2] = { -1, -1 };
+            static float off[2];
+            if (last[i] != PortTagTeam[i][1])
+                off[i] = i == 0 ? 4.0f : -4.0f;     /* CS_SLIDE_START */
+            last[i] = PortTagTeam[i][1];
+            off[i] += (i == 0 ? -0.2f : 0.2f) / limeFPSScaleFactor;   /* CS_SLIDE_IN, _OUT */
+            if (i == 0 ? off[i] < 0.0f : off[i] > 0.0f)
+                off[i] = 0.0f;
+            tag_fe_back = TAG_FE_BACK;
+            render_fe_slot(i, PortTagTeam[i][1],
+                           i == 0 ? FE_CAMPOS_X + TAG_FE_SPREAD + off[i]
+                                  : -FE_CAMPOS_X - TAG_FE_SPREAD + off[i],
+                           i == 0 ? PortTagTeam[0][1] : slot0,
+                           i == 0 ? slot1 : PortTagTeam[1][1], 0);
+            tag_fe_back = 0.0f;
+            glClear(0x0100);            /* GL_DEPTH_BUFFER_BIT */
+        }
+        if (FEChars[i] == -1)
+            continue;
+        render_fe_slot(i, FEChars[i],
+                       i == 0 ? FE_CAMPOS_X + FEPlayer1Offset
+                              : FEPlayer2Offset - FE_CAMPOS_X,
+                       slot0, slot1, skin[i]);
+    }
+}
+
+/* One fighter of the select screen, the camera at `camx`: the body of the
+ * binary's loop, lifted out so TAG TEAM can draw a second one a side. */
+static void render_fe_slot(int i, long which, float camx, long slot0, long slot1, int skin_id)
+{
+    {
         char  *ch;
         const PLAYERDEF *def;
         void *P32 *anim;
         float  scale;
-        long   which;
+        int skin[2];
 
-        if (i == 0)
-            FECamPos[0] = FE_CAMPOS_X + FEPlayer1Offset;
-        else
-            FECamPos[0] = FEPlayer2Offset - FE_CAMPOS_X;
+        skin[i] = skin_id;
+        FECamPos[0] = camx;
 
-        FECamPos[1] = FECAMPOSY;
+        FECamPos[1] = FECAMPOSY + tag_fe_back;
         FECamPos[2] = FECAMPOSZ;
 
         CameraLookAt[1] = FECAMPOSY + 1.0f;
@@ -5199,23 +5245,19 @@ void RenderFECharacters(long slot0, long slot1)
 
         SetToUseCamera(FECamPos);
 
-        which = FEChars[i];
-        if (which == -1)
-            continue;
-
         ch = TheFECharacters + which * FE_CHARACTER_STRIDE;
 
         if (!HaveFrameInList((const long *)(ch + 0x5f4),
                              *(const long *)(ch + 0x664)))
-            continue;
+            return;
 
-        *(long *)ch = FEChars[i];
-        GetCharacterOffsetPos((int)FEChars[i], (limeVECTOR3 *)(ch + 0x5c8));
+        *(long *)ch = which;
+        GetCharacterOffsetPos((int)which, (limeVECTOR3 *)(ch + 0x5c8));
 
         if (i != 0)
             *(float *)(ch + 0x5c8) = -*(float *)(ch + 0x5c8);
 
-        def = &PlayerDefs[FEChars[i]];
+        def = &PlayerDefs[which];
         scale = def->scale * PlayerSize;
 
         LIME_PushMatrix();
@@ -7072,6 +7114,110 @@ void FE_Task_Survival_Summary(void)
 }
 
 
+/* Port, not in the binary: TAG TEAM's select screen (logic/port_tag.h),
+ * as the arcade mod's: each side picks two, the first pick its point
+ * fighter and the second its partner -- someone else -- both shown on that
+ * side and marked with that side's number. With two pads each picks its
+ * own; with one picker (the CPU as player two, the mouse, one pad) player
+ * one's two come first, then the other side's. BACK takes the last pick
+ * back; PLAY shows once all four are in. PortTagStage counts the picks. */
+static int tag_order[4];                /* the side of each pick, in order */
+extern int PortPractice, PortVsCpu;     /* below, and GameCode.c */
+
+void tag_select_reset(void)
+{
+    PortTagStage = 0;
+    PortTagTeam[0][0] = PortTagTeam[0][1] = -1;
+    PortTagTeam[1][0] = PortTagTeam[1][1] = -1;
+}
+
+static int tag_count(int side)
+{
+    return (PortTagTeam[side][0] >= 0) + (PortTagTeam[side][1] >= 0);
+}
+
+static int tag_complete(void)
+{
+    return tag_count(0) == 2 && tag_count(1) == 2;
+}
+
+/* the grid shows each side's point fighter the binary's way */
+static void tag_sync(void)
+{
+    CharacterSelected = PortTagTeam[0][0];
+    opponentCharacter = PortTagTeam[1][0];
+}
+
+/* a cell picked: `pad` 1 or 2 when that player's pad picked, else 0 */
+static void tag_pick(int pad, long c)
+{
+    int side, k;
+
+    if (pad == 1 || pad == 2)
+        side = (PortPractice || PortVsCpu) ? (tag_count(0) < 2 ? 0 : 1) : pad - 1;
+    else
+        side = tag_count(0) < 2 ? 0 : 1;
+    k = tag_count(side);
+    if (k >= 2) {                       /* both in: the partner changes */
+        if (c != PortTagTeam[side][0])
+            PortTagTeam[side][1] = c;
+        tag_sync();
+        return;
+    }
+    if (k == 1 && c == PortTagTeam[side][0])
+        return;                         /* the same fighter twice: no */
+    PortTagTeam[side][k] = c;
+    if (PortTagStage < 4)
+        tag_order[PortTagStage++] = side;
+    tag_sync();
+}
+
+/* BACK: the last pick out; 0 when there was none (BACK leaves the screen) */
+static int tag_unpick(void)
+{
+    int side;
+
+    if (PortTagStage <= 0)
+        return 0;
+    side = tag_order[--PortTagStage];
+    if (PortTagTeam[side][1] >= 0)
+        PortTagTeam[side][1] = -1;
+    else
+        PortTagTeam[side][0] = -1;
+    tag_sync();
+    CharacterConfirmed = -1;
+    return 1;
+}
+
+static void tag_select_banner(void)
+{
+    const int es = Language[0] == 'E' && Language[1] == 'S';
+    char step[64];
+
+    /* the mode is experimental: said on the screen (Mary, 2026-12-03) */
+    snprintf(step, sizeof step, es ? "J1 %d/2   %s (EXPERIMENTAL)   J2 %d/2"
+                                   : "P1 %d/2   %s (EXPERIMENTAL)   P2 %d/2",
+             tag_count(0), PortSimul ? "SIMUL" : "TAG TEAM", tag_count(1));
+    /* the mod's title, in place of the game's SELECT YOUR FIGHTER */
+    limeDrawFONT(&GameFont, es ? "ELIGE TUS EQUIPOS" : "SELECT YOUR TEAMS",
+                 (float)FE_X(240.0f), (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
+    limeDrawFONT(&GameFont, step, (float)FE_X(240.0f), (float)FE_Y(22.0f), 1,
+                 FE_WidthScale * 0.55f, fontcol);
+}
+
+/* PLAY was pressed: 1 when both teams are complete and the fight goes on */
+static int tag_select_step(void)
+{
+    if (!tag_complete()) {
+        CharacterConfirmed = -1;
+        return 0;
+    }
+    CharacterConfirmed = CharacterSelected = PortTagTeam[0][0];
+    opponentCharacter = PortTagTeam[1][0];
+    PortTagStage = 0;                   /* the teams stay for the fight */
+    return 1;
+}
+
 /* ------------------------------------------------------- FE_Task_Character_Select
  *
  * armv7 0x0000ab54, 1152 bytes.  **Complete.**
@@ -7191,8 +7337,11 @@ void FE_Task_Character_Select(void)
                    (float)limeScreenWidth, (float)limeScreenHeight,
                    0.0f, 0.0f, 0.9375f, 0.625f, col);
 
-    limeDrawFONT(&GameFont, GameText(0x4a), (float)FE_X(240.0f),
-                 (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
+    if (GameMode == 6 && PortTag)
+        tag_select_banner();            /* port: TAG TEAM's title */
+    else
+        limeDrawFONT(&GameFont, GameText(0x4a), (float)FE_X(240.0f),
+                     (float)FE_Y(8.0f), 1, FE_WidthScale, fontcol);
 
     drawCharacterSelection(-1);
 
@@ -7204,7 +7353,9 @@ void FE_Task_Character_Select(void)
                      (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
         PortFERightEdge = 0;
 
-        if (back) {
+        if (back && PortTag && GameMode == 6 && tag_unpick()) {
+            /* port: TAG TEAM, the last pick taken back */
+        } else if (back) {
             PopFETaskDeferred();
             Character_SelectWait = 0;
             CharacterConfirmed   = -1;
@@ -7263,7 +7414,8 @@ void FE_Task_Character_Select(void)
     PortNavSkip = 1;
     if (GameMode == 6) {
         /* Both sides have to have chosen before Play appears. */
-        if (CharacterSelected != -1 && opponentCharacter != -1) {
+        if (CharacterSelected != -1 && opponentCharacter != -1
+            && (!PortTag || tag_complete())) {  /* port: TAG TEAM, all four */
             if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
 
@@ -7285,6 +7437,9 @@ void FE_Task_Character_Select(void)
 
     if (CharacterConfirmed == -1)
         return;
+
+    if (GameMode == 6 && PortTag && !tag_select_step())
+        return;                         /* port: TAG TEAM, the partners next */
 
     Character1 = CharacterConfirmed;
 
@@ -10499,11 +10654,12 @@ void DrawTower3D(void)
  * two players on one device (iPad _FE_Task_Play 0x1a854). The iPhone build
  * has the first four, 64 apart from y 48; the port shows the iPad's five
  * with every interface size (Mary). */
-/* Port, not in the binary: a sixth, TRAINING (GameText 0xc2, the game's
- * own word in every language), under 2 PLAYER, and a seventh, ONLINE
- * (FE_Task_Online, below) -- so the seven are 40 apart from y 30 to fit. */
+/* Port, not in the binary: a sixth, TAG TEAM (logic/port_tag.h), under
+ * 2 PLAYER; a seventh, TRAINING (GameText 0xc2, the game's own word in
+ * every language), and an eighth, ONLINE (FE_Task_Online, below) -- so the
+ * eight are 35 apart from y 30 to fit. */
 #define PLAY_ROW0          30.0f
-#define PLAY_ROW_PITCH     40.0f
+#define PLAY_ROW_PITCH     31.0f        /* port: nine since SIMUL */
 #define PLAY_TASK_RESUME   2
 #define PLAY_TASK_LOBBY    3
 #define PLAY_TASK_START    0x1b
@@ -10528,6 +10684,10 @@ static long Touch_PlayDuel, LastTouch_PlayDuel;
  * the clock stops (Players.c, other.c). */
 static long Touch_PlayTrain, LastTouch_PlayTrain;
 int PortPractice;
+/* Port, not in the binary: TAG TEAM, 2 PLAYER with two fighters a side */
+static long Touch_PlayTag, LastTouch_PlayTag;
+/* Port, not in the binary: SIMUL, two fighters a side at once */
+static long Touch_PlaySimul, LastTouch_PlaySimul;
 /* Port, not in the binary: ONLINE, play against someone by their code. */
 static long Touch_PlayOnline, LastTouch_PlayOnline;
 char *PortOnlineTitle(void);            /* FE_Task_Online's file part */
@@ -10658,12 +10818,38 @@ void FE_Task_Play(void)
             && limeTouchScreenX[0] == -1.0f)
             sel = 5;
     }
+    {                                   /* port: tag team */
+        LastTouch_PlayTag = Touch_PlayTag;
+        Touch_PlayTag = DrawOptionAsButton(PortUC("TAG TEAM"),
+                                           FESlideOffset * PLAY_SLIDE_SPAN
+                                               + PLAY_OPTION_X,
+                                           PLAY_ROW0 + 5 * PLAY_ROW_PITCH,
+                                           PLAY_OPTION_SCALE,
+                                           &mmfontcol[(LastTouch_PlayTag + 1) * 4],
+                                           FE_W(PLAY_OPTION_WIDTH));
+        if (LastTouch_PlayTag != 0 && Touch_PlayTag == 0
+            && limeTouchScreenX[0] == -1.0f)
+            sel = 13;
+    }
+    {                                   /* port: simul */
+        LastTouch_PlaySimul = Touch_PlaySimul;
+        Touch_PlaySimul = DrawOptionAsButton(PortUC("SIMUL"),
+                                             FESlideOffset * PLAY_SLIDE_SPAN
+                                                 + PLAY_OPTION_X,
+                                             PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
+                                             PLAY_OPTION_SCALE,
+                                             &mmfontcol[(LastTouch_PlaySimul + 1) * 4],
+                                             FE_W(PLAY_OPTION_WIDTH));
+        if (LastTouch_PlaySimul != 0 && Touch_PlaySimul == 0
+            && limeTouchScreenX[0] == -1.0f)
+            sel = 14;
+    }
     {                                   /* port: training */
         LastTouch_PlayTrain = Touch_PlayTrain;
         Touch_PlayTrain = DrawOptionAsButton(GameText(0xc2),
                                              FESlideOffset * PLAY_SLIDE_SPAN
                                                  + PLAY_OPTION_X,
-                                             PLAY_ROW0 + 5 * PLAY_ROW_PITCH,
+                                             PLAY_ROW0 + 7 * PLAY_ROW_PITCH,
                                              PLAY_OPTION_SCALE,
                                              &mmfontcol[(LastTouch_PlayTrain + 1) * 4],
                                              FE_W(PLAY_OPTION_WIDTH));
@@ -10676,7 +10862,7 @@ void FE_Task_Play(void)
         Touch_PlayOnline = DrawOptionAsButton(PortOnlineTitle(),
                                               FESlideOffset * PLAY_SLIDE_SPAN
                                                   + PLAY_OPTION_X,
-                                              PLAY_ROW0 + 6 * PLAY_ROW_PITCH,
+                                              PLAY_ROW0 + 8 * PLAY_ROW_PITCH,
                                               PLAY_OPTION_SCALE,
                                               &mmfontcol[(LastTouch_PlayOnline + 1) * 4],
                                               FE_W(PLAY_OPTION_WIDTH));
@@ -10694,7 +10880,16 @@ void FE_Task_Play(void)
 
         if (sel >= 1 && sel <= 5)
             PortPractice = 0;           /* port: see PortPractice */
-        if (sel == 11) {
+        if (sel > 0) {
+            PortTag = sel == 13 || sel == 14;   /* port: TAG TEAM, logic/port_tag.h */
+            PortSimul = sel == 14;      /* port: SIMUL, logic/port_simul.h */
+        }
+        if (sel == 13 || sel == 14) {
+            PortPractice = 0;           /* port: 2 PLAYER, two fighters a side */
+            tag_select_reset();
+            GameMode = PLAY_MODE_TWOUP;
+            PushFETaskDeferred(PLAY_TASK_START);
+        } else if (sel == 11) {
             PortPractice = 1;           /* port: 2 PLAYER as training */
             GameMode = PLAY_MODE_TWOUP;
             PushFETaskDeferred(PLAY_TASK_START);
@@ -11499,6 +11694,28 @@ int PortVsGate(void)
                      spotlight_SpriteDef, spotlight_Anim, 1, (long)GameCounter,
                      0, spotlight_Anim[0] - 1, 1, col);
     limeEnableAlphaBlending_Basic();
+
+    /* Port, not in the binary: TAG TEAM, each side's partner behind its
+     * point fighter -- smaller, nearer the middle, a little darker -- so
+     * the screen shows both of a team */
+    if (PortTag) {
+        int side;
+        for (side = 0; side < 2; side++) {
+            long c = PortTagTeam[side][1];
+            float w = VS_PORTRAIT * 0.78f;
+            float x = side == 0 ? 0.0f - FE_WidthScale * VSScroll + FE_WidthScale * VS_PORTRAIT * 0.52f
+                                : (float)limeScreenWidth + FE_WidthScale * VSScroll
+                                  - FE_WidthScale * (VS_PORTRAIT * 0.52f + w);
+            static const float dim[4] = { 0.62f, 0.62f, 0.62f, 1.0f };
+            if (c < 0 || c >= VS_BOSS_FIRST)
+                continue;
+            limeDrawSprite((TEXTURE *)CharacterVSTexture[c], x,
+                           (float)limeScreenHeight + FE_HeightScale * -(w * 0.86f),   /* lower: clear of VS */
+                           FE_WidthScale * w, FE_HeightScale * w,
+                           side == 0 ? VS_EDGE : 1.0f - VS_EDGE, 0.0f,
+                           side == 0 ? 1.0f - 2.0f * VS_EDGE : -(1.0f - 2.0f * VS_EDGE), 1.0f, dim);
+        }
+    }
 
     if (Character1 >= 0 && Character1 < 26) {
         pic = pal_sheet_of(0, PortFightPalette(0, Character1, Character2), Character1,
@@ -12671,7 +12888,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
-       OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 2,
+       OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 3,
        OB_N };
 static long  PortOnlineWas[OB_N];
 static float PortOnlineLit[OB_N];       /* each button's light, eased */
@@ -18621,6 +18838,38 @@ static void palette_picker(void)
 
 int port_noob_saibot;                   /* port: umk3.ini noob_saibot= */
 
+/* Port, not in the binary: HUMAN SMOKE's portrait on the select grid, the
+ * face alone (drawn in the 48 x 59 the game's sheets keep theirs in), in
+ * place of the game's IPADOLDSMOKEPORTRAIT:
+ *
+ *   1. a mod that gives IPADOLDSMOKEPORTRAIT (an HD pack): NULL, the
+ *      game's slot, which takes the mod's;
+ *   2. a mod that gives OLDSMOKE_SELECTPORTRAIT (ESSENTIALS);
+ *   3. the player's own `aditional textures/smoke.png`.
+ *
+ * None of them is in the repository: the picture is the arcade's. */
+TEXTURE *lime_load_extra_texture(const char *file);
+TEXTURE *lime_load_res_picture(const char *file);
+int mods_find_texture(const char *stem, char *out, size_t n);
+
+TEXTURE *PortHumanSmokePortrait(void)
+{
+    static int checked;
+    static TEXTURE *t;
+    char path[1200];
+
+    if (!checked) {
+        checked = 1;
+        if (mods_find_texture("IPADOLDSMOKEPORTRAIT", path, sizeof path))
+            return NULL;
+        if (mods_find_texture("OLDSMOKE_SELECTPORTRAIT", path, sizeof path))
+            t = lime_load_res_picture("OLDSMOKE_SELECTPORTRAIT.PNG");
+        if (!t)
+            t = lime_load_extra_texture("smoke.png");
+    }
+    return t;
+}
+
 long drawCharacterSelection(long sel)
 {
     long row, cx;
@@ -18634,13 +18883,24 @@ long drawCharacterSelection(long sel)
     drop_catch();                       /* port: the OUTFIT and COLOR lists */
 
     /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (umk3.ini
-     * noob_saibot=1, the launcher's PLAY page and the settings menu's GAME
-     * tab). SetupLockedCharacters already makes him available (23 = 2); the
-     * grid just has no cell for him. He takes the empty cell right of Smoke,
-     * never online (GameMode 1: both machines' grids must match) nor in the
-     * one-character mode 2. */
-    CS_Layout[3][6] = CS_Layout2[3][6] =
-        port_noob_saibot && GameMode != 1 && GameMode != 2 ? 23 : -1;
+     * noob_saibot=1; the launcher's PLAY page and the settings
+     * menu's GAME tab). SetupLockedCharacters already makes him available
+     * (23 = 2); the grid just has no cell for him. He takes the empty cell
+     * under Scorpion (Mary), never online (GameMode 1: both machines' grids
+     * must match) nor in the one-character mode 2.
+     *
+     * And HUMAN SMOKE in a cell of his own, under Kitana (Mary), where the
+     * binary has him only as Smoke's cell held for three seconds
+     * (CS_SMOKE_HOLD): Smoke's cell is Smoke alone then. Offline only,
+     * for the same reason. */
+    {
+        int extra = GameMode != 1 && GameMode != 2;
+
+        CS_Layout[1][6] = CS_Layout2[1][6] = extra && port_noob_saibot ? 23 : -1;
+        CS_Layout[1][0] = CS_Layout2[1][0] = extra ? CS_SMOKE_GRANT : -1;
+        CS_Layout[3][6] = CS_Layout2[3][6] = -1;
+        CS_Layout2[3][5] = extra ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
+    }
 
     /* ---- pass one: the portraits ---- */
     for (row = 0; row < CS_ROWS; row++) {
@@ -18668,11 +18928,21 @@ long drawCharacterSelection(long sel)
                 colour   = midcol;
             }
 
-            limeDrawSprite((TEXTURE *)portrait,
-                           FE_X((float)x), FE_Y((float)y),
-                           FE_WidthScale * CS_PORTRAIT,
-                           FE_HeightScale * CS_PORTRAIT,
-                           0.0f, 0.0f, 1.0f, 1.0f, colour);
+            if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
+                /* port: HUMAN SMOKE's own picture (PortHumanSmokePortrait)
+                 * is the face alone, where the game's 64 x 64 sheets keep
+                 * theirs in the top-left 48 x 59 -- the cell the border and
+                 * the tap test frame -- so it fills that, not the 64 */
+                limeDrawSprite(PortHumanSmokePortrait(),
+                               FE_X((float)x), FE_Y((float)y),
+                               FE_WidthScale * 48.0f, FE_HeightScale * 59.0f,
+                               0.0f, 0.0f, 1.0f, 1.0f, colour);
+            } else
+                limeDrawSprite((TEXTURE *)portrait,
+                               FE_X((float)x), FE_Y((float)y),
+                               FE_WidthScale * CS_PORTRAIT,
+                               FE_HeightScale * CS_PORTRAIT,
+                               0.0f, 0.0f, 1.0f, 1.0f, colour);
 
             limeDrawSprite((TEXTURE *)PortraitBorderTexture,
                            FE_X((float)(cx * CS_COL_STEP + 56)),
@@ -18682,7 +18952,8 @@ long drawCharacterSelection(long sel)
                            0.0f, 0.0f, 1.0f, 1.0f, col);
 
             /* ---- hold on Human Smoke to unlock Smoke ---- */
-            if (c == CS_SMOKE_CELL) {
+            /* (port: not where he has a cell of his own, above) */
+            if (c == CS_SMOKE_CELL && CS_Layout[1][0] != CS_SMOKE_GRANT) {
                 if (PortNavHover                /* port: a pad's highlight */
                     || limeTouchScreenY[0] < FE_Y((float)y)
                     || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
@@ -18722,7 +18993,9 @@ long drawCharacterSelection(long sel)
                 || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP + 108)))
                 continue;
 
-            if (GameMode == 6 && PortNavPick == 1 && !PortPractice && !PortVsCpu) {
+            if (GameMode == 6 && PortTag) {
+                tag_pick((int)PortNavPick, c);  /* port: TAG TEAM, two a side */
+            } else if (GameMode == 6 && PortNavPick == 1 && !PortPractice && !PortVsCpu) {
                 /* port: player one's pad or keys pick player one */
                 if (c != CharacterSelected)
                     FEPlayer1Offset = CS_SLIDE_START;
@@ -18817,6 +19090,12 @@ long drawCharacterSelection(long sel)
                       && (CharacterSelected == a || CharacterSelected == b));
             theirs = (opponentCharacter != -1
                       && (opponentCharacter == a || opponentCharacter == b));
+            if (GameMode == 6 && PortTag) {     /* port: TAG TEAM, the partners too */
+                mine   |= PortTagTeam[0][1] != -1
+                          && (PortTagTeam[0][1] == a || PortTagTeam[0][1] == b);
+                theirs |= PortTagTeam[1][1] != -1
+                          && (PortTagTeam[1][1] == a || PortTagTeam[1][1] == b);
+            }
 
             if (GameMode == 6 || (GameMode == 1 && isParent())) {
                 if (mine) {
@@ -22319,29 +22598,46 @@ void FE_Task_Packs(void) { FE_Task_ModsPage(1); }
 /* REPLAYS */
 void PortReplayGo(const char *rel);     /* game_main.c */
 
+int rp_replay_mode(const char *rel);    /* rollback_probe.c, port */
+
 void FE_Task_Replays(void)
 {
     static char rel[16][176], label[16][48];
-    static int n, recent, age;
+    static int n, recent, age, mode[16], tab;
     int es = Language[0] == 'E' && Language[1] == 'S';
-    int i;
-    float x, w, y = 40.0f;
+    int i, k, idx[16], m = 0;
+    float x, w, y = 58.0f;
+    static const char *const tabs[3] = { "1 VS 1", "TAG TEAM", "SIMUL" };
 
     if (age-- <= 0) {
         n = rp_menu_list(rel, label, 16, &recent);
+        for (i = 0; i < n; i++)
+            mode[i] = rp_replay_mode(rel[i]);
         age = 60;
     }
+    /* port (Mary): a page for each mode -- one each, TAG TEAM and SIMUL */
+    for (i = 0; i < n; i++)
+        if (mode[i] == tab)
+            idx[m++] = i;
     xp_frame(es ? "REPETICIONES" : "REPLAYS", &x, &w);
-    xp_scroll(2, n, x, w, OB_XPUP, OB_XPDN);
-    if (!n)
-        OnText(es ? "AUN NO HAY REPETICIONES: CADA PELEA SE GUARDA SOLA AL TERMINAR."
-                  : "NO REPLAYS YET: EVERY FIGHT IS KEPT WHEN IT ENDS.",
+    for (k = 0; k < 3; k++)
+        if (OnButton(OB_XPTAB0 + k, tabs[k], x + (w / 3.0f) * (float)k, 36.0f,
+                     w / 3.0f - 2.0f, 16.0f, tab == k ? BT_MAIN : BT_NORMAL, 1.0f)) {
+            tab = k;
+            xp_top[2] = 0;
+        }
+    xp_scroll(2, m, x, w, OB_XPUP, OB_XPDN);
+    if (!m)
+        OnText(n == 0 ? (es ? "AUN NO HAY REPETICIONES: CADA PELEA SE GUARDA SOLA AL TERMINAR."
+                            : "NO REPLAYS YET: EVERY FIGHT IS KEPT WHEN IT ENDS.")
+                      : (es ? "NO HAY REPETICIONES DE ESTE MODO." : "NO REPLAYS OF THIS MODE."),
                x + w * 0.5f, 120.0f, 1, 0.46f, w, OnDim, 1.0f);
-    for (i = xp_top[2]; i < n && i < xp_top[2] + XP_ROWS; i++, y += 22.0f) {
+    for (k = xp_top[2]; k < m && k < xp_top[2] + XP_ROWS - 1; k++, y += 22.0f) {
         char line[96];
+        i = idx[k];
         snprintf(line, sizeof line, "%s%s", i < recent ? "" : (es ? "GUARDADA: " : "KEPT: "),
                  OnName(label[i]));
-        if (OnButton(OB_XP0 + (i - xp_top[2]), line, x, y, w, 19.0f, BT_NORMAL, 1.0f)) {
+        if (OnButton(OB_XP0 + (k - xp_top[2]), line, x, y, w, 19.0f, BT_NORMAL, 1.0f)) {
             printf("replays: %s from EXTRAS\n", rel[i]);
             PortReplayGo(rel[i]);
         }

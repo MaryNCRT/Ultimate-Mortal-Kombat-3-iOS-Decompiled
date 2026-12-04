@@ -21,6 +21,7 @@
  */
 
 #include "mk3logic.h"
+#include "port_tag.h"                   /* port: TAG TEAM */
 
 long t_joyd3(struct MK3THREAD *thread);
 
@@ -1135,6 +1136,21 @@ long t_local_reaction_exit(MK3THREAD *thread)
     uint32_t token = *mk3_frame(thread, thread->frame + 1);
     uint32_t c;
     long     airborne;
+
+    /* Port, not in the binary: TAG TEAM's assist (other.c t_tag_assist)
+     * is a clone nobody drives; a special that ends here ends it. */
+    if ((thread->pid & ~1u) == PORT_EXIT_PID) {        /* the one going out */
+        obj->field08->field2c = 0xffffffffu;
+        tag_exit_end((int)(thread->pid & 1u));
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
+    if ((thread->pid & ~1u) == PORT_ASSIST_PID) {
+        obj->field08->field2c = 0xffffffffu;
+        tag_assist_end((int)(thread->pid & 1u));
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
 
     if (token == 0) {
         c = obj->field08->field24;

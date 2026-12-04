@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 /*
  * other.c — src/gamecode/logic/other.c (process scheduler)
  *
@@ -26,6 +27,8 @@
  */
 
 #include "mk3logic.h"
+#include "port_tag.h"                   /* port: TAG TEAM */
+#include "port_simul.h"                 /* port: SIMUL */
 
 
 /* ------------------------------------------------------------------------
@@ -3968,6 +3971,9 @@ void set_x_vel_player(MK3OBJ *obj)
 {
     uint32_t who = (uint32_t)(uintptr_t)obj->field08;
 
+    if (simul_set_x_vel(obj))           /* port: a SIMUL partner's own */
+        return;
+
     if (*(const uint32_t *)(G_BYTES + 0xbc) == who)
         *(uint32_t *)(G_BYTES + 0xb8) = obj->field1c;
     else if (*(const uint32_t *)(G_BYTES + 0x214) == who)
@@ -5997,6 +6003,15 @@ long t_results_of_round(MK3THREAD *thread)
     case 2:  next = (MK3THREADFUNC)t_its_a_tie;     break;
     default: next = (MK3THREADFUNC)t_clock_ran_out; break;
     }
+    /* Port, not in the binary: TAG TEAM, a time-out goes to the team with
+     * more health between its two (port_tag.c, tag_time_team=) */
+    if (obj->field48 > 2) {
+        int t = tag_timeout_winner();
+        if (t == 0)
+            next = (MK3THREADFUNC)t_player_1_won;
+        else if (t == 1)
+            next = (MK3THREADFUNC)t_player_2_won;
+    }
 
     mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)next;
     *mk3_frame(thread, thread->frame + 1) = 0;
@@ -6836,6 +6851,16 @@ long t_clock3(MK3THREAD *thread)
                 left = 0;
             obj->field48 = (uint32_t)(left / 10);
             obj->a10 = (uint32_t)(left % 10);
+        }
+    }
+
+    /* Port, not in the binary: TAG TEAM -- after a knock-out's partner
+     * comes in the round goes on, and so does its clock (port_tag.c) */
+    {
+        uint32_t hi, lo;
+        if (tag_take_clock(&hi, &lo)) {
+            obj->field48 = hi;
+            obj->a10 = lo;
         }
     }
 
@@ -8194,6 +8219,11 @@ long t_is_endurance_possible(MK3THREAD *thread)
 
     obj->field5c = 0;
 
+    if (PortTag) {                      /* port: the loser's partner */
+        obj->field5c = (uint32_t)tag_ko_possible(obj->field48);
+        return mk3_unwind(thread);
+    }
+
     who = obj->field48;
     if ((int32_t)who <= 1) {
         const char *entry = Pp + who * PP_STRIDE;
@@ -8747,6 +8777,16 @@ long t_spawn_endurance_guy(MK3THREAD *thread)
 
     if (token != 0)
         return -3;
+
+    if (PortTag) {                      /* port: TAG TEAM, port_tag.c */
+        tag_ko_spawn(obj->field48);
+        *mk3_frame(thread, thread->frame + 1) = 0x1784;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_continue_fighting;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
 
     head = *(const int8_t *)(rp + 0x18);
     for (k = 0; k < 9; k++)                     /* pop the head */
@@ -11435,13 +11475,21 @@ void (*PortStrikeHook)(const MK3BOX *attack, const MK3BOX *target, long hit);
 
 long strike_check_regs(MK3OBJ *obj, const uint32_t *p)
 {
-    uint32_t saved48 = obj->field48;
-    uint32_t saved38 = obj->field38;
-    uint32_t saved30 = obj->field30;
+    uint32_t saved48;
+    uint32_t saved38;
+    uint32_t saved30;
     uint32_t saved1c;
     MK3BOX box_a, box_b;
     MK3OBJ  *him;
     int32_t  dx;
+    long     simul_r;
+
+    /* port: SIMUL, a strike can hit either enemy (port_simul.c) */
+    if (simul_strike(obj, p, &simul_r))
+        return simul_r;
+    saved48 = obj->field48;
+    saved38 = obj->field38;
+    saved30 = obj->field30;
 
     obj->field48 = p[0];
     obj->field38 = p[1];
@@ -11690,6 +11738,347 @@ long t_spawn_wingman(MK3THREAD *thread)
     thread->frame = thread->frame + 1;                  /* push a level */
     mk3_frame(thread, thread->frame)[1] =
         (uint32_t)(uintptr_t)t_gravity_ani;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+
+/* --------------------------------------------------------------- t_tag_in
+ *
+ * **Port, not in the binary.** TAG TEAM's arrival (port_tag.h): the whole of
+ * `t_spawn_wingman` above with four differences.
+ *
+ *   - The fighter comes in with HIS OWN health, the bench's (port_tag.c),
+ *     not two full bars, and the turbo bar is left as the side had it.
+ *   - The slot keeps who drives it. `Endurance_ClearPlayer` clears the Pp
+ *     entry from 0x0c on, and with it 0x10's bit 0 -- the "a human drives
+ *     me" bit `t_local_reaction_exit` hands the fighter back to `plyrthread`
+ *     on. Endurance only ever swaps the CPU; a tag swaps people too, so the
+ *     word is put back (all but 0x40, the collapse bit).
+ *   - He comes in from his own side of the opponent -- the side the fighter
+ *     going out stood on -- where the wingman always lands behind.
+ *   - He has control after 6 frames of stance, not 128.
+ */
+long t_do_flip(MK3THREAD *thread);    /* joy.c */
+
+long t_tag_in(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    uint32_t *g = (uint32_t *)G_BYTES;
+    uint32_t i, c, facing, vel, keep, hp;
+    int32_t x, mine, his;
+
+    if (token == 0x171a) {
+        obj->a10 = 6;
+        stance_setup(obj);
+        *mk3_frame(thread, thread->frame + 1) = 0x171f;
+        thread->fieldfc = 1;
+        return 1;
+    }
+
+    if (token == 0x171f) {
+        next_anirate(obj);
+        obj->a10 = obj->a10 - 1;
+        if (obj->a10 != 0) {
+            *mk3_frame(thread, thread->frame + 1) = 0x171f;
+            thread->fieldfc = 1;
+            return 1;
+        }
+
+        reset_proc_stack(thread);
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_local_reaction_exit;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x1720) {              /* the flip landed: his to drive */
+        reset_proc_stack(thread);
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_local_reaction_exit;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token != 0)
+        return -3;
+
+    i = obj->field00->field08;
+    c = obj->field30;
+    hp = (uint32_t)tag_incoming((int)i);
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E(
+               (MK3OBJ *)(uintptr_t)obj->field00->him);
+    keep = obj->field00->field10 & ~0x40u;
+
+    Endurance_ClearPlayer(i);
+    obj->field00->field10 = keep;
+    set_noedge(obj);
+
+    g[(0x370 + i * 4) / 4] = hp;
+    g[(0x368 + i * 4) / 4] = hp;
+
+    MKEvent_Add(3, 0, (long)hp, i);
+    MKEvent_Add(3, 0xa, (long)c, i);
+
+    /* from outside the screen: the arcade's 0x3c is inside a 16:9 view */
+    if (his <= mine) {                  /* he was right of the opponent */
+        x      = (int32_t)g[0x470 / 4] + PORT_TAG_OFFSCREEN;
+        facing = 0x10;
+        vel    = 0xfffd8000u;           /* -2.5 */
+    } else {
+        x      = (int32_t)g[0x468 / 4] - PORT_TAG_OFFSCREEN;
+        facing = 0;
+        vel    = 0x00028000u;           /* +2.5 */
+    }
+
+    obj->field1c = vel;
+    set_x_vel_player(obj);
+
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
+    obj->field08->field28 = facing;
+    obj->field08->field24 = c;
+
+    ground_ochar(obj);
+    tsound_func(obj, c + 0x28);         /* his name, as the wingman's */
+
+    obj->field00->field40 = (uint32_t)(int32_t)MK3_FIELD12_S(obj->field08);
+    (void)vel;
+
+    /* in with the forward flip a player's up-forward gives -- plyrthread's
+     * 0x5dc pair and t_do_flip, which turns it toward the opponent; the
+     * jump kick at its top is the engine's own (port_tag.c presses high
+     * kick then), and its landing hands him back to whoever drives him */
+    obj->field48 = 0x40000;             /* +4.0 across */
+    obj->field34 = 0x40000 + 0x30000;
+    obj->field1c = 0x1a;
+    obj->field20 = 0x1a + 1;
+
+    *mk3_frame(thread, thread->frame + 1) = 0x1720;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+
+/* --------------------------------------------------------- t_simul_partner
+ *
+ * **Port, not in the binary.** SIMUL's partner (port_simul.h): a clone of
+ * his side's point fighter (NewThread) made into the partner -- his
+ * character, nobody driving him, no projectile, a step behind the point
+ * fighter -- and handed to the engine's drone (t_drone_begin), which fights
+ * whoever port_simul.c aims him at.
+ */
+long t_drone_begin(MK3THREAD *thread);
+
+long t_simul_partner(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    int32_t mine, his;
+
+    if (token != 0)
+        return -3;
+
+    obj->field08->field24 = obj->field30;
+    obj->field00->field10 &= ~1u;                       /* the CPU drives him */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)(his > mine ? mine - 0x40 : mine + 0x40));
+    ground_ochar(obj);
+    stance_setup(obj);
+    return mk3_install(thread, (MK3THREADFUNC)t_drone_begin);
+}
+
+
+/* -------------------------------------------------------------- t_tag_exit
+ *
+ * **Port, not in the binary.** TAG TEAM's fighter going out, as the arcade
+ * mod has him: he backflips away and is gone, and cannot be hit on the way
+ * (nothing aims at him: he is a clone of the slot, made by port_tag.c before
+ * t_tag_in clears it, and the opponent's Pp still points at the slot). The
+ * back flip is plyrthread's own (state 0x5eb's -4.0 and 0x1a / 0x1b) through
+ * t_do_flip; when it lands, or ends in t_local_reaction_exit (joy.c), the
+ * clone is hidden and the thread done. Its pid is PORT_EXIT_PID + side.
+ */
+long t_tag_exit(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0x5b01) {
+        obj->field08->field2c = 0xffffffffu;
+        tag_exit_end((int)(thread->pid & 1u));
+        *mk3_frame(thread, thread->frame + 1) = 0x5b02;
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
+    if (token != 0)
+        return -3;
+
+    obj->field00->field10 &= ~1u;                       /* nobody drives it */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
+    set_noedge(obj);
+    {
+        int32_t me = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+        int32_t he = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+        tag_clone_vx_slot((int)thread->player, he > me ? -0x40000 : 0x40000);
+    }
+    if (getenv("UMK3_LOG_TAG"))
+        printf("tag: exit slot %u char %u x %d ani %d\n", (unsigned)thread->player,
+               (unsigned)obj->field08->field24, (int)(int16_t)MK3_FIELD0E(obj->field08),
+               (int)obj->field08->field2c);
+    obj->field20 = 0x1a;
+    obj->field1c = 0x1a + 1;
+    obj->field34 = 0;
+    obj->field48 = 0xfffc0000u;                         /* -4.0: away */
+
+    *mk3_frame(thread, thread->frame + 1) = 0x5b01;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+
+/* ------------------------------------------------------------ t_tag_assist
+ *
+ * **Port, not in the binary.** TAG TEAM's ASSIST (port_tag.h), on a clone
+ * of the point fighter that port_tag.c's assist_tick made with NewThread --
+ * mk3_clone, the copy of his Pp and GrObj entries in a free slot that
+ * Sub-Zero's decoy and every projectile start from. The clone is turned
+ * into the partner and does the partner's own special, the engine's:
+ *
+ *   token 0:      the character (left in 0x30) into the part's 0x24, so the
+ *                 renderer draws the partner's preloaded model and the
+ *                 animations are his; nobody drives it (Pp 0x10 bit 0 off,
+ *                 so t_local_reaction_exit never hands it to plyrthread) and
+ *                 it owns no projectile yet (Pp 0x64); placed in from the
+ *                 point fighter's side as t_tag_in places a fighter, facing
+ *                 the opponent; DoASpecial asked for his first special
+ *                 (which 0) without the transfer; a few frames of stance
+ *   token 0x5a01: the special, one level up, so its own "pop if I was
+ *                 called" end comes back here
+ *   token 0x5a02: hidden, and the thread done (MK3_THREAD_DONE frees the
+ *                 slot)
+ *
+ * A special that ends by installing t_local_reaction_exit instead lands
+ * there with this pid, and joy.c sends it back to 0x5a02's end.
+ */
+void DoASpecial(MK3OBJ *obj, uint32_t which);
+extern MK3THREADFUNC port_special_out;
+
+static MK3THREADFUNC port_assist_fn[2];  /* the special each side's assist does */
+
+long t_tag_assist(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    uint32_t *g = (uint32_t *)G_BYTES;
+    uint32_t side = obj->field00->field08 & 1u;
+    uint32_t c, facing;
+    int32_t x, mine, his;
+
+    if (token == 0x5a05) {              /* landed: a breath, then the special */
+        tag_clone_vx_slot((int)thread->player, 0);
+        if (getenv("UMK3_LOG_TAG"))
+            printf("tag: assist landed at x %d\n", (int)(int16_t)MK3_FIELD0E(obj->field08));
+        *mk3_frame(thread, thread->frame + 1) = 0x5a01;
+        thread->fieldfc = 2;
+        return 2;
+    }
+
+    if (token == 0x5a01) {
+        *mk3_frame(thread, thread->frame + 1) = 0x5a02;
+        thread->frame = thread->frame + 1;              /* push a level */
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)port_assist_fn[side];
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x5a02) {              /* the special is over: out, a back flip */
+        his = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
+        mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+        tag_clone_vx_slot((int)thread->player, his > mine ? -0x40000 : 0x40000);
+        obj->field20 = 0x1a;
+        obj->field1c = 0x1a + 1;
+        obj->field34 = 0;
+        obj->field48 = 0xfffc0000u;                     /* -4.0: away */
+        *mk3_frame(thread, thread->frame + 1) = 0x5a06;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token == 0x5a06) {
+        if (getenv("UMK3_LOG_TAG"))
+            printf("tag: assist done, x %d char %u\n",
+                   (int)(int16_t)MK3_FIELD0E(obj->field08),
+                   (unsigned)obj->field08->field24);
+        obj->field08->field2c = 0xffffffffu;            /* hidden */
+        tag_assist_end((int)side);
+        *mk3_frame(thread, thread->frame + 1) = 0x5a07;
+        thread->fieldfc = MK3_THREAD_DONE;
+        return MK3_THREAD_DONE;
+    }
+
+    if (token != 0)
+        return -3;
+
+    c = obj->field30;
+    obj->field08->field24 = c;
+    /* NewThread's clone starts with no animation (0x2c = -1, invisible):
+     * the point fighter's, as tl_do_sz_decoy hands its decoy */
+    obj->field08->field2c = ((MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE))
+                                ->field08->field2c;
+    obj->field00->field10 &= ~1u;                       /* nobody drives it */
+    *(uint32_t *)((char *)obj->field00 + 0x64) = 0;     /* no projectile yet */
+
+    /* from outside the screen on the point fighter's side, as t_tag_in */
+    mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
+    his  = (int32_t)(int16_t)MK3_FIELD0E(
+               (MK3OBJ *)(uintptr_t)obj->field00->him);
+    if (his <= mine) {
+        x      = (int32_t)g[0x470 / 4] + PORT_TAG_OFFSCREEN;
+        facing = 0x10;
+    } else {
+        x      = (int32_t)g[0x468 / 4] - PORT_TAG_OFFSCREEN;
+        facing = 0;
+    }
+    MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
+    obj->field08->field28 = facing;
+    set_noedge(obj);
+    ground_ochar(obj);
+
+    port_special_peek = 1;
+    DoASpecial(obj, (uint32_t)tag_assist_which((int)side));
+    if (port_special_out == 0)          /* he has none there: his first */
+        DoASpecial(obj, 0);
+    port_special_peek = 0;
+    if (port_special_out == 0) {
+        obj->field08->field2c = 0xffffffffu;
+        tag_assist_end((int)side);
+        return MK3_THREAD_DONE;
+    }
+    port_assist_fn[side] = port_special_out;
+    if (getenv("UMK3_LOG_TAG"))
+        printf("tag: assist slot %u char %u in from x %d (owner %d, him %d)\n",
+               (unsigned)thread->player, (unsigned)c, (int)x, (int)mine, (int)his);
+
+    /* in: the forward flip, as t_tag_in's, turned toward the opponent */
+    tag_clone_vx_slot((int)thread->player, his > x ? 0x40000 : -0x40000);
+    obj->field48 = 0x40000;
+    obj->field34 = 0x40000 + 0x30000;
+    obj->field1c = 0x1a;
+    obj->field20 = 0x1a + 1;
+    *mk3_frame(thread, thread->frame + 1) = 0x5a05;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_do_flip;
     *mk3_frame(thread, thread->frame + 1) = 0;
     return 0;
 }

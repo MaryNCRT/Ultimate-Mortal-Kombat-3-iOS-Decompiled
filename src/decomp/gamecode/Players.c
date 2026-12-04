@@ -1143,6 +1143,9 @@ extern const IdleSet IdlesPerPlayer[];  /* 0x00171288 */
  * The same pointer is passed as both the PLAYER and the FRONTEND_CHARACTER
  * argument -- one struct playing both parts.
  */
+extern long *IdleLists[26];             /* 0x0014e0d8, below */
+extern long  SizeofIdleLists[26];       /* 0x0014e140 */
+
 void LoadFrontEndCharacters(long who)
 {
     char *fc;
@@ -1166,8 +1169,17 @@ void LoadFrontEndCharacters(long who)
         *dst++ = *src++;
     *dst = -1;
 
-    Load1Character((PLAYER *)fc, (EPLAYER)((who == 0x17) ? 0 : who),
-                   (FRONTEND_CHARACTER *)fc, 0, 0);
+    /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (FrontEnd.c).
+     * The binary loads slot 23 with character 0's model and has no idle
+     * list for it (IdleLists[23] is NULL), so he never stood on the
+     * select screen -- it never offered him. His own model, then, and the
+     * idle list of Human Smoke, whose idle frames are his (IdlesPerPlayer
+     * 22 and 23 are the same list, 351-359). */
+    if (who == 0x17 && IdleLists[0x17] == NULL) {
+        IdleLists[0x17] = IdleLists[0x16];
+        SizeofIdleLists[0x17] = SizeofIdleLists[0x16];
+    }
+    Load1Character((PLAYER *)fc, (EPLAYER)who, (FRONTEND_CHARACTER *)fc, 0, 0);
 
     ((long *)fc)[0] = who;              /* stamped AFTER the load */
 }
@@ -2508,4 +2520,99 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         ? limeLoadTexture("SINDEL_HAIR_DIFF.PVR", 0, 0) : NULL;
 
     return c;
+}
+
+
+/* ---------------------------------------------------------------- TAG TEAM
+ *
+ * **Port, not in the binary** (logic/port_tag.h). The model side of a tag:
+ *
+ *   - PortTagLoad, at the fight's load (Task_GameInit step 49, where
+ *     endurance preloads its queue): both partners into the preload cache,
+ *     with the scene, as endurance's `PreloadGameCharacters(list, 1)`.
+ *   - PortTagSetModel, on event (3, 0xa) (Blood.c): the side's PLAYER takes
+ *     the incoming member's model the way LoadGameCharacterCheckCache gives
+ *     one -- the id, the anim, 0x5e8 and 0x5ec -- from the side's own
+ *     original, the cache, or the other side's original (the same fighter
+ *     on both teams). The member going out keeps his alternate costume (the
+ *     second colours) for when he comes back.
+ *   - PortTagRoundStart, at every round's start: the two point fighters.
+ */
+#include "logic/port_tag.h"
+#include "logic/port_simul.h"
+
+extern long PLAYER2MODEL;               /* 0x0014e1b8 */
+static TEXTURE *g_tag_alt[2][2];
+
+void PortTagLoad(void)
+{
+    int s;
+
+    for (s = 0; s < 2; s++)
+        if (PortTagTeam[s][1] >= 0)
+            Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
+    memset(g_tag_alt, 0, sizeof g_tag_alt);
+    simul_round_start();
+    tag_match_start();
+    printf("tag team: %ld+%ld vs %ld+%ld\n", (long)PortTagTeam[0][0],
+           (long)PortTagTeam[0][1], (long)PortTagTeam[1][0], (long)PortTagTeam[1][1]);
+}
+
+void PortTagSetModel(int side, long c)
+{
+    PLAYER *p = (PLAYER *)(Players + (side & 1) * PLAYER_STRIDE);
+    long *pw = (long *)p;
+    ANIMATEDCHARACTER *a = NULL;
+    int out = pw[0] == PortTagTeam[side][0] ? 0 : 1;
+    int in = c == PortTagTeam[side][0] ? 0 : 1;
+
+    side &= 1;
+    if (pw[0] == c)
+        return;
+    if (OrigLoadedPlayers[side] && OrigLoadedPlayers[side]->id == c)
+        a = OrigLoadedPlayers[side];
+    if (!a)
+        a = HavePreloadedCharacter((EPLAYER)c);
+    if (!a && OrigLoadedPlayers[side ^ 1] && OrigLoadedPlayers[side ^ 1]->id == c)
+        a = OrigLoadedPlayers[side ^ 1];
+    if (!a) {
+        printf("tag team: fighter %ld is not loaded\n", c);
+        return;
+    }
+
+    g_tag_alt[side][out] = p->altCostume;
+    p->altCostume = g_tag_alt[side][in];
+    g_tag_alt[side][in] = NULL;
+
+    pw[1]         = (long)(uintptr_t)a;
+    pw[0x5e8 / 4] = 0;
+    pw[0]         = c;
+    pw[0x5ec / 4] = -1;
+    if (side)
+        PLAYER2MODEL = c;
+    else
+        PLAYER1MODEL = c;
+}
+
+void PortTagRoundStart(void)
+{
+    simul_round_start();                /* SIMUL: the partners come again */
+    tag_round_start();
+    PortTagSetModel(0, PortTagTeam[0][0]);
+    PortTagSetModel(1, PortTagTeam[1][0]);
+}
+
+/* Port: TAG TEAM, the model of character c wherever it is -- the preload
+ * cache (the partners) or the fight's two originals (the point fighters,
+ * which a tag leaves off their side's PLAYER): the renderer draws a clone
+ * of either (GameCode.c RenderLevelPlayers). */
+long *PortTagAnimFor(long c)
+{
+    ANIMATEDCHARACTER *a = HavePreloadedCharacter((EPLAYER)c);
+    int s;
+
+    for (s = 0; !a && s < 2; s++)
+        if (OrigLoadedPlayers[s] && OrigLoadedPlayers[s]->id == c)
+            a = OrigLoadedPlayers[s];
+    return (long *)a;
 }

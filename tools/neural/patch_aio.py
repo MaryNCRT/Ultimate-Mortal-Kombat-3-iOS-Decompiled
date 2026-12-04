@@ -92,20 +92,25 @@ print('patched (settle)')
 #    they showed the fighters ghosted and the light easing for a second or
 #    two as every fight began (Mary). 60 frames of the original, 30 of fade
 #    (the compositor's spare constant, NoticePadding.y: 0 the original,
-#    1000 the neural result); the interface stays the original throughout
+#    1000 the neural result); the interface stays the original throughout.
+#    DLSS 5's own start is a cut too: the model's first seconds, with no
+#    history, flashed bright when it was turned on (Mary, 2026-12-03), so
+#    it starts on the original for 120 frames, then fades in
 rep('static bool g_umk3_ui_protect = false;\n',
     'static bool g_umk3_ui_protect = false;\n'
-    'static unsigned g_umk3_since_cut = 100000u;   // UMK3 PC: frames since the game\'s last scene cut\n')
+    'static unsigned g_umk3_since_cut = 0u;   // UMK3 PC: frames since the game\'s last scene cut, or since DLSS 5 started\n'
+    'static unsigned g_umk3_hold = 120u;      // UMK3 PC: frames of the original before the fade (longer as DLSS 5 starts)\n')
 rep('else if(Mode==1)result=(NoticePadding.x!=0u&&originalA.a>0.5)?original:neural;',
     'else if(Mode==1)result=(NoticePadding.x!=0u&&originalA.a>0.5)?original:lerp(original,neural,NoticePadding.y/1000.0);')
 rep('    constants.notice_padding[0] = g_umk3_ui_protect ? 1u : 0u;   // UMK3 PC: the interface on top\n',
     '    constants.notice_padding[0] = g_umk3_ui_protect ? 1u : 0u;   // UMK3 PC: the interface on top\n'
     '    {   // UMK3 PC: the original while the history refills after a cut, then faded in\n'
     '        const unsigned f = g_umk3_since_cut < 100000u ? g_umk3_since_cut++ : g_umk3_since_cut;\n'
-    '        constants.notice_padding[1] = f < 60u ? 0u : f < 90u ? (f - 60u) * 1000u / 30u : 1000u;\n'
+    '        constants.notice_padding[1] = f < g_umk3_hold ? 0u : f < g_umk3_hold + 30u ? (f - g_umk3_hold) * 1000u / 30u : 1000u;\n'
     '    }\n')
 rep('            umk3_seen = *umk3_cuts;\n            g_need_history_reset = true;\n',
     '            umk3_seen = *umk3_cuts;\n            g_need_history_reset = true;\n'
-    '            g_umk3_since_cut = 0;\n')
+    '            g_umk3_since_cut = 0;\n'
+    '            g_umk3_hold = 60u;\n')
 open(p, 'w', encoding='utf-8', newline='').write(s)
 print('patched (cut fade)')

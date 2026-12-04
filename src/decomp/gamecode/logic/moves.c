@@ -7215,6 +7215,13 @@ static void fatality_xfer_void(MK3OBJ *copy, MK3OBJ *obj)
     (void)fatality_xfer(copy, obj);
 }
 
+/* Port, not in the binary: TAG TEAM's assist (other.c t_tag_assist) asks
+ * which routine a special would be, without the transfer -- with
+ * port_special_peek set the routine lands in port_special_out (0: none) and
+ * nothing else happens. */
+int           port_special_peek;
+MK3THREADFUNC port_special_out;
+
 void DoASpecial(MK3OBJ *obj, uint32_t which)
 {
     MK3OBJ         copy;
@@ -7226,6 +7233,7 @@ void DoASpecial(MK3OBJ *obj, uint32_t which)
 
     copy.field00 = proc;
     copy.field08 = part;
+    port_special_out = 0;               /* port: see port_special_peek */
 
     if (which - 0xd <= 6 && RoundParam[14] != 0) {
         ch = part->field24;
@@ -7577,6 +7585,10 @@ void DoASpecial(MK3OBJ *obj, uint32_t which)
             handler = (MK3THREADFUNC)t_do_lia_forward;
     }
 
+    if (port_special_peek) {            /* port: TAG TEAM's assist asks */
+        port_special_out = handler;
+        return;
+    }
     if (handler == 0)
         return;
 

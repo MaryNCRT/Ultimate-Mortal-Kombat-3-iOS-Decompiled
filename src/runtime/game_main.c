@@ -58,6 +58,9 @@
  *   UMK3_ARCADE=<destiny,stage> with --fight: that rung of an Arcade ladder
  *   UMK3_PRACTICE=1            with --fight: as TRAINING, player two stands still
  *   UMK3_TWOUP=1               with --fight: two players on one PC, the clock running
+ *   UMK3_TAG=<p1b,p2b>         with --fight: TAG TEAM, these the two partners
+ *   UMK3_SIMUL=1               with UMK3_TAG: SIMUL, both of a team at once
+ *   UMK3_TAG_SELECT=1          with UMK3_SCREENS: the screen opened is TAG TEAM's
  *   UMK3_FT="p1,p2,stage,n"    the FATALITY TRAINER's fight, finisher n of p1's
  *   UMK3_LOG_FT=1              its measuring, every change (distance, range, yes)
  *   UMK3_FT_FIRE=<t,t,...>     its ONE-BUTTON at those ticks (with UMK3_FT)
@@ -410,6 +413,11 @@ static unsigned g_pad_rules = 1u << PB_SELECT;
 /* PHOTO MODE in and out (pad_photo=, photo_mode.c): both sticks pressed */
 static unsigned g_pad_photo = (1u << PB_L3) | (1u << PB_R3);
 static unsigned g_p2pad_rules = 1u << PB_SELECT;
+/* TAG TEAM (port, logic/port_tag.h): change fighter and the assist, each
+ * player's own (pad_tag=, pad_assist=): the left and the right stick
+ * pressed. HP+HK and LP+LK do the same with any layout. */
+static unsigned g_pad_tag = 1u << PB_L3, g_pad_assist = 1u << PB_R3;
+static unsigned g_p2pad_tag = 1u << PB_L3, g_p2pad_assist = 1u << PB_R3;
 
 /* Player two's pad, the same actions and defaults: the launcher's GAMEPAD
  * tab for player two writes p2pad_<action>= and p2pad5_<p|b|k|r>= (port). */
@@ -477,6 +485,19 @@ static void keyboard_buttons(void)
     for (b = 0; b < 7; b++)
         PortKeyButtonsP2[b] = live && duel && keys2[b][1] >= 0
             && (plat_key(keys2[b][1]) || (p2.buttons & padb2[b]));
+
+    /* TAG TEAM's two (GameCode.c puts them in the fight's word, and in
+     * what an online fight sends): player one's, and in a duel player
+     * two's from the second set and pad, as the buttons above */
+    {
+        extern int PortTagBtn[2], PortAssistBtn[2];
+        PortTagBtn[0] = live && (plat_key(PK_TAG) || (p1b & g_pad_tag)
+                                 || (two && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag))));
+        PortAssistBtn[0] = live && (plat_key(PK_ASSIST) || (p1b & g_pad_assist)
+                                    || (two && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist))));
+        PortTagBtn[1] = live && duel && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag));
+        PortAssistBtn[1] = live && duel && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist));
+    }
 }
 
 /* --fight: -1 until parsed. */
@@ -1113,6 +1134,14 @@ static void read_config_p2(const char *n, const char *v)
             g_p2pad_settings = pad_combo(v);
         else if (strcmp(n + 4, "rules") == 0)
             g_p2pad_rules = pad_combo(v);
+        else if (strcmp(n + 4, "tag") == 0)
+            g_p2pad_tag = pad_combo(v);
+        else if (strcmp(n + 4, "assist") == 0)
+            g_p2pad_assist = pad_combo(v);
+    } else if (strcmp(n, "key_tag") == 0) {
+        plat_bind_key(PK_P2_TAG, atoi(v));
+    } else if (strcmp(n, "key_assist") == 0) {
+        plat_bind_key(PK_P2_ASSIST, atoi(v));
     } else if (strncmp(n, "key5_", 5) == 0) {
         for (i = 0; i < 4; i++)
             if (strcmp(n + 5, names5[i]) == 0)
@@ -1249,6 +1278,14 @@ static void read_config(const char *dir)
         else if (strcmp(line, "corner_buttons") == 0) {    /* GameCode.c */
             extern int port_corner_buttons;
             port_corner_buttons = atoi(v) != 0;
+        }
+        else if (strcmp(line, "tag_regen") == 0) {     /* logic/port_tag.c */
+            extern int PortTagRegen;
+            PortTagRegen = atoi(v) != 0;
+        }
+        else if (strcmp(line, "tag_time_team") == 0) {
+            extern int PortTagTimeTeam;
+            PortTagTimeTeam = atoi(v) != 0;
         }
         else if (strcmp(line, "noob_saibot") == 0) {   /* FrontEnd.c */
             extern int port_noob_saibot;
@@ -1397,6 +1434,10 @@ static void read_config(const char *dir)
                 g_pad_rules = pad_combo(v);
             else if (strcmp(line + 4, "photo") == 0)
                 g_pad_photo = pad_combo(v);
+            else if (strcmp(line + 4, "tag") == 0)
+                g_pad_tag = pad_combo(v);
+            else if (strcmp(line + 4, "assist") == 0)
+                g_pad_assist = pad_combo(v);
         }
         else if (strcmp(line, "pad") == 0) {  /* auto, off, xinput, vvvv:pppp */
             plat_pad_select(v);
@@ -1452,6 +1493,10 @@ static void read_config(const char *dir)
                 plat_bind_key(PK_SPECIAL, atoi(v));
             else if (strcmp(line + 4, "photo") == 0)
                 plat_bind_key(PK_PHOTO, atoi(v));
+            else if (strcmp(line + 4, "tag") == 0)
+                plat_bind_key(PK_TAG, atoi(v));
+            else if (strcmp(line + 4, "assist") == 0)
+                plat_bind_key(PK_ASSIST, atoi(v));
             else {
                 /* debug mode's keys, from the launcher's CONTROLS section */
                 static const struct { const char *n; int code; } dbg[] = {
@@ -1967,6 +2012,36 @@ int PortStartGlyph(char *out, int n)
 
 /* The picture for atlas value `value` (6..14, a button) for player p (0 or
  * 1), as a file under "aditional textures/" in `out`; 0 when there is none. */
+/* Port: TAG TEAM's switch (assist 0) or assist button, as PortMoveGlyph
+ * draws the others: the pad's picture when one is in, else the key's */
+int PortTagGlyph(int assist, int p, char *out, int n)
+{
+    const PLAT_PAD *pad = p ? &g_pad2 : &g_pad;
+    char tok[128], *a, *z;
+
+    if (n <= 0)
+        return 0;
+    if (pad->connected) {
+        unsigned mask = *port_pad_action(p, assist ? 19 : 18);
+        int pb;
+
+        for (pb = 0; pb < PB_COUNT && !(mask & (1u << pb)); pb++)
+            ;
+        if (pb == PB_COUNT)
+            return 0;
+        plat_pad_glyph(plat_pad_glyph_kind(p, pad->kind), pb, tok, sizeof tok);
+    } else
+        plat_key_glyph(p ? (assist ? PK_P2_ASSIST : PK_P2_TAG)
+                         : (assist ? PK_ASSIST : PK_TAG), tok, sizeof tok);
+    a = strchr(tok, 1);
+    z = a ? strchr(a + 1, 1) : NULL;
+    if (!z)
+        return 0;
+    *z = 0;
+    snprintf(out, (size_t)n, "glyphs/%s.png", a + 1);
+    return 1;
+}
+
 int PortMoveGlyph(umk3_long value, int p, char *out, int n)
 {
     /* the atlas's buttons: 6-button pad action and key, 5-button ones */
@@ -2457,6 +2532,15 @@ static void jump_screen(int task)
         return;
     printf("debug: screen %d %s\n", task,
            task < DBG_SCREENS ? FETaskNames[task] : "FE_Task_Online");
+    /* UMK3_TAG_SELECT=1: a screen opened by script is TAG TEAM's (the
+     * select screen as the PLAY menu's TAG TEAM opens it), a test aid */
+    if (getenv("UMK3_TAG_SELECT")) {
+        extern int PortTag;
+        void tag_select_reset(void);
+        GameMode = 6;
+        PortTag = 1;
+        tag_select_reset();
+    }
     if (CurrentTask == 6)
         leave_fight(task);
     else if (CurrentTask == 3)
@@ -3691,6 +3775,10 @@ unsigned *port_pad_action(int player, int i)
         return player ? &g_p2pad_settings : &g_pad_settings;
     if (i == 17)
         return player ? &g_p2pad_rules : &g_pad_rules;
+    if (i == 18)
+        return player ? &g_p2pad_tag : &g_pad_tag;
+    if (i == 19)
+        return player ? &g_p2pad_assist : &g_pad_assist;
     none = 0;
     return &none;
 }
@@ -4966,6 +5054,29 @@ int main(int argc, char **argv)
                  * for testing an online fight's rules (UMK3_RULES) alone */
                 else if (getenv("UMK3_TWOUP"))
                     GameMode = 6;
+                /* UMK3_TAG="p1-partner,p2-partner": TAG TEAM, the two
+                 * --fight fighters on point (logic/port_tag.h) */
+                {
+                    extern int PortTag;
+                    extern int PortTagTeam[2][2];
+                    const char *t = getenv("UMK3_TAG");
+                    PortTag = 0;
+                    if (t && strchr(t, ',')) {
+                        char a1[32];
+                        snprintf(a1, sizeof a1, "%.*s", (int)(strchr(t, ',') - t), t);
+                        PortTagTeam[0][0] = g_fight_p1;
+                        PortTagTeam[1][0] = g_fight_p2;
+                        PortTagTeam[0][1] = fighter_id(a1);
+                        PortTagTeam[1][1] = fighter_id(strchr(t, ',') + 1);
+                        if (PortTagTeam[0][1] >= 0 && PortTagTeam[1][1] >= 0) {
+                            extern int PortSimul;
+                            GameMode = 6;
+                            PortTag = 1;
+                            /* UMK3_SIMUL=1: the same teams, both at once */
+                            PortSimul = getenv("UMK3_SIMUL") != NULL;
+                        }
+                    }
+                }
                 /* UMK3_VS_SCREEN=1: the local versus' VERSUS screen
                  * first (FrontEnd.c PortVsGate), a capture aid */
                 if (getenv("UMK3_VS_SCREEN") && GameMode == 6) {

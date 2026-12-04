@@ -127,6 +127,7 @@ enum {
     R_AODBG,                            /* and its debug views (rgl_ao_debug) */
     R_PALT, R_PGRAD,                    /* the outfit; the gradient picker */
     R_NOOB,                             /* NOOB SAIBOT ON THE ROSTER (FrontEnd.c) */
+    R_TAGREGEN, R_TAGTIME,              /* TAG TEAM (logic/port_tag.c) */
     R_CORNER,                           /* the fight's INFO and PAUSE buttons (GameCode.c) */
     R_CLICKS,                           /* AUDIO: the menus' click sound (lime_menu.c) */
     R_SLIDE,                            /* KOMBO SLIDE (mkreact.c t_ccp3) */
@@ -530,6 +531,8 @@ static int p2_code(int code)
         return code - PK_PAUSE + PK_P2_PAUSE;
     if (code == PK_OK)
         return PK_P2_OK;
+    if (code == PK_TAG || code == PK_ASSIST)
+        return code - PK_TAG + PK_P2_TAG;
     return code;
 }
 
@@ -548,6 +551,8 @@ static void reset_keys(int player)
         plat_bind_key((player ? PK_P2_5_P : PK_5_P) + i,
                       player ? p2_5[i] : p1_5[i]);
     plat_bind_key(player ? PK_P2_SPECIAL : PK_SPECIAL, player ? 96 : 'H');
+    plat_bind_key(player ? PK_P2_TAG : PK_TAG, player ? 0x63 : 'Y');    /* keypad 3 */
+    plat_bind_key(player ? PK_P2_ASSIST : PK_ASSIST, player ? 0x62 : 'G');
     if (!player) {
         plat_bind_key(PK_PAUSE, 'P');
         plat_bind_key(PK_MOVES, 'M');
@@ -564,17 +569,17 @@ static void reset_keys(int player)
 /* ----------------------------------------------------------------- pad */
 
 #define B(x) (1u << PB_##x)
-static const unsigned k_pad_def[18] = {
+static const unsigned k_pad_def[20] = {
     B(WEST), B(SOUTH), B(R1), B(NORTH), B(EAST), B(L1) | B(L2), B(R2),
     B(WEST) | B(NORTH), 0, B(R1), B(SOUTH) | B(EAST), 0, B(L1) | B(L2), B(R2),
-    B(START), B(SELECT), B(HOME), B(SELECT),
+    B(START), B(SELECT), B(HOME), B(SELECT), B(L3), B(R3),
 };
 
 static void reset_pad(int player)
 {
     int i;
 
-    for (i = 0; i < 18; i++)
+    for (i = 0; i < 20; i++)
         *port_pad_action(player, i) = k_pad_def[i];
 }
 
@@ -624,7 +629,7 @@ static void mask_text(unsigned m, char *out, size_t n)
 }
 
 /* The pad rows: the action's index for port_pad_action, with the labels. */
-static const struct kdef k_pad6[11] = {
+static const struct kdef k_pad6[13] = {
     { 0, "PUNO ALTO", "HIGH PUNCH" }, { 1, "PUNO BAJO", "LOW PUNCH" },
     { 2, "BLOQUEO", "BLOCK" }, { 3, "PATADA ALTA", "HIGH KICK" },
     { 4, "PATADA BAJA", "LOW KICK" }, { 5, "CORRER", "RUN" },
@@ -632,14 +637,18 @@ static const struct kdef k_pad6[11] = {
     { 15, "LISTA DE MOVIMIENTOS", "MOVES LIST" },
     { 16, "ABRIR AJUSTES", "OPEN SETTINGS" },
     { 17, "REGLAS DEL VERSUS", "VERSUS RULES" },
+    { 18, "TAG TEAM: CAMBIAR", "TAG TEAM: SWITCH" },
+    { 19, "TAG TEAM: ASISTENCIA", "TAG TEAM: ASSIST" },
 };
-static const struct kdef k_pad5[9] = {
+static const struct kdef k_pad5[11] = {
     { 7, "PUNO", "PUNCH" }, { 9, "BLOQUEO", "BLOCK" },
     { 10, "PATADA", "KICK" }, { 12, "CORRER", "RUN" },
     { 6, "ESPECIAL", "SPECIAL" }, { 14, "PAUSA", "PAUSE" },
     { 15, "LISTA DE MOVIMIENTOS", "MOVES LIST" },
     { 16, "ABRIR AJUSTES", "OPEN SETTINGS" },
     { 17, "REGLAS DEL VERSUS", "VERSUS RULES" },
+    { 18, "TAG TEAM: CAMBIAR", "TAG TEAM: SWITCH" },
+    { 19, "TAG TEAM: ASISTENCIA", "TAG TEAM: ASSIST" },
 };
 
 static const char *const k_dev[3] = { "auto", "off", "xinput" };
@@ -715,9 +724,15 @@ static void key_row(int code)
         add(R_KEY, code, tx("TRAJE (SELECCION)", "OUTFIT (SELECT)"), "%s", k);
     else if (code == PK_COLOR)
         add(R_KEY, code, tx("COLOR (SELECCION)", "COLOR (SELECT)"), "%s", k);
+    else if (code == PK_TAG || code == PK_P2_TAG)
+        add(R_KEY, code, tx("TAG TEAM: CAMBIAR", "TAG TEAM: SWITCH"), "%s", k);
+    else if (code == PK_ASSIST || code == PK_P2_ASSIST)
+        add(R_KEY, code, tx("TAG TEAM: ASISTENCIA", "TAG TEAM: ASSIST"), "%s", k);
     else
         add(R_KEY, code, tx("LISTA DE MOVIMIENTOS", "MOVES LIST"), "%s", k);
 }
+
+extern int PortTagRegen, PortTagTimeTeam;   /* logic/port_tag.c, TAG TEAM */
 
 static void build(void)
 {
@@ -922,13 +937,19 @@ static void build(void)
         add(R_SLIDE, 0, tx("DESLIZAMIENTO EN KOMBOS", "KOMBO SLIDE"), "< %s >",
             port_kombo_slide ? tx("EL ORIGINAL", "THE ORIGINAL'S") : tx("NO", "OFF"));
         add(R_HEAD, 0, tx("  SOLO OFFLINE: NUNCA EN EL ONLINE", "  OFFLINE ONLY: NEVER ONLINE"), "");
+        head("TAG TEAM");
+        add(R_TAGREGEN, 0, tx("RECUPERAR VIDA EN EL BANQUILLO", "BENCH HEALS RED LIFE"), "< %s >",
+            PortTagRegen ? tx("SI", "ON") : tx("NO", "OFF"));
+        add(R_TAGTIME, 0, tx("TIEMPO AGOTADO: GANA", "TIME-OUT GOES TO"), "< %s >",
+            PortTagTimeTeam ? tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM")
+                            : tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
         g_rows[g_n - 1].en = 0;
         break;
     }
     case PAGE_CTL: {
         int five = port_buttons() == 5;
         const struct kdef *d = five ? k_pad5 : k_pad6;
-        int nd = five ? 9 : 11;
+        int nd = five ? 11 : 13;
         const char *dev = port_pad_device(g_player);
         const PLAT_PAD *p = &g_pad[g_player];
 
@@ -952,6 +973,8 @@ static void build(void)
             for (i = 0; i < 6; i++)
                 key_row(k_six[i].code);
         key_row(PK_SPECIAL);
+        key_row(PK_TAG);                /* TAG TEAM's two */
+        key_row(PK_ASSIST);
         head(tx("TECLADO - MENU", "KEYBOARD - MENU"));
         key_row(PK_PAUSE);              /* player two's too */
         key_row(PK_MOVES);
@@ -1034,11 +1057,13 @@ pad:
     add(R_QUIT, 0, tx("SALIR DEL JUEGO", "QUIT THE GAME"), "");
 }
 
+extern int PortTagRegen, PortTagTimeTeam;   /* logic/port_tag.c, TAG TEAM */
+
 static int has_value(int kind)
 {
     switch (kind) {
     case R_DISPLAY: case R_MONITOR: case R_RES: case R_RRES: case R_AA: case R_TEXQ:
-    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
+    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
     case R_GQ: case R_CONTACT: case R_RTX: case R_BLOOM: case R_TONEMAP: case R_DLSS5: case R_DLSS5_STAGE: case R_DLSS5_FIGHT: case R_DLSS5_PRESET: case R_DLSS5_NR: case R_DLSS5_SCALE:
     case R_RTSHADOW: case R_AO: case R_AODBG: case R_DEVICE: case R_PICON: case R_PCOLOR: case R_PSHADE: case R_PCOLOR2:
     case R_PICONS:
@@ -1311,6 +1336,14 @@ static void change(int kind, int d)
         return;
     case R_NOOB:                        /* at the next select screen */
         port_noob_saibot = !port_noob_saibot;
+        g_dirty = 1;
+        return;
+    case R_TAGREGEN:                    /* TAG TEAM, at once */
+        PortTagRegen = !PortTagRegen;
+        g_dirty = 1;
+        return;
+    case R_TAGTIME:
+        PortTagTimeTeam = !PortTagTimeTeam;
         g_dirty = 1;
         return;
     case R_CORNER:                      /* at once (GameCode.c DrawHUD) */
@@ -1587,6 +1620,18 @@ static int drop_fill(int kind)
         snprintf(L[1], 48, "%s", tx("ACTIVADO", "ON"));
         n = 2;
         g_drop_cur = port_noob_saibot ? 1 : 0;
+        break;
+    case R_TAGREGEN:
+        snprintf(L[0], 48, "%s", tx("NO", "OFF"));
+        snprintf(L[1], 48, "%s", tx("SI", "ON"));
+        n = 2;
+        g_drop_cur = PortTagRegen ? 1 : 0;
+        break;
+    case R_TAGTIME:
+        snprintf(L[0], 48, "%s", tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
+        snprintf(L[1], 48, "%s", tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM"));
+        n = 2;
+        g_drop_cur = PortTagTimeTeam ? 1 : 0;
         break;
     case R_CORNER:
         snprintf(L[0], 48, "%s", tx("OCULTOS", "HIDDEN"));
@@ -2574,11 +2619,11 @@ static void put(const char *k, const char *fmt, ...)
 
 static void put_pad(const char *pre, int player)
 {
-    static const char *const n6[11] = {
+    static const char *const n6[13] = {
         "hp", "lp", "block", "hk", "lk", "run", "special", "pause", "moves",
-        "settings", "rules"
+        "settings", "rules", "tag", "assist"
     };
-    static const int a6[11] = { 0, 1, 2, 3, 4, 5, 6, 14, 15, 16, 17 };
+    static const int a6[13] = { 0, 1, 2, 3, 4, 5, 6, 14, 15, 16, 17, 18, 19 };
     static const char *const n5[4] = { "p", "b", "k", "r" };
     static const int a5[4] = { 7, 9, 10, 12 };
     char k[24], v[48];
@@ -2586,7 +2631,7 @@ static void put_pad(const char *pre, int player)
 
     snprintf(k, sizeof k, "%s", pre);
     put(k, "%s", port_pad_device(player));
-    for (i = 0; i < 11; i++) {
+    for (i = 0; i < 13; i++) {
         snprintf(k, sizeof k, "%s_%s", pre, n6[i]);
         mask_names(*port_pad_action(player, a6[i]), v, sizeof v);
         put(k, "%s", v);
@@ -2599,6 +2644,26 @@ static void put_pad(const char *pre, int player)
 }
 
 static void write_kv(const char *path);
+
+/* Port: TAG TEAM's two buttons for the moves list (GameCode.c MovesList):
+ * the combination, the key and the pad button bound, "HP+HK / Y / L3" */
+void port_tag_controls_text(int player, int assist, char *out, int n)
+{
+    char key[32], pad[48];
+    int i;
+
+    plat_key_label(player ? (assist ? PK_P2_ASSIST : PK_P2_TAG)
+                          : (assist ? PK_ASSIST : PK_TAG), key, sizeof key);
+    mask_names(*port_pad_action(player, assist ? 19 : 18), pad, sizeof pad);
+    for (i = 0; pad[i]; i++)
+        if (pad[i] >= 'a' && pad[i] <= 'z')
+            pad[i] = (char)(pad[i] - 32);
+    for (i = 0; key[i]; i++)
+        if (key[i] >= 'a' && key[i] <= 'z')
+            key[i] = (char)(key[i] - 32);
+    snprintf(out, (size_t)n, "%s / %s%s%s", assist ? "LP+LK" : "HP+HK",
+             key[0] ? key : "-", pad[0] ? " / " : "", pad);
+}
 
 /* One key of umk3.ini, the others kept (the local versus's rules window,
  * debug_menu.c: vs_rules=). */
@@ -2651,6 +2716,8 @@ static void save_ini(void)
                         : port_renderer() == RGL_D3D12 ? "d3d12" : "opengl");
     put("smooth_anims", "%d", port_smooth_anims);
     put("noob_saibot", "%d", port_noob_saibot);
+    put("tag_regen", "%d", PortTagRegen);
+    put("tag_time_team", "%d", PortTagTimeTeam);
     put("corner_buttons", "%d", port_corner_buttons);
     put("menu_clicks", "%d", port_menu_clicks);
     put("kombo_slide", "%d", port_kombo_slide);
@@ -2700,6 +2767,10 @@ static void save_ini(void)
     put("p2key_pause", "%d", plat_key_bound(PK_P2_PAUSE));
     put("p2key_moves", "%d", plat_key_bound(PK_P2_MOVES));
     put("p2key_ok", "%d", plat_key_bound(PK_P2_OK));
+    put("key_tag", "%d", plat_key_bound(PK_TAG));
+    put("key_assist", "%d", plat_key_bound(PK_ASSIST));
+    put("p2key_tag", "%d", plat_key_bound(PK_P2_TAG));
+    put("p2key_assist", "%d", plat_key_bound(PK_P2_ASSIST));
     for (i = 0; i < 4; i++) {
         snprintf(k, sizeof k, "key5_%s", n5[i]);
         put(k, "%d", plat_key_bound(PK_5_P + i));

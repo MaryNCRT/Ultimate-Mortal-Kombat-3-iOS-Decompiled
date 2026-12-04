@@ -1230,6 +1230,31 @@ int rp_menu_list(char rel[][RB_NAME + 16], char label[][48], int max, int *n_rec
     return i;
 }
 
+/* `rel`'s mode, for REPLAYS' pages: 0 a fight of one each, 1 TAG TEAM,
+ * 2 SIMUL (setup word 17, GameCode.c rb_setup) */
+int rp_replay_mode(const char *rel)
+{
+    char path[1024], magic[8];
+    unsigned char b[4 * 20];
+    FILE *f;
+    int ok;
+    uint32_t n, w;
+
+    if (!in_exe_dir(rel, path, sizeof path) || !(f = fopen(path, "rb")))
+        return 0;
+    ok = fread(magic, 1, 8, f) == 8 && RB_MAGIC_OK(magic)
+         && fread(b, 1, sizeof b, f) == sizeof b;
+    fclose(f);
+    if (!ok)
+        return 0;
+    n = b[4] | b[5] << 8 | b[6] << 16 | (uint32_t)b[7] << 24;
+    if (n < 18)
+        return 0;
+    /* the build, the count, then the setup: word 17 is the 20th */
+    w = b[76] | b[77] << 8 | b[78] << 16 | (uint32_t)b[79] << 24;
+    return (w & 4) ? ((w & 8) ? 2 : 1) : 0;
+}
+
 /* `rel` ("replays/recent/x.umkr") to play next: its fighters and stage
  * for the fight that starts it; 0 when it is not a replay */
 int rp_menu_play(const char *rel, int32_t *c1, int32_t *c2, int32_t *lv)
