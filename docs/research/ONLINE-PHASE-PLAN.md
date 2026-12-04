@@ -406,6 +406,33 @@ two connected; B closed, A went back to QUICK MATCH and opened another. Not
 seen: a whole fight's end and the rematch, the two-at-once switch, two
 machines.
 
+## PARTY (stage 6, 2026-12-04)
+
+A party is a private lobby made by CREATE PARTY (FrontEnd.c `PortParty*`;
+no new EOS attribute): `priv` 1, MPLOBBY_MAX_MEMBERS players, the name
+"PARTY OF <name>", the rules the PARTY page's (`PortPartyDraft`: the preset
+or the leader's through EDIT / DEFAULT). Its room: ROTATION, the line moved
+by the leader alone, NEXT FIGHT called by the leader, the stage the
+leader's, no passing, nobody asking in (only those invited know it). The
+PARTY page: the player as LEADER, up to two invites received (JOIN, X),
+CREATE PARTY; right, the friends (PROFILE's list, six a page) with INVITE:
+not in a lobby, the party is made first and the invites are queued, sent
+one by one once in it (`PortPartyTick`, mplobby_invite's lookup: their
+ONLINE screen must be open). The room's page does the rest, its INVITE
+too.
+
+Not done: a party that moves together into another lobby or QUICK MATCH
+(EOS lobbies are one at a time here), the friends' presence (who is
+online) -- both wait for the server the decisions put off.
+
+Test aid: `UMK3_PARTY_TEST=<player code>` makes a party and invites that
+code; `UMK3_PARTY_TEST=accept` joins the first invite received. Checked
+with two copies on one PC (the one with the plain device first, `accept`;
+the second with `UMK3_EOS_NEW_DEVICE=1`, `profiles_j.ini`, an absolute save
+folder, inviting the first's code -- started the other way round both got
+the same EOS user): the invite came, the guest joined, the room showed
+PARTY OF PLAYER, private, 2/8, ROTATION, the leader's stage and call.
+
 ## The phases: the checklist (2026-11-13)
 
 | Stage | What | State |
@@ -418,7 +445,7 @@ machines.
 | 4b | Engine: a tie on time, ROUNDS 1 as kode 0x13, ROUNDS 5 at three | done; ROUNDS 1's FINISH HIM to be seen in play |
 | 4c | Spectators: the room watches the fight live (replays, rollback) | in progress (2026-11-21): WATCH in the room, the host streams confirmed inputs, rollback.c runs them; tested with three copies on one PC |
 | 5 | QUICK MATCH: FIND OPPONENT, join or open a quick lobby, the fight by itself | done (2026-12-04), see "QUICK MATCH" below; two copies on one PC |
-| 6 | PARTY | not started |
+| 6 | PARTY: a private room of friends, the leader's; INVITE from the friends list | done (2026-12-04), see "PARTY" below; two copies on one PC |
 | 7 | Tests on two machines, every rule, desyncs 0 | partly: one PC, two and three copies |
 
 Within 4b, not seen yet in play: a ROUNDS 1 fight won by a KO (FINISH

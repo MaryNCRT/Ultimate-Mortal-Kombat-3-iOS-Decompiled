@@ -126,6 +126,15 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- PARTY (ONLINE stage 6)
+
+- FrontEnd.c `PortParty*`: CREATE PARTY (a private lobby, 8 players, the
+  leader's room), the PARTY page (invites received, rules, the friends with
+  INVITE, invites queued until the party exists), `UMK3_PARTY_TEST`.
+- Checked with two copies on one PC: made, invited, joined, the room as
+  meant. Not checked: a fight called in a party, a party of three or more,
+  two machines. Details: [research/ONLINE-PHASE-PLAN.md](research/ONLINE-PHASE-PLAN.md).
+
 ### 2026-12-04 -- QUICK MATCH (ONLINE stage 5)
 
 - mp_eos.c: lobby attribute `qm` (the netcode version, `rb_version()` in

@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.4",
+      "date": "2026-12-04",
+      "ES": [
+        "PARTIDA RÁPIDA: BUSCAR RIVAL te junta con alguien de tu versión y la pelea empieza sola.",
+        "Partida rápida con las reglas por defecto o las tuyas (EDITAR REGLAS).",
+        "GRUPO: una sala privada de amigos; el líder elige quién pelea.",
+        "Invita a tus amigos desde la página GRUPO con un botón."
+      ],
+      "EN": [
+        "QUICK MATCH: FIND OPPONENT pairs you with someone on your version and the fight starts by itself.",
+        "Quick match with the default rules or your own (EDIT RULES).",
+        "PARTY: a private room of friends; the leader picks who fights.",
+        "Invite your friends from the PARTY page with one button."
+      ]
+    },
+    {
       "version": "0.7.3",
       "date": "2026-12-04",
       "ES": [
