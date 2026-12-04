@@ -2,6 +2,24 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.3",
+      "date": "2026-12-04",
+      "ES": [
+        "Steam Deck / Linux: el juego vuelve a compilar.",
+        "Sin deslizamiento en kombos: ya no hay malabares infinitos en el aire.",
+        "TAG TEAM: los equipos se eligen de nuevo después de cada pelea.",
+        "HUMAN SMOKE puede volver a ser secreto (mantén a Smoke) en AJUSTES > JUEGO.",
+        "Repeticiones por modo también en el launcher."
+      ],
+      "EN": [
+        "Steam Deck / Linux: the game builds again.",
+        "No kombo slide: no more endless juggles in the air.",
+        "TAG TEAM: the teams are picked again after each fight.",
+        "HUMAN SMOKE can be the secret again (hold Smoke) in SETTINGS > GAME.",
+        "Replays by mode in the launcher too."
+      ]
+    },
+    {
       "version": "0.7.2",
       "date": "2026-12-03",
       "ES": [

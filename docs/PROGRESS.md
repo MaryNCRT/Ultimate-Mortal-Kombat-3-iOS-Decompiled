@@ -126,6 +126,25 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- 0.7.3 beta
+
+- Issue #282 (Steam Deck): the link error was 0.7.2's fix; checked by
+  linking the whole Linux game as a shared object from Windows (zig): no
+  OpenGL function unresolved, only libc, libm and SDL2.
+- Issue #252: with KOMBO SLIDE off `t_ccp3` skipped `t_separate_us`
+  everywhere; now only on the ground (away_x_vel's air test). Not checked
+  in a fight.
+- The launcher's REPLAYS reads setup word 17: 1 VS 1 / TAG TEAM / SIMUL
+  pages, team names; the UI harness lists the real replays.
+- TAG TEAM / SIMUL: PortTagFought (Players.c PortTagLoad) clears the teams
+  when the select screen comes back after a fight.
+- `human_smoke_cell=0` (settings, launcher): Human Smoke the secret again.
+- MOD HUB: HD CHARACTERS 1.2, Sindel's SINDEL_DIFFUSE5 made from her purple
+  sheet (hue 270 -> 55, sat x0.80, value x0.92, highlights over 0.62
+  compressed) instead of the cyan one, whose mottled shading left
+  skin-toned patches on the suit's front (Mary). The game's own colour 5
+  (palettes.ini, no pack) is unchanged.
+
 ### 2026-12-03 (evening) -- 0.7.2 beta: TAG TEAM and SIMUL, experimental
 
 - SIMUL phase 2 and Mary's first fights: hits on either enemy

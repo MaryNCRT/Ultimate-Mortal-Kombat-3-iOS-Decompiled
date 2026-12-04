@@ -10,6 +10,8 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.3 beta (2026-12-04)
+
 - **TAG TEAM / SIMUL: the teams start again after a fight** -- back on the
   select screen the partners were still picked (Mary).
 - **HUMAN SMOKE: a cell of his own, or the secret** (settings > GAME, the
