@@ -11925,7 +11925,7 @@ long t_tag_exit(MK3THREAD *thread)
     {
         int32_t me = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
         int32_t he = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
-        tag_clone_vx((int)(thread->pid & 1u), 1, he > me ? -0x40000 : 0x40000);
+        tag_clone_vx_slot((int)thread->player, he > me ? -0x40000 : 0x40000);
     }
     if (getenv("UMK3_LOG_TAG"))
         printf("tag: exit slot %u char %u x %d ani %d\n", (unsigned)thread->player,
@@ -11983,7 +11983,7 @@ long t_tag_assist(MK3THREAD *thread)
     int32_t x, mine, his;
 
     if (token == 0x5a05) {              /* landed: a breath, then the special */
-        tag_clone_vx((int)side, 0, 0);
+        tag_clone_vx_slot((int)thread->player, 0);
         if (getenv("UMK3_LOG_TAG"))
             printf("tag: assist landed at x %d\n", (int)(int16_t)MK3_FIELD0E(obj->field08));
         *mk3_frame(thread, thread->frame + 1) = 0x5a01;
@@ -12003,7 +12003,7 @@ long t_tag_assist(MK3THREAD *thread)
     if (token == 0x5a02) {              /* the special is over: out, a back flip */
         his = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
         mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
-        tag_clone_vx((int)side, 0, his > mine ? -0x40000 : 0x40000);
+        tag_clone_vx_slot((int)thread->player, his > mine ? -0x40000 : 0x40000);
         obj->field20 = 0x1a;
         obj->field1c = 0x1a + 1;
         obj->field34 = 0;
@@ -12071,7 +12071,7 @@ long t_tag_assist(MK3THREAD *thread)
                (unsigned)thread->player, (unsigned)c, (int)x, (int)mine, (int)his);
 
     /* in: the forward flip, as t_tag_in's, turned toward the opponent */
-    tag_clone_vx((int)side, 0, his > x ? 0x40000 : -0x40000);
+    tag_clone_vx_slot((int)thread->player, his > x ? 0x40000 : -0x40000);
     obj->field48 = 0x40000;
     obj->field34 = 0x40000 + 0x30000;
     obj->field1c = 0x1a;

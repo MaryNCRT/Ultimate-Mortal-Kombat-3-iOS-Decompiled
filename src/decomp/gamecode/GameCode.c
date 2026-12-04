@@ -9253,6 +9253,7 @@ static void PortMvAllPage(long character, int p2)
 
 /* Port: the moves list's pages -- two, or four in TAG TEAM and SIMUL */
 extern int PortSimul;
+void port_tag_controls_text(int player, int assist, char *out, int n);   /* settings_menu.c */
 static long PortMovesPages(void)
 {
     return (PortTag && GameMode == 6) ? 4 : 2;
@@ -9331,14 +9332,22 @@ void MovesList(void)
         if (PortMovesPages() == 4) {
             /* port: the mode's own buttons, under the header */
             int es = Language[0] == 'E' && Language[1] == 'S';
-            usprintf(strBuf, PortSimul
-                     ? (es ? UC("SIMUL (EXPERIMENTAL): %d/4 - LOS DOS DE CADA EQUIPO PELEAN A LA VEZ")
-                           : UC("SIMUL (EXPERIMENTAL): %d/4 - BOTH OF EACH TEAM FIGHT AT ONCE"))
-                     : (es ? UC("TAG TEAM (EXPERIMENTAL): %d/4 - CAMBIO: HP+HK O TAG - AYUDA: ASSIST")
-                           : UC("TAG TEAM (EXPERIMENTAL): %d/4 - TAG: HP+HK OR TAG - ASSIST: ASSIST")),
-                     (int)page + 1);
-            limeDrawFONT(&GameFont, limeUC(strBuf), 37.0f * FE_HeightScale,
-                         26.0f * FE_HeightScale, 0, 0.35f * FE_WidthScale, fontcol);
+            char tg[96], as[96], line[256];
+            port_tag_controls_text(p2, 0, tg, sizeof tg);
+            port_tag_controls_text(p2, 1, as, sizeof as);
+            /* plain ASCII, as the team select screen's banner draws it */
+            if (PortSimul)
+                snprintf(line, sizeof line, es
+                         ? "SIMUL (EXPERIMENTAL)  %d/4  -  LOS DOS DE CADA EQUIPO PELEAN A LA VEZ"
+                         : "SIMUL (EXPERIMENTAL)  %d/4  -  BOTH OF EACH TEAM FIGHT AT ONCE",
+                         (int)page + 1);
+            else
+                snprintf(line, sizeof line, es
+                         ? "TAG TEAM (EXPERIMENTAL)  %d/4  -  CAMBIAR: %s  -  LLAMAR AL COMPANERO: %s"
+                         : "TAG TEAM (EXPERIMENTAL)  %d/4  -  SWITCH: %s  -  CALL PARTNER: %s",
+                         (int)page + 1, tg, as);
+            limeDrawFONT(&GameFont, line, (float)FE_X(240.0f), (float)FE_Y(291.0f),
+                         1, 0.42f * FE_WidthScale, fontcol);
         }
     }
     (void)DrawCharacterPage;

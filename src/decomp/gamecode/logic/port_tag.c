@@ -177,24 +177,83 @@ void tag_clone_vx(int side, int out, int32_t vx)
         g_avx[side & 1] = vx;
 }
 
+/* Every clone alive -- an assist coming in, a fighter going out -- by its
+ * pid on the TList, not only the last one of each side: a second clone
+ * made while the first was still on the stage left the first without
+ * gravity, standing there or hanging in the air (Mary's replays, two
+ * Sindels). Each keeps its own x velocity (tag_clone_vx_slot), and one
+ * that has not left after CLONE_MAX_AGE frames is hidden. */
+extern MK3THREAD *mytc;
+#define CLONE_MAX_AGE 300
+#define ASSIST_MAX_AGE 150
+static int32_t g_cvx[30];
+static int g_cage[30];
+
+static int is_clone_pid(uint32_t pid)
+{
+    return pid == PORT_ASSIST_PID || pid == PORT_ASSIST_PID + 1
+           || pid == PORT_EXIT_PID || pid == PORT_EXIT_PID + 1;
+}
+
+static int clone_on(int side)
+{
+    MK3THREAD *t;
+
+    for (t = mytc[1].next; t != NULL; t = t->next)
+        if (is_clone_pid(t->pid) && (int)(t->pid & 1u) == (side & 1)
+            && (int)*(int32_t *)(void *)(GrObj + t->player * GROBJ_STRIDE + 0x2c) >= 0)
+            return 1;
+    return 0;
+}
+
+static void clone_new(int slot)
+{
+    if (slot >= 0 && slot < 30) {
+        g_cvx[slot] = 0;
+        g_cage[slot] = 0;
+    }
+}
+
+void tag_clone_vx_slot(int slot, int32_t vx)
+{
+    if (slot >= 0 && slot < 30)
+        g_cvx[slot] = vx;
+}
+
 void tag_clone_gravity(void)
 {
-    int s;
+    MK3THREAD *t;
 
     if (!PortTag)
         return;
-    for (s = 0; s < 2; s++) {
-        if (g_aslot[s] > 1) {
-            MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + g_aslot[s] * PLYR_STRIDE);
-            if (g_avx[s])
-                o->field08->field18 = (uint32_t)g_avx[s];
-            gravity_n_bounds(o);
+    for (t = mytc[1].next; t != NULL; t = t->next) {
+        int slot = (int)t->player;
+        MK3OBJ *o;
+
+        if (!is_clone_pid(t->pid) || slot <= 1 || slot >= 30)
+            continue;
+        o = (MK3OBJ *)(void *)(Plyr + slot * PLYR_STRIDE);
+        if (g_cvx[slot])
+            o->field08->field18 = (uint32_t)g_cvx[slot];
+        gravity_n_bounds(o);
+        /* an assist still on after ASSIST_MAX_AGE leaves with the exit's
+         * backflip: Sindel's levitation, as an assist, waits for a stick
+         * nobody holds and hung in the air (Mary) */
+        if ((t->pid == PORT_ASSIST_PID || t->pid == PORT_ASSIST_PID + 1)
+            && g_cage[slot] + 1 == ASSIST_MAX_AGE) {
+            int side = (int)(t->pid & 1u);
+            StartProcAt(o, (MK3THREADFUNC)t_tag_exit);
+            o->thread->pid = PORT_EXIT_PID + (uint32_t)side;
+            tag_assist_end(side);
+            g_cage[slot] = 0;
+            if (tag_log())
+                printf("tag: the assist in slot %d sent out, stuck\n", slot);
+            continue;
         }
-        if (g_xslot[s] > 1) {
-            MK3OBJ *o = (MK3OBJ *)(void *)(Plyr + g_xslot[s] * PLYR_STRIDE);
-            if (g_xvx[s])
-                o->field08->field18 = (uint32_t)g_xvx[s];
-            gravity_n_bounds(o);
+        if (++g_cage[slot] == CLONE_MAX_AGE) {
+            o->field08->field2c = (uint32_t)-1;     /* never stays on */
+            if (tag_log())
+                printf("tag: a clone in slot %d hidden, stuck\n", slot);
         }
     }
 }
@@ -261,6 +320,7 @@ static void send_out(int side)
     clone = (MK3OBJ *)th->proc;
     th->pid = PORT_EXIT_PID + (uint32_t)side;
     g_xslot[side] = (int)th->player;
+    clone_new((int)th->player);
     clone->field08->field2c = obj->field08->field2c;    /* NewThread hides it */
 }
 
@@ -271,6 +331,7 @@ void tag_send_out_slot(int side, int slot)
     StartProcAt(obj, (MK3THREADFUNC)t_tag_exit);
     obj->thread->pid = PORT_EXIT_PID + (uint32_t)(side & 1);
     g_xslot[side & 1] = slot;
+    clone_new(slot);
 }
 
 static void bring_in(int side)
@@ -301,6 +362,8 @@ static int can_tag(int side)
     if (g_cool[side] || g_hp[side][g_active[side] ^ 1] <= 0)
         return 0;
     if ((int)*bar(side) <= 0 || (int)*bar(side ^ 1) <= 0)
+        return 0;
+    if (clone_on(side))                 /* his assist or exit still on: no */
         return 0;
     if (t == NULL || mk3_frame(t, t->frame)[1] != (uint32_t)(uintptr_t)plyrthread)
         return 0;
@@ -337,12 +400,15 @@ static int spawn_assist(int s, int which)
     MK3THREAD *th;
     MK3OBJ *clone;
 
+    if (clone_on(s))                    /* one of his still on the stage */
+        return 0;
     th = NewThread((void *)(Plyr + s * PLYR_STRIDE), (MK3THREADFUNC)t_tag_assist);
     if (th == NULL)
         return 0;
     clone = (MK3OBJ *)th->proc;
     th->pid = PORT_ASSIST_PID + (uint32_t)s;
     g_aslot[s] = (int)th->player;
+    clone_new((int)th->player);
     g_awhich[s] = which;
     *(uint32_t *)(void *)((char *)clone + 0x30) =
         (uint32_t)PortTagTeam[s][g_active[s] ^ 1];
@@ -397,7 +463,7 @@ static int cpu_tick(int s)
     int b = g_active[s] ^ 1, hp = (int)*bar(s);
 
     if (f % 60 == (uint32_t)s * 30 && !g_cool[s] && cpu_free(s)
-        && hp * 100 < TAG_FULL * 35 && g_hp[s][b] > hp + 40) {
+        && hp * 100 < TAG_FULL * 35 && g_hp[s][b] > hp + 40 && !clone_on(s)) {
         if (tag_log())
             printf("tag: side %d (cpu) tags\n", s);
         bench(s);

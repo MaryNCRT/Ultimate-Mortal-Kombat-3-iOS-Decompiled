@@ -2645,6 +2645,26 @@ static void put_pad(const char *pre, int player)
 
 static void write_kv(const char *path);
 
+/* Port: TAG TEAM's two buttons for the moves list (GameCode.c MovesList):
+ * the combination, the key and the pad button bound, "HP+HK / Y / L3" */
+void port_tag_controls_text(int player, int assist, char *out, int n)
+{
+    char key[32], pad[48];
+    int i;
+
+    plat_key_label(player ? (assist ? PK_P2_ASSIST : PK_P2_TAG)
+                          : (assist ? PK_ASSIST : PK_TAG), key, sizeof key);
+    mask_names(*port_pad_action(player, assist ? 19 : 18), pad, sizeof pad);
+    for (i = 0; pad[i]; i++)
+        if (pad[i] >= 'a' && pad[i] <= 'z')
+            pad[i] = (char)(pad[i] - 32);
+    for (i = 0; key[i]; i++)
+        if (key[i] >= 'a' && key[i] <= 'z')
+            key[i] = (char)(key[i] - 32);
+    snprintf(out, (size_t)n, "%s / %s%s%s", assist ? "LP+LK" : "HP+HK",
+             key[0] ? key : "-", pad[0] ? " / " : "", pad);
+}
+
 /* One key of umk3.ini, the others kept (the local versus's rules window,
  * debug_menu.c: vs_rules=). */
 void set_menu_put_key(const char *k, const char *v)
