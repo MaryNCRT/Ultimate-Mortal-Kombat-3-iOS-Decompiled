@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-03",
+      "ES": [
+        "Nuevos modos EXPERIMENTALES en JUGAR: TAG TEAM (cambia de luchador y llama a tu compañero) y SIMUL (2 contra 2 a la vez). Pueden tener fallos.",
+        "Human Smoke y Noob Saibot tienen su propia casilla en la selección.",
+        "Las repeticiones se dividen en 1 VS 1, TAG TEAM y SIMUL.",
+        "DLSS 5 ya no da un fogonazo de brillo al activarse."
+      ],
+      "EN": [
+        "New EXPERIMENTAL modes in PLAY: TAG TEAM (switch fighters and call your partner) and SIMUL (2 on 2 at once). They may have bugs.",
+        "Human Smoke and Noob Saibot have their own cells on the select screen.",
+        "Replays are split into 1 VS 1, TAG TEAM and SIMUL.",
+        "DLSS 5 no longer flashes bright as it turns on."
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-11-26",
       "ES": [

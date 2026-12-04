@@ -10,6 +10,24 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.2 beta (2026-12-03)
+
+TAG TEAM and SIMUL are **experimental**: the game says so on their select
+screen and in their moves list. Mary played TAG TEAM's first fights; her
+replays found the bugs fixed below, but neither mode is finished.
+
+- **TAG TEAM fixes from Mary's replays:** no clone is left floating or
+  standing on the stage (every clone gets gravity; no tag or assist while
+  one of that side's is still on; an assist still on after 2.5 s leaves
+  with the backflip -- Sindel's levitation hung in the air); the moves list
+  has four pages (both of each team) and names the switch and the assist
+  with the list's own icons (the key or the pad button bound).
+- **REPLAYS** keep TAG TEAM / SIMUL and the partners, play back in their
+  own mode, and EXTRAS > REPLAYS has a page for each: 1 VS 1, TAG TEAM,
+  SIMUL. Replays from before this version are 1 VS 1.
+- **A crash at FINISH HIM** in SIMUL (an event asking for a scene never
+  loaded) is fixed.
+- **The Linux build links again** (it stopped at `glCopyTexSubImage2D`).
 - **SIMUL** (a new fight mode; PLAY > SIMUL, under TAG TEAM): two fighters
   a side on the screen at once, each with his own health bar; the humans
   play the first pick, the CPU the partners, and a round ends when both of

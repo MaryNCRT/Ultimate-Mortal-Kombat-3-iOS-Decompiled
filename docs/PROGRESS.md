@@ -126,6 +126,29 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-03 (evening) -- 0.7.2 beta: TAG TEAM and SIMUL, experimental
+
+- SIMUL phase 2 and Mary's first fights: hits on either enemy
+  (`simul_strike`, around `strike_check_regs`), the fighter hit turns to his
+  attacker, targets kept 30 frames, a fighter at 0 falls and stays down
+  (Pp 0x10 bit 6) while his partner fights on -- `bar_reducer` refuses every
+  hit while a bar is 0, so a downed point's side holds the partner's health
+  -- smooth animations for the partners, bars in the main colours.
+- TAG TEAM from Mary's replays (two Sindels, one hanging in the air): every
+  clone gets gravity by pid, no tag or assist with a clone still on, an
+  assist still on after 150 frames leaves with the backflip, a clone after
+  300 is hidden. The moves list has four pages and the switch and assist
+  drawn with the list's icons (`PortTagGlyph`).
+- Replays: setup word 17 bits 2/3 and 16../22.. carry the mode and the
+  partners; EXTRAS > REPLAYS has 1 VS 1 / TAG TEAM / SIMUL pages.
+- A crash at FINISH HIM (`LIME_PlayFBXAtPos` with a scene never loaded)
+  and the Linux link (`glCopyTexSubImage2D` in rgl_front.c's list).
+- DLSS 5's start counts as a cut in `tools/neural/patch_aio.py` (120 frames
+  of the game's picture, then the fade).
+- Checked in scripted fights and by replaying Mary's two replays with the
+  mode passed in; Mary has not played this build's SIMUL. Lag in her log is
+  the card's ("presenting"), with DLSS 5 + 8x AA + RTX shadows.
+
 ### 2026-12-03 -- TAG TEAM; Human Smoke and Noob Saibot on the grid
 
 - **TAG TEAM**, a new mode, is under 2 PLAYER. The design follows the arcade

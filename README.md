@@ -32,7 +32,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.7.1 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.7.2 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -69,7 +69,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **Renderers:** OpenGL, Vulkan and Direct3D 12 (`src/runtime/render/`), HD textures, antialiasing, ENHANCED LIGHTING (real-time shadows, relief and specular on every texture, mipmaps, every glow a coloured light, each stage lit by its sky, per-stage lighting files, ambient occlusion, contact shadows), GRAPHICS QUALITY presets (ORIGINAL / ENHANCED) with bloom and tonemapping over the fight that leave the HUD alone, VSYNC, LOW LATENCY (at most one frame queued between the keys and the screen), pipeline caches compiled ahead of play.
 - **Screens:** 3:2, 4:3, 16:9 and 21:9; menus and panels laid out for each.
 - **SMOOTH ANIMATIONS** (frames between the game's frames) and **SMOOTH MODELS** (Blender's weld + Catmull-Clark subdivision, with sharp-edge controls).
-- **TAG TEAM** (PLAY > TAG TEAM): two fighters a side, in the arcade mod UMK3 TAG's design, built on the game's own endurance mechanism. It has tags with a flip in and a backflip out, assists that do the partner's own special, a Kombo Breaker, a Team Fatal Blow, the bench healing red life, the round lost when both of a team are down, a CPU that tags, and the mod's HUD ([docs/research/TAG-TEAM.md](docs/research/TAG-TEAM.md)).
+- **TAG TEAM** (PLAY > TAG TEAM, **experimental**): two fighters a side, in the arcade mod UMK3 TAG's design, built on the game's own endurance mechanism. It has tags with a flip in and a backflip out, assists that do the partner's own special, a Kombo Breaker, a Team Fatal Blow, the bench healing red life, the round lost when both of a team are down, a CPU that tags, and the mod's HUD ([docs/research/TAG-TEAM.md](docs/research/TAG-TEAM.md)).
+- **SIMUL** (PLAY > SIMUL, **experimental**): two fighters a side on the screen at once, each with his own bar; the humans play the first pick and the CPU the partners; one out of health falls and stays down while his partner fights on ([docs/research/SIMUL.md](docs/research/SIMUL.md)).
 - **TRAINING's screen** (0.4.5): the fighter's moves in the left corner and every input pressed in the right one, with the pad's own buttons; the pause menu turns them. **DUEL against the CPU** (0.4.5): beside OK, PLAYER 2 or CPU and its level; player two joins with START.
 - **Dynamic stage music** (port, `dynamic_music=0` in umk3.ini turns it off): FINISH HIM jumps the stage tune to a critical stretch, the winner gets an ending one, and an uppercut through the ceiling to another stage switches to that stage's tune.
 - **PC performance** (0.5.5): fighters go to the GPU indexed and the scene's shadow, occlusion and light passes use every core (finishers that fill the screen with bodies no longer lag on Direct3D 12); textures upload through one buffer kept for the session and their mip levels are made on every core (the boot to the menus 3.6 -> 1.55 s with HD packs).
@@ -94,11 +95,12 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **TEXTURES:** every texture of the game by where it belongs, replaced into a mod.
 - **EXPORT:** fighters, stages, models and textures as FBX, GLB, USD (USDA/USDC/USDZ) or OBJ with PNG textures.
 
-## Known problems (0.7.1 beta)
+## Known problems (0.7.2 beta)
 
 - Vulkan: in finishers that fill the screen with bodies (Scorpion's fatality 2) the frames still wait on the GPU (~50 ms); Direct3D 12 is smooth there.
 - The SEGA DREAMCAST icons have not been seen in the game with a pad connected yet.
-- TAG TEAM (unreleased) has not been played by the tester yet, nor online between two machines.
+- TAG TEAM and SIMUL are experimental. Mary played TAG TEAM's first fights (her replays found floating clones, fixed in 0.7.2); SIMUL has only been checked in scripted fights; neither has been tried online. In SIMUL the human keeps the point fighter (when he is down, the CPU partner fights on alone) and the camera does not zoom out for four.
+- With DLSS 5 (DLAA), 8x antialiasing and RTX shadows together, Mary's log showed 40-50 ms frames spent waiting on the card ("presenting"), not in the game.
 - Online: 0.5.4's fixes were checked with two games on one PC over a line made bad on purpose (120 ms of ping, 10% of the packets lost): no desync. Not yet played between two machines.
 - Steam Deck / Linux: the 6-button fix (#171, #253), player two's pad and the choice of Steam's virtual pad were compiled and checked in the generated code, not yet run on a Deck.
 - Pads read through SDL_GameControllerDB on Windows (PlayStation, Switch, 8BitDo in D-input, arcade sticks, generic USB pads): not yet tried with such a pad here.
