@@ -374,6 +374,38 @@ Not seen: ROUNDS 1's FINISH HIM since it is played as kode 0x13, a
 series' rematch, the READY clock running out, ASK TO PASS answered,
 JOINING ON REQUEST's window in play, MAX STREAK, more than three players.
 
+## QUICK MATCH (stage 5, 2026-12-04)
+
+A quick match is an ordinary lobby with the attribute `qm` (mp_eos.c
+`mplobby_set_quick`, `mplobby_search_quick`): its value is `n<RB_VERSION>`,
+so only games whose hellos would agree meet; it is private (`priv` 1, never
+in LOBBIES' list); two players; the rules searched for and written are QUICK MATCH's own
+(`PortQuickDraft`: the preset `rules_default`, or the player's through
+EDIT RULES, the rules window; DEFAULT puts the preset back), and the search
+filters on them, so only the same rules meet. Its
+room: NEXT FIGHT BY ITSELF, the stage drawn, the line the leader's, no
+passing (lobby_queue.h's options). FrontEnd.c's `PortQuick*`:
+
+- FIND OPPONENT searches; the first quick lobby with a free place is
+  joined (a full or gone one: search again, three times), else one is made
+  and the game waits on QUICK MATCH's page (the clock, CANCEL).
+- Waiting alone, it searches every 4 s: two games that opened theirs at the
+  same moment would wait for ever, so the one whose lobby id sorts after the
+  other's leaves it and joins the other's.
+- Two in: both READY, the room's page; the room calls the fight 5 s later.
+- After the fight (PortOnlineBackToLobby) READY is off in a quick lobby,
+  so the rematch is READY again; if the opponent left, the game leaves the
+  lobby and is back on QUICK MATCH ("YOUR OPPONENT LEFT").
+
+Test aid: `UMK3_QUICK_TEST=1` presses FIND OPPONENT once (with
+`UMK3_SCREEN=online`). Checked with two copies on one PC (the second with
+`UMK3_EOS_NEW_DEVICE=1`, `UMK3_PROFILES=profiles_j.ini` and an absolute
+`UMK3_SAVE_DIR` -- a relative one makes EOS_Platform_Create fail): A opened
+one and waited, B joined it, the fight was called on THE GRAVEYARD and the
+two connected; B closed, A went back to QUICK MATCH and opened another. Not
+seen: a whole fight's end and the rematch, the two-at-once switch, two
+machines.
+
 ## The phases: the checklist (2026-11-13)
 
 | Stage | What | State |
@@ -385,7 +417,7 @@ JOINING ON REQUEST's window in play, MAX STREAK, more than three players.
 | 4b | The room: its page, 1 VS 1 / ROTATION, the line, the stage, joining, READY clock, DISSOLVE / MAKE LEADER | done; partly seen in play by Mary; a second fight's desyncs open |
 | 4b | Engine: a tie on time, ROUNDS 1 as kode 0x13, ROUNDS 5 at three | done; ROUNDS 1's FINISH HIM to be seen in play |
 | 4c | Spectators: the room watches the fight live (replays, rollback) | in progress (2026-11-21): WATCH in the room, the host streams confirmed inputs, rollback.c runs them; tested with three copies on one PC |
-| 5 | QUICK MATCH | not started |
+| 5 | QUICK MATCH: FIND OPPONENT, join or open a quick lobby, the fight by itself | done (2026-12-04), see "QUICK MATCH" below; two copies on one PC |
 | 6 | PARTY | not started |
 | 7 | Tests on two machines, every rule, desyncs 0 | partly: one PC, two and three copies |
 

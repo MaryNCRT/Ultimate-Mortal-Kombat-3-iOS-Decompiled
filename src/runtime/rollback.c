@@ -1437,6 +1437,13 @@ static uint32_t mix(uint32_t h)
     return h;
 }
 
+/* the netcode's version, QUICK MATCH's tag (FrontEnd.c): games that would
+ * refuse each other's hello never meet */
+int rb_version(void)
+{
+    return RB_VERSION;
+}
+
 static int refuse(int why)
 {
     static const char *const name[] = { "", "the rules differ", "another version",

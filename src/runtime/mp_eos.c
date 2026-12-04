@@ -50,6 +50,8 @@ int  mplobby_create(const char *name, const char *rules, int priv, int max_membe
 int  mplobby_join(const char *id) { (void)id; return 0; }
 void mplobby_leave(void) {}
 void mplobby_search(const char *rules, const char *key) { (void)rules; (void)key; }
+void mplobby_set_quick(const char *tag) { (void)tag; }
+void mplobby_search_quick(const char *rules, const char *tag) { (void)rules; (void)tag; }
 int  mplobby_results(struct mplobby_info *out, int max) { (void)out; (void)max; return 0; }
 const struct mplobby_info *mplobby_info(void) { return NULL; }
 int  mplobby_members(struct mplobby_member *out, int max) { (void)out; (void)max; return 0; }
@@ -702,6 +704,7 @@ static int  L_want_n;
 static char L_my_go[24];                /* the number of the last call this game was in */
 static char L_next_key[MPLOBBY_KEY_MAX + 4];  /* the host's own key for the next lobby */
 static int  L_w_priv, L_w_max, L_attr_dirty, L_go_n;
+static char L_w_qm[16], L_next_qm[16];  /* QUICK MATCH's tag: this lobby's, the next one's */
 
 /* the fight call this game was given */
 static char L_go_seen[96];
@@ -785,6 +788,9 @@ static void read_info(EOS_HLobbyDetails d, struct mplobby_info *out)
     attr_text(d, "room", NULL, out->room, sizeof out->room);
     attr_text(d, "priv", NULL, t, sizeof t);
     out->priv = t[0] == '1';
+    attr_text(d, "qm", NULL, t, sizeof t);
+    out->quick = t[0] != 0 && strcmp(t, "0") != 0;
+    copy_str(out->qm, sizeof out->qm, out->quick ? t : "");
 }
 
 static void EOS_CALL on_destroyed_quiet(const EOS_Lobby_DestroyLobbyCallbackInfo *d)
@@ -968,6 +974,7 @@ static void lobby_flush(void)
         ok &= add_attr(m, 0, "rules", L_w_rules);
         ok &= add_attr(m, 0, "priv", L_w_priv ? "1" : "0");
         ok &= add_attr(m, 0, "key", L_w_key);
+        ok &= add_attr(m, 0, "qm", L_w_qm[0] ? L_w_qm : "0");
         if (L_w_go[0])
             ok &= add_attr(m, 0, "go", L_w_go);
         if (L_w_room[0])
@@ -1044,6 +1051,7 @@ static void EOS_CALL on_member_status(const EOS_Lobby_LobbyMemberStatusReceivedC
         copy_str(L_w_q, sizeof L_w_q, L_info_q);
         copy_str(L_w_go, sizeof L_w_go, "");
         L_w_priv = L_info.priv;
+        copy_str(L_w_qm, sizeof L_w_qm, L_info.qm);
         if (!L_w_key[0])
             make_key(L_w_key);
         L_attr_dirty = 1;
@@ -1170,6 +1178,10 @@ int mplobby_create(const char *name, const char *rules, int priv, int max_member
     copy_str(L_w_name, sizeof L_w_name, name);
     copy_str(L_w_rules, sizeof L_w_rules, rules);
     L_w_priv = priv != 0;
+    copy_str(L_w_qm, sizeof L_w_qm, L_next_qm);
+    L_next_qm[0] = 0;
+    if (L_w_qm[0])
+        L_w_priv = 1;                   /* QUICK MATCH: never in the browser */
     L_w_max = max_members;
     L_w_go[0] = 0;
     L_w_q[0] = 0;                       /* the owner's line, made as members come */
@@ -1328,7 +1340,24 @@ static void search_param(EOS_HLobbySearch s, const char *key, const char *val,
     p_EOS_LobbySearch_SetParameter(s, &sp);
 }
 
+static void lobby_find(const char *rules, const char *key, const char *qm);
+
 void mplobby_search(const char *rules, const char *key)
+{
+    lobby_find(rules, key, NULL);
+}
+
+void mplobby_set_quick(const char *tag)
+{
+    copy_str(L_next_qm, sizeof L_next_qm, tag ? tag : "");
+}
+
+void mplobby_search_quick(const char *rules, const char *tag)
+{
+    lobby_find(rules, NULL, tag && tag[0] ? tag : "1");
+}
+
+static void lobby_find(const char *rules, const char *key, const char *qm)
 {
     EOS_Lobby_CreateLobbySearchOptions o;
     EOS_LobbySearch_FindOptions fo;
@@ -1348,7 +1377,10 @@ void mplobby_search(const char *rules, const char *key)
         return;
     search_param(s, EOS_LOBBY_SEARCH_BUCKET_ID, LOBBY_BUCKET, 0, EOS_CO_EQUAL);
     search_param(s, "ver", MPLOBBY_PROTO, 0, EOS_CO_EQUAL);
-    if (key && key[0]) {
+    if (qm) {                           /* QUICK MATCH: private, found by its tag */
+        search_param(s, "qm", qm, 0, EOS_CO_EQUAL);
+        search_param(s, EOS_LOBBY_SEARCH_MINSLOTSAVAILABLE, NULL, 1, EOS_CO_GREATERTHANOREQUAL);
+    } else if (key && key[0]) {
         mplobby_key_clean(key, k, sizeof k);
         search_param(s, "key", k, 0, EOS_CO_EQUAL);
     } else {

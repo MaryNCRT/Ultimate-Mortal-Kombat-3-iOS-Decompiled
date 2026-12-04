@@ -12898,6 +12898,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_LOPTS, OB_LUP, OB_LDOWN, OB_LLINE, OB_LDISS, OB_LO0, OB_LO_END = OB_LO0 + 10,
        OB_LSTL = OB_LO_END, OB_LSTR, OB_LSTPICK, OB_LCLOSE, OB_LST0, OB_LCARD0 = OB_LST0 + 14,
        OB_LCARD_END = OB_LCARD0 + 8, OB_LVOTE, OB_LPUT, OB_LACCEPT, OB_LREJECT, OB_LPASS, OB_LCEDE, OB_LNOCEDE,
+       OB_QFIND, OB_QCANCEL, OB_QRULES, OB_QDEFAULT,  /* QUICK MATCH */
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
@@ -16124,9 +16125,13 @@ int PortOnlineBackToLobby(int lost)
     pressedPlay = 0;
     opponentPressedPlay = 0;
     WaitForOpponent = 0;
-    if (lost) {
-        PortLobbyReady = 0;             /* ready again by hand */
+    if (lost || (mplobby_info() && mplobby_info()->quick)) {
+        /* ready again by hand; QUICK MATCH's room calls the next fight by
+         * itself, so READY is the rematch there (its rules: one fight) */
+        PortLobbyReady = 0;
         mplobby_set_ready(0);
+        if (!lost)
+            PortLobbySay(PortFrTx("LISTO PARA LA REVANCHA, O SALIR", "READY FOR A REMATCH, OR LEAVE"));
     }
     disableHeartbeat();
     endMP();
@@ -16219,6 +16224,223 @@ static void PortLobbySearch(void)
     PortLobbyNext = PortOnlineT + 5.0f;
 }
 
+/* ---------------------------------------------------------- QUICK MATCH
+ *
+ * Port, not in the binary (docs/research/ONLINE-PHASE-PLAN.md, stage 5).
+ * FIND OPPONENT looks for a quick lobby (mp_eos.c "qm": the netcode's
+ * version, the default rules, a free place) and joins the first; with none
+ * it makes one, two players, and waits, looking again every few seconds:
+ * two games that made theirs at the same moment would wait forever, so the
+ * one whose lobby's id is the greater leaves it for the other's. Once two
+ * are in, both READY, the room's page takes over: its NEXT FIGHT BY ITSELF
+ * calls the fight five seconds later, the stage drawn. After the fight the
+ * room again, READY off: READY is a rematch, LEAVE the way out. */
+enum { QM_IDLE, QM_SEARCH, QM_JOIN, QM_WAIT, QM_SWITCH };
+static int   PortQuick;                 /* QM_* */
+static float PortQuickSince;            /* PortOnlineT when FIND OPPONENT was pressed */
+static float PortQuickNext;             /* PortOnlineT of the next search while waiting */
+static int   PortQuickTries;            /* joins that failed (full, gone) in a row */
+static char  PortQuickTo[128];          /* QM_SWITCH: the lobby to join once ours is left */
+static int   PortQuickMatched;          /* in a quick lobby with an opponent found */
+static online_rules PortQuickDraft;     /* the rules searched with (Mary: chosen at will, */
+static int   PortQuickDraftSet;         /* the preset by default) */
+int rb_version(void);                   /* runtime/rollback.c */
+
+static void PortQuickRules(char *t, int n, char *tag, int tn)
+{
+    if (!PortQuickDraftSet) {
+        rules_default(&PortQuickDraft);
+        PortQuickDraftSet = 1;
+    }
+    rules_encode(&PortQuickDraft, t, n);
+    snprintf(tag, (size_t)tn, "n%d", rb_version());
+}
+
+static void PortQuickDraftDone(const online_rules *r)
+{
+    PortQuickDraft = *r;
+    PortQuickDraftSet = 1;
+}
+
+/* 1 while QUICK MATCH's rules are the preset (rules_default) */
+static int PortQuickIsPreset(void)
+{
+    online_rules d;
+    char a[ONLINE_RULES_TEXT], b[ONLINE_RULES_TEXT], tag[16];
+
+    rules_default(&d);
+    rules_encode(&d, a, sizeof a);
+    PortQuickRules(b, sizeof b, tag, sizeof tag);
+    return strcmp(a, b) == 0;
+}
+
+static void PortQuickFind(void)
+{
+    char t[ONLINE_RULES_TEXT], tag[16];
+
+    PortQuickRules(t, sizeof t, tag, sizeof tag);
+    mplobby_search_quick(t, tag);
+    PortQuick = QM_SEARCH;
+}
+
+static void PortQuickStart(void)
+{
+    if (PortQuick != QM_IDLE || mplobby_state() != MPLOBBY_NONE || mpeos_state() != MPEOS_READY)
+        return;
+    PortLobbyReady = 0;
+    PortLobbyMe();
+    PortQuickSince = PortOnlineT;
+    PortQuickTries = 0;
+    printf("online: quick match: looking\n");
+    PortQuickFind();
+}
+
+static void PortQuickCancel(void)
+{
+    if (PortQuick == QM_IDLE)
+        return;
+    PortQuick = QM_IDLE;
+    PortQuickTo[0] = 0;
+    if (mplobby_state() != MPLOBBY_NONE)
+        mplobby_leave();
+    printf("online: quick match: cancelled\n");
+}
+
+/* the first quick lobby with a free place, NULL none; `below` (not NULL):
+ * only one with a single player whose id sorts before it */
+static const struct mplobby_info *PortQuickPick(int n, const char *below)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const struct mplobby_info *r = &PortLobbyRes[i];
+        if (!r->quick || r->members >= r->max_members)
+            continue;
+        if (below && (r->members != 1 || strcmp(r->id, below) >= 0))
+            continue;
+        return r;
+    }
+    return NULL;
+}
+
+static void PortQuickTick(void)
+{
+    int st = mplobby_state(), n;
+    const struct mplobby_info *r;
+
+    if (PortQuick == QM_IDLE) {
+        /* matched, and the opponent left: back to QUICK MATCH */
+        const struct mplobby_info *in = mplobby_info();
+        if (st != MPLOBBY_IN)
+            PortQuickMatched = 0;
+        else if (PortQuickMatched && in && in->quick && in->members < 2) {
+            PortQuickMatched = 0;
+            mplobby_leave();
+            PortOnlineSection = OS_QUICK;
+            PortLobbySay(PortFrTx("TU RIVAL SE FUE", "YOUR OPPONENT LEFT"));
+            printf("online: quick match: the opponent left\n");
+        }
+        return;
+    }
+    if (mpeos_state() != MPEOS_READY) {
+        PortQuickCancel();
+        PortLobbySay(PortFrTx("SIN CONEXI\xc3\x93N A INTERNET", "NOT CONNECTED TO THE INTERNET"));
+        return;
+    }
+    switch (PortQuick) {
+    case QM_SEARCH:
+        n = mplobby_results(PortLobbyRes, MPLOBBY_MAX_RESULTS);
+        if (n < 0)
+            break;                      /* still searching */
+        PortLobbyResN = -1;             /* LOBBIES' list is not this one */
+        r = PortQuickPick(n, NULL);
+        if (r && PortQuickTries < 3) {
+            printf("online: quick match: joining %s's\n", r->host);
+            PortQuick = mplobby_join(r->id) ? QM_JOIN : QM_IDLE;
+        } else {
+            char t[ONLINE_RULES_TEXT], tag[16];
+            lq_opts o;
+            PortQuickRules(t, sizeof t, tag, sizeof tag);
+            lq_opts_default(&o);
+            o.autostart = 1;            /* the fight called by itself */
+            o.stage = LQ_STAGE_RANDOM;
+            o.line = LQ_LINE_LEADER;
+            o.cede = 0;
+            {
+                char ot[LQ_OPTS_TEXT];
+                lq_opts_encode(&o, ot, sizeof ot);
+                mplobby_set_room(ot);
+            }
+            mplobby_set_quick(tag);
+            printf("online: quick match: none open, waiting in a new one\n");
+            PortQuick = mplobby_create("QUICK MATCH", t, 1, 2) ? QM_WAIT : QM_IDLE;
+            PortQuickNext = PortOnlineT + 4.0f;
+        }
+        if (PortQuick == QM_IDLE)
+            PortLobbySay(PortFrTx("NO SE PUDO, PRUEBA OTRA VEZ", "IT FAILED, TRY AGAIN"));
+        break;
+    case QM_JOIN:
+        if (st == MPLOBBY_NONE) {       /* full or gone: look again */
+            PortQuickTries++;
+            PortQuickFind();
+        }
+        break;
+    case QM_WAIT:
+        if (st == MPLOBBY_NONE) {
+            PortQuick = QM_IDLE;
+            PortLobbySay(PortFrTx("NO SE PUDO, PRUEBA OTRA VEZ", "IT FAILED, TRY AGAIN"));
+            break;
+        }
+        if (st != MPLOBBY_IN)
+            break;
+        {
+            const struct mplobby_info *in = mplobby_info();
+            if (!in || in->members >= 2 || !mplobby_am_owner())
+                break;                  /* found: below */
+            if (PortOnlineT >= PortQuickNext) {
+                char t[ONLINE_RULES_TEXT], tag[16];
+                PortQuickRules(t, sizeof t, tag, sizeof tag);
+                mplobby_search_quick(t, tag);
+                PortQuickNext = PortOnlineT + 4.0f;
+            }
+            n = mplobby_results(PortLobbyRes, MPLOBBY_MAX_RESULTS);
+            if (n > 0 && (r = PortQuickPick(n, in->id)) != NULL) {
+                /* another waits too, made at the same moment: theirs */
+                snprintf(PortQuickTo, sizeof PortQuickTo, "%s", r->id);
+                printf("online: quick match: another waits, going to %s's\n", r->host);
+                mplobby_leave();
+                PortQuick = QM_SWITCH;
+            }
+        }
+        break;
+    case QM_SWITCH:
+        if (st == MPLOBBY_NONE) {
+            PortQuick = mplobby_join(PortQuickTo) ? QM_JOIN : QM_IDLE;
+            PortQuickTo[0] = 0;
+        }
+        break;
+    }
+    if ((PortQuick == QM_JOIN || PortQuick == QM_WAIT) && st == MPLOBBY_IN) {
+        const struct mplobby_info *in = mplobby_info();
+        if (in && in->members >= 2) {
+            PortQuick = QM_IDLE;        /* the room's page from here */
+            PortQuickMatched = 1;
+            PortLobbyReady = 1;
+            mplobby_set_ready(1);
+            PortLobbyMe();
+            PortLobbySay(PortFrTx("\xc2\xa1RIVAL ENCONTRADO!", "OPPONENT FOUND!"));
+            printf("online: quick match: found, %d in the lobby\n", in->members);
+        }
+    }
+}
+
+/* the room's page waits while QUICK MATCH is still looking (alone in its
+ * lobby) */
+static int PortQuickBusy(void)
+{
+    return PortQuick != QM_IDLE;
+}
+
 /* Every frame of the ONLINE screen, whatever the section: the lobby's rules
  * as the online block, its end told, this player's banner kept. */
 static void PortLobbyTick(void)
@@ -16254,6 +16476,18 @@ static void PortLobbyTick(void)
                 PortLobbySay(PortFrTx("ENTRANDO A LA SALA DESDE DISCORD...", "JOINING THE LOBBY FROM DISCORD..."));
         }
     }
+    {
+        /* a test aid: UMK3_QUICK_TEST=1 presses FIND OPPONENT once (two
+         * games on one PC, as UMK3_LOBBY_TEST's) */
+        static int pressed;
+        if (!pressed && getenv("UMK3_QUICK_TEST") && mpeos_state() == MPEOS_READY
+            && st == MPLOBBY_NONE && !isMPConnected()) {
+            pressed = 1;
+            PortOnlineSection = OS_QUICK;
+            PortQuickStart();
+        }
+    }
+    PortQuickTick();                    /* QUICK MATCH, looking or waiting */
     if (st == MPLOBBY_IN)
         PortRoomTick();                 /* the line, the fights' ends */
     else if (PortLobbyWasState == MPLOBBY_IN)
@@ -16641,6 +16875,7 @@ static void PortLobbyBrowser(float cx, float cw, float a)
         if (PortLobbyMyKey[0] && !PortLobbyIsKey(PortLobbyMyKey))
             PortLobbySay(PortFrTx("CLAVE CORTA: SE USA UNA AL AZAR", "KEY TOO SHORT: ONE IS MADE UP"));
         mplobby_set_key(PortLobbyMyKey);
+        mplobby_set_room("");           /* the default room, not QUICK MATCH's */
         if (!mplobby_create(PortLobbyName[0] ? PortLobbyName : "LOBBY", t, PortLobbyPriv, PortLobbyMax))
             PortLobbySay(PortFrTx("NO SE PUDO CREAR LA SALA", "THE LOBBY COULD NOT BE MADE"));
     }
@@ -17493,6 +17728,81 @@ static void PortOnlineLobbies(float cx, float cw, float a)
         PortLobbyBrowser(cx, cw, a);
 }
 
+/* QUICK MATCH's page: FIND OPPONENT, or the search with its clock and
+ * CANCEL; the right panel how it works */
+static void PortOnlineQuick(float cx, float cw, float a)
+{
+    float lw = cw * 0.60f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f;
+    int on = mpeos_state() == MPEOS_READY, st = mplobby_state();
+    char line[96], l1[96], l2[96];
+
+    OnPanel(cx, 64.0f, lw, 212.0f, a, 1);
+    OnHeading(PortFrTx("PARTIDA R\xc3\x81PIDA", "QUICK MATCH"), -1, cx + 10.0f, 69.0f, lw - 20.0f, a);
+    if (PortQuick != QM_IDLE) {
+        int s = (int)(PortOnlineT - PortQuickSince);
+        const char *what = PortQuick == QM_WAIT
+            ? PortFrTx("ESPERANDO UN RIVAL...", "WAITING FOR AN OPPONENT...")
+            : PortQuick == QM_JOIN || PortQuick == QM_SWITCH
+            ? PortFrTx("ENTRANDO A LA PARTIDA...", "JOINING THE MATCH...")
+            : PortFrTx("BUSCANDO RIVAL...", "LOOKING FOR AN OPPONENT...");
+        OnStatus(what, OnGold, cx + lw * 0.5f - 72.0f, 120.0f, 220.0f, a, 1);
+        snprintf(line, sizeof line, "%d:%02d", s / 60, s % 60);
+        OnText(line, cx + lw * 0.5f, 146.0f, 1, 0.80f, 0.0f, OnWhite, a);
+        OnText(PortFrTx("LA PELEA EMPIEZA SOLA AL LLEGAR EL RIVAL",
+                        "THE FIGHT STARTS BY ITSELF WHEN THEY ARRIVE"),
+               cx + lw * 0.5f, 186.0f, 1, 0.36f, lw - 24.0f, OnDim, a);
+        if (OnButton(OB_QCANCEL, PortFrTx("CANCELAR", "CANCEL"), cx + lw * 0.5f - 80.0f, 238.0f, 160.0f,
+                     26.0f, BT_NORMAL, a))
+            PortQuickCancel();
+    } else {
+        PortOnlineEmpty(on ? PortFrTx("UN RIVAL CON TU MISMA VERSI\xc3\x93N", "AN OPPONENT ON YOUR VERSION")
+                           : PortFrTx("SIN CONEXI\xc3\x93N A INTERNET", "NOT CONNECTED TO THE INTERNET"),
+                        on ? PortFrTx("CON TUS MISMAS REGLAS, ESCENARIO AL AZAR",
+                                      "WITH YOUR SAME RULES, A RANDOM STAGE")
+                           : PortFrTx("ACTIVA EL JUEGO EN L\xc3\x8dNEA EN AJUSTES",
+                                      "TURN ON ONLINE PLAY IN SETTINGS"),
+                        cx, 150.0f, lw, a);
+        if (OnButton(OB_QFIND, PortFrTx("BUSCAR RIVAL", "FIND OPPONENT"), cx + lw * 0.5f - 80.0f, 238.0f,
+                     160.0f, 26.0f, on && st == MPLOBBY_NONE ? BT_MAIN : BT_OFF, a))
+            PortQuickStart();
+    }
+
+    OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
+    OnHeading(PortFrTx("C\xc3\x93MO FUNCIONA", "HOW IT WORKS"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
+    OnText(PortFrTx("1. BUSCA UNA PARTIDA ABIERTA", "1. FINDS AN OPEN MATCH"), rx + 12.0f, 96.0f, 0, 0.40f,
+           rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("2. SI NO HAY, ABRE UNA Y ESPERA", "2. NONE: OPENS ONE AND WAITS"), rx + 12.0f, 112.0f, 0,
+           0.40f, rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("3. PELEA EN 5 SEGUNDOS", "3. FIGHT IN 5 SECONDS"), rx + 12.0f, 128.0f, 0, 0.40f,
+           rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("DESPU\xc3\x89S: LISTO PARA LA REVANCHA", "AFTER: READY FOR A REMATCH"), rx + 12.0f,
+           144.0f, 0, 0.40f, rw - 24.0f, OnDim, a);
+    OnRule(rx + 12.0f, 160.0f, rw - 24.0f, a);
+    {
+        int preset = PortQuickIsPreset(), idle = PortQuick == QM_IDLE && st == MPLOBBY_NONE;
+        char t[ONLINE_RULES_TEXT], tag[16];
+        snprintf(line, sizeof line, "%s%s", PortFrTx("REGLAS", "RULES"),
+                 preset ? PortFrTx(" (POR DEFECTO)", " (DEFAULT)") : PortFrTx(" (TUYAS)", " (YOURS)"));
+        OnText(line, rx + 12.0f, 166.0f, 0, 0.40f, rw - 24.0f, OnPale, a);
+        PortQuickRules(t, sizeof t, tag, sizeof tag);
+        PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
+        OnText(l1, rx + 12.0f, 179.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
+        OnText(l2, rx + 12.0f, 189.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
+        OnText(PortFrTx("SOLO TE EMPAREJA CON QUIEN USE LAS MISMAS",
+                        "ONLY MATCHES PLAYERS WITH THE SAME ONES"),
+               rx + 12.0f, 200.0f, 0, 0.30f, rw - 24.0f, OnDim, a);
+        /* the rules window (debug_menu.c), and back to the preset */
+        if (OnButton(OB_QRULES, PortFrTx("EDITAR REGLAS", "EDIT RULES"), rx + 10.0f, 216.0f,
+                     rw * 0.58f - 12.0f, 20.0f, idle ? BT_NORMAL : BT_OFF, a))
+            lobby_rules_open(&PortQuickDraft, PortQuickDraftDone);
+        if (OnButton(OB_QDEFAULT, PortFrTx("POR DEFECTO", "DEFAULT"), rx + rw * 0.58f + 2.0f, 216.0f,
+                     rw * 0.42f - 12.0f, 20.0f, idle && !preset ? BT_NORMAL : BT_OFF, a)) {
+            rules_default(&PortQuickDraft);
+            PortLobbySay(PortFrTx("REGLAS POR DEFECTO", "DEFAULT RULES"));
+        }
+    }
+}
+
 static void PortOnlineLater(int section, float cx, float cw, float a)
 {
     const struct profile *me = prof_get();
@@ -17746,7 +18056,7 @@ void FE_Task_Online(void)
         cw = 640.0f;
     cx = (vw - cw) * 0.5f;
     tw = cw / (float)OS_N;
-    in_room = mplobby_state() == MPLOBBY_IN;
+    in_room = mplobby_state() == MPLOBBY_IN && !PortQuickBusy();
     if (in_room) {
         /* a lobby's room: a page of its own over the whole screen (Mary) */
         PortOnlineSection = OS_LOBBIES;
@@ -17839,6 +18149,7 @@ void FE_Task_Online(void)
     case OS_HOME:    PortOnlineHome(cx, cw, a, searching, nfr, nin); break;
     case OS_PROFILE: PortOnlineProfile(cx, cw, a, searching, nin, fin); break;
     case OS_LOBBIES: PortOnlineLobbies(cx, cw, a); break;
+    case OS_QUICK:   PortOnlineQuick(cx, cw, a); break;
     default:         PortOnlineLater(PortOnlineSection, cx, cw, a); break;
     }
 room_drawn:
