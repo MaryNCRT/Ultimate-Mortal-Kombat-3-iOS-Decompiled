@@ -24,7 +24,7 @@ without getting tired. A person reading a fifth screen of Thumb does not.
 
 ## The measurement that settles it
 
-`TOOLS/armrecomp/recomp.py` translates ARM to C one instruction per
+`tools/decomp/armrecomp/recomp.py` translates ARM to C one instruction per
 statement and **reports anything it cannot translate** rather than
 emitting something plausible. Run over the files that matter:
 
@@ -172,10 +172,10 @@ does needs an address next to it, and the address needs reading.**
 
 ## Update 2026-10-01: the behavioural layer
 
-Candidate C (the static fact diff) is built (`tools/factdiff.py`) and every
+Candidate C (the static fact diff) is built (`tools/decomp/factdiff.py`) and every
 logic file passes it, with the exceptions listed in
 `tools/factdiff_waivers.txt`. It does not see returned constants, so a second
-layer exists: `tools/difftest/` (see docs/PROGRESS.md for usage and results).
+layer exists: `tools/decomp/difftest/` (see docs/PROGRESS.md for usage and results).
 
 Known limits of the harness, each one a source of false positives:
 
@@ -205,5 +205,5 @@ resolved into a switch (36 sites in `other`, `moves`, `playback`), and the
 family passes. A failure that clusters on one helper is worth reading in the
 oracle before it is filed as a harness limit.
 
-`tools/cd.py fn ...` prints the compact disassembly used to transcribe state
+`tools/decomp/cd.py fn ...` prints the compact disassembly used to transcribe state
 machines (`--raw` for the unfolded listing).

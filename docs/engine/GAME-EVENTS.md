@@ -12,7 +12,7 @@ how the game *looks* changes `AddNewGameEvents`; a port that wants to change how
 it *plays* does not touch it.
 
 `AddNewGameEvents` is decompiled, in
-[Blood.c](../decomp/gamecode/Blood.c). Landing it took that file to **8/8 — the
+[Blood.c](../../src/decomp/gamecode/Blood.c). Landing it took that file to **8/8 — the
 first complete file in `gamecode`**.
 
 There are two unrelated event queues in `Blood.cpp`. `GameEvents` (stride 0x64)

@@ -31,13 +31,13 @@ one-word fixes, not missing assets.
 *and* truncated "DIFFUSE", in a texture slot, and it shipped.
 
 `NOTEXTURE` is excluded from the list — it is referenced 1,568 times and is the
-engine's intentional placeholder. It has [its own defect](../../issues/7): the
+engine's intentional placeholder. It has [its own defect](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/7): the
 fallback path builds a malformed filename, so the placeholder itself never
 loads.
 
 ### What it looks like
 
-![Sindel's morph target, shipped versus fixed](img/bug-sindel-texture.png)
+![Sindel's morph target, shipped versus fixed](../img/bug-sindel-texture.png)
 
 <sub>Left: `sindel`, the base mesh, correct. Centre: `sindel001`, a morph target
 of the same body, **as the game ships it** — untextured. Right: the same mesh
@@ -66,7 +66,7 @@ matching at runtime, and the table is short — the nine rows above.
 near-identical takes rather than a duplicated buffer.
 
 This project could not previously say which count was authoritative. The
-[`.events` frame indices settle it](EVENTS-FORMAT.md): her highest event index
+[`.events` frame indices settle it](../formats/EVENTS-FORMAT.md): her highest event index
 is 416, which is 98.6% of the declared 422 — exactly where every other
 character's sits — and only 49.3% of 844, which would make her the sole outlier
 in the corpus.
@@ -164,7 +164,7 @@ and check it against every name the data provides. `.events` track names came
 out clean — **1,547 references, all resolving** — which is what makes the
 texture failures stand out as real rather than as a parser artefact.
 
-Reproduce with the checks in [`tools/`](../tools); the texture scan is a short
+Reproduce with the checks in [`tools/`](../../tools); the texture scan is a short
 walk over every `.meshset`'s texture field against the file listing.
 
 

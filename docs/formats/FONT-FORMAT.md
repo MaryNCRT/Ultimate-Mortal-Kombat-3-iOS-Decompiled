@@ -1,7 +1,7 @@
 # The font metrics format
 
 Recovered from `limeCreateFONT` (armv6 `0x000af83c`) in the **armv6 slice**.
-C in [`decomp/lime/limeFont.c`](../decomp/lime/limeFont.c).
+C in [`decomp/lime/limeFont.c`](../../src/decomp/lime/limeFont.c).
 
 A font is **two texture atlases and one metrics file**. The atlases are ordinary
 textures loaded through `limeLoadTexture` with mode 2; everything structural

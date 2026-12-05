@@ -80,7 +80,7 @@ sequence terminated by `0`.
 | `sw_hi_punch` | 2 |
 
 Note this is a **different table** from the one behind
-[issue #5](../../issues/5). That one is the in-game *moves list display*, whose
+[issue #5](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/5). That one is the in-game *moves list display*, whose
 printed values span 0–22. This is the *secret move* table, and its alphabet is
 ten symbols. Both are worth having; they are not the same data.
 
@@ -109,7 +109,7 @@ a source that is neither guesswork nor a leak.
 **These files ship inside the IPA.** They are app-bundle content in a copy the
 user legally owns, exactly like `.meshset` or `.pvr`. They are not leaked
 material, and reading them carries none of the contamination problem that
-[leaked retail source does](METHODOLOGY.md).
+[leaked retail source does](../METHODOLOGY.md).
 
 But they *are* source form, so the distinction the project already draws applies
 with full force:

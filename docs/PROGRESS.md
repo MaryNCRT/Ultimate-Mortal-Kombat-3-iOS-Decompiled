@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-11-26 (release 0.7.1 beta: the light steady as a fight starts -- the stage light measured once, DLSS 5 faded in after a cut; soft bloom; RTX glow capped; tessellated displacement in, off. Before that, release 0.7.0 beta: RTX -- ray-traced shadows, occlusion, a light bounce, planar reflections, lamp spots, light glow, parallax relief; DLSS 5 built in with the interface kept out, NEURAL RENDERING, presets and SCALING; the frame pacing's stutter; the training column's left/right; PHOTO MODE presets, height and depth order; the Waterfront's water seam) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-04 (release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository made fully open source -- the Epic Online Services SDK and stray pipeline caches taken out of the tree, THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -52,8 +52,13 @@ around the decompiled game:
 - **Sound:** a Win32 mixer and an SDL one, MP3 music, the game's 497 WAVs.
 - **Input:** keyboard and pads, remappable for fights and menus; LOW
   LATENCY (one frame at most between a tick and the screen).
-- **Online:** LAN and internet through Epic Online Services, rollback
-  netcode, input delay from the ping.
+- **Online** (finished for now; on hiatus since 0.7.6): LAN and internet
+  through Epic Online Services, rollback netcode with an input delay from
+  the ping, spectators, LOBBIES, QUICK MATCH, PARTY, KING OF THE HILL,
+  profiles and records ([ONLINE.md](ONLINE.md)). Checked with two and three
+  copies on one PC; not yet between two machines.
+- **Modes added:** TAG TEAM and SIMUL (experimental since 0.7.2, online
+  since 0.7.5), STAGE SELECT, the training display, duels against the CPU.
 - **Replays:** every local fight recorded and played back with a player.
 - **Smoothing:** SMOOTH ANIMATIONS and SMOOTH MODELS (Blender's code,
   `src/thirdparty/blender`, which makes the project GPL).
@@ -107,7 +112,8 @@ Closed problems are in the detailed log and the CHANGELOG, not here.
 | A seam on THE STREET (Mary, 2026-11-26) | not seen in the current captures; may have been the parallax stripes fixed in 0.7.0; waits for Mary |
 | Real displacement (tessellation) of the stages (Mary's spec, 2026-11-26) | **parked by decision with Mary** after steps 1-2 (pipeline, displacement in the domain shader): in a side-view fighting game it shows only at the floor's front edge, parallax gives nearly all of the look, and it costs ~2 ms of GPU. Kept off by default, `tess=1` (with `rt=1`) to experiment; adaptive LOD, recomputed normals and displaced shadows not done |
 | PHOTO MODE's presets, HEIGHT and depth order (0.7.0) | built, not yet played by Mary |
-| TAG TEAM (unreleased) | built and checked in scripted fights; not yet played by Mary; online tag between two machines not tried; the CPU's tag not reached in a test; the exit flip leaves through the top of the screen |
+| TAG TEAM and SIMUL (experimental) | released in 0.7.2, online in 0.7.5; Mary played TAG TEAM's first fights, SIMUL only in scripted fights; not tried between two machines; SIMUL's camera does not zoom out for four |
+| The redesigned ONLINE screen and KING OF THE HILL (0.7.6) | checked with screenshots of every section and three copies on one PC; not yet played by Mary |
 
 ### Where to look next
 
@@ -115,16 +121,49 @@ The [HANDOFF](HANDOFF.md) lists how to build, test, verify and release.
 New work comes from Mary's reports (GitHub issues and her logs); each is
 traced to the binary's own mechanism before anything is changed.
 
-**Graphics overhaul (asked 2026-11-22):** phase 1, the audit and the
-architecture, is in [research/GRAPHICS-OVERHAUL.md](research/GRAPHICS-OVERHAUL.md).
-Phase 2 (GRAPHICS QUALITY) is built; RTX (phase 3) and DLSS 5 are in 0.7.0,
-done in-house so that no NVIDIA SDK is linked into the GPL game. Next
-asked by Mary: real displacement with tessellation, then a review of every
-stage with RTX on.
+**The roadmap** is [GOALS.md](GOALS.md). The planned features, in the order
+patrons vote for: fully restored Noob Saibot, Rain, Shao Kahn and Motaro
+plus Raiden (his model is in the game); more game modes; MK Trilogy
+characters with their own models; new stages. New platforms: Android, macOS
+and Nintendo Switch. Online is on hiatus; the two-machine test and KING OF
+THE HILL on one PC wait for after it.
+
+**Open source:** everything in the tree is GPL-2.0-or-later
+([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The EOS SDK, `eos.ini`,
+NVIDIA's DLLs and the account server stay out of it.
 ---
 
 
 ## Detailed log (newest first)
+
+### 2026-12-04 -- The repository made fully open source; the docs brought up to date
+
+No game logic touched (one comment in FrontEnd.c now points at docs/ONLINE.md).
+
+- **Out of the tree:** `tools/eos/` (the Epic Online Services SDK: headers,
+  the two libraries, Epic's notices), which is Epic's and not open source.
+  The build already found it outside the repository (`UMK3_EOS_DIR`, or
+  `tools/eos` / `TOOLS/eos` above it); `make_release.py`'s `eos_dir` now
+  walks up the folders as `compile.js` does, so the project machine's
+  `D:\MK3 PROJECT\TOOLS\eos` is found with nothing set. Without the SDK
+  the game builds and plays online on the local network only. Also out:
+  `umk3-pipelines-{vk,d3d12}.{bin,txt}` at the root, pipeline caches the
+  renderers write at run time, committed by mistake in 0.2.0. Both are in
+  `.gitignore` now.
+- **New:** `THIRD-PARTY-NOTICES.md` (every third-party component and its
+  licence, and what is kept out), `docs/HOW-IT-WAS-MADE.md` (the whole path
+  from the binary to 0.7.6), `docs/ONLINE.md` (how online play works).
+- **Replaced:** `docs/GOALS.md` (was 0.1.9's) is the roadmap, with the
+  planned features and Android, macOS and Nintendo Switch;
+  `launcher/LEEME.txt` (0.1.9, Spanish) is `launcher/README.txt` (English,
+  current), shipped by both packagers; `launcher/app/README.md` described
+  the old Win32 launcher.
+- **Removed:** `docs/research/ONLINE-MENU-AUDIT.md`, the audit of the
+  ONLINE screen that 0.4.0 replaced. `ONLINE-PHASE-PLAN.md` stays as the
+  design record the code's comments cite, marked as built.
+- **Corrected:** ARCHITECTURE.md (what replaced the iOS layer, the port's
+  layout, broken links), PROGRESS's current state (was 0.7.1's), HANDOFF's
+  open work, the status lines of the AO and contact-shadow studies.
 
 ### 2026-12-04 -- Patreon: MaryNCRT Projects linked to GitHub
 

@@ -29,7 +29,7 @@ Original build path, recovered from the binary:
 
 This binary does **not** mark Thumb functions using bit 0 of the symbol value, which is the usual convention. It uses the **`N_ARM_THUMB_DEF` flag (`0x0008`) in `n_desc`**.
 
-Get this wrong and every disassembly comes out as garbage, with no obvious indication why. `tools/macho.py` handles it.
+Get this wrong and every disassembly comes out as garbage, with no obvious indication why. `tools/build/macho.py` and `tools/decomp/macho.py` handle it.
 
 ---
 
@@ -69,20 +69,18 @@ Platform-independent. This is what gets decompiled first, because it is the smal
 
 ### `lime/iphone` — the platform layer (229 functions)
 
-**This is not reverse engineered — it is replaced.** These functions talk to iOS, and the port talks to Windows and Linux instead. New code, written from scratch.
+**This is not reverse engineered — it is replaced.** These functions talk to iOS; the port's own code in `src/runtime/` talks to Windows and Linux instead, written from scratch and marked `Port, not in the binary`.
 
-| iOS | PC replacement |
+| iOS | What replaced it in the port |
 |---|---|
-| `EAGLView.m`, `UMK3AppDelegate.m` | SDL2 or GLFW: window, main loop, events |
-| `ES1Renderer.m` (GL ES 1.1, fixed pipeline) | OpenGL 3.3 core with shaders emulating fixed function |
-| `ES2Renderer.m` (GL ES 2.0) | **the better starting point** — already programmable, maps almost 1:1 |
-| `Texture2D.m`, `PVRTexture.m` | decode PVRTC → RGBA offline, as a build step |
-| `Finch/` (OpenAL, 56 fn) | **Not ours to rewrite.** This is a vendored copy of [zoul/Finch](https://github.com/zoul/Finch), MIT-licensed — use upstream instead of reverse engineering it. See [LIME-ENGINE.md](LIME-ENGINE.md) |
-| `GBMusicTrack.m` (AudioToolbox) | dr_mp3 / stb_vorbis / miniaudio |
-| touch input (`joy.c`) | keyboard and gamepad mapped to the same button mask |
-| `limeLoadFile` | standard file I/O |
-
-Note on renderers: the game ships **both** an ES 1.1 and an ES 2.0 path. For a native port, start from **ES2Renderer** — GL ES 2.0 is already shader-based, so translating to OpenGL 3.3 core is close to mechanical, whereas the ES 1.1 fixed-function pipeline would have to be emulated wholesale.
+| `EAGLView.m`, `UMK3AppDelegate.m` | `platform/win32_gl.c` (Windows) and `platform/sdl_gl.c` (Linux, SDL2): window, events, the 60 Hz loop in `game_main.c` |
+| `ES1Renderer.m` (GL ES 1.1, fixed pipeline) | The game's fixed-function calls are kept. `render/rgl_front.c` sends them to OpenGL directly, or to `render/rgl_ff.c`, which rebuilds OpenGL 1.1's fixed function for the **Vulkan** (`rgl_vk.c`) and **Direct3D 12** (`rgl_d3d12.c`) back-ends |
+| `Texture2D.m`, `PVRTexture.m` | `lime/pvr.c` and `lime/png.c` decode PVRTC and PNG to RGBA when the game loads them |
+| `Finch/` (OpenAL, 56 fn) | `platform/win32_audio.c` and `platform/sdl_audio.c`: the port's own mixers for the game's 497 WAVs. Finch itself is a vendored copy of [zoul/Finch](https://github.com/zoul/Finch) (MIT); see [LIME-ENGINE.md](engine/LIME-ENGINE.md) |
+| `GBMusicTrack.m` (AudioToolbox) | MP3 music: Windows' own ACM codec (`win32_audio.c`), SDL2_mixer on Linux (`sdl_audio.c`) |
+| touch input (`joy.c`) | keyboard and pads mapped to the same button mask (`pad_nav.c`, SDL_GameControllerDB for pad layouts) |
+| `limeMPSession.m` (GameKit Bluetooth) | `mp_net.c` over UDP and `mp_eos.c` over Epic Online Services ([ONLINE.md](ONLINE.md)) |
+| `limeLoadFile` and saves | standard file I/O in `lime_platform.c` |
 
 ### `gamecode` — the game (2,463 functions)
 
@@ -145,18 +143,18 @@ There is also a hardcoded internal development IP: `10.253.13.208`.
 
 | Format | Status | Notes |
 |---|---|---|
-| `.meshset` | ✅ **solved and verified** | static geometry, three variants — see [MESHSET-FORMAT.md](MESHSET-FORMAT.md) |
+| `.meshset` | ✅ **solved and verified** | static geometry, three variants — see [MESHSET-FORMAT.md](formats/MESHSET-FORMAT.md) |
 | `.lighting` | ✅ documented | per-vertex lighting byte |
-| `.skin` | ✅ **solved and verified** | skinning weights, 29/29 files — see [SKIN-FORMAT.md](SKIN-FORMAT.md) |
+| `.skin` | ✅ **solved and verified** | skinning weights, 29/29 files — see [SKIN-FORMAT.md](formats/SKIN-FORMAT.md) |
 | `.bones` | ✅ **solved and verified** | skeleton hierarchy, **29/29** — two variants, 25 and 24 bytes per bone |
 | `.skinanim` | ✅ **solved and verified** | skeletal animation, **29/29** — two header layouts, 12 and 16 bytes |
-| `.scene` | ✅ **solved and verified** | 545/547 files; scene graph nodes + per-object tracks — see [SCENE-FORMAT.md](SCENE-FORMAT.md) |
-| `.events` | ✅ **solved and verified** | effect tracks, **545/545** — two variants — see [EVENTS-FORMAT.md](EVENTS-FORMAT.md) |
-| `frames.x`, `moves_data.x` | ✅ **plain text** | 6,831 frame names; 144 secret-move tables as C — see [X-TABLES.md](X-TABLES.md) |
-| `.pvr` | ✅ **measured** | 1,400 files, only PVRTC 2bpp and 4bpp, no mipmaps — see [PVR-FORMAT.md](PVR-FORMAT.md) |
-| `.png` | ✅ **decoded** | 221 files, 8-bit, colour types 6/2/3 — **183 exist only as PNG, including nearly every stage atlas** — see [PVR-FORMAT.md](PVR-FORMAT.md) |
+| `.scene` | ✅ **solved and verified** | 545/547 files; scene graph nodes + per-object tracks — see [SCENE-FORMAT.md](formats/SCENE-FORMAT.md) |
+| `.events` | ✅ **solved and verified** | effect tracks, **545/545** — two variants — see [EVENTS-FORMAT.md](formats/EVENTS-FORMAT.md) |
+| `frames.x`, `moves_data.x` | ✅ **plain text** | 6,831 frame names; 144 secret-move tables as C — see [X-TABLES.md](formats/X-TABLES.md) |
+| `.pvr` | ✅ **measured** | 1,400 files, only PVRTC 2bpp and 4bpp, no mipmaps — see [PVR-FORMAT.md](formats/PVR-FORMAT.md) |
+| `.png` | ✅ **decoded** | 221 files, 8-bit, colour types 6/2/3 — **183 exist only as PNG, including nearly every stage atlas** — see [PVR-FORMAT.md](formats/PVR-FORMAT.md) |
 
-**Every LIME asset format is now solved.** Geometry, skinning weights, skeleton, animation, effect tracks, textures and the scene graph all read correctly against the shipped data. What remains is `frames.x` and `moves_data.x` — and those are *game* data rather than engine data, with [issue #5](../../issues/5) offering a way to recover the move tables without decompiling anything at all.
+**Every LIME asset format is solved.** Geometry, skinning weights, skeleton, animation, effect tracks, textures and the scene graph all read correctly against the shipped data. The game's own data tables (moves, frames, finishers: 229 of them) are extracted from the player's binary at build time by `tools/build/`.
 
 ---
 
@@ -179,20 +177,30 @@ Useful entry points, with addresses in the armv7 slice:
 ## The port, in outline
 
 ```
-decomp/            C recovered from the binary, function by function -- the product
-├── lime/              the engine (LIME), 109 functions, all verified
-└── gamecode/          the game: menus, fight loop, HUD, events
+src/decomp/        C recovered from the binary, function by function (2,572)
+├── lime/              the engine (LIME), 109 functions
+└── gamecode/          the game: front end, HUD, sound, scenes, multiplayer packets
     └── logic/             the fight engine, 2,172 functions
-runtime/           the PC side, hand-written
-├── game_main.c        boot, the 60 Hz frame loop, test aids
-├── debug_menu.c       the in-game debug menu (F2)
-├── fight_runtime.c    the state the menus and the fight engine share (G, H, GrObj...)
+src/runtime/       the PC side, written for the port
+├── game_main.c        boot, the 60 Hz frame loop, test switches
+├── platform/          window, input, audio (Win32 and SDL2), pad database, bundled headers
+├── render/            OpenGL, Vulkan, Direct3D 12; rgl_ff.c (fixed function), rgl_post.c (bloom, tonemap), shaders
+├── lime/              readers for the asset formats (meshset, skin, scene, events, PVR, PNG)
 ├── lime_*.c, draw_gl.c   what was iOS: files, saves, touches, sound, textures, 2D
-├── gamecode_globals.c storage for every global (generated by tools/mkglobals.py)
-└── platform/          window, OpenGL, keyboard and gamepad, audio (Win32 and SDL2)
-launcher/          the Windows launcher and the player's build script
-tools/             analysis, table extraction (run at build time), difftest
-tests/             differential and format tests
+├── fight_runtime.c    the state the menus and the fight engine share
+├── gamecode_globals.c storage for every global (generated by tools/decomp/mkglobals.py)
+├── mp_net.c, mp_eos.c, rollback.c, online_*.c, lobby_queue.c   online play
+├── savestate.c        the game's heap and snapshots (save states, rollback)
+├── mods.c, palettes.c, skin_mats.c   mods, extra colours and outfits
+├── settings_menu.c, debug_menu.c, photo_mode.c, pad_nav.c   the port's own menus
+├── adaptive_music.c, gfx_preset.c, neural_mod.c, discord_presence.c   added features
+└── profiles.c         the player's profile
+src/thirdparty/blender/  Blender's weld and Catmull-Clark subdivision (SMOOTH MODELS)
+launcher/          the launcher (Electron + SvelteKit): build, settings, updater, MODS tools, release packaging
+tools/build/       extractors run at build time (.ipa, Mach-O, the 229 data tables)
+tools/decomp/      reverse-engineering tools (armrecomp, difftest, factdiff, disassembler)
+tools/neural/      builds ReShade and DLSS5 ReShade AIO for DLSS 5
+tests/             differential tests, format tests, unit tests
 ```
 
 How these fit together at run time is in [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md).

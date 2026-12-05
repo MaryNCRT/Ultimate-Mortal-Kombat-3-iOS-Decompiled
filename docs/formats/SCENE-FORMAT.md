@@ -4,7 +4,7 @@ The scene graph: which objects make up a stage or an effect, their animation
 tracks, and a trailing table. 547 files ship with the game.
 
 Derived from `LIME_LoadScene` (`0x0005f0ac`) in the armv7 slice.
-Parser and validator: [`tools/scene.py`](../tools/scene.py).
+Parser and validator: [`tools/scene.py`](../../tools/decomp/scene.py).
 
 **Status: solved.** `python tools/scene.py validate <res dir>` walks **545 of
 547 files** to their exact last byte — 7,254 objects, 1,664,493 track records,
@@ -149,8 +149,8 @@ Node 0 is `q = (-0.7071, 0, 0, 0.7071)`: a -90 degrees rotation about X, which i
 the Z-up to Y-up conversion the engine applies at the root.
 
 `GetMatrixFromPalette` indexes this array, and the index comes from
-`SCENENODEKEY+0x06` — from the KEY, not from the frame. See
-[RENDERSCENE-SIGNATURE.md](RENDERSCENE-SIGNATURE.md).
+`SCENENODEKEY+0x06` — from the KEY, not from the frame (the decompiled
+`src/decomp/lime/RenderScene.c` shows it).
 
 ### The node keys are built at load, not read
 
@@ -220,4 +220,4 @@ count is removed.
 
 So the `.scene` failure is not a parser bug either. Their scene files are
 stubs — ROBO1's is the 8-byte header alone. See
-[PROGRESS.md](PROGRESS.md#robo1-and-robo2-one-export-variant-not-four-parser-bugs).
+[PROGRESS.md](../PROGRESS.md#robo1-and-robo2-one-export-variant-not-four-parser-bugs).

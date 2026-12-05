@@ -6,10 +6,9 @@ and Direct3D 12. Normals come from the depth's derivatives; GTAO and
 OpenGL are still plan. The fighters enter the depth pass from their base
 meshes, not their smoothed ones, for speed.
 
-Research only. Nothing here is implemented yet; no game code was changed
-for it. Asked for by Mary on 2026-11-06, as a companion to
-`DYNAMIC-LIGHTING.md` (dynamic point and spot lights, being built on
-`claude/dynamic-lighting`) and `CONTACT-SHADOWS.md`.
+Written as a study before the work began; the status above is what was
+built from it. Asked for by Mary on 2026-11-06, as a companion to
+`DYNAMIC-LIGHTING.md` and `CONTACT-SHADOWS.md`.
 
 The reference studied in depth is a local copy of
 **shabaazxh/Real-Time-Ambient-Occlusion** (`WORK/Real-Time-Ambient-Occlusion-master`,

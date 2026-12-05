@@ -2,7 +2,7 @@
 
 A directory nobody in this project had opened. It holds **28 per-character frame
 name lists**, in plain text and in a fixed-size binary form, and it is the thing
-[issue #13](../../issues/13) was hunting: **the segmentation of the animation
+[issue #13](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/13) was hunting: **the segmentation of the animation
 stream.**
 
 ```
@@ -125,7 +125,7 @@ not yet decoded and is the obvious next thing to read here.
 `subzeroframes.txt.tmp` sits in the directory in the retail app. The binary
 never references a `.tmp` — there are zero occurrences of the string — so it is
 dead weight, not a dependency. Filed with the other
-[shipped-game defects](GAME-BUGS.md).
+[shipped-game defects](../engine/GAME-BUGS.md).
 
 ---
 
@@ -145,10 +145,10 @@ Kano's 362 frames resolve into **54 named clips**: `KNDUCK`, `KNDUCKHIKICK`,
 `KNFLIP`, `KNGETUP`, `KNHIKICK`, `KNHIPUNCH`, `KNJUMPFLIP`, `KNKNOCKDOWN`,
 `KNLASER` — the character's complete move breakdown, read out of the data.
 
-![Kano's high punch, frames 58-64](img/anim-punch-strip.png)
+![Kano's high punch, frames 58-64](../img/anim-punch-strip.png)
 
 <sub>`KNHIPUNCH1`…`KNHIPUNCH7`, rendered frame by frame: guard, wind-up, full
-extension, retraction, recovery, guard. ([animated](img/anim-kano-punch.gif))</sub>
+extension, retraction, recovery, guard. ([animated](../img/anim-kano-punch.gif))</sub>
 
 **This is the first moving output in the project's life**, and it is the proof
 the segmentation is real rather than inferred. A wrong clip boundary produces a

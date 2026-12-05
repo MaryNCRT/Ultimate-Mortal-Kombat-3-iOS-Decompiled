@@ -41,11 +41,11 @@ In other words, the hardest and slowest part of a normal decompilation project i
 
 The game ships as an `.ipa` file, which is just a ZIP archive. Inside is `UMK3.app/UMK3` — the executable. It is a **fat binary**: it contains two versions of the same program, one for armv6 (older iPhones) and one for armv7. We work with the **armv7 slice**.
 
-`tools/macho.py` reads this format and can pull out the slice, the symbol table, and the section layout.
+`tools/decomp/macho.py` reads this format and can pull out the slice, the symbol table, and the section layout.
 
 ### The symbol table
 
-`tools/stabs.py` reads the debugging table and reconstructs the original source tree. This is what produces the mapping "function X lived in file Y", which drives everything else — we work through the game one original source file at a time, in the order EA wrote them.
+`tools/decomp/stabs.py` reads the debugging table and reconstructs the original source tree. This is what produces the mapping "function X lived in file Y", which drives everything else — we work through the game one original source file at a time, in the order EA wrote them.
 
 ### Ghidra — the decompiler
 
@@ -98,7 +98,7 @@ If we had trusted it, we would have shipped a broken maths library and discovere
 
 So the project has a second, independent path from the same machine code:
 
-**`tools/armrecomp/recomp.py`** is a *static recompiler*. It converts each ARM instruction into one line of C that does exactly what that instruction does, keeping the processor's registers in a struct:
+**`tools/decomp/armrecomp/recomp.py`** is a *static recompiler*. It converts each ARM instruction into one line of C that does exactly what that instruction does, keeping the processor's registers in a struct:
 
 ```
 ARM:  add r4, r4, #0x20
@@ -128,7 +128,7 @@ Some tests go further and check mathematical properties instead of just comparin
 
 This matters most for the fight logic. That part of the game is a state machine built on tables of function pointers, and the static recompiler cannot follow those — it needs to know the jump target at translation time, and there it isn't known until runtime. For those functions, a running copy of the game is the only reference available.
 
-Getting version 1.2.59 to run took a 2-byte patch. That story is in [TOUCHHLE-PATCH.md](TOUCHHLE-PATCH.md) and is worth reading — it is a good illustration of how these problems actually get diagnosed.
+Getting version 1.2.59 to run took a 2-byte patch. That story is in [TOUCHHLE-PATCH.md](engine/TOUCHHLE-PATCH.md) and is worth reading — it is a good illustration of how these problems actually get diagnosed.
 
 ---
 
@@ -140,7 +140,7 @@ Getting version 1.2.59 to run took a 2-byte patch. That story is in [TOUCHHLE-PA
 |---|---|
 | **Your own copy of UMK3 iOS 1.2.59** | Legally obtained. Nothing here works without it, and we cannot provide it. |
 | Python 3.10+ | plus `pip install capstone` |
-| A C compiler | MinGW-w64 on Windows, gcc or clang on Linux |
+| A C compiler | the launcher's `zig cc`, or gcc / clang |
 | Ghidra 11+ | https://ghidra-sre.org/ |
 | Java 21+ | required by Ghidra |
 
@@ -148,20 +148,20 @@ Getting version 1.2.59 to run took a 2-byte patch. That story is in [TOUCHHLE-PA
 
 ```bash
 # Extract the armv7 slice from your copy
-python tools/macho.py path/to/UMK3 --thin armv7 --out UMK3.armv7
+python tools/decomp/macho.py path/to/UMK3 --thin armv7 --out UMK3.armv7
 
 # Rebuild EA's original source tree from the debug symbols
-python tools/stabs.py UMK3.armv7 --tree
+python tools/decomp/stabs.py UMK3.armv7 --tree
 
 # Look at a function's disassembly
-python tools/disasm.py UMK3.armv7 --func _CreatePerspectiveMatrix
+python tools/decomp/disasm.py UMK3.armv7 --func _CreatePerspectiveMatrix
 
 # Generate the oracle for a module
-python tools/armrecomp/recomp.py UMK3.armv7 --file Matrix.cpp --out recompiled --name matrix
+python tools/decomp/armrecomp/recomp.py UMK3.armv7 --file Matrix.cpp --out recompiled --name matrix
 
 # Build and run the differential test
-gcc -std=c11 -O1 -I runtime -I recompiled \
-    tests/test_matrix_diff.c decomp/lime/Matrix.c recompiled/matrix.c runtime/arm_runtime.c \
+gcc -std=c11 -O1 -I src/runtime -I recompiled \
+    tests/test_matrix_diff.c src/decomp/lime/Matrix.c recompiled/matrix.c src/runtime/arm_runtime.c \
     -o build/test_matrix_diff -lm
 ./build/test_matrix_diff
 ```
@@ -172,28 +172,32 @@ If that last command prints zero divergences, your setup is correct and you are 
 
 ## 5. Where you could actually help
 
-The decompilation is finished and the game runs: alpha 0.1.0 plays the menus,
-Arcade to the end and whole fights on Windows, in 3:2, 4:3, 16:9 or 21:9. What is left is fixing the
-places where the C and the binary still disagree, as players find them.
+The decompilation is finished and the game is playable from start to end on
+Windows and Linux (0.7.6 beta). The project is fully open source, and help is
+welcome in several places.
 
-Read [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md) next -- it explains how the
-game runs, where everything is, the method that fixed every bug so far, and the
-debug and test tools. Then pick a row from the README's *Known problems*:
+Read [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) and
+[HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md) first: they explain how the
+game runs, where everything is, the method that fixed every bug so far, and
+the debug and test tools. Then:
 
-**If you are new to this:** a visual bug -- a texture or icon in the wrong place.
-These are often a pair of swapped constants; the guide's section 4 walks
-through the method, and `tools/cd.py` shows you the original code.
+**If you are new to this:** a row from the README's *Known problems*, or a
+visual bug. These are often a pair of swapped constants; the guide's section
+4 walks through the method, and `tools/decomp/cd.py` shows you the original
+code.
 
-**If you know ARM assembly:** the behaviour bugs (a fighter moving when it
-should not, a death scene that does not draw). They need reading the fight
-engine's handlers against the disassembly.
+**If you know ARM assembly:** the behaviour bugs players report. They need
+the fight engine's handlers read against the disassembly.
 
-**If you like tooling:** the Linux/macOS launcher, or better coverage in
-`tools/difftest/`.
+**If you want to work on the port:** the [roadmap](GOALS.md): the restored
+characters, new modes and stages, and the ports to **Android, macOS and
+Nintendo Switch**, which build on the platform layer (`src/runtime/platform/`)
+and the renderers (`src/runtime/render/`).
 
-**If you want to work on the port itself:** widescreen, frame rate, and the
-game's ads in in-game windows are features the original never had (issues
-#22-#24).
+**If you like tooling:** better coverage in `tools/decomp/difftest/`, and
+the launcher's modding tools.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to send a change.
 
 ---
 

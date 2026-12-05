@@ -70,7 +70,7 @@ testing it.
 
 ## 3. What the tooling can and cannot do
 
-`tools/armrecomp/recomp.py` is faithful by construction and is the reference
+`tools/decomp/armrecomp/recomp.py` is faithful by construction and is the reference
 for behaviour. It does **not** handle:
 
 - `blx reg`, `bx reg` — indirect calls
@@ -81,7 +81,7 @@ Those need manual decompilation and verification by observation. The game runs
 in touchHLE with a two-byte patch (see `docs/TOUCHHLE-PATCH.md`), which is the
 behavioural reference for anything the recompiler cannot reach.
 
-`tools/decomp_driver.py` ranks functions by difficulty and drives Ghidra. Start
+`tools/decomp/decomp_driver.py` ranks functions by difficulty and drives Ghidra. Start
 with the easy ones — the types and conventions they establish make the hard
 ones legible.
 

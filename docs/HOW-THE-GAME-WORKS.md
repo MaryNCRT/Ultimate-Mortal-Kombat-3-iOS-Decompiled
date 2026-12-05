@@ -8,7 +8,7 @@ first ran. Written for the state of **alpha 0.0.5 (October 2026)**.
 If you are new to reverse engineering, read [GETTING-STARTED.md](GETTING-STARTED.md)
 first. For the rules of the project -- the binary is the only source of truth,
 nothing from the game is ever committed -- read [AGENTS.md](../AGENTS.md) and
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -222,7 +222,7 @@ same:
 1. **Reproduce it** and note exactly what is seen (a screenshot helps).
 2. **Find the code path.** Task and screen numbers from the log, the debug menu's
    info line (F3), and the function that draws or decides the thing.
-3. **Read the original.** `python tools/cd.py <Function>` prints the annotated
+3. **Read the original.** `python tools/decomp/cd.py <Function>` prints the annotated
    armv7 disassembly (pointer slots, literals and calls resolved). Compare it
    with the C line by line around the symptom. For pointer slots, compute
    `literal + pc` and look the address up in the symbol table.
@@ -251,7 +251,7 @@ When something looks wrong, check these first.
 
 ### 4.2 Globals and pointer slots
 
-The decompiled files only *declare* globals; `tools/mkglobals.py` generates
+The decompiled files only *declare* globals; `tools/decomp/mkglobals.py` generates
 `runtime/gamecode_globals.c` with storage for each, taking initial values from
 the binary. The binary reaches most globals through a **pointer slot** (a word
 holding the global's address). If the C declares `extern T *x` but the slot
@@ -259,7 +259,7 @@ points at a **table**, the generator makes an empty store -- declare it as an
 array (`extern T x[]`) and regenerate:
 
 ```
-UMK3_SYMBOLS="<symbols.txt>" python tools/mkglobals.py > runtime/gamecode_globals.c
+UMK3_SYMBOLS="<symbols.txt>" python tools/decomp/mkglobals.py > runtime/gamecode_globals.c
 ```
 
 Diff the result: only the globals you changed should move.
@@ -362,8 +362,8 @@ crashes on purpose to check it.
 
 ### 5.3 Differential tests
 
-For a function that computes rather than draws, `tools/difftest/` runs your C
-and the recompiled original (`tools/armrecomp/`) on thousands of inputs and
+For a function that computes rather than draws, `tools/decomp/difftest/` runs your C
+and the recompiled original (`tools/decomp/armrecomp/`) on thousands of inputs and
 reports any divergence. See [METHODOLOGY.md](METHODOLOGY.md) and
 [VERIFICATION.md](VERIFICATION.md).
 

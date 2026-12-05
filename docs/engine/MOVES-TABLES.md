@@ -164,7 +164,7 @@ only manual step left, and it is one image.
 
 ## What this replaces
 
-[Issue #5](../../issues/5) proposed capturing the tables by running the game
+[Issue #5](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/5) proposed capturing the tables by running the game
 under touchHLE, reading a `printf` that fires every frame on the Moves Info
 screen, and segmenting the output by periodicity.
 
@@ -218,4 +218,4 @@ The tables were in the binary the whole time.
 
 Answered since this file was written: the two id ranges (above), and how the
 tables are paged on screen — see `MovesList` in
-[GameCode.c](../decomp/gamecode/GameCode.c).
+[GameCode.c](../../src/decomp/gamecode/GameCode.c).

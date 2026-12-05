@@ -108,7 +108,7 @@ Dedicated scenes exist only where the transformation needs more than a mesh
 swap: `ANIMALITY_KABAL`, `ANIMALITY_SHEEVA`, `ANIMALITY_STRYKER`, plus
 `ANIMALITY_HAWK` and `ANIMALITY_HAWK_FADEIN` — Kabal's bird, with its own fade.
 
-See [SKIN-FORMAT.md §11](SKIN-FORMAT.md) for the morph-target mechanism.
+See [SKIN-FORMAT.md §11](../formats/SKIN-FORMAT.md) for the morph-target mechanism.
 
 ## What this leaves open
 

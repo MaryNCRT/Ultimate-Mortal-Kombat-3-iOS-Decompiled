@@ -37,7 +37,7 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
   binary's own mechanism (disassembly, the recompiled oracle, her logs)
   before any change. Several "bugs" were the original game's own rules
   (issue #114's kombo slide, for one), and the answer is then to say so.
-- **The word list.** `tools/check_banned_words.py` runs in CI; some words
+- **The word list.** `tools/decomp/check_banned_words.py` runs in CI; some words
   may not appear in tracked files (the tester is named Mary in the repo).
 - **Every session ends on `main`.** Commit, open a PR, let CI pass, merge.
   An open PR is not "updated". README, PROGRESS, HANDOFF and CHANGELOG
@@ -93,7 +93,7 @@ and answers the preload's calls over HTTP.
 | The whole tree compiles | `bash tools/decomp/check.sh` |
 | Launcher logic | `node --test test/*.js` and `node test/stageedit.test.mjs` in `launcher/app` |
 | Renderers | `tests/rgl_test.c` on OpenGL, Vulkan and Direct3D 12 before shipping render changes |
-| Words | `python3 tools/check_banned_words.py` |
+| Words | `python3 tools/decomp/check_banned_words.py` |
 | Online, two games on one PC | the host `UMK3_LOBBY_TEST=host` (with `UMK3_LOBBY_RULES`, `UMK3_LOBBY_ROOM`), the guest `UMK3_LOBBY_TEST=join` with `UMK3_EOS_NEW_DEVICE=1`, its own `UMK3_SAVE_DIR` and `UMK3_PROFILES=profiles_j.ini`; the online select screen's fighter and PLAY tapped by `UMK3_TAPS` (portrait 235,62, PLAY 240,303); scripted inputs `UMK3_KEYS`, an online side's input played by itself `UMK3_RB_MASH=<seed>` (with `UMK3_LOBBY_TEST` the online select screen picks and presses PLAY by itself); a bad line `UMK3_NET_LOSS` / `UMK3_NET_LAG` / `UMK3_NET_JITTER`. A desync: `UMK3_RB_SYNCTEST=1` (a frame run twice from one snapshot, the differing words named) and `UMK3_RB_DUMP=<frame>` (both games' memory at one frame, compared by name). Run test games with the sound off (`music_volume=0`, `sfx_volume=0` in umk3.ini). |
 | Pad layouts | `tests/pad_db_test.c` (pad_db.h against `src/runtime/platform/gamecontrollerdb.txt`) |
 | Linux compile, as the launcher does | `python3 tools/ci_compile_linux.py <cc> [args]` (zig works: `zig cc -target x86_64-linux-gnu`) |
@@ -113,11 +113,13 @@ A release is a GitHub pre-release `v<version>-beta` with two packages:
 4. Linux: `npx electron-builder --linux dir --x64`, then
    `python launcher/make_release_linux.py launcher/app/dist/linux-unpacked <out>.tar.gz`
    → `UMK3-PC-<version>-linux-x64.tar.gz`.
-   Both scripts refuse to finish without the Epic Online Services SDK
+   Both scripts refuse to finish without the Epic Online Services SDK and
+   `eos.ini`. The SDK is Epic's, not open source, and is not in the
+   repository: `UMK3_EOS_DIR`, or a `tools/eos` / `TOOLS/eos` folder in the
+   repository or above it (on the project machine `D:\MK3 PROJECT\TOOLS\eos`).
    Before the Windows package: `python tools/neural/stage_dlss5.py <work folder>`
    (needs git and the Visual Studio Build Tools; stages DLSS 5's ReShade and
    feeder into launcher/dlss5, which make_release.py requires).
-   (`tools/eos`) and `eos.ini`.
 5. `gh release create v<version> --prerelease --title ... --notes ...` with
    both files. The notes say what is new, what is known broken, and that
    Mary has not played it yet when she has not.
@@ -161,9 +163,11 @@ each entry says what is known and what is needed next (usually a log from
 Mary of the moment it happens). What follows is work in progress and the
 rules that go with it.
 
-- **Online, next**: a match between two machines with 0.5.4 (only two games
-  on one PC so far). QUICK MATCH (stage 5), PARTY (6) and spectators
-  (4c) are in; next stage 7, tests on two machines ([research/ONLINE-PHASE-PLAN.md](research/ONLINE-PHASE-PLAN.md)).
+- **Online is on hiatus since 0.7.6.** Everything is built
+  ([ONLINE.md](ONLINE.md); stage by stage in
+  [research/ONLINE-PHASE-PLAN.md](research/ONLINE-PHASE-PLAN.md)) and checked
+  with two or three copies on one PC. Left for after the hiatus: a match
+  between two machines (stage 7), KING OF THE HILL on one PC.
   Not tried yet: kick, promote, a rules change in a room, ROUND 5, a series'
   rematch. In a rollback fight anything one machine reads that the other
   does not (a touch, an overlay, a packet, a setting) must not change the
@@ -183,24 +187,27 @@ rules that go with it.
   textures (launcher).
 - **Discord Rich Presence** ([DISCORD-PRESENCE.md](DISCORD-PRESENCE.md)):
   joining a lobby from a friend's Join and Linux not tried.
-- **TAG TEAM** (2026-12-03, [research/TAG-TEAM.md](research/TAG-TEAM.md)):
-  built; waits for Mary's play and an online match. **SIMUL** (four
-  fighters at once, [research/SIMUL.md](research/SIMUL.md)) has phases 1
-  and 2 built on `claude/simul`; open are finishers on partners, more
-  human players and online. Background, from before SIMUL: the
-  engine is wired to two fighters (targets, bars, camera, rules), but TAG
-  TEAM's clones show that a third fighter can be drawn and animated (the
-  renderer's TAG TEAM fixes, gravity and x velocity for clones). The test
+- **TAG TEAM** ([research/TAG-TEAM.md](research/TAG-TEAM.md)) and **SIMUL**
+  ([research/SIMUL.md](research/SIMUL.md)): released in 0.7.2 as
+  experimental, online since 0.7.5. Mary has played TAG TEAM's first fights;
+  SIMUL only in scripted fights. Open: finishers on partners, SIMUL with a
+  human partner, the camera zooming out for four. The engine is wired to two
+  fighters (targets, bars, camera, rules); TAG TEAM's extra fighters are
+  drawn and animated through the renderer's TAG TEAM support. The test
   aids are `UMK3_TAG="p1b,p2b"` with `--fight`, `UMK3_TAG_SELECT=1` with
   `UMK3_SCREENS="150:character_select"`, and `UMK3_LOG_TAG=1` /
   `UMK3_LOG_RLP=1`.
-- **Mary's roadmap (2026-11-07)**: (1) the ONLINE menu's Deception /
-  Armageddon finish; (2) the launcher's renewal in UMK3 Xbox 360's identity;
-  (3) ONLINE infrastructure (lobbies done; matchmaking, quick match,
-  parties, friends' state); (4) new fight modes: Tag Team, Simul, King of
-  the Hill; (5) reusable online systems, stability tests and docs. Her rules
-  for the looks: every ONLINE section keeps its own UMK3 stage; the launcher
-  and the ONLINE menu complement each other.
+- **The roadmap** is [GOALS.md](GOALS.md): the planned features patrons vote
+  on (fully restored Noob Saibot, Rain, Shao Kahn, Motaro and Raiden; more
+  game modes; MK Trilogy characters with their own models; new stages) and
+  the new platforms (Android, macOS, Nintendo Switch). Mary's rule for the
+  looks: every ONLINE section keeps its own UMK3 stage; the launcher and the
+  ONLINE menu complement each other.
+- **Open source**: the whole tree is GPL-2.0-or-later
+  ([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). Nothing that is not
+  open source goes into it: the EOS SDK, `eos.ini`, NVIDIA's DLLs and the
+  account server stay out, and the game's data comes from the player's
+  `.ipa`.
 - **Accounts server**: Mary's private repository
   (MaryNCRT-Universal-Game-Services, `umk3-accounts/`, a Cloudflare Worker;
   she deploys it). Never put server code or secrets here. The launcher's
@@ -213,7 +220,8 @@ rules that go with it.
   places. A window behind another measures the machine, not the game.
 - **Lighting and research**: ENHANCED LIGHTING, point lights and AO are in;
   per-stage `lighting/<scene>.ini` files are tuned by Mary one by one.
-  Research only: contact shadows -- see `docs/research/`.
+  Contact shadows are in (GRAPHICS QUALITY); the studies are in
+  `docs/research/`.
 - **Dynamic stage music** (`src/runtime/adaptive_music.c`, umk3.ini
   `dynamic_music=`, stretches in `music.ini` beside the game,
   `docs/music.ini.example`): in 0.5.5, Mary saw it work; the stretches per

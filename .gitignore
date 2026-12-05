@@ -142,3 +142,17 @@ LABORATORIO MAME/
 # DLSS 5's shipped files (our ReShade build, DLSS5-Feeder), staged for a
 # release by tools/neural/stage_dlss5.py: binaries, never committed
 launcher/dlss5/
+
+# ---------------------------------------------------------------------------
+# Not open source: kept out of the repository
+# ---------------------------------------------------------------------------
+# Epic Online Services SDK (Epic's own licence). Download it from
+# https://dev.epicgames.com/portal and point UMK3_EOS_DIR at it, or put it in
+# TOOLS/eos above the repository. Without it the game plays online on the
+# local network only.
+tools/eos/
+TOOLS/eos/
+
+# Pipeline caches the Vulkan and Direct3D 12 renderers write at run time
+umk3-pipelines-*.bin
+umk3-pipelines-*.txt
