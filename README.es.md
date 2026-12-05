@@ -17,7 +17,7 @@
 
 ## Qué es
 
-Una decompilación en sala limpia de *Ultimate Mortal Kombat 3* para iOS (EA Mobile, 2011): las 2.572 funciones del juego escritas en C y comprobadas contra el binario original, con un port nativo para Windows y Linux. Versión actual: **0.7.6 beta**.
+Una decompilación en sala limpia de *Ultimate Mortal Kombat 3* para iOS (EA Mobile, 2011): las 2.572 funciones del juego escritas en C y comprobadas contra el binario original, con un port nativo para Windows y Linux. Versión actual: **0.7.7 beta**.
 
 **Código abierto.** Todo el repositorio es GPL-2.0-or-later: la decompilación, el port, el launcher, las herramientas y la documentación. Las partes de terceros conservan su licencia, incluido el SDK online de Epic en `tools/eos`, que el online necesita: ver [Third-Party Notices](THIRD-PARTY-NOTICES.md).
 
