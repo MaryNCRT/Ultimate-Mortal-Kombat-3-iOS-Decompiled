@@ -76,6 +76,7 @@ will vote on which one comes first.
 2. **More game modes** in future updates
 3. **Mortal Kombat Trilogy characters**, each with their own 3D model
 4. **New stages**
+5. **New platforms:** ports to Android, macOS and Nintendo Switch (homebrew)
 
 ---
 
@@ -175,8 +176,8 @@ your name in the credits and give you a growing say in what gets built next.
 
 With online play finished, the next planned features for UMK3 are fully
 restored characters (Noob Saibot, Rain, Shao Kahn, Motaro, plus Raiden), more
-game modes, Mortal Kombat Trilogy characters with their own 3D models, and new
-stages. Members will choose which comes first.
+game modes, Mortal Kombat Trilogy characters with their own 3D models, new
+stages, and ports to Android, macOS and Nintendo Switch. Members will choose which comes first.
 
 Everything is and always will be free. Donations also pay for the AI tools
 used in development (AI tokens and a higher Claude plan), which means faster

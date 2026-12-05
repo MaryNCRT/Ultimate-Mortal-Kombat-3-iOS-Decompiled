@@ -143,7 +143,8 @@ covers all of Mary's PC ports, not only UMK3.
   only known by looking at the page.
 - Planned UMK3 features, from Mary: fully restored Noob Saibot, Rain, Shao Kahn
   and Motaro plus Raiden (his model is in the game), more game modes, MK
-  Trilogy characters with their own models, new stages. Patrons vote on the
+  Trilogy characters with their own models, new stages, and ports to Android,
+  macOS and Nintendo Switch. Patrons vote on the
   order. The polls and the patron credits are not live yet.
 
 ### 2026-12-04 -- 0.7.6: the ONLINE screen redesigned; KING OF THE HILL; the online hiatus
