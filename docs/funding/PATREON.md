@@ -11,7 +11,14 @@ MaryNCRT Projects
 
 ## Headline ("is creating…")
 
-Native PC ports of classic mobile and handheld games, rebuilt through clean-room reverse engineering
+open-source PC ports of classic games
+
+## Short bio
+
+Reverse engineer and developer behind MaryNCRT Projects. I rebuild classic
+mobile and handheld games as native, open-source PC ports through clean-room
+decompilation, starting with the complete PC port of Ultimate Mortal Kombat 3
+for iOS. Everything I make is free and public on GitHub.
 
 ## About section
 
@@ -31,7 +38,6 @@ and online play.
   port with online play, mods and HD textures.
 - **Mortal Kombat Gold** — PC port in development.
 - **Manhunt 2** — PC decompilation in development.
-- **Super Mario 64 DS** — model viewer and character editor for the PC port.
 - **UMK3 Godot Remake** — a remake measured from the original binary.
 
 **No copyrighted assets are distributed.** Every port needs your own copy of
@@ -91,7 +97,9 @@ public, so you see everything members see.
 
 ## Paid tiers
 
-### Supporter — $2/month
+### Supporter — $3/month
+
+(Patreon's minimum price is $3.)
 
 Your name in the credits.
 
@@ -158,34 +166,58 @@ Polls, suggestions and requests open according to your tier.
 
 ---
 
-## First announcement post (public)
+## First post (published 2026-12-05)
 
-**MaryNCRT Projects is now on Patreon**
+Live and public: https://www.patreon.com/MaryNCRTProjects/posts/welcome-to-177301694
 
-For the past months I have been rebuilding classic games as native PC ports:
-Ultimate Mortal Kombat 3 (iOS) is fully decompiled and playable on Windows and
-Linux with online play, mods and HD textures, and Mortal Kombat Gold, Manhunt 2
-and Super Mario 64 DS are on the way.
+**Welcome to MaryNCRT Projects**
 
-All of it is clean-room reverse engineering, and all of it is free and open
-source on GitHub. Patreon is how you can help that work continue: every
-membership goes into research, new ports, preservation and maintenance.
+Hi, I'm Mary, and welcome!
 
-Everything stays public. The four paid tiers, from $2 to $25 a month, put
-your name in the credits and give you a growing say in what gets built next.
+For the past months I have been rebuilding classic games as native PC ports.
+Ultimate Mortal Kombat 3 for iOS is now fully decompiled and playable on
+Windows and Linux, with online play, rollback netcode, mods, HD textures and
+modern graphics (DirectX 12, Vulkan, RTX). Mortal Kombat Gold and Manhunt 2
+are on the way.
 
-With online play finished, the next planned features for UMK3 are fully
-restored characters (Noob Saibot, Rain, Shao Kahn, Motaro, plus Raiden), more
-game modes, Mortal Kombat Trilogy characters with their own 3D models, new
-stages, and ports to Android, macOS and Nintendo Switch. Members will choose which comes first.
+Why this page exists
+Many great games only ran on phones and consoles that are gone or about to be.
+My goal is to preserve them and give them a second life on the PC, through
+clean-room reverse engineering: the original code is studied, rewritten as
+readable C, and checked against the original game. No copyrighted assets are
+shared; every port is built from your own copy of the game.
 
-Everything is and always will be free. Donations also pay for the AI tools
-used in development (AI tokens and a higher Claude plan), which means faster
-updates.
+Everything is and always will be free
+Every port, tool and update stays free and open source on GitHub. Nothing here
+is behind a paywall: every post and build is public.
 
-Right now the page is in a testing phase: the polls and the credits are not
-live yet, and I will post here as soon as they open.
-Thank you for being here.
+What your support does
+- Funds research, new ports and preservation work
+- Keeps the released ports maintained and updated
+
+Why AI matters here
+A big part of this work is done together with AI assistants such as Claude.
+Decompiling a game, testing every function and building new features takes a
+huge amount of AI tokens, and a better Claude plan means more work done every
+day. Your donations go directly into paying for that: more tokens and a higher
+plan mean shorter waits between updates and new features arriving much faster.
+
+What the tiers give you
+From $3 to $25 a month, tiers put your name in the credits and give you a
+growing say in what gets built next: voting on planned features, suggesting
+new ones, or asking for things directly.
+
+Coming next for UMK3
+- Fully restored Noob Saibot, Rain, Shao Kahn and Motaro, plus Raiden
+- More game modes
+- Mortal Kombat Trilogy characters with their own 3D models
+- New stages
+- Ports to Android, macOS and Nintendo Switch
+
+The page is in a testing phase: polls and credits are not live yet, and I'll
+post here as soon as they open.
+
+Thank you for being here!
 
 GitHub: https://github.com/MaryNCRT
 
@@ -203,5 +235,5 @@ known-problems list). In the repository: `docs/img/screenshots/`.
 | Post images, tier images | `0.7.6-balcony-scorpion-vs-sub-zero.jpg`, `0.7.6-street-kitana-vs-jade.jpg` |
 | Online features | `0.7.6-online-lobbies.jpg`, `0.7.6-online-king-of-the-hill.jpg` |
 
-The other projects (MK Gold, Manhunt 2, SM64 DS Mod Creator) were not
+The other projects (MK Gold, Manhunt 2) were not
 captured in this session.
