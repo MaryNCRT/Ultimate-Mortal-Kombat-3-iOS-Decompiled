@@ -68,6 +68,9 @@ struct mplobby_member {
     char res[32];                       /* "<call n>:<W|L|X><1|0>", the last fight */
     int  wins;                          /* fights won in this lobby */
     int  vote;                          /* the stage voted (mpLevelList's place), -1 none */
+    char kh[40];                        /* KING OF THE HILL: "<streak>,<best>,<crowns>,<respect>,<wins>" */
+    char rv[64];                        /* KING OF THE HILL: a respect vote, "<call>:<who>:<1..5>" */
+    char msg[200];                      /* the PROFILE's message, "" none */
     int  ready;
     int  owner;
 };
@@ -82,8 +85,12 @@ struct mplobby_info {
     char room[48];                      /* lobby_queue.h lq_opts text */
     char go[96];                        /* the last fight call */
     int  priv;
-    char qm[16];                        /* QUICK MATCH's tag, "" not a quick lobby */
-    int  quick;
+    char qm[16];                        /* QUICK MATCH's tag, "" not a quick lobby;
+                                           "koth" a KING OF THE HILL, "party" a PARTY */
+    int  quick;                         /* a QUICK MATCH lobby (the tag "n<version>") */
+    int  koth;                          /* a KING OF THE HILL */
+    char hlook[48];                     /* the host's look ("icon|colour|...", the member's "look"):
+                                           the browser's cards show the host's fighter */
     int  members, max_members;
 };
 
@@ -131,6 +138,11 @@ int  mplobby_am_owner(void);
 /* This game's member attributes; sent when changed. */
 void mplobby_set_me(const char *code, const char *name, const char *look, int ready);
 void mplobby_set_ready(int ready);
+/* KING OF THE HILL's stats, a respect vote, the PROFILE's message: this
+ * player's member attributes (struct mplobby_member kh, rv, msg) */
+void mplobby_set_kh(const char *kh);
+void mplobby_set_rv(const char *rv);
+void mplobby_set_msg(const char *msg);
 /* The owner's: the lobby's name and rules (members see them change). */
 void mplobby_set_rules(const char *rules);
 void mplobby_set_name(const char *name);

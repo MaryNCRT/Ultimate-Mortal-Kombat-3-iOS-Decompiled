@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <time.h>
 #include "profiles.h"
 #include "palettes.h"
 #include "lime/png.h"
@@ -110,6 +111,23 @@ static void clean_name(char *d, size_t dn, const char *s)
     d[k] = 0;                           /* 24 characters fit: no half one */
 }
 
+/* the same for the record's message, up to PROF_MSG_MAX characters */
+static void clean_msg(char *d, size_t dn, const char *s)
+{
+    size_t k = 0;
+    int chars = 0;
+
+    for (; *s && k + 1 < dn; s++) {
+        unsigned char c = (unsigned char)*s;
+        if ((c & 0xc0) != 0x80 && ++chars > PROF_MSG_MAX)
+            break;
+        d[k++] = (c == '|' || c == '\r' || c == '\n' || c == '\t') ? ' ' : (char)c;
+    }
+    while (k > 0 && (d[k - 1] & 0xc0) == 0xc0)
+        k--;                            /* no half character at the end */
+    d[k] = 0;
+}
+
 static void new_id(char *out)
 {
     static const char alpha[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -124,6 +142,153 @@ static void new_id(char *out)
     for (i = 11; i >= 0; i--, v >>= 5)
         s[i] = alpha[v & 31];
     snprintf(out, 16, "%.4s-%.4s-%.4s", s, s + 4, s + 8);
+}
+
+/* ---- the record (profiles.h) ---- */
+
+static struct prof_record g_rec;
+static char g_rec_path[1100];
+
+struct prof_record *prof_rec(void) { return &g_rec; }
+
+void prof_rec_save(void)
+{
+    FILE *f;
+    int i;
+
+    if (!g_rec_path[0])
+        return;
+    f = fopen(g_rec_path, "wb");
+    if (!f) {
+        printf("profiles: cannot write %s\n", g_rec_path);
+        return;
+    }
+    fprintf(f, "; UMK3 player record: the ONLINE screen's PROFILE > MY RECORD\n");
+    fprintf(f, "counts=%d|%d|%d|%d|%d|%d\n", g_rec.fights, g_rec.wins, g_rec.losses, g_rec.draws,
+            g_rec.streak, g_rec.best_streak);
+    fprintf(f, "koth=%d|%d|%d|%d\n", g_rec.koth_wins, g_rec.koth_crowns, g_rec.koth_best,
+            g_rec.koth_respect);
+    fprintf(f, "kinds=%d|%d|%d|%d\n", g_rec.kind_fights[0], g_rec.kind_fights[1],
+            g_rec.kind_fights[2], g_rec.kind_fights[3]);
+    fprintf(f, "msg=%s\n", g_rec.msg);
+    fprintf(f, "bg=%d\n", g_rec.bg);
+    for (i = 0; i < g_rec.n && i < PROF_RECENT; i++) {
+        const struct prof_match *m = &g_rec.recent[i];
+        fprintf(f, "match=%lld|%d|%d|%d|%d|%c|%s\n", m->when, m->kind, m->team, m->mine, m->theirs,
+                m->res, m->opp);
+    }
+    fclose(f);
+}
+
+static void rec_load(void)
+{
+    char line[600];
+    FILE *f;
+
+    memset(&g_rec, 0, sizeof g_rec);
+    g_rec.bg = -1;
+    snprintf(g_rec_path, sizeof g_rec_path, "%s", g_path);
+    {
+        char *dot = strrchr(g_rec_path, '.');
+        char *sl = strrchr(g_rec_path, '\\'), *sl2 = strrchr(g_rec_path, '/');
+        if (sl2 > sl)
+            sl = sl2;
+        if (!dot || (sl && dot < sl))
+            dot = g_rec_path + strlen(g_rec_path);
+        snprintf(dot, sizeof g_rec_path - (size_t)(dot - g_rec_path), "_record.ini");
+    }
+    f = fopen(g_rec_path, "rb");
+    while (f && fgets(line, sizeof line, f)) {
+        char *e = line + strlen(line);
+        while (e > line && (e[-1] == '\n' || e[-1] == '\r'))
+            *--e = 0;
+        if (!strncmp(line, "counts=", 7))
+            sscanf(line + 7, "%d|%d|%d|%d|%d|%d", &g_rec.fights, &g_rec.wins, &g_rec.losses,
+                   &g_rec.draws, &g_rec.streak, &g_rec.best_streak);
+        else if (!strncmp(line, "koth=", 5))
+            sscanf(line + 5, "%d|%d|%d|%d", &g_rec.koth_wins, &g_rec.koth_crowns, &g_rec.koth_best,
+                   &g_rec.koth_respect);
+        else if (!strncmp(line, "kinds=", 6))
+            sscanf(line + 6, "%d|%d|%d|%d", &g_rec.kind_fights[0], &g_rec.kind_fights[1],
+                   &g_rec.kind_fights[2], &g_rec.kind_fights[3]);
+        else if (!strncmp(line, "bg=", 3)) {
+            g_rec.bg = atoi(line + 3);
+            if (g_rec.bg < -1 || g_rec.bg > 13)
+                g_rec.bg = -1;
+        } else if (!strncmp(line, "msg=", 4))
+            clean_msg(g_rec.msg, sizeof g_rec.msg, line + 4);
+        else if (!strncmp(line, "match=", 6) && g_rec.n < PROF_RECENT) {
+            struct prof_match *m = &g_rec.recent[g_rec.n];
+            char r = 0;
+            int used = 0;
+            if (sscanf(line + 6, "%lld|%d|%d|%d|%d|%c|%n", &m->when, &m->kind, &m->team, &m->mine,
+                       &m->theirs, &r, &used) >= 6 && used > 0) {
+                m->res = r;
+                clean_name(m->opp, sizeof m->opp, line + 6 + used);
+                if (m->kind >= 0 && m->kind < PM_N)
+                    g_rec.n++;
+            }
+        }
+    }
+    if (f)
+        fclose(f);
+}
+
+void prof_rec_match(int kind, int team, const char *opp, int mine, int theirs, char res)
+{
+    struct prof_match m;
+
+    memset(&m, 0, sizeof m);
+    m.when = (long long)time(NULL);
+    m.kind = kind >= 0 && kind < PM_N ? kind : PM_LOBBY;
+    m.team = team;
+    clean_name(m.opp, sizeof m.opp, opp ? opp : "?");
+    m.mine = mine;
+    m.theirs = theirs;
+    m.res = res == 'W' || res == 'L' ? res : 'D';
+    g_rec.fights++;
+    g_rec.kind_fights[m.kind]++;
+    if (m.res == 'W') {
+        g_rec.wins++;
+        if (++g_rec.streak > g_rec.best_streak)
+            g_rec.best_streak = g_rec.streak;
+        if (m.kind == PM_KOTH)
+            g_rec.koth_wins++;
+    } else {
+        if (m.res == 'L')
+            g_rec.losses++;
+        else
+            g_rec.draws++;
+        g_rec.streak = 0;
+    }
+    memmove(&g_rec.recent[1], &g_rec.recent[0], sizeof g_rec.recent[0] * (PROF_RECENT - 1));
+    g_rec.recent[0] = m;
+    if (g_rec.n < PROF_RECENT)
+        g_rec.n++;
+    printf("profiles: record, %c against %s (%d fights, %d won)\n", m.res, m.opp, g_rec.fights, g_rec.wins);
+    prof_rec_save();
+}
+
+void prof_rec_koth(int crowned, int reign, int respect)
+{
+    if (crowned)
+        g_rec.koth_crowns++;
+    if (reign > g_rec.koth_best)
+        g_rec.koth_best = reign;
+    g_rec.koth_respect += respect;
+    prof_rec_save();
+}
+
+void prof_rec_set_bg(int bg)
+{
+    g_rec.bg = bg >= 0 && bg <= 13 ? bg : -1;
+    prof_rec_save();
+}
+
+void prof_rec_set_msg(const char *msg)
+{
+    clean_msg(g_rec.msg, sizeof g_rec.msg, msg ? msg : "");
+    prof_rec_save();
 }
 
 void prof_save(void)
@@ -179,6 +344,7 @@ void prof_load(const char *ini_path, const char *default_name)
             snprintf(g_path, sizeof g_path, "%s", name);
     }
 
+    rec_load();                         /* the record, beside it */
     g_have = 0;
     f = fopen(g_path, "rb");
     while (f && !g_have && fgets(line, sizeof line, f)) {

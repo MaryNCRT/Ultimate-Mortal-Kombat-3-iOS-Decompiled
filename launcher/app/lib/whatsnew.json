@@ -2,6 +2,24 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.6",
+      "date": "2026-12-04",
+      "ES": [
+        "Última actualización del online por ahora: el online entra en pausa un tiempo.",
+        "Nueva pantalla EN LÍNEA al estilo de MK Deception y Armageddon.",
+        "AMIGOS con buscador; SALAS con búsqueda, filtros, orden y las colinas aparte.",
+        "MI PERFIL: elige un escenario de fondo para tu banner.",
+        "REY DE LA COLINA con su propia sección y MI RÉCORD en el perfil."
+      ],
+      "EN": [
+        "The last online update for now: the online side takes a break for a while.",
+        "A new ONLINE screen in the style of MK Deception and Armageddon.",
+        "FRIENDS with a search; LOBBIES with a search, filters, order and the hills apart.",
+        "MY PROFILE: pick a stage behind your banner.",
+        "KING OF THE HILL has its own section, and MY RECORD is in the profile."
+      ]
+    },
+    {
       "version": "0.7.5",
       "date": "2026-12-04",
       "ES": [
