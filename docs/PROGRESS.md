@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-04 (release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository made fully open source -- the Epic Online Services SDK and stray pipeline caches taken out of the tree, THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-04 (release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -130,8 +130,9 @@ and Nintendo Switch. Online is on hiatus; the two-machine test and KING OF
 THE HILL on one PC wait for after it.
 
 **Open source:** everything in the tree is GPL-2.0-or-later
-([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The EOS SDK, `eos.ini`,
-NVIDIA's DLLs and the account server stay out of it.
+([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The Epic Online Services SDK
+stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
+`eos.ini`, NVIDIA's DLLs and the account server stay out.
 ---
 
 
@@ -139,29 +140,24 @@ NVIDIA's DLLs and the account server stay out of it.
 
 ### 2026-12-04 -- The repository made fully open source; the docs brought up to date
 
-No game logic touched (one comment in FrontEnd.c now points at docs/ONLINE.md).
+No game code, build script or release script changed.
 
-- **Out of the tree:** `tools/eos/` (the Epic Online Services SDK: headers,
-  the two libraries, Epic's notices), which is Epic's and not open source.
-  The build already found it outside the repository (`UMK3_EOS_DIR`, or
-  `tools/eos` / `TOOLS/eos` above it); `make_release.py`'s `eos_dir` now
-  walks up the folders as `compile.js` does, so the project machine's
-  `D:\MK3 PROJECT\TOOLS\eos` is found with nothing set. Without the SDK
-  the game builds and plays online on the local network only. Also out:
-  `umk3-pipelines-{vk,d3d12}.{bin,txt}` at the root, pipeline caches the
-  renderers write at run time, committed by mistake in 0.2.0. Both are in
-  `.gitignore` now.
+- **Undone, at Mary's order:** this work first took `tools/eos/` (the Epic
+  Online Services SDK), the four `umk3-pipelines-*` files at the root,
+  `launcher/LEEME.txt` and `docs/research/ONLINE-MENU-AUDIT.md` out of the
+  tree and changed the release scripts. That was not asked for: the SDK is in
+  the repository at Mary's request (see 0.1.10b below) and online needs it.
+  All of them are back byte for byte as on main, with `.gitignore`,
+  `make_release.py`, `make_release_linux.py` and FrontEnd.c. **Do not remove
+  files from the tree without asking Mary first.**
 - **New:** `THIRD-PARTY-NOTICES.md` (every third-party component and its
-  licence, and what is kept out), `docs/HOW-IT-WAS-MADE.md` (the whole path
-  from the binary to 0.7.6), `docs/ONLINE.md` (how online play works).
+  licence, the EOS SDK included), `docs/HOW-IT-WAS-MADE.md` (the whole path
+  from the binary to 0.7.6), `docs/ONLINE.md` (how online play works),
+  `launcher/README.txt` (an English player readme; the packagers still ship
+  `LEEME.txt`).
 - **Replaced:** `docs/GOALS.md` (was 0.1.9's) is the roadmap, with the
   planned features and Android, macOS and Nintendo Switch;
-  `launcher/LEEME.txt` (0.1.9, Spanish) is `launcher/README.txt` (English,
-  current), shipped by both packagers; `launcher/app/README.md` described
-  the old Win32 launcher.
-- **Removed:** `docs/research/ONLINE-MENU-AUDIT.md`, the audit of the
-  ONLINE screen that 0.4.0 replaced. `ONLINE-PHASE-PLAN.md` stays as the
-  design record the code's comments cite, marked as built.
+  `launcher/app/README.md` described the old Win32 launcher.
 - **Corrected:** ARCHITECTURE.md (what replaced the iOS layer, the port's
   layout, broken links), PROGRESS's current state (was 0.7.1's), HANDOFF's
   open work, the status lines of the AO and contact-shadow studies.

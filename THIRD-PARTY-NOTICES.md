@@ -31,6 +31,7 @@ Each keeps its own licence, which is compatible with the GPL.
 | DLSS5 ReShade AIO feeder shader, modified | `launcher/neural/DLSS5_AIO_Feed.fx` | Apache-2.0 (kibblerz/DLSS5-Reshade-AIO; the header says what changed) |
 | "Free Input Prompts" by Julio Cacko (button pictures) | `launcher/aditional textures/glyphs/` (`CREDITS.txt`) | CC0 1.0 |
 | Sega Dreamcast button pictures (StrategyWiki, from Kenney's Input Prompts) | `launcher/aditional textures/glyphs/dc/` | CC BY-SA, as StrategyWiki gives it |
+| Epic Online Services SDK (headers, `EOSSDK-Win64-Shipping.dll`, `libEOSSDK-Linux-Shipping.so`) | `tools/eos/` | Epic's own licence, not GPL (`tools/eos/ThirdPartyNotices/`); loaded at run time for online play over the internet |
 | Banner renders by [ermaccer](https://github.com/ermaccer) | `docs/img/banner.jpg` | CC BY 4.0 |
 | UHD logo by [u/JuananoLaGarza](https://www.reddit.com/r/MortalKombat/comments/mvm4uo/ultimate_mortal_kombat_3_logo_redone_in_uhd/) | the launcher's logo | fan artwork, credited; it shows the game's trademark and is not covered by the GPL |
 
@@ -46,11 +47,10 @@ lists them).
 | ReShade, for DLSS 5 | built from source by `tools/neural/build_reshade.py` | BSD-3-Clause |
 | DLSS5 ReShade AIO | built from source by `tools/neural/build_aio.py` | Apache-2.0 |
 
-## Not open source, and kept out of the repository
+## Not in the repository
 
 | Component | Why it is needed | How to get it |
 |---|---|---|
-| **Epic Online Services SDK** | online play over the internet | Download it from the [Epic Developer Portal](https://dev.epicgames.com/portal) under Epic's own licence. Point `UMK3_EOS_DIR` at it, or put it in a `tools/eos` or `TOOLS/eos` folder in the repository or above it. Without it the game builds and plays online on the local network only. |
 | `eos.ini` (the online product's ids) | the project's own EOS product | Never committed. To run your own product, see `launcher/eos.ini.example`. |
 | NVIDIA's DLSS DLLs | DLSS 5 | Each player adds their own copy through the launcher (ADD NVIDIA FILES). |
 | The account server (PROFILE > ACCOUNT, friends, leaderboards) | cloud progress and friends | A Cloudflare Worker that is not public. Only its client (`launcher/app/lib/account.js`) is in this repository. The game works without an account. |

@@ -12910,7 +12910,7 @@ static void PortOnlinePaste(void)
 }
 
 /* Port: the ONLINE screen (the redesign, Mary 2026-11-06;
- * docs/ONLINE.md). Sections along the top -- HOME,
+ * docs/research/ONLINE-MENU-AUDIT.md). Sections along the top -- HOME,
  * FRIENDS, INVITATIONS, LOBBIES, QUICK MATCH, PARTY -- over the select
  * screen's night cemetery and its moon.
  *

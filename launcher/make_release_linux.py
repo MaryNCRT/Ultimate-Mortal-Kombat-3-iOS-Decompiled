@@ -5,7 +5,7 @@
 
 <linux-unpacked dir> is `electron-builder --linux dir` in launcher/app (its
 resources/ carries src/ and the table generators, package.json
-extraResources). Beside the launcher go README.txt, README-linux.md,
+extraResources). Beside the launcher go LEEME.txt, README-linux.md,
 build-game.sh (the build from a terminal), install-shortcut.sh (a menu
 entry), eos.ini.example and the icon. The EOS SDK (its headers, the Linux
 library, the notices) and the product's eos.ini go into resources/TOOLS/eos/
@@ -24,7 +24,7 @@ import tarfile
 from make_release import eos_dir, find_eos_ini, find_sgdb_key
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXTRA = ["README.txt", "README-linux.md", "build-game.sh", "install-shortcut.sh",
+EXTRA = ["LEEME.txt", "README-linux.md", "build-game.sh", "install-shortcut.sh",
          "eos.ini.example", "umk3.png"]
 EXEC = {"UMK3-Launcher", "chrome-sandbox", "chrome_crashpad_handler",
         "build-game.sh", "install-shortcut.sh"}

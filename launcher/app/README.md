@@ -69,8 +69,8 @@ the port's sources, the build tools and the player's README.txt, never
 anything of the game. On Windows, `launcher/stub/umk3_launcher_stub.c` is
 compiled into the `UMK3-Launcher.exe` the player opens. It starts the
 unpacked launcher in `launcher\bin\`, which opens in 0.7 s where the single
-portable .exe took 9.3 s to unpack itself. The packagers need the Epic Online
-Services SDK (not open source, not in the repository): see
+portable .exe took 9.3 s to unpack itself. The packagers take the Epic Online
+Services SDK from `tools/eos`: see
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) and
 [HANDOFF.md](../../docs/HANDOFF.md#5-releasing).
 

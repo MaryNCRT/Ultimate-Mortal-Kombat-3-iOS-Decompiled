@@ -26,7 +26,7 @@ The iOS game is a 2011 EA Mobile port of Midway's 1995 arcade game: Midway's fig
 
 The only source of truth is the binary. Nothing enters the tree that is not derived from it and checked against it ([AGENTS.md](AGENTS.md) explains why, and [AI Disclosure](docs/AI-DISCLOSURE.md) who did what). [How It Was Made](docs/HOW-IT-WAS-MADE.md) tells the whole story, from the first disassembly to online play.
 
-**Fully open source.** Everything in this repository is GPL-2.0-or-later: the decompilation, the port, the launcher, the tools and the documentation. Anyone can study it, build it, change it and share it. Third-party parts keep their own licences, and the few things that are not open source (Epic's online SDK, NVIDIA's DLSS files) are kept out of the tree: see [Third-Party Notices](THIRD-PARTY-NOTICES.md).
+**Fully open source.** Everything in this repository is GPL-2.0-or-later: the decompilation, the port, the launcher, the tools and the documentation. Anyone can study it, build it, change it and share it. Third-party parts keep their own licences, including the Epic Online Services SDK in `tools/eos`, which online play needs: see [Third-Party Notices](THIRD-PARTY-NOTICES.md).
 
 ## Status
 
@@ -180,7 +180,7 @@ cmake --build build --target umk3-game
 
 The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher/app` (see [Getting Started](docs/GETTING-STARTED.md) and [the launcher's README](launcher/app/README.md)).
 
-**Online over the internet** needs the Epic Online Services SDK, which is Epic's and not in this repository. Download it from the [Epic Developer Portal](https://dev.epicgames.com/portal) and set `UMK3_EOS_DIR` to its folder (or put it in `tools/eos`). Without it everything else builds, and online works on the local network.
+**Online over the internet** uses the Epic Online Services SDK in `tools/eos`, which the build and the release scripts pick up on their own (`UMK3_EOS_DIR` points them at another copy).
 
 ## How the work is done
 

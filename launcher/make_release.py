@@ -10,11 +10,11 @@ UMK3-Launcher.exe the player double-clicks: the portable single .exe took
 9.3 s to open (it unpacked itself at every start), this takes 0.7 s.
 
 Copies all of src/ (the tree launcher/app/lib/compile.js compiles from), the
-table generators and their helpers, the launcher stub's sources, README.txt,
+table generators and their helpers, the launcher stub's sources, LEEME.txt,
 and the Epic Online Services SDK with the product's eos.ini (online over the
-internet): UMK3_EOS_DIR, else tools/eos, else TOOLS/eos (the SDK is Epic's,
-not open source, and is not in the repository); eos.ini beside the SDK, or
-UMK3_EOS_INI, or tools/eos/eos.ini. It refuses to finish without them
+internet): UMK3_EOS_DIR, else tools/eos (in the repository since after
+0.1.10b), else TOOLS/eos; eos.ini beside the SDK, or UMK3_EOS_INI, or the
+repository's tools/eos/eos.ini. It refuses to finish without them
 (UMK3_NO_EOS=1 makes such a package on purpose). Nothing of the game: the player's own
 .ipa supplies the data tables and res\\ when they press Compilar.
 
@@ -32,7 +32,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TOOLS = ["tools/build/logic_tables.py", "tools/build/logic_tables.map", "tools/build/macho.py", "tools/build/low32_static.py",
          "tools/build/level_info.py", "tools/build/seq_data.py", "tools/build/check_binary.py"]
-LAUNCHER = ["launcher/README.txt", "launcher/stub/umk3_launcher_stub.c",
+LAUNCHER = ["launcher/LEEME.txt", "launcher/stub/umk3_launcher_stub.c",
             "launcher/build-game.cmd", "launcher/eos.ini.example",
             "launcher/stub/umk3_launcher_stub.rc"]
 TOP = ["LICENSE", "docs/AI-DISCLOSURE.md", "CMakeLists.txt", "build.py"]
@@ -90,23 +90,13 @@ def build_stub(dst):
 
 
 def eos_dir():
-    """The EOS SDK's folder: UMK3_EOS_DIR, else a tools/eos or TOOLS/eos
-    folder in the repository or any folder above it, as compile.js looks
-    (the SDK is Epic's and is not in the repository). None when
-    UMK3_NO_EOS=1; exits when there is none, since a package without it
-    plays online on the local network alone."""
-    has = lambda d: d and os.path.exists(os.path.join(d, "SDK", "Include", "eos_sdk.h"))
-    if has(os.environ.get("UMK3_EOS_DIR")):
-        return os.environ["UMK3_EOS_DIR"]
-    d = ROOT
-    while True:
-        for t in ("tools", "TOOLS"):
-            if has(os.path.join(d, t, "eos")):
-                return os.path.join(d, t, "eos")
-        up = os.path.dirname(d)
-        if up == d:
-            break
-        d = up
+    """The EOS SDK's folder: UMK3_EOS_DIR, else TOOLS/eos (not in the
+    repository). None when UMK3_NO_EOS=1; exits when there is none, since a
+    package without it plays online on the local network alone."""
+    for d in (os.environ.get("UMK3_EOS_DIR"), os.path.join(ROOT, "tools", "eos"),
+              os.path.join(ROOT, "TOOLS", "eos")):
+        if d and os.path.exists(os.path.join(d, "SDK", "Include", "eos_sdk.h")):
+            return d
     if os.environ.get("UMK3_NO_EOS") == "1":
         print("no EOS SDK (UMK3_NO_EOS=1): online on the local network alone")
         return None
@@ -215,8 +205,8 @@ def main(argv):
         dst = os.path.join(out, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, rel), dst)
-    shutil.copy2(os.path.join(ROOT, "launcher", "README.txt"),
-                 os.path.join(out, "README.txt"))
+    shutil.copy2(os.path.join(ROOT, "launcher", "LEEME.txt"),
+                 os.path.join(out, "LEEME.txt"))
     # the build from a terminal (launcher/app/cli.js) and the online example
     for n in ("build-game.cmd", "eos.ini.example"):
         shutil.copy2(os.path.join(ROOT, "launcher", n), os.path.join(out, n))

@@ -113,10 +113,8 @@ A release is a GitHub pre-release `v<version>-beta` with two packages:
 4. Linux: `npx electron-builder --linux dir --x64`, then
    `python launcher/make_release_linux.py launcher/app/dist/linux-unpacked <out>.tar.gz`
    → `UMK3-PC-<version>-linux-x64.tar.gz`.
-   Both scripts refuse to finish without the Epic Online Services SDK and
-   `eos.ini`. The SDK is Epic's, not open source, and is not in the
-   repository: `UMK3_EOS_DIR`, or a `tools/eos` / `TOOLS/eos` folder in the
-   repository or above it (on the project machine `D:\MK3 PROJECT\TOOLS\eos`).
+   Both scripts refuse to finish without the Epic Online Services SDK
+   (`tools/eos`) and `eos.ini`.
    Before the Windows package: `python tools/neural/stage_dlss5.py <work folder>`
    (needs git and the Visual Studio Build Tools; stages DLSS 5's ReShade and
    feeder into launcher/dlss5, which make_release.py requires).
@@ -204,8 +202,9 @@ rules that go with it.
   looks: every ONLINE section keeps its own UMK3 stage; the launcher and the
   ONLINE menu complement each other.
 - **Open source**: the whole tree is GPL-2.0-or-later
-  ([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). Nothing that is not
-  open source goes into it: the EOS SDK, `eos.ini`, NVIDIA's DLLs and the
+  ([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). Third-party parts keep
+  their own licences; the Epic Online Services SDK stays in `tools/eos`
+  (Mary's decision: online needs it). `eos.ini`, NVIDIA's DLLs and the
   account server stay out, and the game's data comes from the player's
   `.ipa`.
 - **Accounts server**: Mary's private repository
