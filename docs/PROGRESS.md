@@ -126,6 +126,26 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- Patreon: MaryNCRT Projects linked to GitHub
+
+No game code touched. The Patreon page (https://www.patreon.com/cw/MaryNCRTProjects)
+covers all of Mary's PC ports, not only UMK3.
+
+- `.github/FUNDING.yml` (`patreon: MaryNCRTProjects`) gives the repo its
+  Sponsor button. The same file sits in the account-wide `MaryNCRT/.github`
+  repo, which also holds the central `SPONSORS.md`.
+- README.md: a "Support on Patreon" link in the header and a "Support MaryNCRT
+  Projects" section before Legal & credits. README.es.md was left as it was
+  (public support text is English only).
+- `docs/funding/PATREON.md`: the page text (About, the free membership, the
+  four tiers, the planned UMK3 features, the welcome message, the first post).
+  The Patreon page itself is edited by hand; whether it matches this file is
+  only known by looking at the page.
+- Planned UMK3 features, from Mary: fully restored Noob Saibot, Rain, Shao Kahn
+  and Motaro plus Raiden (his model is in the game), more game modes, MK
+  Trilogy characters with their own models, new stages. Patrons vote on the
+  order. The polls and the patron credits are not live yet.
+
 ### 2026-12-04 -- 0.7.6: the ONLINE screen redesigned; KING OF THE HILL; the online hiatus
 
 Port code only, nothing from the binary (the ONLINE screen is the port's).
