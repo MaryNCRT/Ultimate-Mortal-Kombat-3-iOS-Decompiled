@@ -1303,7 +1303,10 @@ static void read_config(const char *dir)
             neural_nr = atoi(v) != 0;
         else if (strcmp(line, "dlss5_scale") == 0)     /* neural_mod.c: DLAA, quality, balanced, performance */
             neural_scale = atoi(v) < 0 ? 0 : atoi(v) > 3 ? 3 : atoi(v);
-        else if (strcmp(line, "dlss5_layers") == 0)    /* neural_mod.c: experimental */
+        /* neural_mod.c: the interface kept out, experimental and off. The old
+         * key dlss5_layers= is no longer read: every umk3.ini had it at 1, and
+         * with it on the neural rendering did not show (Mary, 2026-12-05) */
+        else if (strcmp(line, "dlss5_hud_layer") == 0)
             neural_layers = atoi(v) != 0;
         else if (strcmp(line, "dlss5_preset") == 0)    /* neural_mod.c: GRAPHICS > DLSS 5 > PRESET */
             neural_preset_index = neural_preset_parse(v);
@@ -4220,6 +4223,16 @@ int main(int argc, char **argv)
         }
         if (acc > 0.25)
             acc = 0.25;
+        /* The menus (anything but a fight) never catch up more than two
+         * ticks in one frame (Mary 2026-12-05: the ONLINE screen's MY RECORD
+         * fell to 4 FPS and faded in for seconds). A menu tick that costs
+         * more than its 16 ms -- the ONLINE pages draw hundreds of texts,
+         * and DLSS 5 adds its own time to every frame -- made the next frame
+         * catch up more ticks, each drawn and thrown away, up to 15 a frame.
+         * A menu has nothing to keep in step with the clock: it runs a
+         * little slower instead. Fights and replays keep every tick. */
+        if (CurrentTask != 6 && acc > 2.0 / 60.0)
+            acc = 2.0 / 60.0;
         if (acc < 1.0 / 60.0)
             continue;
         pace_work_start();
@@ -5335,4 +5348,26 @@ int main(int argc, char **argv)
         printf("exit: window and renderer closed, %.0f ms\n", (plat_time() - t0) * 1000.0);
     }
     return 0;
+}
+
+/* ABOUT > PC PORT's link: MaryNCRT Projects' Patreon in the system's
+ * browser. The one fixed address, nothing read from a file. */
+void port_open_patreon(void)
+{
+    static const char url[] = "https://www.patreon.com/cw/MaryNCRTProjects";
+#ifdef _WIN32
+    char cmd[200];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    snprintf(cmd, sizeof cmd, "rundll32.exe url.dll,FileProtocolHandler %s", url);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+#else
+    if (system("xdg-open 'https://www.patreon.com/cw/MaryNCRTProjects' >/dev/null 2>&1 &") != 0)
+        printf("about: could not open %s\n", url);
+#endif
 }

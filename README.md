@@ -34,7 +34,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.7.6 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.7.7 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -120,10 +120,13 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.7.6 beta)
+## Known problems (0.7.7 beta)
 
 - **DLSS 5: a strange, flickering light in fights** (Mary, 2026-12-04): seen with DLSS 5 (CINEMATIC preset, with RTX on) in scripted fights on The Balcony, The Street and Rooftop. Not investigated yet; planned fix.
-- **Online hiatus:** 0.7.6 is the last online update for now. Pending for later: KING OF THE HILL on one PC, the final test between two machines, a friend's state and statistics and the banner's stage in friends' lists (both need the account's server), SIMUL with a human partner.
+- **DLSS 5's interface layer** (`dlss5_hud_layer=1`, off by default since 0.7.7): with it on, the neural rendering does not show; the cause is not known yet. Off, the HUD is processed by DLSS 5 too.
+- **DLSS 5's bright start:** 0.7.7 holds the normal picture for 2.5 s; not yet confirmed gone.
+- **Profiles (0.7.7):** a player's record and ONLINE state need the account's server update; checked here with test data only, not yet between two accounts.
+- **Online hiatus:** pending for later: KING OF THE HILL on one PC, the final test between two machines, the banner's stage in friends' lists, SIMUL with a human partner.
 - The redesigned ONLINE screen (0.7.6) was checked here with screenshots of every section at 1920 x 1080; Mary has not played it yet.
 
 - Vulkan: in finishers that fill the screen with bodies (Scorpion's fatality 2) the frames still wait on the GPU (~50 ms); Direct3D 12 is smooth there.

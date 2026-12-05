@@ -10,6 +10,60 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.7 beta (2026-12-05)
+
+- **DLSS 5: NEURAL RENDERING shows again.** Since 22 November the
+  interface was kept apart from DLSS 5 (the HUD and menus drawn on top,
+  untouched), and with that layer on the neural rendering did not show at
+  all. The layer is off by default now, under a new key
+  (`dlss5_hud_layer=1` in umk3.ini, experimental): the old `dlss5_layers=`
+  key, saved at 1 in every umk3.ini, is no longer read. With it off the HUD
+  is processed too, like the scene. Why the layer hides the effect is not
+  known yet. NVIDIA's own UI correction is off unless asked for
+  (`Umk3NvUiCorrection=1` in ReShade.ini).
+- **DLSS 5's start held for 2.5 seconds**, timed in milliseconds (1 s after
+  each scene cut, then 0.5 s of fade): it was counted in frames, which at
+  180 Hz lasted 0.67 s, and the bright start still showed.
+- **MY PROFILE is a page now** (ONLINE > PROFILE): your banner, your
+  message as its description, your online record (fights, wins, losses,
+  draws, the won bar, best streak, KING OF THE HILL's crowns, longest reign
+  and respect) and the players online now. EDIT PROFILE opens the editor
+  as it was (VIEW PROFILE goes back); MESSAGE opens MY RECORD's message
+  window. OPTIONS > EDIT PROFILE still opens the editor.
+- **Other players' profiles.** A friend's card and panel say ONLINE or
+  OFFLINE and their record in one line; VIEW opens their whole profile, the
+  same page as yours with BACK. A request's profile is asked of the
+  launcher when it is opened.
+- **The account's server keeps the record and who is on** (logged in only):
+  the launcher sends the game's record when it changes and asks every 15
+  seconds, which marks the player online for a minute. This needs the
+  server's update deployed; until then the pages say NO RECORD YET.
+- **The Pit:** a lighting file for ENHANCED LIGHTING -- each of the four
+  green lamps a soft spot under its shade and a small halo behind it; the
+  back wall and the statues take the lights (`lit=` key).
+- **Wide backgrounds:** the menu and loading pictures fill 16:9 and 21:9
+  screens.
+- **Launcher:** PLAY in two columns, the settings and PLAY beside the
+  Patreon box; ABOUT has a PC PORT page with the port's credits, the
+  Patreon link and the live patrons list; MY RECORD has SCORES and MATCHES
+  views.
+- **The ONLINE screen:** the torches' light no longer cuts a straight line
+  across the wall, and the banner's shade no longer leaves an edge beside
+  the fighter.
+- **ABOUT > PC PORT in the game** shows every Patreon tier the launcher
+  reads (a tier with no names yet says so) and the repository's whole
+  address, github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled.
+- **The settings menu (OPTIONS)** is opaque: the screen behind it no longer
+  shows through, and the profile banner in its left column is drawn whole,
+  no longer in two pieces over the menu.
+
+Tested: Mary saw the neural rendering again with the interface layer off.
+The profile pages were checked here with screenshots and test data at
+1920 x 1080 (MY PROFILE, a friend's panel, a friend's profile); Mary has not
+played them yet, and no two accounts have tried them against the deployed
+server. Whether the bright flash at DLSS 5's start is gone has not been
+confirmed yet.
+
 ## 0.7.6 beta (2026-12-04) -- the last online update for now
 
 **A hiatus on the online side starts with this release.** It is the last

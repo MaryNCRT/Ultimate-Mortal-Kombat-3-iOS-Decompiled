@@ -2,6 +2,24 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.7",
+      "date": "2026-12-05",
+      "ES": [
+        "DLSS 5: el renderizado neural vuelve a verse.",
+        "MI PERFIL: una página con tu mensaje y tu récord; EDITAR PERFIL abre el editor.",
+        "Mira el perfil de tus amigos: si están en línea, su mensaje y su récord.",
+        "Los jugadores en línea ahora, en tu perfil.",
+        "The Pit: las lámparas iluminan como lámparas; fondos de menú a pantalla ancha."
+      ],
+      "EN": [
+        "DLSS 5: neural rendering shows again.",
+        "MY PROFILE: a page with your message and record; EDIT PROFILE opens the editor.",
+        "See your friends' profiles: whether they are online, their message and record.",
+        "The players online now, on your profile.",
+        "The Pit: the lamps light like lamps; menu backgrounds fill wide screens."
+      ]
+    },
+    {
       "version": "0.7.6",
       "date": "2026-12-04",
       "ES": [

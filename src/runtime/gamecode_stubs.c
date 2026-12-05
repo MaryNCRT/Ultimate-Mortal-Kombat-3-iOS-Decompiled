@@ -211,26 +211,105 @@ static struct { char code[16], name[32]; int invite; char look[48]; } g_of[OF_MA
 static struct { char code[16], name[32]; char look[48]; } g_found;
 static int g_of_n = -1;
 static struct stat g_of_st;
+/* port (0.1.23): the players online now ("online|N", -1 not known) and each
+ * friend's record ("stats|CODE|fights|wins|losses|draws|best_streak|
+ * koth_crowns|koth_best|koth_respect|on|message", main.js statsLine) */
+#define PS_VALS 9                       /* the counts, then on (1 online now) */
+static struct { char code[16]; int v[PS_VALS]; char msg[164]; } g_ofs[OF_MAX], g_player;
+static int g_ofs_n, g_online = -1;
+static int g_player_state;              /* 0 none, 1 asked, 2 here, -1 notfound, -2 guest, -3 error */
+
+/* a "stats|" line's fields after "stats|" into `row`; 0 when malformed */
+static int stats_parse(char *s, char *code, int *v, char *msg, size_t msgn)
+{
+    char *p = s, *bar;
+    int k;
+
+    s[strcspn(s, "\r\n")] = 0;
+    if (strlen(s) < 15 || s[14] != '|')
+        return 0;
+    memcpy(code, s, 14);
+    code[14] = 0;
+    p = s + 15;
+    for (k = 0; k < PS_VALS; k++) {
+        if (!(bar = strchr(p, '|')) && k < PS_VALS - 1)
+            return 0;
+        v[k] = atoi(p);
+        if (v[k] < 0)
+            v[k] = 0;
+        p = bar ? bar + 1 : p + strlen(p);
+    }
+    /* the message: UTF-8 kept, control characters out */
+    {
+        size_t j = 0;
+        for (; *p && j + 1 < msgn; p++)
+            msg[j++] = ((unsigned char)*p < 0x20 || *p == '|') ? ' ' : *p;
+        msg[j] = 0;
+    }
+    return 1;
+}
+
+/* the players online now, -1 when the launcher has not said (no account) */
+int port_online_count(void) { return g_of_n >= 0 ? g_online : -1; }
+
+/* A player's record: v[0..8] fights, wins, losses, draws, best streak,
+ * crowns, longest reign, respect, online now; msg their message. 1 when
+ * known (a friend's from friends.txt, anyone's asked with
+ * port_online_player_ask). */
+int port_online_stats(const char *code, int *v, char *msg, int msgn)
+{
+    int i;
+
+    if (g_player_state == 2 && !strcmp(g_player.code, code)) {
+        memcpy(v, g_player.v, sizeof g_player.v);
+        snprintf(msg, (size_t)msgn, "%s", g_player.msg);
+        return 1;
+    }
+    for (i = 0; i < g_ofs_n; i++)
+        if (!strcmp(g_ofs[i].code, code)) {
+            memcpy(v, g_ofs[i].v, sizeof g_ofs[i].v);
+            snprintf(msg, (size_t)msgn, "%s", g_ofs[i].msg);
+            return 1;
+        }
+    return 0;
+}
 
 int port_online_friend(int i, char *code, char *name, int *invite)
 {
     static int tick;
 
     if (i == 0 && (g_of_n < 0 || ++tick % 30 == 0)) {
-        char path[600], line[200];
+        char path[600], line[400];
         struct stat st;
         FILE *f;
 
         mayhem_path(path, sizeof path, "friends.txt");
         if (stat(path, &st) != 0) {
             g_of_n = 0;
+            g_ofs_n = 0;
+            g_online = -1;
             memset(&g_of_st, 0, sizeof g_of_st);
         } else if (g_of_n < 0 || st.st_mtime != g_of_st.st_mtime || st.st_size != g_of_st.st_size) {
             g_of_st = st;
             g_of_n = 0;
+            g_ofs_n = 0;
+            g_online = -1;
             if ((f = fopen(path, "r")) != NULL) {
-                while (g_of_n < OF_MAX && fgets(line, sizeof line, f)) {
+                while (fgets(line, sizeof line, f)) {
                     char *a = strchr(line, '|'), *b = a ? strchr(a + 1, '|') : NULL;
+                    /* 0.1.23: the count and the friends' records, not friends */
+                    if (!strncmp(line, "online|", 7)) {
+                        g_online = atoi(line + 7);
+                        continue;
+                    }
+                    if (!strncmp(line, "stats|", 6)) {
+                        if (g_ofs_n < OF_MAX && stats_parse(line + 6, g_ofs[g_ofs_n].code, g_ofs[g_ofs_n].v,
+                                                            g_ofs[g_ofs_n].msg, sizeof g_ofs[0].msg))
+                            g_ofs_n++;
+                        continue;
+                    }
+                    if (g_of_n >= OF_MAX)
+                        continue;
                     if (!a || !b || b - a - 1 != 14)
                         continue;
                     g_of[g_of_n].invite = !strncmp(line, "invite", 6) ? 1
@@ -352,6 +431,55 @@ int port_online_find_take(char *code, char *name, char *state)
     snprintf(g_found.name, sizeof g_found.name, "%s", name);
     snprintf(g_found.look, sizeof g_found.look, "%s", s > b ? b + 1 : "");
     return 1;
+}
+
+/* A player's profile, asked of the launcher (main.js gamePlayer): the
+ * answer in online_player.txt, "player|CODE|name|look" and their "stats|"
+ * line, or "-|notfound", "-|guest", "-|error" */
+void port_online_tell(const char *what, const char *code);
+void port_online_player_ask(const char *code)
+{
+    snprintf(g_player.code, sizeof g_player.code, "%s", code);
+    g_player_state = 1;
+    port_online_tell("player", code);
+}
+
+/* the answer's state for `code`: 0 none, 1 asked, 2 here (port_online_stats
+ * has it; 3 here but they never sent a record), -1 nobody has the ID, -2 no
+ * account, -3 failed */
+int port_online_player_poll(const char *code)
+{
+    char path[600], line[400];
+    FILE *f;
+
+    if (strcmp(g_player.code, code))
+        return 0;
+    if (g_player_state == 1) {
+        mayhem_path(path, sizeof path, "online_player.txt");
+        if ((f = fopen(path, "r")) != NULL) {
+            int got = 0;
+            g_player_state = -3;
+            while (fgets(line, sizeof line, f)) {
+                if (!strncmp(line, "-|notfound", 10))
+                    g_player_state = -1;
+                else if (!strncmp(line, "-|guest", 7))
+                    g_player_state = -2;
+                else if (!strncmp(line, "player|", 7) && !strncmp(line + 7, code, 14))
+                    g_player_state = 3;
+                else if (!strncmp(line, "stats|", 6) && g_player_state == 3) {
+                    char c[16];
+                    if (stats_parse(line + 6, c, g_player.v, g_player.msg, sizeof g_player.msg)
+                        && !strcmp(c, code))
+                        got = 1;
+                }
+            }
+            fclose(f);
+            remove(path);
+            if (got)
+                g_player_state = 2;
+        }
+    }
+    return g_player_state;
 }
 
 /* RENAME's answer (main.js gameRename): "rename|ok|NAME", "rename|taken|NAME"
@@ -579,6 +707,77 @@ long EASOC_MayhemGetLeaderBoard(long page, long count, long period, void *cb)
     return (rows == count && first + rows >= bd->n) ? count - 1 : rows;
 }
 
+
+/* The account's own place on a board, for the ONLINE screen's PROFILE > MY
+ * RECORD (FrontEnd.c): its rank (1 the best) and score, 0 when its name is
+ * not on the board, -1 without an account (no leaderboards.txt). */
+int port_board_me(const char *key, long *score)
+{
+    MayhemBoard *bd;
+    long i;
+
+    *score = 0;
+    if (!mayhem_load())
+        return -1;
+    bd = mayhem_board(key, 0);
+    if (!bd)
+        return 0;
+    for (i = 0; i < bd->n; i++)
+        if (strcmp(bd->row[i].name, g_mh_user) == 0) {
+            *score = bd->row[i].score;
+            return (int)(i + 1);
+        }
+    return 0;
+}
+
+
+/* ABOUT > PC PORT (FrontEnd.c, FE_Task_About_About): the patrons, from
+ * patrons.txt beside umk3.ini -- the launcher writes it from SPONSORS.md of
+ * MaryNCRT/.github before the game starts and again while it runs
+ * (launcher/app/lib/patrons.js), so a name added there shows here without a
+ * new build. One "<tier>|<names>" line a tier. Read again when it changed.
+ * The count of tiers with names; -1 when there is no file (the game was not
+ * started from the launcher, or it was never online). */
+#define PATRON_TIERS 8
+static char g_pat_tier[PATRON_TIERS][32], g_pat_names[PATRON_TIERS][200];
+static int  g_pat_n = -1;
+static struct stat g_pat_st;
+
+int port_patrons(int i, const char **tier, const char **names)
+{
+    char path[600], line[256];
+    struct stat st;
+    FILE *f;
+
+    mayhem_path(path, sizeof path, "patrons.txt");
+    if (stat(path, &st) != 0) {
+        g_pat_n = -1;
+        return -1;
+    }
+    if (g_pat_n < 0 || st.st_mtime != g_pat_st.st_mtime || st.st_size != g_pat_st.st_size) {
+        g_pat_st = st;
+        g_pat_n = 0;
+        if ((f = fopen(path, "rb")) != NULL) {
+            while (g_pat_n < PATRON_TIERS && fgets(line, sizeof line, f)) {
+                char *bar = strchr(line, '|'), *e = line + strlen(line);
+                while (e > line && (e[-1] == '\n' || e[-1] == '\r'))
+                    *--e = 0;
+                if (line[0] == ';' || !bar)     /* a tier without names yet too */
+                    continue;
+                *bar = 0;
+                mayhem_name(g_pat_tier[g_pat_n], sizeof g_pat_tier[0], line);
+                mayhem_name(g_pat_names[g_pat_n], sizeof g_pat_names[0], bar + 1);
+                g_pat_n++;
+            }
+            fclose(f);
+        }
+    }
+    if (i >= 0 && i < g_pat_n) {
+        *tier = g_pat_tier[i];
+        *names = g_pat_names[i];
+    }
+    return g_pat_n;
+}
 
 /* -------------------------------------------------------- multiplayer ---- */
 

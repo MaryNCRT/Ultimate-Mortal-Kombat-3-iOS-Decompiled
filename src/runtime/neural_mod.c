@@ -49,7 +49,8 @@
 int neural_mod_enabled = 1;             /* umk3.ini dlss5_mod= */
 int neural_dlss5;                       /* umk3.ini dlss5= (GRAPHICS > DLSS 5) */
 float neural_stage = 1.0f, neural_fighters = 1.0f;   /* umk3.ini dlss5_stage= / dlss5_fighters= */
-int neural_layers = 1;                  /* umk3.ini dlss5_layers= (menus and HUD left out) */
+int neural_layers;                      /* umk3.ini dlss5_hud_layer= (experimental, off: with it on
+                                         * the neural rendering did not show, Mary 2026-12-05) */
 int neural_nr = 1;                      /* umk3.ini dlss5_neural= (0: DLSS/DLAA alone) */
 int neural_scale;                       /* umk3.ini dlss5_scale= 0 DLAA, 1 quality, 2 balanced, 3 performance */
 
@@ -630,7 +631,7 @@ int neural_mod_load(const char *game_dir, int renderer_is_d3d12)
     if (neural_layers)
         SAY("interface kept: the HUD, texts and menus restored after the neural pass (UI correction)");
     else
-        SAY("interface not kept: the whole picture processed (dlss5_layers=0)");
+        SAY("interface not kept: the whole picture processed (dlss5_hud_layer=0)");
 
     /* ReShade's folder is this one; the runtimes are found in it */
     MultiByteToWideChar(CP_ACP, 0, dir, -1, wdir, 1100);

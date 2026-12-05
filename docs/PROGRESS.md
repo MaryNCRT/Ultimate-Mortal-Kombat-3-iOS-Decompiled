@@ -138,6 +138,60 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-05 -- 0.7.7 beta: neural rendering back, PROFILE pages, the online count
+
+- **DLSS 5.** Mary: NEURAL RENDERING no longer showed. With `dlss5_layers=0`
+  she saw it again, so the interface layer (0.7.0's "the interface kept
+  out") is off by default under a new key, `dlss5_hud_layer`, read by
+  game_main.c into `neural_layers` (neural_mod.c, default 0); the old key is
+  ignored because every umk3.ini had it at 1. Tried and dropped: NVIDIA's UI
+  correction off (patch_aio.py #1-#3, now opt-in `Umk3NvUiCorrection`): no
+  change; the mask inverted (scene at alpha 1): the window came out about
+  twice as bright, HUD included, and NR still did not show. Not known: why
+  the layer hides NR. Patch #7's hold is now timed with GetTickCount64
+  (2.5 s at the start, 1 s after a cut, 0.5 s fade). Checked in Test: the
+  log says "dlss5_hud_layer=0", ReShade.ini Umk3UiProtect=0, NVIDIA's log
+  NR=Success on every frame.
+- **PROFILE.** `PortOnlineView` (FrontEnd.c) draws a player's page: the
+  banner, the message, the record's plaques, the players online. MY PROFILE
+  opens on it (`PortMeEdit` 0); EDIT PROFILE opens `PortOnlineMe`, whose
+  VIEW PROFILE goes back and drops what was not saved. `PortOnlinePeer`
+  shows ONLINE / OFFLINE and a one-line record, and VIEW opens
+  `PortOnlineView` for that player (`PortViewCode`, cleared by any tab).
+  Friends' cards say ONLINE. Data: gamecode_stubs.c reads friends.txt's
+  `online|N` and `stats|CODE|9 numbers|message` lines before the friend
+  lines (a stats line would otherwise have parsed as a friend: its second
+  field is 14 characters), and asks `player CODE` through
+  online_invite.txt, answered in online_player.txt.
+- **Launcher.** main.js `pushStats` reads profiles_record.ini (counts=,
+  koth=, msg=) and PUTs /v1/stats when it changed; `writeGameFriends` adds
+  the stats and online lines; `gamePlayer` answers the game's `player`.
+- **Server** (Mary's private repo, not this one): PUT /v1/stats, GET
+  /v1/player, accounts.seen set by GET /v1/friends, `online` counted over
+  the last minute, the stats table removed with the account. Its tests
+  pass (`node test/worker.test.mjs`); committed and pushed there, **not
+  deployed** -- Mary runs deploy.cmd.
+- **ONLINE screen seams** (Mary's pictures): the torches' glow was one
+  rectangle from y 200 to 300 (`PortOnlineScenery`): now thin strips fading
+  up and down; the banner's reading shade started at full strength at
+  tx - 10 (`PortOnlineMe`, `PortOnlineView`): now faded in over 50 units.
+- **Checked:** Test built; screenshots with a test friends.txt and
+  online_player.txt: MY PROFILE (7 online, the record), FRIENDS (ONLINE,
+  the record line, VIEW), a friend's profile. Not checked: two real
+  accounts against the deployed server.
+- **Mary's three reports before release.** (1) ABOUT > PC PORT showed no
+  patrons: lib/patrons.js wrote only tiers with names, and SPONSORS.md has
+  none yet; it now writes every tier ("$" becomes "USD": the game's font
+  has no "$"), and port_patrons accepts empty names (shown as NO NAMES
+  YET). (2) The repository row is the whole address. (3) The settings menu
+  let the frozen screen show through its panel, and the banner in its left
+  column came out in two pieces: debug_menu.c draws an opaque rounded base
+  under the panel texture and dims the frozen frame; FrontEnd.c's
+  `PortSkinOn` (set by PortSkinBegin/End) keeps OnBand from drawing the
+  stage picture there, whose limeSet2DDrawing put the game's projection
+  back. Checked in Test with screenshots of both screens.
+
+
 ### 2026-12-04 -- The repository made fully open source; the docs brought up to date
 
 No game code, build script or release script changed.

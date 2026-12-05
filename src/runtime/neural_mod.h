@@ -12,7 +12,7 @@ extern int neural_mod_enabled;
 /* umk3.ini dlss5_stage= / dlss5_fighters= (0..1, 1 the default): how much
  * of the neural pass the stage and the fighters get (the HUD none) */
 extern float neural_stage, neural_fighters;
-/* umk3.ini dlss5_layers= (0, the default): the layers above at all --
+/* umk3.ini dlss5_hud_layer= (0, the default): the layers above at all --
  * experimental, see neural_mod.c */
 extern int neural_layers;
 /* umk3.ini dlss5_neural= (1, the default): the neural rendering itself; 0

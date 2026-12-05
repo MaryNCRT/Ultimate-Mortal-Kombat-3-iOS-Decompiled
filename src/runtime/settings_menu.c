@@ -2756,7 +2756,7 @@ static void save_ini(void)
     put("graphics_preset", "%s", gfx_preset_key(gfx_preset()));
     put("dlss5", "%d", neural_dlss5);
     put("dlss5_preset", "%s", neural_presets[neural_preset_index].key);
-    put("dlss5_layers", "%d", neural_layers);
+    put("dlss5_hud_layer", "%d", neural_layers);
     put("dlss5_neural", "%d", neural_nr);
     put("dlss5_scale", "%d", neural_scale);
     put("dlss5_stage", "%.2f", neural_stage);
