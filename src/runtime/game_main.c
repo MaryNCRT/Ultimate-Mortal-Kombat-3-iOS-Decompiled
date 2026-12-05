@@ -4220,6 +4220,16 @@ int main(int argc, char **argv)
         }
         if (acc > 0.25)
             acc = 0.25;
+        /* The menus (anything but a fight) never catch up more than two
+         * ticks in one frame (Mary 2026-12-05: the ONLINE screen's MY RECORD
+         * fell to 4 FPS and faded in for seconds). A menu tick that costs
+         * more than its 16 ms -- the ONLINE pages draw hundreds of texts,
+         * and DLSS 5 adds its own time to every frame -- made the next frame
+         * catch up more ticks, each drawn and thrown away, up to 15 a frame.
+         * A menu has nothing to keep in step with the clock: it runs a
+         * little slower instead. Fights and replays keep every tick. */
+        if (CurrentTask != 6 && acc > 2.0 / 60.0)
+            acc = 2.0 / 60.0;
         if (acc < 1.0 / 60.0)
             continue;
         pace_work_start();

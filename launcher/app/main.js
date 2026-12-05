@@ -22,6 +22,7 @@ const upd = require('./lib/update');
 const prof = require('./lib/profiles');
 const mods = require('./lib/mods');
 const hub = require('./lib/hub');
+const patrons = require('./lib/patrons');
 const replays = require('./lib/replays');
 const account = require('./lib/account');
 account.setVault(safeStorage);          /* the session token sealed by the system */
@@ -1052,6 +1053,10 @@ ipcMain.handle('art:open', () => {
     shell.openPath(p);
     return true;
 });
+/* PLAY's Patreon box: the patrons list (SPONSORS.md) and the page itself,
+ * the one fixed address and nothing else */
+ipcMain.handle('patrons:list', () => patrons.list());
+ipcMain.handle('patrons:open', () => { shell.openExternal(patrons.PATREON_URL); return true; });
 /* SteamGridDB's own pages, nothing else */
 ipcMain.handle('art:site', (_ev, which) => {
     const url = which === 'key' ? 'https://www.steamgriddb.com/profile/preferences/api'

@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('umk3', {
     cancelBuild: () => ipcRenderer.invoke('build:cancel'),
     verifyBuild: () => ipcRenderer.invoke('build:verify'),
     play: () => ipcRenderer.invoke('play'),
+    patrons: {
+        list: () => ipcRenderer.invoke('patrons:list'),
+        open: () => ipcRenderer.invoke('patrons:open'),
+    },
     account: {
         status: () => ipcRenderer.invoke('account:status'),
         register: f => ipcRenderer.invoke('account:register', f),

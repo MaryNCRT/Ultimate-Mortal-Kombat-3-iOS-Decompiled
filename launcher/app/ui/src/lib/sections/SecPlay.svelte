@@ -9,6 +9,13 @@
     const when = $derived(app.builtAt ? new Date(app.builtAt).toLocaleString(app.ui === 'ES' ? 'es' : 'en') : '');
     const archIdx = $derived(Math.max(0, ARCH.indexOf(app.cfg.arch || (isWin ? 'x86' : 'x64'))));
 
+    /* the Patreon box: the list is read once when PLAY opens */
+    let pat = $state(null);
+    $effect(() => {
+        if (window.umk3?.patrons) window.umk3.patrons.list().then(r => { pat = r; }).catch(() => { pat = { tiers: [], ok: false }; });
+    });
+    const credited = $derived(pat ? pat.tiers.filter(t => t.names.length) : []);
+
     async function arch(e) {
         await save({ arch: ARCH[e.currentTarget.selectedIndex] });
         await refreshRoot();
@@ -48,4 +55,30 @@
         onchange={e => save({ compileShaders: e.currentTarget.checked })}><span>{tx('shaders')}</span></label>
     <p class="note">{tx('offlineNote')}</p>
     <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
+    <section class="pat">
+        <div class="pathead">
+            <span class="lbl">{tx('patHead')}</span>
+            <button class="btn" onpointerenter={hoverBlip} onclick={() => window.umk3.patrons.open()}>{tx('patBtn')}</button>
+        </div>
+        <p class="note">{tx('patNote')}</p>
+        <div class="lbl patlist">{tx('patList')}</div>
+        {#if pat && credited.length}
+            {#each credited as t}
+                <div class="tier"><span class="tn">{t.name.toUpperCase()}</span> {t.names.join(' · ')}</div>
+            {/each}
+        {:else if pat}
+            <p class="note">{pat.ok ? tx('patNone') : tx('patOff')}</p>
+        {/if}
+    </section>
 </Page>
+
+<style>
+    .pat {
+        margin-top: calc(var(--u) * 2.4); padding-top: calc(var(--u) * 1.6);
+        border-top: 1px solid var(--gold2);
+    }
+    .pathead { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1.2); }
+    .patlist { margin-top: calc(var(--u) * 1.4); }
+    .tier { font-size: calc(var(--t) * 1.4); margin-top: calc(var(--u) * .6); }
+    .tn { color: var(--gold1); font-weight: 700; margin-right: calc(var(--u) * .6); }
+</style>

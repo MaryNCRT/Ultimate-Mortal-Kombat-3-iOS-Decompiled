@@ -12995,6 +12995,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_QFIND, OB_QCANCEL, OB_QRULES, OB_QDEFAULT,  /* QUICK MATCH */
        OB_KCREATE, OB_KFIND, OB_KRULES, OB_KDEFAULT, OB_KSTREAK, OB_KSCORES, OB_KSCLOSE,   /* KING OF THE HILL */
        OB_KJOIN0, OB_KRESP0 = OB_KJOIN0 + 5, OB_RMSG = OB_KRESP0 + 5, OB_RSAVE,   /* and PROFILE > MY RECORD */
+       OB_RVIEW0, OB_RVIEW1,
        OB_PCREATE, OB_PRULES, OB_PDEFAULT, OB_PUP, OB_PDOWN,  /* PARTY */
        OB_PINV0, OB_PINV_END = OB_PINV0 + 6, OB_PJOIN0 = OB_PINV_END, OB_PNO0 = OB_PJOIN0 + 2,
        OB_PNO_END = OB_PNO0 + 2,
@@ -13875,11 +13876,10 @@ static void OnText(const char *s, float x, float y, int align, float size,
             k *= OnW(maxw) / w;
     }
     {
-        float sh[4] = { 0.0f, 0.0f, 0.0f, 0.70f * a };
-        limeDrawFONT(&GameFont, u, OnX(x) + OnW(0.7f), OnY(y) + OnH(0.9f), align, k, sh);
-    }
-    {
-        float sh[4] = { 0.0f, 0.0f, 0.0f, 0.70f * a };
+        /* the shadow, once: it was drawn twice at 0.70, which is one draw
+         * at 0.91 -- the same picture, a third fewer glyphs (the ONLINE
+         * screen's pages draw hundreds of texts a tick) */
+        float sh[4] = { 0.0f, 0.0f, 0.0f, 0.91f * a };
         limeDrawFONT(&GameFont, u, OnX(x) + OnW(0.7f), OnY(y) + OnH(0.9f), align, k, sh);
     }
     limeDrawFONT(&GameFont, u, OnX(x), OnY(y), align, k, c);
@@ -19685,6 +19685,17 @@ static const char *PortRecKind(int k)
 }
 
 static int  PortRecMsgWin;              /* the message's window, open */
+static int  PortRecView;                /* the right: 0 the scores, 1 the last matches */
+
+/* a divider without ornaments (Mary 2026-12-05: the rule's sigil and stud
+ * looked bad between MY RECORD's blocks): a thin bronze line fading in and
+ * out at both ends */
+static void OnSoftRule(float x, float y, float w, float a)
+{
+    static const float c0[4] = { 0.66f, 0.47f, 0.24f, 0.0f }, c1[4] = { 0.66f, 0.47f, 0.24f, 0.55f };
+    OnHGrad(x, y, w * 0.5f, 0.6f, c0, c1, a);
+    OnHGrad(x + w * 0.5f, y, w * 0.5f, 0.6f, c1, c0, a);
+}
 
 /* a plaque: a number cut in gold over its name, on dark steel */
 static void OnPlaque(const char *label, const char *value, float x, float y, float w, float h, const float *vc,
@@ -19702,11 +19713,16 @@ static void OnPlaque(const char *label, const char *value, float x, float y, flo
     OnText(label, x + w * 0.5f, y + h - 10.0f, 1, 0.28f, w - 6.0f, OnPale, a);
 }
 
+int port_board_me(const char *key, long *score);    /* gamecode_stubs.c */
+
 /* PROFILE > MY RECORD (Mary 2026-12-04, as a Mortal Kombat stats screen):
  * the plaques -- fights, won, lost, drawn -- the bar of won against lost,
  * the streaks, the fighter used most in the last matches, KING OF THE HILL's
- * plaques; the message in a window of its own (MESSAGE). Right the last
- * matches. Only what profiles.c keeps: nothing made up. */
+ * plaques; the message in a window of its own (MESSAGE). Right two views
+ * (Mary 2026-12-05): SCORES, the fights of each online mode and the
+ * account's place on the classic modes' leaderboards (KARNAGE and SURVIVAL,
+ * leaderboards.txt), and LAST MATCHES. Only what profiles.c and the
+ * account's boards keep: nothing made up. */
 static void PortOnlineRecord(float cx, float cw, float y0, float a)
 {
     const struct prof_record *r = prof_rec();
@@ -19780,7 +19796,7 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
         OnText(PortFrTx("A\xc3\x9aN SIN PELEAS", "NO FIGHTS YET"), lx + 96.0f, y + 4.0f, 0, 0.36f, iw - 96.0f, OnDim, a);
     OnMetalFrame(lx + 70.0f, y - 2.0f, 20.0f, 20.0f, 0.6f, MT_BRONZE, a);
     y += 25.0f;
-    OnRule(lx, y, iw, a);
+    OnSoftRule(lx, y, iw, a);
     OnGoldText(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), lx, y + 4.0f, 0, 0.42f, iw, a);
     y += 17.0f;
     {
@@ -19798,43 +19814,100 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
         OnText(line, cx + lw * 0.5f, 262.0f, 1, 0.34f, iw, OnDim, a);
     }
 
-    /* ---- the last matches: a plate each, the result first ---- */
+    /* ---- the right: SCORES or LAST MATCHES ---- */
     OnPanel(rx, y0, rw, 276.0f - y0, a, 0);
-    OnHeading(PortFrTx("\xc3\x9aLTIMAS PARTIDAS", "LAST MATCHES"), r->n ? r->n : -1, rx + 10.0f, y0 + 4.0f, rw - 20.0f, a);
-    if (!r->n)
-        PortOnlineEmpty(PortFrTx("A\xc3\x9aN NO HAS PELEADO EN L\xc3\x8dNEA", "NO ONLINE FIGHTS YET"),
-                        PortFrTx("TUS PELEAS APARECEN AQU\xc3\x8d", "YOUR FIGHTS SHOW HERE"), rx, y0 + 70.0f, rw, a);
-    for (i = 0; i < r->n && i < PROF_RECENT; i++) {
-        const struct prof_match *mt = &r->recent[i];
-        float yy = y0 + 25.0f + 15.5f * (float)i, px = rx + 10.0f, pw = rw - 20.0f;
-        long ago = (long)((int64_t)time(NULL) - mt->when);
-        const float *rc = mt->res == 'W' ? OnGreen : mt->res == 'L' ? OnRed : OnDim;
-        char when[24], who[96];
-        if (ago < 3600)
-            snprintf(when, sizeof when, PortFrTx("HACE %ld MIN", "%ld MIN AGO"), ago / 60);
-        else if (ago < 86400)
-            snprintf(when, sizeof when, PortFrTx("HACE %ld H", "%ld H AGO"), ago / 3600);
-        else
-            snprintf(when, sizeof when, PortFrTx("HACE %ld D", "%ld D AGO"), ago / 86400);
-        OnFill(px, yy, pw, 14.0f, 0.0f, 0.0f, 0.0f, (i & 1 ? 0.30f : 0.45f) * a);
-        OnFill(px, yy, 14.0f, 14.0f, rc[0] * 0.55f, rc[1] * 0.55f, rc[2] * 0.55f, a);
-        OnFrame(px, yy, 14.0f, 14.0f, 0.5f, rc[0], rc[1], rc[2], a);
-        OnText(mt->res == 'W' ? PortFrTx("G", "W") : mt->res == 'L' ? PortFrTx("P", "L") : PortFrTx("E", "D"),
-               px + 7.0f, yy + 2.0f, 1, 0.38f, 12.0f, OnWhite, a);
-        snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
-                                                           : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
-        OnText(who, px + 19.0f, yy + 2.0f, 0, 0.36f, pw * 0.36f, OnWhite, a);
-        if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
-            snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
-            OnText(line, px + 19.0f + pw * 0.38f, yy + 3.0f, 0, 0.28f, pw * 0.34f, OnPale, a);
-        }
-        snprintf(line, sizeof line, "%s  %s", PortRecKind(mt->kind), when);
-        OnText(line, px + pw - 4.0f, yy + 3.0f, 2, 0.26f, pw * 0.24f, OnDim, a);
+    {
+        float bw = 92.0f, bx = rx + rw - 10.0f - bw * 2.0f - 4.0f;
+        char t[48];
+        OnHeading(PortFrTx("ESTAD\xc3\x8dSTICAS", "STATS"), PortRecView && r->n ? r->n : -1, rx + 10.0f, y0 + 4.0f, bx - rx - 16.0f, a);
+        if (OnButton(OB_RVIEW0, PortFrTx("PUNTUACIONES", "SCORES"), bx, y0 + 3.0f, bw, 16.0f,
+                     PortRecView == 0 ? BT_MAIN : BT_NORMAL, a))
+            PortRecView = 0;
+        snprintf(t, sizeof t, "%s", PortFrTx("PARTIDAS", "MATCHES"));
+        if (OnButton(OB_RVIEW1, t, bx + bw + 4.0f, y0 + 3.0f, bw, 16.0f, PortRecView == 1 ? BT_MAIN : BT_NORMAL, a))
+            PortRecView = 1;
     }
-    snprintf(line, sizeof line, PortFrTx("SALAS %d   R\xc3\x81PIDA %d   GRUPO %d   COLINA %d",
-                                         "LOBBY %d   QUICK %d   PARTY %d   HILL %d"),
-             r->kind_fights[PM_LOBBY], r->kind_fights[PM_QUICK], r->kind_fights[PM_PARTY], r->kind_fights[PM_KOTH]);
-    OnText(line, rx + rw * 0.5f, 264.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
+    if (PortRecView == 0) {
+        static const char *const key[2] = { "shaokahn_med", "survival_easy" };
+        float px = rx + 12.0f, pw = rw - 24.0f, tw = (pw - 9.0f) / 4.0f, yy = y0 + 27.0f;
+        char v[24];
+        long sc;
+        int k, rank;
+
+        OnGoldText(PortFrTx("EN L\xc3\x8dNEA", "ONLINE"), px, yy, 0, 0.42f, pw, a);
+        OnText(PortFrTx("PELEAS DE CADA MODO", "FIGHTS IN EACH MODE"), px + pw, yy + 2.0f, 2, 0.30f, pw * 0.5f, OnDim, a);
+        yy += 15.0f;
+        snprintf(v, sizeof v, "%d", r->kind_fights[PM_LOBBY]);
+        OnPlaque(PortFrTx("SALAS", "LOBBIES"), v, px, yy, tw, 34.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->kind_fights[PM_QUICK]);
+        OnPlaque(PortFrTx("PARTIDA R\xc3\x81PIDA", "QUICK MATCH"), v, px + (tw + 3.0f), yy, tw, 34.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->kind_fights[PM_PARTY]);
+        OnPlaque(PortFrTx("GRUPO", "PARTY"), v, px + (tw + 3.0f) * 2.0f, yy, tw, 34.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->kind_fights[PM_KOTH]);
+        OnPlaque(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), v, px + (tw + 3.0f) * 3.0f, yy, tw, 34.0f, NULL, a);
+        yy += 44.0f;
+        OnSoftRule(px, yy, pw, a);
+        yy += 6.0f;
+        OnGoldText(PortFrTx("MODOS CL\xc3\x81SICOS", "CLASSIC MODES"), px, yy, 0, 0.42f, pw, a);
+        OnText(PortFrTx("TU PUESTO EN LA CLASIFICACI\xc3\x93N", "YOUR PLACE ON THE LEADERBOARDS"), px + pw, yy + 2.0f, 2,
+               0.30f, pw * 0.6f, OnDim, a);
+        yy += 15.0f;
+        if (port_board_me(key[0], &sc) < 0) {
+            PortOnlineEmpty(PortFrTx("SIN CLASIFICACIONES", "NO LEADERBOARDS"),
+                            PortFrTx("INICIA SESI\xc3\x93N EN EL LAUNCHER PARA VERLAS",
+                                     "SIGN IN IN THE LAUNCHER TO SEE THEM"), rx, yy + 20.0f, rw, a);
+        } else {
+            float hw = (pw - 3.0f) * 0.5f;
+            for (k = 0; k < 2; k++) {
+                char lab[64];
+                rank = port_board_me(key[k], &sc);
+                if (rank > 0)
+                    snprintf(v, sizeof v, "#%d", rank);
+                else
+                    snprintf(v, sizeof v, "--");
+                if (rank > 0 && k == 0)
+                    snprintf(lab, sizeof lab, "KARNAGE  %ld %s", sc, PortFrTx("PUNTOS", "POINTS"));
+                else if (rank > 0)
+                    snprintf(lab, sizeof lab, "%s  %s %ld", PortFrTx("SUPERVIVENCIA", "SURVIVAL"),
+                             PortFrTx("ETAPA", "STAGE"), sc);
+                else
+                    snprintf(lab, sizeof lab, "%s  %s", k == 0 ? "KARNAGE" : PortFrTx("SUPERVIVENCIA", "SURVIVAL"),
+                             PortFrTx("SIN PUNTUACI\xc3\x93N", "NO SCORE YET"));
+                OnPlaque(lab, v, px + (hw + 3.0f) * (float)k, yy, hw, 40.0f, rank > 0 ? NULL : OnDim, a);
+            }
+        }
+    } else {
+        if (!r->n)
+            PortOnlineEmpty(PortFrTx("A\xc3\x9aN NO HAS PELEADO EN L\xc3\x8dNEA", "NO ONLINE FIGHTS YET"),
+                            PortFrTx("TUS PELEAS APARECEN AQU\xc3\x8d", "YOUR FIGHTS SHOW HERE"), rx, y0 + 70.0f, rw, a);
+        for (i = 0; i < r->n && i < PROF_RECENT; i++) {
+            const struct prof_match *mt = &r->recent[i];
+            float yy = y0 + 25.0f + 15.5f * (float)i, px = rx + 10.0f, pw = rw - 20.0f;
+            long ago = (long)((int64_t)time(NULL) - mt->when);
+            const float *rc = mt->res == 'W' ? OnGreen : mt->res == 'L' ? OnRed : OnDim;
+            char when[24], who[96];
+            if (ago < 3600)
+                snprintf(when, sizeof when, PortFrTx("HACE %ld MIN", "%ld MIN AGO"), ago / 60);
+            else if (ago < 86400)
+                snprintf(when, sizeof when, PortFrTx("HACE %ld H", "%ld H AGO"), ago / 3600);
+            else
+                snprintf(when, sizeof when, PortFrTx("HACE %ld D", "%ld D AGO"), ago / 86400);
+            OnFill(px, yy, pw, 14.0f, 0.0f, 0.0f, 0.0f, (i & 1 ? 0.30f : 0.45f) * a);
+            OnFill(px, yy, 14.0f, 14.0f, rc[0] * 0.55f, rc[1] * 0.55f, rc[2] * 0.55f, a);
+            OnFrame(px, yy, 14.0f, 14.0f, 0.5f, rc[0], rc[1], rc[2], a);
+            OnText(mt->res == 'W' ? PortFrTx("G", "W") : mt->res == 'L' ? PortFrTx("P", "L") : PortFrTx("E", "D"),
+                   px + 7.0f, yy + 2.0f, 1, 0.38f, 12.0f, OnWhite, a);
+            snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
+                                                               : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
+            OnText(who, px + 19.0f, yy + 2.0f, 0, 0.36f, pw * 0.36f, OnWhite, a);
+            if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
+                snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
+                OnText(line, px + 19.0f + pw * 0.38f, yy + 3.0f, 0, 0.28f, pw * 0.34f, OnPale, a);
+            }
+            snprintf(line, sizeof line, "%s  %s", PortRecKind(mt->kind), when);
+            OnText(line, px + pw - 4.0f, yy + 3.0f, 2, 0.26f, pw * 0.24f, OnDim, a);
+        }
+    }
 
     /* ---- the message's window ---- */
     PortNoInput = 0;
@@ -20139,6 +20212,8 @@ float PortNavGlyphOk(float x, float y, float h);    /* below: the layout's ACCEP
  * own back glyph (drawn by PortNavDraw on this target, the layout's: Esc,
  * Backspace, B, circle...), and a click on it, Esc or the pad's B press it;
  * *hit 1 then. `ok` 1: the layout's ACCEPT key. Else `ic` an icon. */
+static float OnHintOkW = 20.0f;         /* the ACCEPT key's width, as last drawn */
+
 static float OnHint(int back, int ok, int ic, const char *what, float x, float y, int *hit)
 {
     static const float hot[3] = { 1.0f, 0.88f, 0.62f };
@@ -20164,10 +20239,18 @@ static float OnHint(int back, int ok, int ic, const char *what, float x, float y
         float gw = PortNavGlyphOk(OnX(x), OnY(y + 0.5f), OnH(13.0f));
         if (gw > 0.0f)
             kw = gw / FE_WidthScale + 2.0f;
+        OnHintOkW = kw;
     } else
         OnIcon(ic, x + 2.0f, y, 14.0f, OnWhite, 1.0f);
     OnText(what, x + kw + 4.0f, y + 1.0f, 0, 0.42f, 110.0f, over ? hot : OnWhite, 1.0f);
     return x + kw + 4.0f + tw + 18.0f;
+}
+
+/* the room a hint takes, as OnHint lays it out (the ACCEPT key's width
+ * as it was last drawn) */
+static float OnHintW(int ok, const char *what)
+{
+    return (ok ? OnHintOkW : 20.0f) + 4.0f + limeGetStringWidth(&GameFont, PortUC(what)) * 0.42f + 18.0f;
 }
 
 /* a separator between the hints: a thin gold upright */
@@ -20179,9 +20262,11 @@ static void OnHintSep(float x, float y)
 }
 
 /* The bar at the foot (Mary's concept): a slab of dark stone under a gold
- * bar; the keys for the device used last -- the first, BACK, pressable --
- * and at the right a plate with the connection: CONNECTED green, CONNECTING
- * amber, OFFLINE or an ERROR red. 1 when BACK was pressed. */
+ * bar; at the right the keys for the device used last -- the first, BACK,
+ * pressable -- and at the left a plate with the connection: CONNECTED
+ * green, CONNECTING amber, OFFLINE or an ERROR red (Mary 2026-12-05: the
+ * keys to the right, the connection to the other side). 1 when BACK was
+ * pressed. */
 static int PortOnlineFooter(float vw)
 {
     static const float stone[3] = { 0.075f, 0.068f, 0.058f };
@@ -20191,17 +20276,21 @@ static int PortOnlineFooter(float vw)
     int pad = pad_nav_device(), eos = mpeos_state(), net = mpnet_internet(), bars, i, hit = 0;
     const char *word;
     const float *rgb;
-    float x = 14.0f, y = 302.5f, pw = 128.0f, px = vw - pw;
+    const char *wback = PortFrTx("ATR\xc3\x81S", "BACK"), *wsel = PortFrTx("SELECCIONAR", "SELECT"),
+               *wclick = PortFrTx("CLIC", "CLICK");
+    float x, y = 302.5f, pw = 128.0f, px = -2.0f;
 
     OnStone(0.0f, 299.0f, vw, 21.0f, stone, 0.95f);
     OnVGrad(0.0f, 299.0f, vw, 21.0f, d0, d1, 1.0f);
     OnGoldBar(0.0f, 297.6f, vw, 1.8f, 1.0f);
-    x = OnHint(1, 0, -1, PortFrTx("ATR\xc3\x81S", "BACK"), x, y, &hit);
+    /* the keys end 14 from the right edge, as they began 14 from the left */
+    x = vw - 14.0f + 18.0f - OnHintW(0, wback) - OnHintW(1, wsel) - (pad ? 0.0f : OnHintW(0, wclick));
+    x = OnHint(1, 0, -1, wback, x, y, &hit);
     OnHintSep(x, y);
-    x = OnHint(0, 1, -1, PortFrTx("SELECCIONAR", "SELECT"), x, y, NULL);
+    x = OnHint(0, 1, -1, wsel, x, y, NULL);
     if (!pad) {
         OnHintSep(x, y);
-        OnHint(0, 0, IC_MOUSE, PortFrTx("CLIC", "CLICK"), x, y, NULL);
+        OnHint(0, 0, IC_MOUSE, wclick, x, y, NULL);
     }
 
     if (net == 0) {
@@ -20225,11 +20314,11 @@ static int PortOnlineFooter(float vw)
         rgb = amber;
         bars = 2;
     }
-    /* the plate: dark, coming in from the right edge, a gold chevron and
-     * a gold line over it */
-    OnHGrad(px - 24.0f, 299.4f, 26.0f, 20.6f, p0, p1, 1.0f);
-    OnMetal(px + 2.0f, 299.4f, pw, 20.6f, MT_IRON, 1.0f);
-    OnVGrad(px + 2.0f, 299.4f, pw, 20.6f, d0, d1, 1.0f);
+    /* the plate: dark, coming in from the left edge and fading out to its
+     * right */
+    OnHGrad(px + pw, 299.4f, 26.0f, 20.6f, p1, p0, 1.0f);
+    OnMetal(px, 299.4f, pw, 20.6f, MT_IRON, 1.0f);
+    OnVGrad(px, 299.4f, pw, 20.6f, d0, d1, 1.0f);
     for (i = 0; i < 4; i++) {
         float bh = 3.5f + 2.6f * (float)i;
         OnFill(px + 10.0f + 3.6f * (float)i, y + 12.0f - bh, 2.6f, bh, i < bars ? rgb[0] : 0.22f,

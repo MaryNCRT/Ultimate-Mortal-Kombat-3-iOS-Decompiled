@@ -580,6 +580,29 @@ long EASOC_MayhemGetLeaderBoard(long page, long count, long period, void *cb)
 }
 
 
+/* The account's own place on a board, for the ONLINE screen's PROFILE > MY
+ * RECORD (FrontEnd.c): its rank (1 the best) and score, 0 when its name is
+ * not on the board, -1 without an account (no leaderboards.txt). */
+int port_board_me(const char *key, long *score)
+{
+    MayhemBoard *bd;
+    long i;
+
+    *score = 0;
+    if (!mayhem_load())
+        return -1;
+    bd = mayhem_board(key, 0);
+    if (!bd)
+        return 0;
+    for (i = 0; i < bd->n; i++)
+        if (strcmp(bd->row[i].name, g_mh_user) == 0) {
+            *score = bd->row[i].score;
+            return (int)(i + 1);
+        }
+    return 0;
+}
+
+
 /* -------------------------------------------------------- multiplayer ---- */
 
 /* Not stubbed any more: decomp/gamecode/limeMPGameSpecific.c is the game's
