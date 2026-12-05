@@ -5346,3 +5346,25 @@ int main(int argc, char **argv)
     }
     return 0;
 }
+
+/* ABOUT > PC PORT's link: MaryNCRT Projects' Patreon in the system's
+ * browser. The one fixed address, nothing read from a file. */
+void port_open_patreon(void)
+{
+    static const char url[] = "https://www.patreon.com/cw/MaryNCRTProjects";
+#ifdef _WIN32
+    char cmd[200];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    snprintf(cmd, sizeof cmd, "rundll32.exe url.dll,FileProtocolHandler %s", url);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+#else
+    if (system("xdg-open 'https://www.patreon.com/cw/MaryNCRTProjects' >/dev/null 2>&1 &") != 0)
+        printf("about: could not open %s\n", url);
+#endif
+}

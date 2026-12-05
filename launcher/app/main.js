@@ -904,7 +904,9 @@ function stepAside(child) {
     const tick = setInterval(() => {
         if (busy) return;
         busy = true;
-        account.live(g_root).catch(() => {}).then(() => { busy = false; });
+        account.live(g_root).catch(() => {})
+            .then(() => patrons.writeFile(g_root)).catch(() => {})   /* ABOUT > PC PORT's list */
+            .then(() => { busy = false; });
     }, 10000);
     /* FRIENDS on the game's ONLINE screen: its presses, every two seconds */
     const asks = setInterval(() => gameAsked().catch(() => {}), 2000);
@@ -950,6 +952,8 @@ async function startGame(online) {
         return { ok: false, conflict: true };
     /* the leaderboards for the game; offline, the last ones stay */
     await account.boards(g_root).catch(() => {});
+    /* the patrons for ABOUT > PC PORT (lib/patrons.js); offline, the last list */
+    await patrons.writeFile(g_root).catch(() => {});
     if (ini.load(path.join(g_root, 'umk3.ini')).compileShaders)
         await compileShaders(path.join(g_root, ini.gameExe(arch())));
     const child = online

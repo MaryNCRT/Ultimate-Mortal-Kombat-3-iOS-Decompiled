@@ -10307,7 +10307,8 @@ turn:
  * rather than pushing them down.
  */
 
-#define ABOUTABOUT_PAGES     6
+#define ABOUTABOUT_PAGES     7           /* port: 6, with PC PORT the second */
+#define ABOUTABOUT_PORT      1           /* port: the PC port's page */
 #define ABOUTABOUT_ROWS      16
 #define ABOUTABOUT_PITCH     16
 #define ABOUTABOUT_TOP       16.0f
@@ -10324,6 +10325,70 @@ typedef struct CREDITSENTRY {
 
 extern long AboutPage;                  /* 0x00101190 */
 extern CREDITSENTRY CreditsText[];      /* 0x00101194 */
+
+int  port_patrons(int i, const char **tier, const char **names);   /* gamecode_stubs.c */
+void port_open_patreon(void);
+extern float PortMouseX, PortMouseY;
+
+/* Port, not in the binary: ABOUT's PC PORT page (Mary 2026-12-05) -- who
+ * made the port, MaryNCRT Projects' Patreon (a click opens it) and the
+ * patrons, kept up to date by the launcher (patrons.txt). Drawn as the
+ * credits pages are: centred rows in the game's font. */
+static void PortAboutPort(void)
+{
+    const int es = Language[0] == 'E' && Language[1] == 'S';
+    const float cx = (float)(limeScreenWidth / 2), k = FE_WidthScale * 0.8f;
+    static const float gold[4] = { 1.0f, 0.78f, 0.30f, 1.0f }, dim[4] = { 0.70f, 0.70f, 0.66f, 1.0f };
+    static const float link[4] = { 0.55f, 0.82f, 1.0f, 1.0f }, hot[4] = { 0.85f, 0.95f, 1.0f, 1.0f };
+    const char *tier, *names;
+    char line[300];
+    float y = 16.0f, ly, lw;
+    int i, n, over;
+
+#define ROW(txt, sc, col) limeDrawFONT(&GameFont, PortUC(txt), cx, FE_Y(y), 1, k * (sc), (col)), y += 12.8f * (sc)
+    ROW("UMK3 PC PORT", 1.6f, fontcol);
+    y += 3.0f;
+    ROW(es ? "UN PORT NATIVO PARA PC DE MARYNCRT PROJECTS" : "A NATIVE PC PORT BY MARYNCRT PROJECTS", 1.0f, fontcol);
+    ROW(es ? "DECOMPILACI\xc3\x93N CLEAN-ROOM DEL JUEGO DE IOS (EA MOBILE, 2011)"
+           : "CLEAN-ROOM DECOMPILATION OF THE IOS GAME (EA MOBILE, 2011)", 0.9f, dim);
+    y += 4.0f;
+    ROW(es ? "PORT, DIRECCI\xc3\x93N Y PRUEBAS: MARY (MARYNCRT)" : "PORT, DIRECTION AND TESTING: MARY (MARYNCRT)", 1.0f, fontcol);
+    ROW(es ? "C\xc3\x93" "DIGO: CLAUDE (ANTHROPIC) - INVESTIGACI\xc3\x93N: DEEPSEEK"
+           : "CODE: CLAUDE (ANTHROPIC) - RESEARCH: DEEPSEEK", 1.0f, fontcol);
+    ROW(es ? "BANNERS: ERMACCER - LOGO UHD: JUANANOLAGARZA" : "BANNERS: ERMACCER - UHD LOGO: JUANANOLAGARZA", 0.9f, dim);
+    ROW(es ? "GRATIS Y DE C\xc3\x93" "DIGO ABIERTO: GITHUB.COM/MARYNCRT" : "FREE AND OPEN SOURCE: GITHUB.COM/MARYNCRT", 0.9f, dim);
+    y += 7.0f;
+    ROW(es ? "APOYA EL PROYECTO EN PATREON" : "SUPPORT THE PROJECT ON PATREON", 1.15f, gold);
+    /* the link: lit under the mouse, a click opens it */
+    ly = y;
+    lw = limeGetStringWidth(&GameFont, PortUC("PATREON.COM/CW/MARYNCRTPROJECTS")) * k * 1.1f;
+    over = PortMouseX >= cx - lw * 0.5f && PortMouseX <= cx + lw * 0.5f && PortMouseY >= FE_Y(ly - 2.0f)
+           && PortMouseY <= FE_Y(ly + 14.0f);
+    if (limeTouchScreenX[0] == -1.0f && limeLastTouchScreenX[0] >= cx - lw * 0.5f
+        && limeLastTouchScreenX[0] <= cx + lw * 0.5f && limeLastTouchScreenY[0] >= FE_Y(ly - 2.0f)
+        && limeLastTouchScreenY[0] <= FE_Y(ly + 14.0f)) {
+        limeLastTouchScreenX[0] = -1.0f;
+        port_open_patreon();
+    }
+    ROW("PATREON.COM/CW/MARYNCRTPROJECTS", 1.1f, over ? hot : link);
+    y += 7.0f;
+    ROW(es ? "PATRONS" : "PATRONS", 1.15f, gold);
+    n = port_patrons(-1, &tier, &names);
+    if (n < 0)
+        ROW(es ? "ABRE EL JUEGO DESDE EL LAUNCHER PARA VER LA LISTA" : "START THE GAME FROM THE LAUNCHER TO SEE THE LIST",
+            0.9f, dim);
+    else if (n == 0)
+        ROW(es ? "A\xc3\x9aN NO HAY NOMBRES EN LA LISTA" : "NO NAMES ON THE LIST YET", 0.9f, dim);
+    for (i = 0; i < n && y < 270.0f; i++) {
+        port_patrons(i, &tier, &names);
+        snprintf(line, sizeof line, "%s: %s", tier, names);
+        for (over = 0; line[over]; over++)          /* upper case, as the credits */
+            if (line[over] >= 'a' && line[over] <= 'z')
+                line[over] = (char)(line[over] - 32);
+        ROW(line, 0.9f, fontcol);
+    }
+#undef ROW
+}
 extern char AboutSpiltText[];           /* 0x0018dd5c, 256 bytes a line */
 extern BUTTONNEW BUTTON_NEXTSTATS;      /* 0x001007f8 */
 
@@ -10341,11 +10406,15 @@ void FE_Task_About_About(void)
                    (float)limeScreenWidth, (float)limeScreenHeight,
                    0.0f, 0.0234375f, 1.0f, 0.703125f, col);
 
-    if (AboutPage != 0) {
-        /* ---- the credits, sixteen rows out of the table ---- */
+    if (AboutPage == ABOUTABOUT_PORT) {
+        PortAboutPort();                /* port: the PC port's page */
+    } else if (AboutPage != 0) {
+        /* ---- the credits, sixteen rows out of the table (port: the
+         * page after PC PORT's reads the table's first) ---- */
+        long cp = AboutPage - (AboutPage > ABOUTABOUT_PORT);
         for (row = 0; row < ABOUTABOUT_ROWS; row++) {
             const CREDITSENTRY *e =
-                &CreditsText[AboutPage * ABOUTABOUT_ROWS + row
+                &CreditsText[cp * ABOUTABOUT_ROWS + row
                              - ABOUTABOUT_ROWS];
 
             if (e->id == -1)

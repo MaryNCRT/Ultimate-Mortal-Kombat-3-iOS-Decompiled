@@ -603,6 +603,54 @@ int port_board_me(const char *key, long *score)
 }
 
 
+/* ABOUT > PC PORT (FrontEnd.c, FE_Task_About_About): the patrons, from
+ * patrons.txt beside umk3.ini -- the launcher writes it from SPONSORS.md of
+ * MaryNCRT/.github before the game starts and again while it runs
+ * (launcher/app/lib/patrons.js), so a name added there shows here without a
+ * new build. One "<tier>|<names>" line a tier. Read again when it changed.
+ * The count of tiers with names; -1 when there is no file (the game was not
+ * started from the launcher, or it was never online). */
+#define PATRON_TIERS 8
+static char g_pat_tier[PATRON_TIERS][32], g_pat_names[PATRON_TIERS][200];
+static int  g_pat_n = -1;
+static struct stat g_pat_st;
+
+int port_patrons(int i, const char **tier, const char **names)
+{
+    char path[600], line[256];
+    struct stat st;
+    FILE *f;
+
+    mayhem_path(path, sizeof path, "patrons.txt");
+    if (stat(path, &st) != 0) {
+        g_pat_n = -1;
+        return -1;
+    }
+    if (g_pat_n < 0 || st.st_mtime != g_pat_st.st_mtime || st.st_size != g_pat_st.st_size) {
+        g_pat_st = st;
+        g_pat_n = 0;
+        if ((f = fopen(path, "rb")) != NULL) {
+            while (g_pat_n < PATRON_TIERS && fgets(line, sizeof line, f)) {
+                char *bar = strchr(line, '|'), *e = line + strlen(line);
+                while (e > line && (e[-1] == '\n' || e[-1] == '\r'))
+                    *--e = 0;
+                if (line[0] == ';' || !bar || !bar[1])
+                    continue;
+                *bar = 0;
+                mayhem_name(g_pat_tier[g_pat_n], sizeof g_pat_tier[0], line);
+                mayhem_name(g_pat_names[g_pat_n], sizeof g_pat_names[0], bar + 1);
+                g_pat_n++;
+            }
+            fclose(f);
+        }
+    }
+    if (i >= 0 && i < g_pat_n) {
+        *tier = g_pat_tier[i];
+        *names = g_pat_names[i];
+    }
+    return g_pat_n;
+}
+
 /* -------------------------------------------------------- multiplayer ---- */
 
 /* Not stubbed any more: decomp/gamecode/limeMPGameSpecific.c is the game's
