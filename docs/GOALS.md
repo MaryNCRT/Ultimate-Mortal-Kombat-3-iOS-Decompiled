@@ -42,6 +42,10 @@ The port's code is already split between the decompiled game and a platform
 layer (`src/runtime/platform/`, the renderers in `src/runtime/render/`), the
 same seam that took the iOS game to Windows and Linux.
 
+## Fixes planned
+
+- **DLSS 5: a strange, flickering light in fights** (Mary, 2026-12-04): seen with DLSS 5 on (CINEMATIC, with RTX); not investigated yet.
+
 ## After the online hiatus
 
 - A match between two different machines.

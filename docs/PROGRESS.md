@@ -99,6 +99,7 @@ Closed problems are in the detailed log and the CHANGELOG, not here.
 
 | Problem | State |
 |---|---|
+| DLSS 5: a strange, flickering light in fights (Mary, 2026-12-04) | Mary saw it while scripted fights ran for the Patreon screenshots (0.7.6, Direct3D 12, RTX on, DLSS 5 CINEMATIC; The Balcony, The Street, Rooftop) and put it down to DLSS 5; not investigated yet. Planned fix: the same fights with DLSS 5 on and off, then RTX's glow and the dynamic lights off in turn, to find what the neural pass is lighting |
 | Online between two machines | 0.5.4's fixes checked with two games on one PC over a bad line made on purpose (`UMK3_NET_LOSS/LAG/JITTER`): 0 desyncs; **waits for a match between two PCs** |
 | Steam Deck: the fight's 5-button layout (issues #171, #253) | **fixed in 0.5.4**; waits for a Deck |
 | Pads through SDL_GameControllerDB, player two's pad on Linux | **built in 0.5.4**, `tests/pad_db_test.c` passes; waits for such a pad |

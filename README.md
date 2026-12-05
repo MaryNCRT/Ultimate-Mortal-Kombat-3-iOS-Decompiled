@@ -39,6 +39,19 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
 
+## Screenshots
+
+Version 0.7.6 beta at 1920 x 1080: Direct3D 12 with RTX, ENHANCED LIGHTING and SMOOTH MODELS on, and the HD NINJAS texture pack from the MOD HUB.
+
+<p align="center">
+  <img src="docs/img/screenshots/0.7.6-rooftop-liu-kang-vs-kung-lao.jpg" alt="Liu Kang against Kung Lao on the rooftop" width="880">
+</p>
+
+| | |
+|---|---|
+| ![Scorpion against Sub-Zero](docs/img/screenshots/0.7.6-balcony-scorpion-vs-sub-zero.jpg) | ![Kitana against Jade on The Street](docs/img/screenshots/0.7.6-street-kitana-vs-jade.jpg) |
+| ![The ONLINE screen: LOBBIES](docs/img/screenshots/0.7.6-online-lobbies.jpg) | ![The ONLINE screen: KING OF THE HILL](docs/img/screenshots/0.7.6-online-king-of-the-hill.jpg) |
+
 ## Playing it
 
 1. Download the latest release from the [Releases page](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/releases): `UMK3-PC-<version>.zip` (Windows) or `UMK3-PC-<version>-linux-x64.tar.gz` (Linux).
@@ -109,6 +122,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.7.6 beta)
 
+- **DLSS 5: a strange, flickering light in fights** (Mary, 2026-12-04): seen with DLSS 5 (CINEMATIC preset, with RTX on) in scripted fights on The Balcony, The Street and Rooftop. Not investigated yet; planned fix.
 - **Online hiatus:** 0.7.6 is the last online update for now. Pending for later: KING OF THE HILL on one PC, the final test between two machines, a friend's state and statistics and the banner's stage in friends' lists (both need the account's server), SIMUL with a human partner.
 - The redesigned ONLINE screen (0.7.6) was checked here with screenshots of every section at 1920 x 1080; Mary has not played it yet.
 

@@ -191,10 +191,17 @@ GitHub: https://github.com/MaryNCRT
 
 ---
 
-## Suggested images (screenshots from the projects)
+## Images (captured from 0.7.6 beta, 2026-12-04)
 
-Only fresh captures of the current builds (UMK3 0.7.6 beta and the current
-versions of the other ports). No older images from `docs/img/`.
+Fresh captures of the current build, from the game window at 1920 x 1080
+(Direct3D 12, RTX on, DLSS 5 off because of the light problem in the
+known-problems list). In the repository: `docs/img/screenshots/`.
 
-- Cover / banner: UMK3 0.7.6 in-game fight, 1920×1080, captured from the game window.
-- Tier images: one fresh screenshot per port (UMK3 fight, UMK3 ONLINE screen, SM64 DS Mod Creator, MK Gold).
+| Use | File |
+|---|---|
+| Page cover / banner | `0.7.6-rooftop-liu-kang-vs-kung-lao.jpg` |
+| Post images, tier images | `0.7.6-balcony-scorpion-vs-sub-zero.jpg`, `0.7.6-street-kitana-vs-jade.jpg` |
+| Online features | `0.7.6-online-lobbies.jpg`, `0.7.6-online-king-of-the-hill.jpg` |
+
+The other projects (MK Gold, Manhunt 2, SM64 DS Mod Creator) were not
+captured in this session.
