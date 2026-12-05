@@ -5,10 +5,12 @@ game's own build.
 AIO (kibblerz/DLSS5-Reshade-AIO, Apache-2.0) at a fixed tag, with
 tools/neural/patch_aio.py applied, which keeps the game's interface out of
 DLSS 5:
-  - NVIDIA's UI correction on (DLSSNR.UICorrection, with the input as
-    DLSSNR.UI and DLSSNR.Backbuffer): NVIDIA's automatic mask stays in charge
-    of the scene, and the pixels the game marks as interface are put back
-    after the neural pass;
+  - NVIDIA's UI correction (DLSSNR.UICorrection, with the input as
+    DLSSNR.UI and DLSSNR.Backbuffer) only with Umk3NvUiCorrection=1: given
+    the whole input as the UI it could put the whole scene back;
+  - the compositor's start: the picture as the game drew it for 2.5 s as
+    DLSS 5 starts and 1 s after a scene cut, then 0.5 s of fade (timed in
+    milliseconds, not in the compositor's frames);
   - the final compositor draws those pixels from the original on top of
     the neural pass and DLAA, so the HUD, texts and menus are a layer over
     everything;

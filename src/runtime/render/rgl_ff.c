@@ -311,6 +311,9 @@ static void cuts_frame(void)
     gone = g_cam_frame ? 0 : gone + 1;
     if (cut && (last_cut == 0 || g_frames_n - last_cut >= CUT_GAP)) {
         umk3_dlss5_cuts++;
+        if (rgl_layers)
+            printf("dlss5: scene cut %ld at frame %u (%s)\n", umk3_dlss5_cuts, g_frames_n,
+                   rgl_in_fight != was_fight ? "fight in or out" : "the scene back");
         last_cut = g_frames_n;
     }
     was_fight = rgl_in_fight;

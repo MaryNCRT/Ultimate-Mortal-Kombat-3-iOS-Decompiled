@@ -1303,7 +1303,10 @@ static void read_config(const char *dir)
             neural_nr = atoi(v) != 0;
         else if (strcmp(line, "dlss5_scale") == 0)     /* neural_mod.c: DLAA, quality, balanced, performance */
             neural_scale = atoi(v) < 0 ? 0 : atoi(v) > 3 ? 3 : atoi(v);
-        else if (strcmp(line, "dlss5_layers") == 0)    /* neural_mod.c: experimental */
+        /* neural_mod.c: the interface kept out, experimental and off. The old
+         * key dlss5_layers= is no longer read: every umk3.ini had it at 1, and
+         * with it on the neural rendering did not show (Mary, 2026-12-05) */
+        else if (strcmp(line, "dlss5_hud_layer") == 0)
             neural_layers = atoi(v) != 0;
         else if (strcmp(line, "dlss5_preset") == 0)    /* neural_mod.c: GRAPHICS > DLSS 5 > PRESET */
             neural_preset_index = neural_preset_parse(v);

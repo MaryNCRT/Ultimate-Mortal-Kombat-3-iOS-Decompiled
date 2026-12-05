@@ -23,7 +23,14 @@ to copy by hand.
 > `CreateFeature(feature=18) = Success`, NR and DLAA on every frame, 60 fps,
 > borderless 1920x1080.
 >
-> **The interface is kept out** (`dlss5_layers=1`, the default): the HUD, texts,
+> **2026-12-05: the interface layer is off again** (`dlss5_hud_layer=0`, the
+> default; the old key `dlss5_layers` is no longer read). With it on, Mary saw
+> no neural effect, and with it off the neural rendering showed again (the
+> HUD processed with the scene). Why the layer hides the effect is not known
+> yet: turning NVIDIA's UI correction off did not change it, and inverting
+> the mask made the whole window about twice as bright.
+>
+> **The interface kept out** (`dlss5_hud_layer=1`, experimental): the HUD, texts,
 > photo mode's panel and every menu are drawn on top of the neural pass and
 > DLAA. Mary saw the neural effect on the stage and fighters, with the
 > interface intact.
@@ -53,7 +60,7 @@ to copy by hand.
    is missing, if anything. With `nvngx_dlss.dll` alone, DLSS (DLAA) runs
    without the neural pass.
 
-## The interface: a layer over everything (`dlss5_layers=1`, the default)
+## The interface: a layer over everything (`dlss5_hud_layer=1`, experimental, off)
 
 The neural pass and DLAA work on the fight's stage and fighters only; the
 HUD, texts, the photo mode's panel and every menu are put on top afterwards,
@@ -65,10 +72,11 @@ as the game drew them.
    present, `rgl_ff_layer_fix` makes the mark whole: any pixel the
    interface touched, and the pixel round it, is 1. The colour never
    changes.
-2. **Our AIO build** (`tools/neural/build_aio.py`, `patch_aio.py`) hands the
+2. **Our AIO build** (`tools/neural/build_aio.py`, `patch_aio.py`) can hand the
    picture to NVIDIA as `DLSSNR.UI` and `DLSSNR.Backbuffer` with UI
-   correction on. NVIDIA's automatic mask stays in charge of the scene and
-   puts the marked pixels back after the neural pass.
+   correction on, but only with `Umk3NvUiCorrection=1` in ReShade.ini (off
+   since 2026-12-05: given the whole input as the UI it could put the
+   whole scene back).
 3. **Its final compositor** draws the original pixel wherever the mark is 1,
    after NR and DLAA. That last step is what keeps letters clean, since
    DLAA's history otherwise still smears them.
