@@ -4823,6 +4823,55 @@ extern void *TowerPortraitTexture[28];  /* 0x00183e88 */
 extern void *FloorTexture;              /* 0x00183ef8 */
 extern void *BricksTexture;             /* 0x00183efc */
 extern void *MainMenuBGTexture;         /* 0x00183f00 */
+
+/* Port, not in the binary: the menus' and the loading screens' pictures on
+ * a wide screen (Mary 2026-12-05). With aspect 16:9 or 21:9 and the picture
+ * in `aditional textures` -- menu.png for FE_TITLE_BG, load.png for
+ * FE_TITLE_LOADING (the launcher makes them from menu.jpg / load.jpg; on 16:9
+ * "menu 16.9.png" / "load 16.9.png" first, when there) --
+ * it is drawn over the whole screen instead, scaled to fill it: on 21:9 it
+ * fits (1584 x 672 is 21:9), on 16:9 it is zoomed until its height fills
+ * the screen and its sides are cut evenly. 3:2 and 4:3, or no picture: the
+ * game's own, as ever. 1 when it drew. GameCode.c's drawLoadingBackground
+ * asks for load.png. */
+TEXTURE *lime_load_extra_texture(const char *file);
+void lime_extra_texture_size(const TEXTURE *t, int *w, int *h);
+int PortWideBG(int which, const float *col)
+{
+    /* the 21:9 picture, and the 16:9 one ("menu 16.9.png") used first on 16:9 */
+    static const char *const file[2][2] = { { "menu.png", "load.png" }, { "menu 16.9.png", "load 16.9.png" } };
+    static TEXTURE *pic[2][2];
+    static int tried[2][2];
+    float a = (float)limeScreenWidth / (float)limeScreenHeight, ia, u0 = 0.0f, v0 = 0.0f;
+    int w, h, k;
+
+    if (which < 0 || which > 1 || a < 1.7f)
+        return 0;
+    for (k = a < 2.0f; k >= 0; k--)     /* 16:9: its own picture, else the 21:9 one cut */
+        if (!tried[k][which]) {
+            tried[k][which] = 1;
+            pic[k][which] = lime_load_extra_texture(file[k][which]);
+        }
+    k = a < 2.0f && pic[1][which] ? 1 : 0;
+    if (!pic[k][which])
+        return 0;
+    lime_extra_texture_size(pic[k][which], &w, &h);
+    ia = w > 0 && h > 0 ? (float)w / (float)h : a;
+    if (ia > a)                         /* wider than the screen: cut the sides */
+        u0 = (1.0f - a / ia) * 0.5f;
+    else                                /* taller: cut top and bottom */
+        v0 = (1.0f - ia / a) * 0.5f;
+    limeDrawSprite(pic[k][which], 0.0f, 0.0f, (float)limeScreenWidth, (float)limeScreenHeight,
+                   u0, v0, 1.0f - u0, 1.0f - v0, (float *)col);
+    return 1;
+}
+
+static void PortTitleBG(const float *col)
+{
+    if (!PortWideBG(0, col))
+        limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f, (float)limeScreenWidth,
+                       (float)limeScreenHeight, 0.0f, 0.0f, 1.0f, 0.75f, (float *)col);
+}
 extern void *GameOverTopTexture;        /* 0x00183f04 */
 extern void *GameOverBottomTexture;     /* 0x00183f08 */
 extern void *MetalScreenTexture;        /* 0x00183f0c */
@@ -6066,9 +6115,7 @@ void FE_Task_Main_Menu(void)
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
 
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
@@ -8092,9 +8139,7 @@ void FE_Task_Options(void)
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
 
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
@@ -9501,9 +9546,7 @@ void FE_Task_About(void)
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
 
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
@@ -9786,9 +9829,7 @@ void FE_Task_Extras(void)
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
 
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
@@ -10879,9 +10920,7 @@ void FE_Task_Play(void)
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
 
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
@@ -25155,9 +25194,7 @@ void FE_Task_FatalTrainer(void)
     PortOnlineT += (1.0f / 60.0f) / limeFPSScaleFactor;
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
@@ -25299,9 +25336,7 @@ static void xp_frame(const char *title, float *x, float *w)
     PortOnlineT += (1.0f / 60.0f) / limeFPSScaleFactor;
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
-    limeDrawSprite((TEXTURE *)MainMenuBGTexture, 0.0f, 0.0f,
-                   (float)limeScreenWidth, (float)limeScreenHeight,
-                   0.0f, 0.0f, 1.0f, 0.75f, col);
+    PortTitleBG(col);              /* port: menu.png on 16:9 / 21:9 */
     DrawVortex3D();
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();

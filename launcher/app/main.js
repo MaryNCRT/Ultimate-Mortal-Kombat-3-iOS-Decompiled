@@ -934,6 +934,25 @@ function stepAside(child) {
  * game opens on its ONLINE screen (--screen 51), the one who joins with the
  * friend's code to find (UMK3_ONLINE_FIND). A game already running is told
  * through online_join.txt (gamecode_stubs.c), and the player goes to ONLINE. */
+/* The menus' and loading screens' wide pictures (FrontEnd.c, PortWideBG):
+ * the game reads PNG only, so `aditional textures/menu.jpg` and `load.jpg`
+ * become menu.png and load.png when they are newer (and the 16:9
+ * pictures, menu 16.9.jpg and load 16.9.jpg). */
+function wideBackgrounds(root) {
+    const dir = path.join(root, 'aditional textures');
+    for (const n of ['menu', 'load', 'menu 16.9', 'load 16.9']) {
+        const jpg = path.join(dir, n + '.jpg'), png = path.join(dir, n + '.png');
+        try {
+            const js = fs.statSync(jpg);
+            let ps = null;
+            try { ps = fs.statSync(png); } catch { /* none yet */ }
+            if (ps && ps.mtimeMs >= js.mtimeMs) continue;
+            const img = nativeImage.createFromPath(jpg);
+            if (!img.isEmpty()) fs.writeFileSync(png, img.toPNG());
+        } catch { /* no jpg */ }
+    }
+}
+
 let g_child = null;
 async function startGame(online) {
     if (!ini.gameReady(g_root, arch()))
@@ -952,6 +971,7 @@ async function startGame(online) {
         return { ok: false, conflict: true };
     /* the leaderboards for the game; offline, the last ones stay */
     await account.boards(g_root).catch(() => {});
+    wideBackgrounds(g_root);
     /* the patrons for ABOUT > PC PORT (lib/patrons.js); offline, the last list */
     await patrons.writeFile(g_root).catch(() => {});
     if (ini.load(path.join(g_root, 'umk3.ini')).compileShaders)

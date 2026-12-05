@@ -2108,6 +2108,12 @@ void drawLoadingBackground(void)
     if (((const long *)tex)[0x40 / 4] == 0)
         return;
 
+    {
+        /* port: load.png over the whole screen on 16:9 / 21:9 (FrontEnd.c) */
+        extern int PortWideBG(int which, const float *col);
+        if (PortWideBG(1, col))
+            return;
+    }
     limeDrawSprite(tex, 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight,
                    0.0f, 0.0f, 1.0f, 0.75f, col);
@@ -6411,6 +6417,8 @@ void drawKodeTip(long index);
 long CreateWrappedTextArrays(const char *text, char *out, long *lines,
                              long maxWidth, void *font, float scale);
 
+int PortWideBG(int which, const float *col);   /* FrontEnd.c */
+
 void Task_LoadingScreen_DRAWSCREEN(long a, long percent)
 {
     /* The original's is EIGHT bytes -- sp+0x20, with `lines` immediately
@@ -6427,7 +6435,8 @@ void Task_LoadingScreen_DRAWSCREEN(long a, long percent)
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
 
-    if (LoadingTexture != 0 && LoadingTexture->name != 0)
+    if (LoadingTexture != 0 && LoadingTexture->name != 0
+        && !PortWideBG(1, col))         /* port: load.png on 16:9 / 21:9 (FrontEnd.c) */
         limeDrawSprite(LoadingTexture, 0.0f, 0.0f,
                        (float)limeScreenWidth, (float)limeScreenHeight,
                        0.0f, 0.0f, 1.0f, 0.75f, col);
