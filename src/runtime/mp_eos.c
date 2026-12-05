@@ -796,6 +796,7 @@ static void read_info(EOS_HLobbyDetails d, struct mplobby_info *out)
     copy_str(out->qm, sizeof out->qm, t[0] && strcmp(t, "0") ? t : "");
     out->quick = out->qm[0] == 'n';     /* QUICK MATCH's "n<version>" */
     out->koth = !strcmp(out->qm, "koth");
+    attr_text(d, "hl", NULL, out->hlook, sizeof out->hlook);
 }
 
 static void EOS_CALL on_destroyed_quiet(const EOS_Lobby_DestroyLobbyCallbackInfo *d)
@@ -984,6 +985,8 @@ static void lobby_flush(void)
         ok &= add_attr(m, 0, "priv", L_w_priv ? "1" : "0");
         ok &= add_attr(m, 0, "key", L_w_key);
         ok &= add_attr(m, 0, "qm", L_w_qm[0] ? L_w_qm : "0");
+        if (L_me_look[0])
+            ok &= add_attr(m, 0, "hl", L_me_look);      /* the host's look, for the browser */
         if (L_w_go[0])
             ok &= add_attr(m, 0, "go", L_w_go);
         if (L_w_room[0])

@@ -171,6 +171,7 @@ void prof_rec_save(void)
     fprintf(f, "kinds=%d|%d|%d|%d\n", g_rec.kind_fights[0], g_rec.kind_fights[1],
             g_rec.kind_fights[2], g_rec.kind_fights[3]);
     fprintf(f, "msg=%s\n", g_rec.msg);
+    fprintf(f, "bg=%d\n", g_rec.bg);
     for (i = 0; i < g_rec.n && i < PROF_RECENT; i++) {
         const struct prof_match *m = &g_rec.recent[i];
         fprintf(f, "match=%lld|%d|%d|%d|%d|%c|%s\n", m->when, m->kind, m->team, m->mine, m->theirs,
@@ -185,6 +186,7 @@ static void rec_load(void)
     FILE *f;
 
     memset(&g_rec, 0, sizeof g_rec);
+    g_rec.bg = -1;
     snprintf(g_rec_path, sizeof g_rec_path, "%s", g_path);
     {
         char *dot = strrchr(g_rec_path, '.');
@@ -209,7 +211,11 @@ static void rec_load(void)
         else if (!strncmp(line, "kinds=", 6))
             sscanf(line + 6, "%d|%d|%d|%d", &g_rec.kind_fights[0], &g_rec.kind_fights[1],
                    &g_rec.kind_fights[2], &g_rec.kind_fights[3]);
-        else if (!strncmp(line, "msg=", 4))
+        else if (!strncmp(line, "bg=", 3)) {
+            g_rec.bg = atoi(line + 3);
+            if (g_rec.bg < -1 || g_rec.bg > 13)
+                g_rec.bg = -1;
+        } else if (!strncmp(line, "msg=", 4))
             clean_msg(g_rec.msg, sizeof g_rec.msg, line + 4);
         else if (!strncmp(line, "match=", 6) && g_rec.n < PROF_RECENT) {
             struct prof_match *m = &g_rec.recent[g_rec.n];
@@ -270,6 +276,12 @@ void prof_rec_koth(int crowned, int reign, int respect)
     if (reign > g_rec.koth_best)
         g_rec.koth_best = reign;
     g_rec.koth_respect += respect;
+    prof_rec_save();
+}
+
+void prof_rec_set_bg(int bg)
+{
+    g_rec.bg = bg >= 0 && bg <= 13 ? bg : -1;
     prof_rec_save();
 }
 

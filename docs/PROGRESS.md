@@ -126,6 +126,57 @@ stage with RTX on.
 
 ## Detailed log (newest first)
 
+### 2026-12-04 -- 0.7.6: the ONLINE screen redesigned; KING OF THE HILL; the online hiatus
+
+Port code only, nothing from the binary (the ONLINE screen is the port's).
+
+- **The shell** (FrontEnd.c): `PortOnlineHeader` (stone plate, EN LINEA in
+  gold, `OnMedal` each side), `PortOnlineScenery` (moon, banners, torches:
+  procedural textures `TX_MOON`, `TX_CLOTH`, `TX_FLAME`), `OnTabPlate` for the
+  sections and the profile's sub-sections, `OnHeading` with its medallion
+  on every page, `PortOnlineFooter`: the hints with the layout's glyphs --
+  BACK registers the nav's back target (kind 1), so PortNavDraw draws the
+  layout's own key in it and Esc / the pad's B press it; the game's BACK
+  button is no longer drawn here. `PortNavGlyphOk` gives the ACCEPT glyph.
+- **The dragon**: `OnDragonMake` decodes res/Textures/FELOGO.pvr with
+  `lime_pvr_load`, cuts the medallion (centre 344,473 of 1024, radius 93)
+  round, and makes two 128 textures: the dragon in gold on dark bronze (the
+  chrome found by luminance and low saturation) and its shape alone (the
+  watermarks). Its rows run top down (a first try flipped them: wrong).
+- **Icons** (`TX_ICONS`, drawn from segments): search, copy, swords, trash,
+  pencil, add-user, clear, mouse. `OnButtonIcon`, `OnIconButton`.
+- **Search** (`OnSearchBox`, `TB_FIND`): upper case, the pad's on-screen
+  keys type plainly (`PortOskKind`); `OnFinds` matches ignoring case and
+  dashes. FRIENDS and the requests filter by name or ID; LOBBIES by the
+  lobby's name, the host or the key.
+- **FRIENDS / requests**: `PortOnlinePeople` (search, cards, scroll) and
+  `PortOnlinePeer` (the profile at the right: banner, ID with COPY, the
+  actions; REMOVE and CANCEL ask twice).
+- **MY PROFILE**: the banner across with PREVIEW; IDENTITY and APPEARANCE;
+  the banner's stage -- `prof_rec()->bg` (profiles.c `<stem>_record.ini`,
+  `bg=`), the draft's `PortDraftBg`, sent as the 7th field of the member's
+  look (gamecode_stubs.c's parser reads six and ignores it), drawn by
+  `OnBand` under the gradient with debug_menu.c `stage_room_thumb_cover`
+  (the picture cut to the box's shape; this GL backend gives no texture
+  size, so the stage pictures' 3:2 is assumed).
+- **MY RECORD**: `OnPlaque`s, the won/lost bar, the most used fighter of
+  `recent[]`, the message in its own window.
+- **LOBBIES**: `PortLobbyBrowser` rewritten -- the kinds (normal / hills;
+  QUICK MATCH's and PARTY's lobbies are never listed), filters, MODE and
+  ORDER resolved on the search's results (no extra queries), the cards with
+  the host's fighter (mp_eos.c lobby attribute `hl`, the host's look),
+  the chosen lobby's facts, `PortLobbyCreateWin` (FIGHT or KING OF THE
+  HILL -- the hill made by `PortKothCreate` --, the key typed / NEW / copied).
+- A fix: "LA PELEA QUEDÓ EN EMPATE" was stored double-encoded in the source.
+
+Checked: built, and every section captured at 1920 x 1080 with the test
+aids `UMK3_ONLINE_TAB` / `UMK3_ONLINE_WIN` (DLSS off, muted, umk3.ini
+restored), the banner's stage with a record set to a stage and put back.
+Not checked: input on every new control by hand, between two machines.
+Not done (the hiatus): KING OF THE HILL on one PC; a friend's state, their
+statistics and their banner's stage need the account's server.
+
+
 ### 2026-12-04 -- TAG TEAM and SIMUL online; series, TAG time-out fixes
 
 - online_rules: `mode` (1 VS 1, TAG TEAM, SIMUL); the lobby rules window's

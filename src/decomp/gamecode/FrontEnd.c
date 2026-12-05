@@ -25,6 +25,7 @@
 #include "../../runtime/rollback.h"    /* port: EXTRAS > REPLAYS */
 #include "lobby_queue.h"   /* port: a lobby's line */
 #include "profiles.h"
+#include "../../runtime/lime/pvr.h"   /* port: the dragon medallion, cut round (OnDragonMake) */
 
 /* port: KING OF THE HILL and the PROFILE's record, below */
 static void PortRecordFight(const char *res);
@@ -12997,6 +12998,10 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_PCREATE, OB_PRULES, OB_PDEFAULT, OB_PUP, OB_PDOWN,  /* PARTY */
        OB_PINV0, OB_PINV_END = OB_PINV0 + 6, OB_PJOIN0 = OB_PINV_END, OB_PNO0 = OB_PJOIN0 + 2,
        OB_PNO_END = OB_PNO0 + 2,
+       /* the redesign (Mary 2026-12-04): FRIENDS' search, COPY a player's ID,
+        * MY PROFILE's pencil, LOBBIES' kinds and modes */
+       OB_FSEARCH, OB_FSCLR, OB_PCOPY, OB_NAMEPEN, OB_LCAT0, OB_LCAT1,
+       OB_LMODE0, OB_LMODE_END = OB_LMODE0 + 8, OB_LSCLR = OB_LMODE_END,
        OB_CARD0, OB_ACT0 = OB_CARD0 + PORT_ROWS, OB_ACT2 = OB_ACT0 + PORT_ROWS,
        OB_FT0 = OB_ACT2 + PORT_ROWS, OB_FTPICK0 = OB_FT0 + 16, OB_OSK0 = OB_FTPICK0 + 56,
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
@@ -13159,7 +13164,10 @@ static void OnGlow(float x, float y, float w, float h, float r, float g, float b
  * no file of the game's is touched. ---- */
 TEXTURE *limeTextureFromRGBA(const char *key, const unsigned char *rgba, int w, int h);
 
-enum { TX_METAL, TX_METALV, TX_STONE, TX_ORN, TX_SHEEN, TX_PLATE, TX_GRAIN, TX_N };
+enum { TX_METAL, TX_METALV, TX_STONE, TX_ORN, TX_SHEEN, TX_PLATE, TX_GRAIN,
+       TX_ICONS, TX_MEDAL, TX_MOON, TX_FLAME, TX_CLOTH, TX_N };
+/* the icons, each a 32 square of a 256 x 32 sheet (OnMakeIcons) */
+enum { IC_SEARCH, IC_COPY, IC_SWORDS, IC_TRASH, IC_PENCIL, IC_ADDUSER, IC_CLEAR, IC_MOUSE };
 enum { MT_GOLD, MT_BRONZE, MT_STEEL, MT_BLOOD, MT_IRON };
 enum { ORN_CORNER, ORN_SIGIL, ORN_CHEVRON, ORN_STUD };
 
@@ -13455,11 +13463,202 @@ static void OnMakePlate(unsigned char *out, int grain)
                 OnPut(out + ((size_t)y * 512 + x) * 4, 0.0f, 0.0f, 0.0f, (0.62f - lum[y][x]) * 1.5f > 0.60f ? 0.60f : (0.62f - lum[y][x]) * 1.5f);
 }
 
+/* ---- the redesign's pieces (Mary 2026-12-04, her MK Deception /
+ * Armageddon references): icons, a medallion's disc and ring, the moon, a
+ * torch's flame, a banner's cloth. Port, not in the binary: drawn here into
+ * memory, no file of the game's touched. ---- */
+
+/* the distance from (px, py) to the segment a-b */
+static float OnSegD(float px, float py, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t;
+    t = l > 0.0f ? ((px - ax) * dx + (py - ay) * dy) / l : 0.0f;
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    dx = ax + t * dx - px;
+    dy = ay + t * dy - py;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static int OnInBox(float x, float y, float x0, float y0, float x1, float y1)
+{
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+}
+
+/* a box's outline, `t` thick */
+static int OnInRim(float x, float y, float x0, float y0, float x1, float y1, float t)
+{
+    return OnInBox(x, y, x0, y0, x1, y1) && !OnInBox(x, y, x0 + t, y0 + t, x1 - t, y1 - t);
+}
+
+/* is (x, y), in a 32 square, inside icon `ic` */
+static int OnIconIn(int ic, float x, float y)
+{
+    float dx, dy, d;
+
+    switch (ic) {
+    case IC_SEARCH:                     /* a lens and its handle */
+        dx = x - 13.0f;
+        dy = y - 13.0f;
+        d = sqrtf(dx * dx + dy * dy);
+        return fabsf(d - 8.0f) < 1.8f || OnSegD(x, y, 19.0f, 19.0f, 27.0f, 27.0f) < 2.4f;
+    case IC_COPY:                       /* two sheets, one over the other */
+        if (OnInRim(x, y, 12.0f, 11.0f, 27.0f, 28.0f, 2.2f))
+            return 1;
+        return OnInRim(x, y, 5.0f, 4.0f, 20.0f, 21.0f, 2.2f) && !OnInBox(x, y, 12.0f, 11.0f, 27.0f, 28.0f);
+    case IC_SWORDS:                     /* two blades crossed, their guards and grips */
+        return OnSegD(x, y, 5.0f, 5.0f, 22.0f, 22.0f) < 1.7f || OnSegD(x, y, 27.0f, 5.0f, 10.0f, 22.0f) < 1.7f
+            || OnSegD(x, y, 18.0f, 26.0f, 26.0f, 18.0f) < 1.5f || OnSegD(x, y, 6.0f, 18.0f, 14.0f, 26.0f) < 1.5f
+            || OnSegD(x, y, 22.0f, 22.0f, 28.0f, 28.0f) < 2.0f || OnSegD(x, y, 10.0f, 22.0f, 4.0f, 28.0f) < 2.0f;
+    case IC_TRASH:                      /* a lid, its handle, the can and its ribs */
+        if (OnInBox(x, y, 6.0f, 7.0f, 26.0f, 9.5f) || OnInRim(x, y, 12.5f, 3.5f, 19.5f, 7.5f, 1.6f))
+            return 1;
+        if (OnInRim(x, y, 8.5f, 11.0f, 23.5f, 28.0f, 2.0f))
+            return 1;
+        return OnInBox(x, y, 11.0f, 14.0f, 28.0f, 25.0f) && (fabsf(x - 13.5f) < 0.8f || fabsf(x - 16.0f) < 0.8f
+                                                         || fabsf(x - 18.5f) < 0.8f) && x < 21.0f;
+    case IC_PENCIL:                     /* the shaft and its point */
+        return OnSegD(x, y, 10.0f, 22.0f, 25.0f, 7.0f) < 3.2f || OnSegD(x, y, 5.0f, 27.0f, 9.0f, 23.0f) < 1.6f;
+    case IC_ADDUSER:                    /* a head, the shoulders, a plus */
+        dx = x - 12.0f;
+        dy = y - 10.0f;
+        if (dx * dx + dy * dy < 20.0f)
+            return 1;
+        dy = (y - 26.0f) / 8.0f;
+        dx = (x - 12.0f) / 9.0f;
+        if (y <= 27.0f && dx * dx + dy * dy < 1.0f)
+            return 1;
+        return (fabsf(x - 25.0f) < 1.2f && fabsf(y - 20.0f) < 5.0f) || (fabsf(y - 20.0f) < 1.2f && fabsf(x - 25.0f) < 5.0f);
+    case IC_CLEAR:                      /* an X */
+        return OnSegD(x, y, 9.0f, 9.0f, 23.0f, 23.0f) < 2.0f || OnSegD(x, y, 23.0f, 9.0f, 9.0f, 23.0f) < 2.0f;
+    default:                            /* IC_MOUSE: its body, the buttons' line */
+        d = OnSegD(x, y, 16.0f, 11.0f, 16.0f, 21.0f);
+        return fabsf(d - 6.5f) < 1.3f || (OnSegD(x, y, 16.0f, 4.5f, 16.0f, 12.0f) < 0.9f);
+    }
+}
+
+static void OnMakeIcons(unsigned char *out)
+{
+    int ic, x, y, i;
+    for (ic = 0; ic < 8; ic++)
+        for (y = 0; y < 32; y++)
+            for (x = 0; x < 32; x++) {
+                int n = 0;
+                float l;
+                for (i = 0; i < 16; i++)
+                    n += OnIconIn(ic, (float)x + ((float)(i & 3) + 0.5f) * 0.25f,
+                                  (float)y + ((float)(i >> 2) + 0.5f) * 0.25f);
+                /* lit from above, a lip of light where the shape begins */
+                l = 1.0f - 0.25f * (float)y / 32.0f;
+                if (!OnIconIn(ic, (float)x + 0.5f, (float)y - 0.9f))
+                    l = 1.0f;
+                OnPut(out + ((size_t)y * 256 + (size_t)(ic * 32 + x)) * 4, l, l, l, (float)n / 16.0f);
+            }
+}
+
+/* the medallion, 256 x 128: left its disc (dark bronze, deeper at the
+ * edge), right its ring (aged metal, bevelled, lit from the top left, an
+ * engraved line inside) -- grey, for a tint */
+static void OnMakeMedal(unsigned char *out)
+{
+    int x, y, k;
+    for (k = 0; k < 2; k++)
+        for (y = 0; y < 128; y++)
+            for (x = 0; x < 128; x++) {
+                float sx = 0.0f, l = 0.0f, al = 0.0f;
+                int i;
+                for (i = 0; i < 4; i++) {           /* four samples round the edge */
+                    float px = (float)x + 0.25f + 0.5f * (float)(i & 1) - 64.0f;
+                    float py = (float)y + 0.25f + 0.5f * (float)(i >> 1) - 64.0f;
+                    float r = sqrtf(px * px + py * py);
+                    if (k == 0 && r < 56.0f) {
+                        sx += 0.25f;
+                        l += 0.25f * (0.30f - 0.18f * r / 56.0f + 0.05f * OnRnd(x, y, 101));
+                    } else if (k == 1 && r >= 51.0f && r < 63.0f) {
+                        float ang = (px * -0.7071f + py * -0.7071f) / (r > 0.0f ? r : 1.0f);   /* to the light */
+                        float rim = r < 53.0f ? 0.45f : r < 55.0f ? 0.95f : r > 61.0f ? 0.40f
+                                  : 0.75f + 0.25f * ang;
+                        if (r > 58.0f && r < 59.0f)
+                            rim *= 0.5f;                    /* the engraved line */
+                        rim *= 0.85f + 0.25f * OnNoise(px / 5.0f + 20.0f, py / 5.0f + 20.0f, 64, 64, 103);
+                        sx += 0.25f;
+                        l += 0.25f * rim;
+                    }
+                }
+                al = sx;
+                if (al > 0.0f)
+                    l /= al;
+                OnPut(out + ((size_t)y * 256 + (size_t)(k * 128 + x)) * 4, l, l, l, al);
+            }
+}
+
+/* the moon, 128: a disc, mottled, a soft halo round it */
+static void OnMakeMoon(unsigned char *out)
+{
+    int x, y;
+    for (y = 0; y < 128; y++)
+        for (x = 0; x < 128; x++) {
+            float px = (float)x + 0.5f - 64.0f, py = (float)y + 0.5f - 64.0f, r = sqrtf(px * px + py * py);
+            float l = 1.0f, al;
+            if (r < 40.0f) {
+                float m = OnFbm((float)x / 20.0f, (float)y / 20.0f, 7, 7, 111);
+                l = 0.78f + 0.30f * m - 0.10f * (r / 40.0f);
+                al = OnClamp(40.0f - r);
+            } else
+                al = 0.35f * expf(-(r - 40.0f) / 8.0f);
+            OnPut(out + ((size_t)y * 128 + x) * 4, l, l, l, al);
+        }
+}
+
+/* a flame, 64 x 128, white for a tint: a tongue licking up, frayed at its
+ * edges, gone at the top */
+static void OnMakeFlame(unsigned char *out)
+{
+    int x, y;
+    for (y = 0; y < 128; y++)
+        for (x = 0; x < 64; x++) {
+            float v = (float)y / 128.0f;                    /* 0 top, 1 the base */
+            float n = OnFbm((float)x / 10.0f, (float)y / 14.0f, 7, 10, 121);
+            float half = 4.0f + 22.0f * powf(v, 0.8f) * (0.7f + 0.6f * n);
+            float d = fabsf((float)x + 0.5f - 32.0f) / half;
+            float al = OnClamp((1.0f - d) * 2.2f) * OnClamp(v * 1.6f - 0.05f + 0.4f * (n - 0.5f));
+            float l = 0.75f + 0.25f * (1.0f - d);
+            OnPut(out + ((size_t)y * 64 + x) * 4, l, l, l, al);
+        }
+}
+
+/* a banner's cloth, 64 x 160, grey for a red tint: folds down it, a
+ * swallowtail cut at its foot, a hem at each side */
+static void OnMakeCloth(unsigned char *out)
+{
+    int x, y;
+    for (y = 0; y < 160; y++)
+        for (x = 0; x < 64; x++) {
+            float u = ((float)x + 0.5f) / 64.0f, fold = 0.5f + 0.5f * sinf(u * 6.2832f * 2.0f + 0.6f);
+            float l = 0.55f + 0.35f * fold + 0.08f * (OnFbm(u * 4.0f, (float)y / 40.0f, 4, 4, 131) - 0.5f);
+            float cut = 136.0f + 22.0f * fabsf(u - 0.5f) * 2.0f;  /* the tail: a notch up the middle */
+            float al = (float)y < cut ? 1.0f : 0.0f;
+            if (x < 3 || x > 60)
+                l *= 0.55f;                                 /* the hems */
+            l *= 1.0f - 0.25f * (float)y / 160.0f;
+            OnPut(out + ((size_t)y * 64 + x) * 4, l, l, l, al);
+        }
+}
+
 static TEXTURE *OnTexture(int i)
 {
     if (!OnTexsTried) {
         static unsigned char buf[512 * 128 * 4];
         OnTexsTried = 1;
+        OnMakeIcons(buf);
+        OnTexs[TX_ICONS] = limeTextureFromRGBA("port:online-icons", buf, 256, 32);
+        OnMakeMedal(buf);
+        OnTexs[TX_MEDAL] = limeTextureFromRGBA("port:online-medal", buf, 256, 128);
+        OnMakeMoon(buf);
+        OnTexs[TX_MOON] = limeTextureFromRGBA("port:online-moon", buf, 128, 128);
+        OnMakeFlame(buf);
+        OnTexs[TX_FLAME] = limeTextureFromRGBA("port:online-flame", buf, 64, 128);
+        OnMakeCloth(buf);
+        OnTexs[TX_CLOTH] = limeTextureFromRGBA("port:online-cloth", buf, 64, 160);
         OnMakeMetal(buf, 0);
         OnTexs[TX_METAL] = limeTextureFromRGBA("port:online-metal", buf, ON_MW, ON_MH);
         OnMakeMetal(buf, 1);
@@ -13708,24 +13907,24 @@ static const float OnAmber[3] = { 0.84f, 0.66f, 0.34f };   /* aged gold: heading
 static const float OnRed[3]   = { 0.92f, 0.16f, 0.12f };   /* blood */
 static const float OnGreen[3] = { 0.55f, 0.82f, 0.42f };   /* a signal lamp */
 
-/* a section's heading: its title, a count after it, the line under it */
+/* a section's heading (the redesign, every page): a small dragon
+ * medallion, the title cut in gold, a count after it, a gold rule under */
+static void OnMedal(float cx, float cy, float r, float a);
+static void OnGoldText(const char *s, float x, float y, int align, float size, float maxw, float a);
+static void OnRule(float x, float y, float w, float a);
 static void OnHeading(const char *title, int count, float x, float y, float w, float a)
 {
+    static const float d0[4] = { 0.0f, 0.0f, 0.0f, 0.55f }, d1[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     char line[64];
 
     if (count >= 0)
-        snprintf(line, sizeof line, "%s  (%d)", title, count);
+        snprintf(line, sizeof line, "%s (%d)", title, count);
     else
         snprintf(line, sizeof line, "%s", title);
-    {
-        static const float d0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, d1[4] = { 0.0f, 0.0f, 0.0f, 0.50f };
-        OnMetal(x - 6.0f, y - 2.0f, w + 6.0f, 16.0f, MT_IRON, 0.95f * a);
-        OnVGrad(x - 6.0f, y - 2.0f, w + 6.0f, 16.0f, d0, d1, a);
-        OnFrame(x - 6.0f, y - 2.0f, w + 6.0f, 16.0f, 0.6f, 0.0f, 0.0f, 0.0f, 0.8f * a);
-        OnFrame(x - 5.4f, y - 1.4f, w + 4.8f, 14.8f, 0.5f, 0.62f, 0.43f, 0.22f, 0.85f * a);
-        OnMetalV(x - 5.4f, y - 1.4f, 1.8f, 14.8f, MT_BLOOD, a);
-    }
-    OnText(line, x, y, 0, 0.62f, w, OnAmber, a);
+    OnHGrad(x - 4.0f, y - 2.0f, w + 4.0f, 17.0f, d0, d1, a);
+    OnMedal(x + 6.0f, y + 6.5f, 8.5f, a);
+    OnGoldText(line, x + 18.0f, y - 0.5f, 0, 0.62f, w - 24.0f, a);
+    OnRule(x - 2.0f, y + 16.0f, w, a);
 }
 
 /* a state: a dot and its words */
@@ -13734,9 +13933,199 @@ static void OnStatus(const char *s, const float *rgb, float x, float y, float ma
 {
     float p = pulse ? 0.55f + 0.45f * sinf(PortOnlineT * 5.0f) : 1.0f;
 
-    OnFill(x - 0.8f, y + 1.2f, 6.6f, 6.6f, rgb[0] * 0.3f, rgb[1] * 0.3f, rgb[2] * 0.3f, 0.6f * a * p);
+    {
+        static const float ink[3] = { 0.0f, 0.0f, 0.0f };
+        OnOrnC(ORN_STUD, x - 0.9f, y + 1.3f, 7.0f, 7.0f, 0, 0, ink, 0.6f * a);   /* round, its shade */
+    }
     OnOrnC(ORN_STUD, x - 0.6f, y + 1.4f, 6.2f, 6.2f, 0, 0, rgb, a * p);
     OnText(s, x + 9.0f, y, 0, 0.40f, maxw - 9.0f, rgb, a);
+}
+
+/* ---- the redesign's pieces (Mary 2026-12-04) ---- */
+
+/* the game's own FELOGO sheet (the title screen's MK3 logo), loaded with the
+ * screen: its dragon medallion is the emblem the menus wear. Nothing of it
+ * is copied into the port; the game's file is read as the game reads it. */
+static TEXTURE *PortLogoTex;
+#define LOGO_U0 (251.0f / 1024.0f)      /* the medallion in the sheet: centre 344,473, radius 93 */
+#define LOGO_V0 (380.0f / 1024.0f)
+#define LOGO_D  (186.0f / 1024.0f)
+
+/* an icon (IC_*), `s` square, its shadow under it */
+static void OnIcon(int ic, float x, float y, float s, const float *rgb, float a)
+{
+    static const float black[3] = { 0.0f, 0.0f, 0.0f };
+    OnSprite(TX_ICONS, x + 0.5f, y + 0.7f, s, s, (float)ic * 0.125f, 0.0f, 0.125f, 1.0f, black, 0.8f * a);
+    OnSprite(TX_ICONS, x, y, s, s, (float)ic * 0.125f, 0.0f, 0.125f, 1.0f, rgb, a);
+}
+
+/* a round sprite, centred, `r` its radius -- the width's scale both ways,
+ * so it stays round */
+static void OnRound(TEXTURE *t, float cx, float cy, float r, float u, float v, float du, float dv,
+                    const float *rgb, float a)
+{
+    float c[4];
+    if (!t || r <= 0.0f || a <= 0.0f)
+        return;
+    c[0] = rgb[0];
+    c[1] = rgb[1];
+    c[2] = rgb[2];
+    c[3] = a;
+    limeDrawSprite(t, OnX(cx) - OnW(r), OnY(cy) - OnW(r), OnW(2.0f * r), OnW(2.0f * r), u, v, du, dv, c);
+}
+
+/* The dragon, cut round from the game's own FELOGO (res/Textures/FELOGO.pvr,
+ * decoded as the game decodes it) once, 128 square:
+ *   [0] the medallion as Mary's concept has it -- the dragon in aged gold,
+ *       lit by the art's own shading, on a disc of dark bronze;
+ *   [1] the dragon's shape alone, white, for a watermark in any tint.
+ * The cut follows the medallion's own rim (it is a circle in the art), so
+ * nothing of the square around it shows (Mary: "cuadro negro espantoso"). */
+const char *lime_platform_asset_root(void);   /* platform: res/ */
+static TEXTURE *PortDragonTex[2];
+static int PortDragonTried;
+
+static void OnDragonMake(void)
+{
+    static unsigned char out[2][128 * 128 * 4];
+    LimeImage im;
+    char path[1200];
+    const char *root = lime_platform_asset_root();
+    int x, y, k;
+
+    if (PortDragonTried)
+        return;
+    PortDragonTried = 1;
+    memset(&im, 0, sizeof im);
+    snprintf(path, sizeof path, "%s/Textures/FELOGO.pvr", root ? root : "res");
+    if (!lime_pvr_load(path, &im) || !im.rgba)
+        return;
+    for (y = 0; y < 128; y++)
+        for (x = 0; x < 128; x++) {
+            float acc[4] = { 0 }, cov = 0.0f, drag = 0.0f;
+            int sxi;
+            for (sxi = 0; sxi < 4; sxi++) {     /* four samples a pixel */
+                float u = ((float)x + 0.25f + 0.5f * (float)(sxi & 1)) / 128.0f * 2.0f - 1.0f;
+                float v = ((float)y + 0.25f + 0.5f * (float)(sxi >> 1)) / 128.0f * 2.0f - 1.0f;
+                float rr = u * u + v * v, l, mx, mn, sat, d;
+                int px, py;
+                const unsigned char *c;
+                if (rr > 0.94f * 0.94f)         /* inside the rim's inner edge */
+                    continue;
+                px = (int)((344.0f + u * 93.0f) / 1024.0f * (float)im.width);
+                py = (int)((473.0f + v * 93.0f) / 1024.0f * (float)im.height);
+                if (px < 0 || py < 0 || px >= im.width || py >= im.height)
+                    continue;
+                c = im.rgba + ((size_t)py * im.width + px) * 4;
+                mx = (float)(c[0] > c[1] ? (c[0] > c[2] ? c[0] : c[2]) : (c[1] > c[2] ? c[1] : c[2])) / 255.0f;
+                mn = (float)(c[0] < c[1] ? (c[0] < c[2] ? c[0] : c[2]) : (c[1] < c[2] ? c[1] : c[2])) / 255.0f;
+                l = (0.30f * c[0] + 0.59f * c[1] + 0.11f * c[2]) / 255.0f;
+                sat = mx - mn;
+                /* the dragon is the chrome: bright and grey; the field behind
+                 * it red and orange */
+                d = OnClamp((l - 0.30f) * 3.0f) * OnClamp(1.0f - (sat - 0.18f) * 3.0f);
+                acc[0] += l;
+                drag += d;
+                cov += 1.0f;
+            }
+            for (k = 0; k < 2; k++) {
+                unsigned char *o = out[k] + ((size_t)y * 128 + x) * 4;
+                float a = cov / 4.0f, dd = cov > 0.0f ? drag / cov : 0.0f, l = cov > 0.0f ? acc[0] / cov : 0.0f;
+                if (k == 0) {
+                    /* gold where the dragon is, shaded by the chrome's own
+                     * light; the field a dark bronze, faintly shaded too */
+                    float g = 0.35f + 0.85f * l;
+                    float rd = 1.00f * g, gr = 0.74f * g, bl = 0.36f * g;
+                    float br = 0.16f + 0.10f * l, bg = 0.105f + 0.06f * l, bb = 0.05f + 0.03f * l;
+                    OnPut(o, br + (rd - br) * dd, bg + (gr - bg) * dd, bb + (bl - bb) * dd, a);
+                } else
+                    OnPut(o, 1.0f, 1.0f, 1.0f, a * dd);
+            }
+        }
+    lime_image_free(&im);
+    PortDragonTex[0] = limeTextureFromRGBA("port:online-dragon-medal", out[0], 128, 128);
+    PortDragonTex[1] = limeTextureFromRGBA("port:online-dragon-mark", out[1], 128, 128);
+}
+
+/* the dragon's shape, `r` its radius, in a tint (round: the cut-out) */
+static void OnDragon(float cx, float cy, float r, const float *rgb, float a)
+{
+    OnDragonMake();
+    if (PortDragonTex[1])
+        OnRound(PortDragonTex[1], cx, cy, r, 0.0f, 0.0f, 1.0f, 1.0f, rgb, a);
+}
+
+/* a medallion: the gold dragon on its bronze disc, a ring of aged gold
+ * round it, its shadow under */
+static void OnMedal(float cx, float cy, float r, float a)
+{
+    static const float white[3] = { 1.0f, 1.0f, 1.0f }, shade[3] = { 0.0f, 0.0f, 0.0f };
+    OnDragonMake();
+    OnRound(OnTexture(TX_MEDAL), cx + 0.8f, cy + 1.6f, r * 1.04f, 0.0f, 0.0f, 0.5f, 1.0f, shade, 0.6f * a);
+    if (PortDragonTex[0])
+        OnRound(PortDragonTex[0], cx, cy, r * 0.92f, 0.0f, 0.0f, 1.0f, 1.0f, white, a);
+    OnRound(OnTexture(TX_MEDAL), cx, cy, r, 0.5f, 0.0f, 0.5f, 1.0f, OnMat[MT_GOLD], a);
+}
+
+/* the dragon pressed into stone, faint: a panel's watermark */
+static void OnDragonMark(float cx, float cy, float r, float a)
+{
+    static const float dk[3] = { 0.62f, 0.46f, 0.26f };
+    OnDragon(cx, cy, r, dk, 0.07f * a);
+}
+
+/* words in aged gold, cut deep: a dark edge round them, a shadow under */
+static void OnGoldText(const char *s, float x, float y, int align, float size, float maxw, float a)
+{
+    static const float gold[3] = { 1.0f, 0.80f, 0.40f }, edge[3] = { 0.16f, 0.08f, 0.02f };
+    static const float lit[3] = { 1.0f, 0.93f, 0.70f };
+    float d = 0.5f + size * 0.6f;
+    OnText(s, x - d, y, align, size, maxw, edge, a);
+    OnText(s, x + d, y, align, size, maxw, edge, a);
+    OnText(s, x, y - d, align, size, maxw, edge, a);
+    OnText(s, x, y + d * 1.6f, align, size, maxw, edge, a);
+    OnText(s, x, y - d * 0.35f, align, size, maxw, lit, 0.85f * a);
+    OnText(s, x, y, align, size, maxw, gold, a);
+}
+
+/* A section's tab: a plate of black steel framed in bronze; the one open
+ * blood red, lit from inside, framed in gold, glowing; under the mouse
+ * warmed, the pad's choice framed in gold. `lit` the open one's light. */
+static void OnTabPlate(const char *t, float x, float y, float w, float h, float size, int on, int st,
+                       float lit, float a)
+{
+    static const float dk0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, dk1[4] = { 0.0f, 0.0f, 0.0f, 0.55f };
+    static const float in0[4] = { 1.0f, 0.55f, 0.30f, 0.38f }, in1[4] = { 1.0f, 0.30f, 0.15f, 0.0f };
+    static const float h0[4] = { 0.80f, 0.60f, 0.30f, 0.0f }, h1[4] = { 0.80f, 0.60f, 0.30f, 0.20f };
+    static const float hot[3] = { 1.0f, 0.88f, 0.62f };
+    float k = OnClamp(lit);
+
+    OnShadow(x, y, w, h, a);
+    OnMetal(x, y, w, h, MT_IRON, a);
+    if (k > 0.01f)
+        OnMetal(x, y, w, h, MT_BLOOD, k * a);
+    OnSheen(x, y, w, h, 0.5f * a);
+    OnVGrad(x, y + h * 0.35f, w, h * 0.65f, dk0, dk1, a);
+    if (k > 0.01f) {
+        float p = 0.85f + 0.15f * sinf(PortOnlineT * 3.0f);
+        OnGlow(x, y, w, h, 1.0f, 0.16f, 0.06f, k * p * a);
+        OnVGrad(x + 1.0f, y + 1.0f, w - 2.0f, h * 0.5f, in0, in1, k * a);
+        OnMetalFrame(x, y, w, h, 1.2f, MT_GOLD, a * (0.4f + 0.6f * k));
+        OnOrn(ORN_CORNER, x - 1.0f, y - 1.0f, 6.0f, 6.0f, 0, 0, MT_GOLD, k * a);
+        OnOrn(ORN_CORNER, x + w - 5.0f, y - 1.0f, 6.0f, 6.0f, 1, 0, MT_GOLD, k * a);
+        OnOrn(ORN_CORNER, x - 1.0f, y + h - 5.0f, 6.0f, 6.0f, 0, 1, MT_GOLD, k * a);
+        OnOrn(ORN_CORNER, x + w - 5.0f, y + h - 5.0f, 6.0f, 6.0f, 1, 1, MT_GOLD, k * a);
+    } else
+        OnMetalFrame(x, y, w, h, 0.9f, MT_BRONZE, 0.9f * a);
+    if (st == 1 && !on)
+        OnVGrad(x, y, w, h, h0, h1, a);
+    if (st == 2) {
+        OnGlow(x, y, w, h, 1.0f, 0.75f, 0.30f, a);
+        OnMetalFrame(x, y, w, h, 1.2f, MT_GOLD, a);
+    }
+    OnFrame(x - 0.4f, y - 0.4f, w + 0.8f, h + 0.8f, 0.4f, 0.0f, 0.0f, 0.0f, 0.7f * a);
+    OnText(t, x + w * 0.5f, y + (h - size * 24.0f) * 0.5f, 1, size, w - 8.0f,
+           on ? OnWhite : st ? hot : OnPale, a);
 }
 
 /* ------------------------------------------------------------- buttons */
@@ -13813,6 +14202,17 @@ static int OnButton(int id, const char *text, float x, float y, float w,
         hit = OnArea(id, x, y, w, h, &st);
     *lit += ((st ? 1.0f : 0.0f) - *lit) * 0.35f / limeFPSScaleFactor;
     OnButtonLook(text, x, y, w, h, kind, st, *lit, a);
+    return hit;
+}
+
+/* a button with an icon at its left */
+static int OnButtonIcon(int id, int ic, const char *text, float x, float y, float w, float h, int kind,
+                        float a)
+{
+    static const float gold[3] = { 1.0f, 0.84f, 0.52f };
+    int hit = OnButton(id, text, x, y, w, h, kind, a);
+    float s = h * 0.72f;
+    OnIcon(ic, x + 7.0f, y + (h - s) * 0.5f, s, kind == BT_OFF ? OnDim : gold, kind == BT_OFF ? 0.5f * a : a);
     return hit;
 }
 
@@ -13904,6 +14304,36 @@ static void OnLook(const char *code, unsigned *color, int *dark, unsigned *color
     }
 }
 
+/* The banner's stage behind the gradient (Mary 2026-12-04: the stage
+ * pictures the rooms show, debug_menu.c): this player's from the record (the
+ * draft's in MY PROFILE), a lobby member's from the 7th field of their look;
+ * -1 none -- friends' lists do not carry it (their looks come from the
+ * account's server, which has no such field yet). */
+static int PortDraftBg = -1;            /* MY PROFILE's draft of it */
+void stage_room_thumb(int place, float vw, float x, float y, float w, float h);   /* debug_menu.c */
+void stage_room_thumb_cover(int place, float vw, float x, float y, float w, float h);
+const char *stage_room_name(int place);
+static int OnBgOf(const char *code)
+{
+    if (!code || !code[0] || code[0] == '*')
+        return code && code[0] == '*' && PortDraftOn ? PortDraftBg : prof_rec()->bg;
+    if (code[0] == '@' || code[0] == '#')
+        return -1;
+    {
+        struct mplobby_member m[MPLOBBY_MAX_MEMBERS];
+        int i, k, n = mplobby_members(m, MPLOBBY_MAX_MEMBERS);
+        for (i = 0; i < n; i++)
+            if (!strcmp(m[i].code, code)) {
+                const char *p = m[i].look;
+                for (k = 0; k < 6 && p; k++)
+                    if ((p = strchr(p, '|')) != NULL)
+                        p++;
+                return p && *p >= '0' && *p <= '9' && atoi(p) <= 13 ? atoi(p) : -1;
+            }
+    }
+    return -1;
+}
+
 /* The profile's gradient over a box, exactly as the profile's icon draws its
  * sky (profiles.c prof_icon_rgba, the launcher's profileIcon.js): a custom
  * one with an angle runs from the colour to color2 along CSS's gradient line,
@@ -13981,7 +14411,20 @@ static void OnBand(const char *code, float x, float y, float w, float h, float a
     float ew = w * 0.14f;
 
     OnShadow(x, y, w, h, a);
-    OnProfileSky(code, x, y, w, h, a);                  /* the colour, whole */
+    {
+        int bg = OnBgOf(code);
+        if (bg >= 0) {
+            /* the stage, then the player's colour over it, half through, so
+             * the fighter stands clear of both */
+            static const float k0[4] = { 0.0f, 0.0f, 0.0f, 0.10f }, k1[4] = { 0.0f, 0.0f, 0.0f, 0.55f };
+            stage_room_thumb_cover(bg, OnVW(), x, y, w, h);
+            limeEnableAlphaBlending_Basic();
+            limeSet2DDrawing();
+            OnProfileSky(code, x, y, w, h, 0.45f * a);
+            OnHGrad(x, y, w * 0.5f, h, k1, k0, a);
+        } else
+            OnProfileSky(code, x, y, w, h, a);          /* the colour, whole */
+    }
     /* the steel's grain only in shade, so the colour is never lightened
      * (Mary: "con el color del degradado igual, sin aclarar") */
     OnSprite(TX_GRAIN, x, y, w, h, x / 160.0f, 0.01f, w / 160.0f, 0.98f, black, 0.45f * a);
@@ -14244,7 +14687,9 @@ static void OnTypeCode(char *buf, int c)
 /* what a box takes: a name (what the game's font draws, no '|', the
  * profile's separator), a player ID, a colour's hex (#RRGGBB, upper case),
  * digits, or a CSS gradient (MY PROFILE's advanced options) */
-enum { TB_NAME, TB_ID, TB_HEX, TB_NUM, TB_CSS };
+enum { TB_NAME, TB_ID, TB_HEX, TB_NUM, TB_CSS,
+       TB_FIND };                        /* a search: upper case, the pad's keys too */
+static int PortOskKind, PortOskMax;     /* the box the pad's keys type in: its kind, its length */
 
 /* the character a box of this kind stores for c, 0 none */
 static int OnBoxTakes(int kind, int c)
@@ -14256,6 +14701,10 @@ static int OnBoxTakes(int kind, int c)
         return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || c == '#' ? c : 0;
     case TB_NUM:
         return c >= '0' && c <= '9' ? c : 0;
+    case TB_FIND:
+        if (c >= 'a' && c <= 'z')
+            c -= 32;
+        return c >= 0x20 && c < 0x7f && c != '|' ? c : 0;
     case TB_CSS:
         if (c >= 'A' && c <= 'Z')
             c += 32;
@@ -14301,11 +14750,16 @@ static int OnOskKeys(int late, char *buf, int r, float a)
             OnButtonLook(lab, kx, y, w, kh, kind, lit > 0.5f ? 2 : 0, lit, a);
         } else if (OnButton(OB_OSK0 + i, lab, kx, y, w, kh, kind, a)) {
             size_t k = strlen(buf);
-            if (i < 36)
+            if (i < 36 && PortOskKind == TB_FIND) {
+                if ((int)k < PortOskMax) {      /* a search: the key as it is */
+                    buf[k] = keys[i];
+                    buf[k + 1] = 0;
+                }
+            } else if (i < 36)
                 OnTypeCode(buf, keys[i]);
             else if (i == 36 && k > 0) {
                 buf[--k] = 0;
-                if (k > 0 && buf[k - 1] == '-')
+                if (k > 0 && buf[k - 1] == '-' && PortOskKind == TB_ID)
                     buf[--k] = 0;
             } else if (i == 37) {
                 PortOnlineEdit = 0;
@@ -14407,7 +14861,9 @@ static int OnTextBox(int id, char *buf, int max, int code, float x, float y, flo
     /* With the pad, a player ID is typed on keys of its own (Mary: the
      * online menus with a pad): letters and digits, DEL and OK -- OK
      * searches, as Enter does; the pad's B closes it (FE_Task_Online). */
-    if (on && code == TB_ID && PortOskBy == id) {
+    if (on && (code == TB_ID || code == TB_FIND) && PortOskBy == id) {
+        PortOskKind = code;
+        PortOskMax = max;
         float pw = 10.0f * 26.0f + 10.0f, ph = 4.0f * 21.0f + 10.0f;
         PortOskX = x + (w - pw) * 0.5f;
         PortOskY = y - ph - 4.0f >= 26.0f ? y - ph - 4.0f : y + h + 4.0f;
@@ -14428,6 +14884,48 @@ static int OnTextBox(int id, char *buf, int max, int code, float x, float y, flo
                h > 24.0f ? 0.92f : 0.66f, w - 8.0f, OnWhite, a);
     }
     return r;
+}
+
+/* A search box (Mary 2026-12-04): black steel framed in gold, a lens at its
+ * left, an X at its right to empty it while it has words; the pad types in
+ * it on its own keys. As OnTextBox: 2 when Enter was pressed. */
+static int OnSearchBox(int id, int clr, char *buf, int max, float x, float y, float w, float h,
+                       const char *hint, float a)
+{
+    static const float gold[3] = { 1.0f, 0.80f, 0.45f };
+    float s = h * 0.66f;
+    int r, st = 0;
+
+    r = OnTextBox(id, buf, max, TB_FIND, x, y, w, h, hint, a);
+    OnIcon(IC_SEARCH, x + 4.0f, y + (h - s) * 0.5f, s, gold, a);
+    if (buf[0]) {
+        if (OnArea(clr, x + w - h, y, h, h, &st)) {
+            buf[0] = 0;
+            if (PortOnlineEdit == id)
+                PortOnlineEdit = 0;
+        }
+        OnIcon(IC_CLEAR, x + w - h + (h - s) * 0.5f, y + (h - s) * 0.5f, s, st ? OnWhite : gold, a);
+    }
+    return r;
+}
+
+/* does `hay` hold `needle`, upper case and no dashes on both sides */
+static int OnFinds(const char *hay, const char *needle)
+{
+    char h[96], n[48];
+    int i, j;
+
+    for (i = j = 0; hay && hay[i] && j < 95; i++)
+        if (hay[i] != '-')
+            h[j++] = hay[i] >= 'a' && hay[i] <= 'z' ? (char)(hay[i] - 32) : hay[i];
+    h[j] = 0;
+    for (i = j = 0; needle && needle[i] && j < 47; i++)
+        if (needle[i] != '-')
+            n[j++] = needle[i] >= 'a' && needle[i] <= 'z' ? (char)(needle[i] - 32) : needle[i];
+    n[j] = 0;
+    while (j > 0 && n[j - 1] == ' ')
+        n[--j] = 0;
+    return !n[0] || strstr(h, n) != NULL;
 }
 
 /* ---------------------------------------------------- the profile's draft
@@ -14452,14 +14950,17 @@ static void PortDraftBegin(void)
     if (me) {
         PortDraft = *me;
         PortDraftOn = 1;
+        PortDraftBg = prof_rec()->bg;   /* the banner's stage, the record's */
     }
 }
 
+static void PortLobbySay(const char *s);
 static void OnSay(const char *s, int bad)
 {
     snprintf(PortDraftMsg, sizeof PortDraftMsg, "%s", s);
     PortDraftMsgT = 360.0f;
     PortDraftMsgBad = bad;
+    PortLobbySay(s);                    /* the notice, top right, as the rest of the screen */
 }
 
 
@@ -15168,22 +15669,78 @@ static int OnStepper(int idl, int idr, const char *text, float x, float y, float
 }
 
 
+static void OnHeadingMK(const char *title, int count, float x, float y, float w, float a);
+static void PortLobbySay(const char *s);
+static int OnIconButton(int id, int ic, float x, float y, float s, float a);
+
+/* a colour's swatch in the redesign: a plate framed in metal, gold and
+ * glowing when `on` */
+static void OnSwatchMK(unsigned c, float x, float y, float s, int on, float a)
+{
+    OnShadow(x, y, s, s, a);
+    OnFill(x, y, s, s, (float)((c >> 16) & 255) / 255.0f, (float)((c >> 8) & 255) / 255.0f,
+           (float)(c & 255) / 255.0f, a);
+    OnSheen(x, y, s, s, 0.5f * a);
+    if (on)
+        OnGlow(x, y, s, s, 1.0f, 0.75f, 0.30f, 0.8f * a);
+    OnMetalFrame(x - 1.2f, y - 1.2f, s + 2.4f, s + 2.4f, 1.2f, on ? MT_GOLD : MT_BRONZE, a);
+}
+
+/* the profile's gradient as it would be in background mode `mode`, over a
+ * box: MY PROFILE's FONDO options show what each would make */
+static void OnSkyAs(const struct profile *d, int mode, float x, float y, float w, float h, float a)
+{
+    extern int PortBandLook[6];
+    int keep[6], i;
+    for (i = 0; i < 6; i++)
+        keep[i] = PortBandLook[i];
+    PortBandLook[2] = (int)d->color;
+    PortBandLook[3] = mode;
+    PortBandLook[4] = mode == d->dark ? (int)d->color2 : (int)prof_shade_default(mode);
+    PortBandLook[5] = mode == 2 ? d->angle : -1;
+    OnProfileSky("@", x, y, w, h, a);
+    for (i = 0; i < 6; i++)
+        PortBandLook[i] = keep[i];
+}
+
+/* a value between two arrows on a dark plate: -1, 1 or 0; `off` greys the
+ * arrows (nothing to step) */
+static int OnStepperMK(int idl, int idr, const char *text, float x, float y, float w, int off, float a)
+{
+    int d = 0;
+    if (OnButton(idl, "<", x, y, 17.0f, 16.0f, off ? BT_OFF : BT_NORMAL, a))
+        d = -1;
+    OnMetal(x + 19.0f, y, w - 38.0f, 16.0f, MT_IRON, a);
+    OnMetalFrame(x + 19.0f, y, w - 38.0f, 16.0f, 0.8f, MT_BRONZE, a);
+    OnText(text, x + w * 0.5f, y + 2.5f, 1, 0.44f, w - 44.0f, off ? OnDim : OnWhite, a);
+    if (OnButton(idr, ">", x + w - 17.0f, y, 17.0f, 16.0f, off ? BT_OFF : BT_NORMAL, a))
+        d = 1;
+    return d;
+}
+
+/* MY PROFILE (Mary 2026-12-04, her concept): the banner across, as others
+ * will see it -- the fighter, the name, ONLINE, the ID, the dragon pressed
+ * into the gradient, a PREVIEW of the card the lists show and the favourite
+ * -- and under it IDENTITY (the name, the fighter and the gallery) and
+ * APPEARANCE (the background, the colours, the direction). All of it the
+ * draft's: it changes as the controls do, saved only with SAVE. */
 static void PortOnlineMe(float cx, float cw, float y0, float a)
 {
     const struct profile *me = prof_get();
     struct profile *d = &PortDraft;
-    float art = 76.0f, tx = cx + OnBandText(art), lw = cw * 0.5f - 16.0f;
-    float lx = cx + 10.0f, rx = cx + cw * 0.5f + 12.0f, ex = 58.0f;
-    float ry[4], ey = y0 + 74.0f;
-    int i, changed;
+    float art = 86.0f, bx = cx, by = y0 + 3.0f, bw = cw, bh = 70.0f, tx = bx + OnBandText(art) + 6.0f;
+    float py = by + bh + 7.0f, half = cw * 0.5f, lx = cx + 10.0f, lw = half - 6.0f - 20.0f;
+    float rx = cx + half + 14.0f, rw = half - 6.0f - 20.0f, ex = 62.0f, ry[3];
+    int i, changed, fav = d->icon >= 0 && d->icon < PROF_ICONS ? d->icon : 0;
+    int alt = d->alt >= 0 && d->alt < PROF_ALTS ? d->alt : 0;
     char line[80];
 
     if (!me)
         return;
     if (!PortDraftOn)
         PortDraftBegin();
-    for (i = 0; i < 4; i++)
-        ry[i] = ey + 8.0f + (float)i * 19.0f;
+    for (i = 0; i < 3; i++)
+        ry[i] = py + 25.0f + (float)i * 22.0f;
     PortOnlineDraftLook[0] = d->icon;
     PortOnlineDraftLook[1] = d->alt;
     PortOnlineDraftLook[2] = (int)d->color;
@@ -15191,47 +15748,71 @@ static void PortOnlineMe(float cx, float cw, float y0, float a)
     PortOnlineDraftLook[4] = (int)d->color2;
     PortOnlineDraftLook[5] = d->angle;
 
-    /* ---- the banner as others will see it ---- */
-    OnBand("*", cx, y0 + 6.0f, cw, 60.0f, art, 0.0f, 0, a);
-    OnText(OnName(d->name[0] ? d->name : "-"), tx, y0 + 10.0f, 0, 0.92f, cw * 0.45f, OnWhite, a);
-    OnStatus(mpnet_internet() == 2 ? PortFrTx("EN L\xc3\x8dNEA", "ONLINE")
-                                   : PortFrTx("SOLO RED LOCAL", "LOCAL NETWORK ONLY"),
-             mpnet_internet() == 2 ? OnGreen : OnDim, tx, y0 + 32.0f, 150.0f, a, 0);
-    OnText(d->id, tx, y0 + 47.0f, 0, 0.46f, 120.0f, OnGold, a);
-    if (d->icon >= 0 && d->icon < PROF_ICONS) {     /* the icon is the favourite (Mary, 0.4.2) */
-        snprintf(line, sizeof line, "%s: %s", PortFrTx("FAVORITO", "FAVOURITE"), CharacterNames[d->icon]);
-        OnText(line, cx + cw - 24.0f, y0 + 47.0f, 2, 0.44f, cw * 0.4f, OnPale, a);
+    /* ---- the banner, across ---- */
+    {
+        static const float ink[3] = { 0.0f, 0.0f, 0.0f };
+        static const float v0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, v1[4] = { 0.0f, 0.0f, 0.0f, 0.55f };
+        float pvw = 116.0f, pvx = bx + bw - pvw - 10.0f;
+
+        OnBand("*", bx, by, bw, bh, art, 0.0f, 0, a);
+        OnDragon(bx + bw * 0.58f, by + bh * 0.5f, bh * 0.46f, ink, 0.30f * a);   /* pressed in */
+        OnHGrad(tx - 10.0f, by, bw * 0.45f, bh, v1, v0, 0.6f * a);              /* the words read */
+        OnText(OnName(d->name[0] ? d->name : "-"), tx, by + 7.0f, 0, 1.05f, pvx - tx - 10.0f, OnWhite, a);
+        OnStatus(mpnet_internet() == 2 ? PortFrTx("EN L\xc3\x8dNEA", "ONLINE")
+                                       : PortFrTx("SOLO RED LOCAL", "LOCAL NETWORK ONLY"),
+                 mpnet_internet() == 2 ? OnGreen : OnDim, tx, by + 32.0f, 150.0f, a, 0);
+        OnGoldText(d->id, tx, by + 48.0f, 0, 0.58f, 150.0f, a);
+        /* the PREVIEW: the card as the lists show it */
+        OnFill(pvx - 4.0f, by + 4.0f, pvw + 8.0f, bh - 8.0f, 0.0f, 0.0f, 0.0f, 0.45f * a);
+        OnMetalFrame(pvx - 4.0f, by + 4.0f, pvw + 8.0f, bh - 8.0f, 0.8f, MT_BRONZE, a);
+        OnText(PortFrTx("VISTA PREVIA", "PREVIEW"), pvx + pvw * 0.5f, by + 7.0f, 1, 0.34f, pvw, OnAmber, a);
+        OnBand("*", pvx + 2.0f, by + 20.0f, pvw - 4.0f, 24.0f, 32.0f, 0.0f, 0, a);
+        OnText(OnName(d->name[0] ? d->name : "-"), pvx + 2.0f + OnBandText(32.0f), by + 25.0f, 0, 0.42f,
+               pvw - 34.0f, OnWhite, a);
+        snprintf(line, sizeof line, "%s: %s", PortFrTx("FAVORITO", "FAVOURITE"), CharacterNames[fav]);
+        OnText(line, pvx + pvw * 0.5f, by + 50.0f, 1, 0.34f, pvw, OnPale, a);
+        OnOrn(ORN_CORNER, bx - 2.0f, by - 3.0f, 9.0f, 9.0f, 0, 0, MT_GOLD, a);
+        OnOrn(ORN_CORNER, bx + bw - 7.0f, by - 3.0f, 9.0f, 9.0f, 1, 0, MT_GOLD, a);
     }
-    OnText(PortFrTx("VISTA PREVIA", "PREVIEW"), cx + cw - 24.0f, y0 + 10.0f, 2, 0.36f, 100.0f, OnPale, a);
 
-    /* ---- the editor ---- */
-    OnPanel(cx, ey, cw, 276.0f - ey, a, 1);
-
-    /* name: what the game's font draws, one name a player on the server */
-    OnText(PortFrTx("NOMBRE", "NAME"), lx, ry[0] + 3.0f, 0, 0.36f, ex - 4.0f, OnPale, a);
-    OnTextBox(OB_NAMEBOX, d->name, PROF_NAME_MAX, 0, lx + ex, ry[0], lw - ex - 8.0f, 15.0f,
+    /* ---- IDENTITY ---- */
+    OnPanel(cx, py, half - 4.0f, 276.0f - py, a, 1);
+    OnDragonMark(cx + half * 0.5f, py + 58.0f, 44.0f, a);
+    OnHeadingMK(PortFrTx("IDENTIDAD", "IDENTITY"), -1, lx, py + 4.0f, lw, a);
+    OnText(PortFrTx("NOMBRE", "NAME"), lx, ry[0] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
+    OnTextBox(OB_NAMEBOX, d->name, PROF_NAME_MAX, 0, lx + ex, ry[0], lw - ex - 22.0f, 17.0f,
               PortFrTx("TU NOMBRE", "YOUR NAME"), a);
+    if (OnIconButton(OB_NAMEPEN, IC_PENCIL, lx + lw - 18.0f, ry[0], 17.0f, a))
+        PortOnlineEdit = OB_NAMEBOX;    /* the pencil: the box takes the keys */
     /* the fighter -- the banner's, the icon's and the favourite, one (Mary,
-     * 0.4.2) -- and his colour 1..6: both in the gallery, the one place
-     * that chooses them (Mary, 0.4.10: a stepper here did the same) */
-    OnText(PortFrTx("LUCHADOR", "FIGHTER"), lx, ry[1] + 3.0f, 0, 0.36f, ex - 4.0f, OnPale, a);
-    snprintf(line, sizeof line, "%s  %s %d", CharacterNames[d->icon >= 0 && d->icon < PROF_ICONS ? d->icon : 0],
-             PortFrTx("COLOR", "COLOUR"), (d->alt >= 0 && d->alt < PROF_ALTS ? d->alt : 0) + 1);
-    OnText(line, lx + ex, ry[1] + 3.0f, 0, 0.42f, lw - ex - 86.0f, OnWhite, a);
-    if (OnButton(OB_FAVPICK, PortFrTx("GALER\xc3\x8d" "A", "GALLERY"), lx + lw - 80.0f, ry[1], 72.0f, 15.0f,
+     * 0.4.2) -- and his colour 1..6: both in the gallery */
+    OnText(PortFrTx("LUCHADOR", "FIGHTER"), lx, ry[1] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
+    {
+        char key[16];
+        snprintf(key, sizeof key, "#%d:%d", fav, alt);
+        OnFill(lx + ex, ry[1] - 2.0f, 20.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.5f * a);
+        OnMetalFrame(lx + ex, ry[1] - 2.0f, 20.0f, 20.0f, 0.7f, MT_BRONZE, a);
+        OnArt(key, lx + ex + 1.0f, ry[1] - 1.0f, 18.0f, a);
+    }
+    snprintf(line, sizeof line, "%s  %s %d", CharacterNames[fav], PortFrTx("COLOR", "COLOUR"), alt + 1);
+    OnText(line, lx + ex + 24.0f, ry[1] + 3.0f, 0, 0.42f, lw - ex - 112.0f, OnWhite, a);
+    if (OnButton(OB_FAVPICK, PortFrTx("GALER\xc3\x8d" "A", "GALLERY"), lx + lw - 82.0f, ry[1], 82.0f, 17.0f,
                  BT_NORMAL, a))
         PortGallery = 1;
     d->fav = d->icon;
 
-    /* the gradient, as the launcher's picker can make it */
-    OnText(PortFrTx("FONDO", "BACKGROUND"), rx, ry[0] + 3.0f, 0, 0.36f, ex - 4.0f, OnPale, a);
+    /* ---- APPEARANCE: the gradient, as the launcher's picker can make it ---- */
+    OnPanel(cx + half + 4.0f, py, half - 4.0f, 276.0f - py, a, 1);
+    OnDragonMark(cx + half * 1.5f, py + 58.0f, 44.0f, a);
+    OnHeadingMK(PortFrTx("APARIENCIA", "APPEARANCE"), -1, rx, py + 4.0f, rw, a);
+    OnText(PortFrTx("FONDO", "BACKGROUND"), rx, ry[0] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
     {
         static const char *const es[3] = { "CLARO", "OSCURO", "PERSONAL" };
         static const char *const en[3] = { "LIGHT", "DARK", "CUSTOM" };
-        float bw = (cw - (rx - cx) - ex - 14.0f) / 3.0f;
-        for (i = 0; i < 3; i++)
-            if (OnButton(OB_MODE0 + i, PortFrTx(es[i], en[i]), rx + ex + (float)i * bw, ry[0],
-                         bw - 3.0f, 15.0f, d->dark == i ? BT_MAIN : BT_NORMAL, a)) {
+        float bw2 = (rw - ex) / 3.0f;
+        for (i = 0; i < 3; i++) {
+            float x = rx + ex + (float)i * bw2;
+            if (OnButton(OB_MODE0 + i, "", x, ry[0], bw2 - 3.0f, 17.0f, d->dark == i ? BT_MAIN : BT_NORMAL, a)) {
                 if (i == 2)                     /* PERSONAL: the gradient's window */
                     PortGradBegin();
                 else if (d->dark != i) {
@@ -15239,66 +15820,97 @@ static void PortOnlineMe(float cx, float cw, float y0, float a)
                     d->color2 = prof_shade_default(i);
                 }
             }
+            /* what it would make, at its left; its name past it */
+            OnSkyAs(d, i, x + 3.0f, ry[0] + 3.0f, 9.0f, 11.0f, a);
+            OnFrame(x + 3.0f, ry[0] + 3.0f, 9.0f, 11.0f, 0.5f, 0.85f, 0.70f, 0.40f, a);
+            OnText(PortFrTx(es[i], en[i]), x + 14.0f + (bw2 - 20.0f) * 0.5f, ry[0] + 3.0f, 1, 0.40f, bw2 - 20.0f,
+                   OnWhite, a);
+        }
     }
-    OnText(PortFrTx("COLORES", "COLOURS"), rx, ry[1] + 3.0f, 0, 0.36f, ex - 4.0f, OnPale, a);
+    OnText(PortFrTx("COLORES", "COLOURS"), rx, ry[1] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
     {
+        static int last;                /* the colour stepped last: lit */
         float x = rx + ex;
-        if (OnButton(OB_C1L, "<", x, ry[1], 16.0f, 15.0f, BT_NORMAL, a))
-            d->color = PortPaletteStep(d->color, -1);
-        OnSwatch(d->color, x + 20.0f, ry[1] + 1.5f, 12.0f, a);
-        if (OnButton(OB_C1R, ">", x + 38.0f, ry[1], 16.0f, 15.0f, BT_NORMAL, a))
-            d->color = PortPaletteStep(d->color, 1);
-        x += 64.0f;
-        if (OnButton(OB_C2L, "<", x, ry[1], 16.0f, 15.0f, BT_NORMAL, a))
-            d->color2 = PortPaletteStep(d->color2, -1);
-        OnSwatch(d->color2, x + 20.0f, ry[1] + 1.5f, 12.0f, a);
-        if (OnButton(OB_C2R, ">", x + 38.0f, ry[1], 16.0f, 15.0f, BT_NORMAL, a))
-            d->color2 = PortPaletteStep(d->color2, 1);
+        if (OnButton(OB_C1L, "<", x, ry[1], 16.0f, 16.0f, BT_NORMAL, a))
+            d->color = PortPaletteStep(d->color, -1), last = 0;
+        OnSwatchMK(d->color, x + 21.0f, ry[1] + 1.5f, 13.0f, last == 0, a);
+        if (OnButton(OB_C1R, ">", x + 40.0f, ry[1], 16.0f, 16.0f, BT_NORMAL, a))
+            d->color = PortPaletteStep(d->color, 1), last = 0;
+        x += 66.0f;
+        if (OnButton(OB_C2L, "<", x, ry[1], 16.0f, 16.0f, BT_NORMAL, a))
+            d->color2 = PortPaletteStep(d->color2, -1), last = 1;
+        OnSwatchMK(d->color2, x + 21.0f, ry[1] + 1.5f, 13.0f, last == 1, a);
+        if (OnButton(OB_C2R, ">", x + 40.0f, ry[1], 16.0f, 16.0f, BT_NORMAL, a))
+            d->color2 = PortPaletteStep(d->color2, 1), last = 1;
+        /* the two as the band blends them */
+        OnSkyAs(d, d->dark, x + 64.0f, ry[1] + 1.0f, rw - ex - 130.0f, 14.0f, a);
+        OnMetalFrame(x + 64.0f, ry[1] + 1.0f, rw - ex - 130.0f, 14.0f, 0.8f, MT_BRONZE, a);
     }
-    OnText(PortFrTx("DIRECCI\xc3\x93N", "DIRECTION"), rx, ry[2] + 3.0f, 0, 0.36f, ex - 4.0f, OnPale, a);
+    OnText(PortFrTx("DIRECCI\xc3\x93N", "DIRECTION"), rx, ry[2] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
     if (d->dark == 2) {
+        /* a custom gradient's angle, by 45 degrees (the launcher's) */
         snprintf(line, sizeof line, "%d%s", d->angle < 0 ? 180 : d->angle, PortFrTx(" GRADOS", " DEGREES"));
-        i = OnStepper(OB_ANGL, OB_ANGR, line, rx + ex, ry[2], 120.0f, a);
+        i = OnStepperMK(OB_ANGL, OB_ANGR, line, rx + ex, ry[2], 140.0f, 0, a);
         if (i)
             d->angle = ((d->angle < 0 ? 180 : d->angle) + i * 45 + 360) % 360;
-    } else
-        OnText(PortFrTx("DE ARRIBA ABAJO", "TOP TO BOTTOM"), rx + ex, ry[2] + 3.0f, 0, 0.42f, 130.0f,
-               OnDim, a);
+    } else {
+        /* LIGHT and DARK run top to bottom: nothing to turn (PERSONAL can) */
+        OnStepperMK(OB_ANGL, OB_ANGR, PortFrTx("DE ARRIBA ABAJO", "TOP TO BOTTOM"), rx + ex, ry[2], 140.0f, 1, a);
+        OnText(PortFrTx("(PERSONAL)", "(CUSTOM)"), rx + ex + 146.0f, ry[2] + 4.0f, 0, 0.32f,
+               rw - ex - 146.0f, OnDim, a);
+    }
 
-    /* ---- save, cancel, defaults ---- */
+    /* ---- what the draft is, save, cancel, defaults ---- */
+    /* the banner's stage: one of the rooms' stages behind the gradient */
+    OnText(PortFrTx("ESCENARIO", "STAGE"), lx, ry[2] + 3.0f, 0, 0.40f, ex - 4.0f, OnAmber, a);
+    {
+        int stp = OnStepperMK(OB_AVL, OB_AVR, PortDraftBg < 0 ? PortFrTx("NINGUNO", "NONE") : stage_room_name(PortDraftBg),
+                              lx + ex, ry[2], lw - ex - 30.0f, 0, a);
+        if (stp)
+            PortDraftBg = PortDraftBg + stp < -1 ? 13 : PortDraftBg + stp > 13 ? -1 : PortDraftBg + stp;
+        OnFill(lx + lw - 26.0f, ry[2] - 1.0f, 26.0f, 18.0f, 0.0f, 0.0f, 0.0f, 0.6f * a);
+        if (PortDraftBg >= 0) {
+            stage_room_thumb_cover(PortDraftBg, OnVW(), lx + lw - 26.0f, ry[2] - 1.0f, 26.0f, 18.0f);
+            limeEnableAlphaBlending_Basic();
+            limeSet2DDrawing();
+        }
+        OnMetalFrame(lx + lw - 26.0f, ry[2] - 1.0f, 26.0f, 18.0f, 0.7f, MT_BRONZE, a);
+    }
     changed = strcmp(d->name, me->name) || d->icon != me->icon || d->alt != me->alt
               || d->fav != me->fav || d->color != me->color || d->dark != me->dark
-              || d->color2 != me->color2 || d->angle != me->angle;
-    if (PortDraftMsgT > 0.0f) {
+              || d->color2 != me->color2 || d->angle != me->angle || PortDraftBg != prof_rec()->bg;
+    if (PortDraftMsgT > 0.0f)
         PortDraftMsgT -= 1.0f / limeFPSScaleFactor;
-        OnText(PortDraftMsg, lx, ry[3] + 3.0f, 0, 0.40f, lw, PortDraftMsgBad ? OnRed : OnGreen, a);
-    } else if (PortDraftWaitName)
-        OnText(PortFrTx("COMPROBANDO EL NOMBRE...", "CHECKING THE NAME..."), lx, ry[3] + 3.0f, 0,
-               0.40f, lw, OnGold, a);
+    if (PortDraftWaitName)
+        OnText(PortFrTx("COMPROBANDO...", "CHECKING..."), lx + lw, py + 5.0f, 2, 0.34f, 90.0f, OnGold, a);
     else if (changed)
-        OnText(PortFrTx("CAMBIOS SIN GUARDAR", "UNSAVED CHANGES"), lx, ry[3] + 3.0f, 0, 0.40f, lw,
-               OnGold, a);
+        OnText(PortFrTx("SIN GUARDAR", "UNSAVED"), lx + lw, py + 5.0f, 2, 0.34f, 90.0f, OnGold,
+               a * (0.6f + 0.4f * sinf(PortOnlineT * 4.0f)));
     {
-        float bw = 96.0f, bx = cx + cw * 0.5f - (bw * 3.0f + 12.0f) * 0.5f, by = 252.0f;
-        if (OnButton(OB_SAVE, PortFrTx("GUARDAR", "SAVE"), bx, by, bw, 15.0f,
-                     changed && !PortDraftWaitName ? BT_MAIN : BT_OFF, a)) {
+        /* each in its own panel, none across the seam (Mary): SAVE and
+         * CANCEL in IDENTITY's foot, DEFAULTS in APPEARANCE's */
+        float bw3 = (lw - 6.0f) * 0.5f, by3 = 256.0f;
+        if (OnButton(OB_SAVE, PortFrTx("GUARDAR", "SAVE"), lx, by3, bw3, 16.0f,
+                     changed && !PortDraftWaitName ? BT_MAIN : BT_OFF, a))
             PortDraftSave();
-        }
-        if (OnButton(OB_CANCEL, PortFrTx("CANCELAR", "CANCEL"), bx + bw + 6.0f, by, bw, 15.0f,
+        if (OnButton(OB_CANCEL, PortFrTx("CANCELAR", "CANCEL"), lx + bw3 + 6.0f, by3, bw3, 16.0f,
                      changed ? BT_NORMAL : BT_OFF, a)) {
             PortDraftBegin();
             PortOnlineEdit = 0;
             OnSay(PortFrTx("CAMBIOS DESCARTADOS", "CHANGES DROPPED"), 0);
         }
-        if (OnButton(OB_RESET, PortFrTx("PREDETERMINADO", "DEFAULTS"), bx + (bw + 6.0f) * 2.0f, by, bw,
-                     15.0f, BT_NORMAL, a)) {
+        if (OnButton(OB_RESET, PortFrTx("PREDETERMINADO", "DEFAULTS"), rx + rw - bw3, by3, bw3,
+                     16.0f, BT_NORMAL, a)) {
             /* the background a new profile has (profiles.c); the name, the
-             * avatar, the outfit, the favourite and the ID stay. Saved only
-             * with SAVE. */
+             * avatar, the outfit, the favourite and the ID stay. Only the
+             * draft: saved with SAVE, so CANCEL takes it back (no need to
+             * ask first) */
             d->color = 0x3a8ee6;
             d->dark = 0;
             d->color2 = prof_shade_default(0);
             d->angle = -1;
+            PortDraftBg = -1;
+            OnSay(PortFrTx("FONDO PREDETERMINADO: GUARDA PARA CONSERVARLO", "DEFAULT BACKGROUND: SAVE TO KEEP IT"), 0);
         }
     }
     if (PortGradOpen) {
@@ -15331,6 +15943,8 @@ static void PortDraftSave(void)
         snprintf(d->name, sizeof d->name, "%s", nm);
         *p = *d;
         prof_save();
+        if (PortDraftBg != prof_rec()->bg)
+            prof_rec_set_bg(PortDraftBg);   /* the banner's stage: the record's */
         PortOnlineEdit = 0;
         if (renamed) {
             /* one name a player: the account's server says */
@@ -15422,7 +16036,139 @@ static char PortAddCode[16], PortAddFound[16], PortAddName[32], PortAddState[16]
 static int  PortAddOpen, PortAddAsking;
 static int  PortRemoveArm;              /* REMOVE pressed once: once more to do it */
 
-static void PortOnlineAdd(float rx, float rw, float a)
+static char PortFriendQ[24];            /* FRIENDS' search (Mary 2026-12-04) */
+static char PortReqSel[16];             /* the request chosen, its profile at the right */
+
+/* a panel's heading in the redesign: a small medallion, the title in gold,
+ * a count after it, a gold rule under */
+static void OnHeadingMK(const char *title, int count, float x, float y, float w, float a)
+{
+    OnHeading(title, count, x, y, w, a);
+}
+
+/* a little square plate with an icon, pressable: 1 pressed */
+static int OnIconButton(int id, int ic, float x, float y, float s, float a)
+{
+    static const float gold[3] = { 1.0f, 0.84f, 0.52f };
+    int st = 0, hit = OnArea(id, x, y, s, s, &st);
+    OnShadow(x, y, s, s, a);
+    OnMetal(x, y, s, s, st == 3 ? MT_BLOOD : MT_IRON, a);
+    OnMetalFrame(x, y, s, s, 0.8f, st ? MT_GOLD : MT_BRONZE, a);
+    if (st == 2)
+        OnGlow(x, y, s, s, 1.0f, 0.75f, 0.30f, a);
+    OnIcon(ic, x + s * 0.16f, y + s * 0.16f, s * 0.68f, st ? OnWhite : gold, a);
+    return hit;
+}
+
+/* the panel's scroll: a groove and a thumb for the page shown; the arrows
+ * turn the page */
+static void OnScroll(float x, float y, float h, int page, int pages, float a)
+{
+    float th, ty;
+    OnFill(x, y + 12.0f, 5.0f, h - 24.0f, 0.0f, 0.0f, 0.0f, 0.6f * a);
+    OnFrame(x, y + 12.0f, 5.0f, h - 24.0f, 0.4f, 0.55f, 0.40f, 0.20f, 0.7f * a);
+    th = (h - 26.0f) / (float)(pages > 0 ? pages : 1);
+    ty = y + 13.0f + th * (float)page;
+    OnMetalV(x + 0.5f, ty, 4.0f, th, MT_GOLD, a);
+    if (OnButton(OB_UP, "", x - 2.0f, y, 9.0f, 10.0f, page > 0 ? BT_NORMAL : BT_OFF, a))
+        PortOnlinePage--, PortOnlineFade = 0.4f;
+    if (OnButton(OB_DOWN, "", x - 2.0f, y + h - 10.0f, 9.0f, 10.0f, page < pages - 1 ? BT_NORMAL : BT_OFF, a))
+        PortOnlinePage++, PortOnlineFade = 0.4f;
+    OnOrn(ORN_CHEVRON, x - 0.5f, y + 2.0f, 6.0f, 6.0f, 0, 0, MT_GOLD, a);   /* stand-ins for arrows */
+    OnOrn(ORN_CHEVRON, x - 0.5f, y + h - 8.0f, 6.0f, 6.0f, 1, 0, MT_GOLD, a);
+}
+
+/* The profile at the right of FRIENDS and the requests: the banner big,
+ * the name, the ID and COPY, and what can be done -- a friend: INVITE (or
+ * JOIN and DECLINE their invite) and REMOVE; a request received: ACCEPT,
+ * DECLINE; one sent: CANCEL. REMOVE and CANCEL ask a second press. The
+ * server gives no state, no statistics and no last connection: none are
+ * shown (Mary: nothing made up). */
+static void PortOnlinePeer(int kind, const char *code, const char *name, float rx, float top, float rw,
+                           float a, int searching)
+{
+    int inv = kind == FK_FRIEND && PortOnlineInviting(code);
+    int sent = kind == FK_FRIEND && PortOnlineSent > 0.0f && !strcmp(PortOnlineSentTo, code);
+    float art = 100.0f, dx, t = OnEnter(1, &dx), tx = rx + OnBandText(art), bw = rw - 24.0f;
+
+    OnPanel(rx, top, rw, 276.0f - top, a, 0);
+    OnDragonMark(rx + rw * 0.5f, top + 190.0f, 46.0f, a);
+    OnGoldText(PortFrTx("PERFIL", "PROFILE"), rx + rw - 12.0f, top + 4.0f, 2, 0.50f, 90.0f, a);
+    OnBand(code, rx + 6.0f, top + 24.0f, rw - 12.0f, 66.0f, art, 0.0f, 0, a * t);
+    OnText(OnName(name), tx, top + 32.0f, 0, 0.86f, rx + rw - tx - 12.0f, OnWhite, a * t);
+    if (inv)
+        OnStatus(PortFrTx("TE INVITA A UN COMBATE", "INVITES YOU TO A FIGHT"), OnGreen, tx, top + 58.0f,
+                 rx + rw - tx - 12.0f, a * t, 1);
+    else if (sent)
+        OnStatus(PortFrTx("INVITACI\xc3\x93N ENVIADA", "INVITE SENT"), OnGold, tx, top + 58.0f,
+                 rx + rw - tx - 12.0f, a * t, 1);
+    else if (kind == FK_IN)
+        OnStatus(PortFrTx("QUIERE SER TU AMIGO", "WANTS TO BE YOUR FRIEND"), OnGreen, tx, top + 58.0f,
+                 rx + rw - tx - 12.0f, a * t, 1);
+    else if (kind == FK_OUT)
+        OnStatus(PortFrTx("SOLICITUD PENDIENTE", "REQUEST PENDING"), OnGold, tx, top + 58.0f,
+                 rx + rw - tx - 12.0f, a * t, 0);
+    OnText(PortFrTx("ID DE JUGADOR", "PLAYER ID"), rx + 12.0f, top + 95.0f, 0, 0.36f, rw - 50.0f, OnDim, a);
+    OnGoldText(code, rx + 12.0f, top + 104.0f, 0, 0.62f, rw - 52.0f, a);
+    if (OnIconButton(OB_PCOPY, IC_COPY, rx + rw - 32.0f, top + 98.0f, 19.0f, a)) {
+        plat_clipboard_set(code);
+        PortLobbySay(PortFrTx("ID COPIADO", "ID COPIED"));
+    }
+    OnRule(rx + 12.0f, top + 121.0f, rw - 24.0f, a);
+    OnText(PortFrTx("EL SERVIDOR NO DA SU ESTADO NI SUS ESTAD\xc3\x8dSTICAS",
+                    "THE SERVER GIVES NEITHER THEIR STATE NOR THEIR STATISTICS"),
+           rx + rw * 0.5f, top + 126.0f, 1, 0.30f, rw - 20.0f, OnDim, a);
+
+    if (kind == FK_FRIEND) {
+        if (OnButtonIcon(OB_DINV, IC_SWORDS, inv ? PortFrTx("UNIRSE AL COMBATE", "JOIN THE FIGHT")
+                         : sent ? PortFrTx("ESPERANDO RESPUESTA", "WAITING FOR AN ANSWER")
+                         : PortFrTx("INVITAR A COMBATE", "INVITE TO FIGHT"),
+                         rx + 12.0f, 222.0f, bw, 21.0f, searching || sent ? BT_OFF : BT_MAIN, a)) {
+            if (inv)
+                PortOnlineJoin(code);
+            else
+                PortOnlineInvite(code, name);
+        }
+        if (inv && OnButtonIcon(OB_DDROP, IC_CLEAR, PortFrTx("RECHAZAR COMBATE", "DECLINE THE FIGHT"),
+                                rx + 12.0f, 198.0f, bw, 19.0f, BT_NORMAL, a)) {
+            port_online_tell("drop", code);
+            PortOnlineDrop(code);
+        }
+        if (OnButtonIcon(OB_DREM, IC_TRASH, PortRemoveArm ? PortFrTx("PULSA OTRA VEZ PARA ELIMINAR", "PRESS AGAIN TO REMOVE")
+                                                          : PortFrTx("ELIMINAR AMIGO", "REMOVE FRIEND"),
+                         rx + 12.0f, 249.0f, bw, 19.0f, BT_NORMAL, a)) {
+            if (PortRemoveArm) {
+                port_online_tell("remove", code);
+                PortOnlineDrop(code);
+                PortOnlineSel[0] = 0;
+                PortRemoveArm = 0;
+            } else
+                PortRemoveArm = 1;
+        }
+    } else if (kind == FK_IN) {
+        if (OnButtonIcon(OB_DINV, IC_ADDUSER, PortFrTx("ACEPTAR", "ACCEPT"), rx + 12.0f, 222.0f, bw, 21.0f,
+                         BT_MAIN, a)) {
+            port_online_tell("accept", code);
+            PortOnlineDrop(code);
+        }
+        if (OnButtonIcon(OB_DREM, IC_CLEAR, PortFrTx("RECHAZAR", "DECLINE"), rx + 12.0f, 249.0f, bw, 19.0f,
+                         BT_NORMAL, a)) {
+            port_online_tell("reject", code);
+            PortOnlineDrop(code);
+        }
+    } else if (OnButtonIcon(OB_DREM, IC_CLEAR, PortRemoveArm ? PortFrTx("PULSA OTRA VEZ PARA CANCELAR", "PRESS AGAIN TO CANCEL")
+                                                             : PortFrTx("CANCELAR SOLICITUD", "CANCEL REQUEST"),
+                            rx + 12.0f, 249.0f, bw, 19.0f, BT_NORMAL, a)) {
+        if (PortRemoveArm) {
+            port_online_tell("cancel", code);
+            PortOnlineDrop(code);
+            PortRemoveArm = 0;
+        } else
+            PortRemoveArm = 1;
+    }
+}
+
+static void PortOnlineAdd(float rx, float top, float rw, float a)
 {
     int port_online_find_take(char *code, char *name, char *state);
     const char *say = NULL, *act = NULL;
@@ -15430,25 +16176,26 @@ static void PortOnlineAdd(float rx, float rw, float a)
 
     if (port_online_find_take(PortAddFound, PortAddName, PortAddState))
         PortAddAsking = 0;
-    OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
-    OnHeading(PortFrTx("A\xc3\x91" "ADIR AMIGO", "ADD A FRIEND"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
-    OnText(PortFrTx("SU ID DE JUGADOR", "THEIR PLAYER ID"), rx + rw * 0.5f, 92.0f, 1, 0.38f,
+    OnPanel(rx, top, rw, 276.0f - top, a, 0);
+    OnDragonMark(rx + rw * 0.5f, top + 120.0f, 50.0f, a);
+    OnHeadingMK(PortFrTx("A\xc3\x91" "ADIR AMIGO", "ADD A FRIEND"), -1, rx + 10.0f, top + 5.0f, rw - 20.0f, a);
+    OnText(PortFrTx("SU ID DE JUGADOR", "THEIR PLAYER ID"), rx + rw * 0.5f, top + 28.0f, 1, 0.38f,
            rw - 20.0f, OnDim, a);
-    if (OnTextBox(OB_ADDBOX, PortAddCode, 14, 1, rx + 12.0f, 104.0f, rw - 24.0f, 22.0f,
+    if (OnTextBox(OB_ADDBOX, PortAddCode, 14, 1, rx + 12.0f, top + 40.0f, rw - 24.0f, 22.0f,
                   "XXXX-XXXX-XXXX", a) == 2 && strlen(PortAddCode) == 14) {
         port_online_tell("find", PortAddCode);
         PortAddAsking = 1;
         PortAddFound[0] = 0;
     }
-    if (OnButton(OB_ADDFIND, PortFrTx("BUSCAR", "SEARCH"), rx + rw * 0.5f - 50.0f, 130.0f, 100.0f, 18.0f,
-                 strlen(PortAddCode) == 14 && !PortAddAsking ? BT_NORMAL : BT_OFF, a)) {
+    if (OnButtonIcon(OB_ADDFIND, IC_SEARCH, PortFrTx("BUSCAR", "SEARCH"), rx + rw * 0.5f - 55.0f, top + 67.0f,
+                     110.0f, 18.0f, strlen(PortAddCode) == 14 && !PortAddAsking ? BT_NORMAL : BT_OFF, a)) {
         port_online_tell("find", PortAddCode);
         PortAddAsking = 1;
         PortAddFound[0] = 0;
         PortAddState[0] = 0;
     }
     if (PortAddAsking) {
-        OnText(PortFrTx("BUSCANDO...", "SEARCHING..."), rx + rw * 0.5f, 170.0f, 1, 0.48f, rw - 20.0f,
+        OnText(PortFrTx("BUSCANDO...", "SEARCHING..."), rx + rw * 0.5f, top + 100.0f, 1, 0.48f, rw - 20.0f,
                OnGold, a);
         return;
     }
@@ -15456,7 +16203,7 @@ static void PortOnlineAdd(float rx, float rw, float a)
         return;
     if (PortAddFound[0] && strcmp(PortAddFound, "-")) {
         OnCard(OB_CARD0 + PORT_ROWS - 1, PortAddFound, PortAddName, NULL, OnPale, 0,
-               rx + 12.0f, 164.0f, rw - 24.0f, 34.0f, 0.0f, a);
+               rx + 12.0f, top + 94.0f, rw - 24.0f, 34.0f, 0.0f, a);
         if (!strcmp(PortAddState, "none")) {
             act = PortFrTx("ENVIAR SOLICITUD", "SEND REQUEST");
             kind = BT_MAIN;
@@ -15476,30 +16223,124 @@ static void PortOnlineAdd(float rx, float rw, float a)
     else
         say = PortFrTx("NO SE PUDO BUSCAR", "THE SEARCH FAILED");
     if (say)
-        OnText(say, rx + rw * 0.5f, 210.0f, 1, 0.44f, rw - 20.0f, OnGold, a);
-    if (act && OnButton(OB_ADDACT, act, rx + 12.0f, 246.0f, rw - 24.0f, 22.0f, kind, a)) {
+        OnText(say, rx + rw * 0.5f, top + 140.0f, 1, 0.44f, rw - 20.0f, OnGold, a);
+    if (act && OnButtonIcon(OB_ADDACT, IC_ADDUSER, act, rx + 12.0f, 246.0f, rw - 24.0f, 22.0f, kind, a)) {
         port_online_tell(!strcmp(PortAddState, "incoming") ? "accept" : "add", PortAddFound);
         snprintf(PortAddState, sizeof PortAddState, "%s",
                  !strcmp(PortAddState, "incoming") ? "friend" : "outgoing");
     }
 }
 
+/* A list of players at the left (FRIENDS or a kind of request): the
+ * search, the cards, the scroll. Returns the one chosen (index into
+ * code/name), -1 none shown; `sel` the chosen one's code, kept while it is
+ * among those found. */
+static int PortOnlinePeople(int kind, char code[][16], char name[][32], int n, char *sel, int selmax,
+                            float cx, float top, float lw, float a, int searching, int *shown)
+{
+    static float sel_t[PORT_ROWS];
+    int view[24], nv = 0, per = 4, i, pages, s = -1;
+    float lx = cx + 10.0f, cwid = lw - 34.0f;
+
+    for (i = 0; i < n; i++)             /* the search: a name or an ID, as typed */
+        if (OnFinds(name[i], PortFriendQ) || OnFinds(code[i], PortFriendQ))
+            view[nv++] = i;
+    *shown = nv;
+    OnSearchBox(OB_FSEARCH, OB_FSCLR, PortFriendQ, 20, lx, top + 24.0f, lw - 20.0f, 15.0f,
+                PortFrTx("BUSCAR JUGADOR...", "SEARCH PLAYER..."), a);
+    OnDragonMark(cx + lw * 0.5f, top + 120.0f, 62.0f, a);
+    if (!nv) {
+        PortOnlineEmpty(PortFrTx("NO SE ENCONTRARON JUGADORES.", "NO PLAYERS FOUND."),
+                        PortFrTx("BORRA LA B\xc3\x9aSQUEDA PARA VER A TODOS", "CLEAR THE SEARCH TO SEE EVERYONE"),
+                        cx, top + 90.0f, lw, a);
+        return -1;
+    }
+    pages = (nv + per - 1) / per;
+    if (PortOnlinePage >= pages)
+        PortOnlinePage = pages - 1;
+    if (PortOnlinePage < 0)
+        PortOnlinePage = 0;
+    for (i = 0; i < nv; i++)
+        if (!strcmp(code[view[i]], sel))
+            s = view[i];
+    if (s < 0) {
+        s = view[PortOnlinePage * per < nv ? PortOnlinePage * per : 0];
+        snprintf(sel, (size_t)selmax, "%s", code[s]);
+    }
+    if (pages > 1)
+        OnScroll(cx + lw - 14.0f, top + 44.0f, 276.0f - top - 50.0f, PortOnlinePage, pages, a);
+    for (i = 0; i < per && PortOnlinePage * per + i < nv; i++) {
+        int k = view[PortOnlinePage * per + i];
+        int inv = kind == FK_FRIEND && PortOnlineInviting(code[k]);
+        int sent = kind == FK_FRIEND && PortOnlineSent > 0.0f && !strcmp(PortOnlineSentTo, code[k]);
+        float dx, t = OnEnter(i, &dx), y = top + 45.0f + (float)i * 37.0f, x = lx + dx;
+        float aw = kind == FK_IN ? 128.0f : 92.0f, ax = x + cwid - aw;
+        const char *state = inv ? PortFrTx("TE INVITA A UN COMBATE", "INVITES YOU TO A FIGHT")
+                          : sent ? PortFrTx("INVITACI\xc3\x93N ENVIADA", "INVITE SENT")
+                          : kind == FK_IN ? PortFrTx("QUIERE SER TU AMIGO", "WANTS TO BE YOUR FRIEND")
+                          : kind == FK_OUT ? PortFrTx("PENDIENTE", "PENDING") : NULL;
+        const float *srgb = inv || kind == FK_IN ? OnGreen : sent || kind == FK_OUT ? OnGold : OnDim;
+
+        sel_t[i] += ((k == s && !(kind == FK_FRIEND && PortAddOpen) ? 1.0f : 0.0f) - sel_t[i]) * 0.3f
+                    / limeFPSScaleFactor;
+        if (OnCard(OB_CARD0 + i, code[k], name[k], state, srgb, inv || sent || kind == FK_IN, x, y, cwid,
+                   32.0f, sel_t[i], a * t)) {
+            snprintf(sel, (size_t)selmax, "%s", code[k]);
+            if (kind == FK_FRIEND)
+                PortAddOpen = 0;
+            PortRemoveArm = 0;
+        }
+        /* the card's end: a dark block past a gold upright, a medallion
+         * before it, its actions in it */
+        OnFill(ax, y, aw, 32.0f, 0.03f, 0.025f, 0.02f, 0.80f * a * t);
+        OnMetalV(ax - 1.2f, y, 1.6f, 32.0f, MT_GOLD, a * t);
+        OnMedal(ax - 14.0f, y + 16.0f, 8.5f, 0.85f * a * t);
+        if (kind == FK_FRIEND) {
+            if (OnButton(OB_ACT0 + i, inv ? PortFrTx("UNIRSE", "JOIN")
+                         : sent ? PortFrTx("ENVIADA", "SENT") : PortFrTx("RETAR", "CHALLENGE"),
+                         ax + 7.0f, y + 6.0f, aw - 14.0f, 20.0f,
+                         searching || sent ? BT_OFF : inv ? BT_MAIN : BT_MAIN, a * t)) {
+                if (inv)
+                    PortOnlineJoin(code[k]);
+                else
+                    PortOnlineInvite(code[k], name[k]);
+            }
+        } else if (kind == FK_IN) {
+            if (OnButton(OB_ACT0 + i, PortFrTx("ACEPTAR", "ACCEPT"), ax + 5.0f, y + 6.0f, 58.0f, 20.0f,
+                         BT_MAIN, a * t)) {
+                port_online_tell("accept", code[k]);
+                PortOnlineDrop(code[k]);
+            }
+            if (OnButton(OB_ACT2 + i, PortFrTx("RECHAZAR", "DECLINE"), ax + 66.0f, y + 6.0f, 58.0f, 20.0f,
+                         BT_NORMAL, a * t)) {
+                port_online_tell("reject", code[k]);
+                PortOnlineDrop(code[k]);
+            }
+        } else if (OnButton(OB_ACT0 + i, PortFrTx("VER PERFIL", "SEE PROFILE"), ax + 7.0f, y + 6.0f, aw - 14.0f,
+                            20.0f, k == s ? BT_OFF : BT_NORMAL, a * t)) {
+            snprintf(sel, (size_t)selmax, "%s", code[k]);
+            PortRemoveArm = 0;
+        }
+    }
+    return s;
+}
+
 static void PortOnlineFriends(float cx, float cw, float y0, float a, int searching)
 {
     static char code[24][16], name[24][32];
-    static float sel_t[PORT_ROWS];
-    float lw = cw * 0.60f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, top = y0;
-    int n = PortOnlineList(FK_FRIEND, code, name, 24), per = 4, i, pages, s = -1;
+    float lw = cw * 0.62f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, top = y0;
+    int n = PortOnlineList(FK_FRIEND, code, name, 24), s, shown;
 
     OnPanel(cx, top, lw, 276.0f - top, a, 1);
-    OnHeading(PortFrTx("AMIGOS", "FRIENDS"), n, cx + 10.0f, top + 5.0f, lw - 20.0f, a);
-    if (OnButton(OB_ADDTOG, PortAddOpen ? PortFrTx("VER PERFIL", "SEE PROFILE")
-                                        : PortFrTx("+ A\xc3\x91" "ADIR AMIGO", "+ ADD FRIEND"),
-                 cx + lw - 104.0f, top + 4.0f, 96.0f, 15.0f, BT_NORMAL, a)) {
+    OnHeadingMK(PortFrTx("AMIGOS", "FRIENDS"), n, cx + 10.0f, top + 4.0f, lw - 130.0f, a);
+    if (OnButtonIcon(OB_ADDTOG, IC_ADDUSER, PortAddOpen ? PortFrTx("VER PERFIL", "SEE PROFILE")
+                                                        : PortFrTx("+ A\xc3\x91" "ADIR AMIGO", "+ ADD FRIEND"),
+                     cx + lw - 116.0f, top + 3.0f, 106.0f, 16.0f, BT_NORMAL, a)) {
         PortAddOpen = !PortAddOpen;
         PortOnlineEdit = 0;
     }
     if (!n) {
+        OnDragonMark(cx + lw * 0.5f, top + 120.0f, 62.0f, a);
         PortOnlineEmpty(port_online_friends_known() ? PortFrTx("A\xc3\x9aN NO TIENES AMIGOS", "NO FRIENDS YET")
                         : PortFrTx("SIN CUENTA", "NO ACCOUNT"),
                         port_online_friends_known()
@@ -15508,172 +16349,59 @@ static void PortOnlineFriends(float cx, float cw, float y0, float a, int searchi
                                    "LOG IN IN THE LAUNCHER: PROFILE > ACCOUNT"),
                         cx, top + 70.0f, lw, a);
         PortAddOpen = 1;
-        PortOnlineAdd(rx, rw, a);
+        PortOnlineAdd(rx, top, rw, a);
         return;
     }
-    pages = (n + per - 1) / per;
-    if (PortOnlinePage >= pages)
-        PortOnlinePage = pages - 1;
-    if (pages > 1) {
-        char pg[16];
-        snprintf(pg, sizeof pg, "%d / %d", PortOnlinePage + 1, pages);
-        OnText(pg, cx + lw - 152.0f, top + 6.0f, 1, 0.38f, 30.0f, OnDim, a);
-        if (OnButton(OB_UP, "<", cx + lw - 186.0f, top + 4.0f, 18.0f, 15.0f,
-                     PortOnlinePage > 0 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage--, PortOnlineFade = 0.4f;
-        if (OnButton(OB_DOWN, ">", cx + lw - 128.0f, top + 4.0f, 18.0f, 15.0f,
-                     PortOnlinePage < pages - 1 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage++, PortOnlineFade = 0.4f;
-    }
-    for (i = 0; i < n; i++)
-        if (!strcmp(code[i], PortOnlineSel))
-            s = i;
-    if (s < 0) {
-        s = PortOnlinePage * per;
-        snprintf(PortOnlineSel, sizeof PortOnlineSel, "%s", code[s]);
-    }
-    for (i = 0; i < per && PortOnlinePage * per + i < n; i++) {
-        int k = PortOnlinePage * per + i, inv = PortOnlineInviting(code[k]);
-        int sent = PortOnlineSent > 0.0f && !strcmp(PortOnlineSentTo, code[k]);
-        float dx, t = OnEnter(i, &dx), y = top + 34.0f + (float)i * 42.0f, x = cx + 12.0f + dx;
-
-        sel_t[i] += ((k == s && !PortAddOpen ? 1.0f : 0.0f) - sel_t[i]) * 0.3f / limeFPSScaleFactor;
-        if (OnCard(OB_CARD0 + i, code[k], name[k],
-                   inv ? PortFrTx("TE INVITA A UN COMBATE", "INVITES YOU TO A FIGHT")
-                       : sent ? PortFrTx("INVITACI\xc3\x93N ENVIADA", "INVITE SENT") : NULL,
-                   inv ? OnGreen : OnGold, inv || sent, x, y, lw - 20.0f, 34.0f, sel_t[i], a * t)) {
-            snprintf(PortOnlineSel, sizeof PortOnlineSel, "%s", code[k]);
-            PortAddOpen = 0;
-            PortRemoveArm = 0;
-        }
-        if (OnButton(OB_ACT0 + i, inv ? PortFrTx("UNIRSE", "JOIN")
-                     : sent ? PortFrTx("ENVIADA", "SENT") : PortFrTx("RETAR", "CHALLENGE"),
-                     x + lw - 20.0f - 90.0f, y + 7.0f, 82.0f, 20.0f,
-                     searching || sent ? BT_OFF : inv ? BT_MAIN : BT_NORMAL, a * t)) {
-            if (inv)
-                PortOnlineJoin(code[k]);
-            else
-                PortOnlineInvite(code[k], name[k]);
-        }
-    }
+    s = PortOnlinePeople(FK_FRIEND, code, name, n, PortOnlineSel, sizeof PortOnlineSel, cx, top, lw, a,
+                         searching, &shown);
     PortOnlineMarkSeen(FK_INVITE);      /* the fight invites, on the cards */
-
     if (PortAddOpen) {
-        PortOnlineAdd(rx, rw, a);
+        PortOnlineAdd(rx, top, rw, a);
         return;
     }
-    /* ---- the chosen friend: their banner, big ---- */
-    {
-        int inv = PortOnlineInviting(code[s]);
-        int sent = PortOnlineSent > 0.0f && !strcmp(PortOnlineSentTo, code[s]);
-        float art = 92.0f, dx, t = OnEnter(1, &dx), tx = rx + OnBandText(art);
-
+    if (s >= 0)
+        PortOnlinePeer(FK_FRIEND, code[s], name[s], rx, top, rw, a, searching);
+    else {
         OnPanel(rx, top, rw, 276.0f - top, a, 0);
-        OnBand(code[s], rx + 6.0f, top + 22.0f, rw - 12.0f, 62.0f, art, 0.0f, 0, a * t);
-        OnText(PortFrTx("PERFIL", "PROFILE"), rx + rw - 12.0f, top + 5.0f, 2, 0.40f, 80.0f, OnDim, a);
-        OnText(OnName(name[s]), tx, top + 30.0f, 0, 0.80f, rx + rw - tx - 12.0f, OnWhite, a * t);
-        if (inv)
-            OnStatus(PortFrTx("TE INVITA A UN COMBATE", "INVITES YOU TO A FIGHT"), OnGreen, tx,
-                     top + 52.0f, rx + rw - tx - 12.0f, a * t, 1);
-        else if (sent)
-            OnStatus(PortFrTx("INVITACI\xc3\x93N ENVIADA", "INVITE SENT"), OnGold, tx, top + 52.0f,
-                     rx + rw - tx - 12.0f, a * t, 1);
-        OnText(PortFrTx("ID DE JUGADOR", "PLAYER ID"), rx + 12.0f, top + 92.0f, 0, 0.36f, rw - 24.0f,
-               OnDim, a);
-        OnText(code[s], rx + 12.0f, top + 102.0f, 0, 0.62f, rw - 24.0f, OnGold, a);
-        OnText(PortFrTx("EL SERVIDOR NO DA SU ESTADO NI SUS ESTAD\xc3\x8dSTICAS",
-                        "THE SERVER GIVES NEITHER THEIR STATE NOR THEIR STATISTICS"),
-               rx + rw * 0.5f, top + 122.0f, 1, 0.30f, rw - 20.0f, OnDim, a);
-        if (OnButton(OB_DINV, inv ? PortFrTx("UNIRSE AL COMBATE", "JOIN THE FIGHT")
-                     : sent ? PortFrTx("ESPERANDO RESPUESTA", "WAITING FOR AN ANSWER")
-                     : PortFrTx("INVITAR A COMBATE", "INVITE TO FIGHT"),
-                     rx + 12.0f, 220.0f, rw - 24.0f, 22.0f,
-                     searching || sent ? BT_OFF : BT_MAIN, a)) {
-            if (inv)
-                PortOnlineJoin(code[s]);
-            else
-                PortOnlineInvite(code[s], name[s]);
-        }
-        if (inv && OnButton(OB_DDROP, PortFrTx("RECHAZAR COMBATE", "DECLINE THE FIGHT"),
-                            rx + 12.0f, 196.0f, rw - 24.0f, 20.0f, BT_NORMAL, a)) {
-            port_online_tell("drop", code[s]);
-            PortOnlineDrop(code[s]);
-        }
-        if (OnButton(OB_DREM, PortRemoveArm ? PortFrTx("PULSA OTRA VEZ PARA ELIMINAR", "PRESS AGAIN TO REMOVE")
-                                            : PortFrTx("ELIMINAR AMIGO", "REMOVE FRIEND"),
-                     rx + 12.0f, 248.0f, rw - 24.0f, 20.0f, BT_NORMAL, a)) {
-            if (PortRemoveArm) {
-                port_online_tell("remove", code[s]);
-                PortOnlineDrop(code[s]);
-                PortOnlineSel[0] = 0;
-                PortRemoveArm = 0;
-            } else
-                PortRemoveArm = 1;
-        }
+        OnDragonMark(rx + rw * 0.5f, top + 100.0f, 50.0f, a);
     }
 }
 
 /* ---------------------------------------------- PROFILE: the requests */
 
-/* received (kind FK_IN: ACCEPT, DECLINE) or sent (FK_OUT: CANCEL) */
+/* received (kind FK_IN: ACCEPT, DECLINE) or sent (FK_OUT: CANCEL); the one
+ * chosen's profile at the right (VER PERFIL) */
 static void PortOnlineRequests(int kind, float cx, float cw, float y0, float a)
 {
     static char code[24][16], name[24][32];
-    int n = PortOnlineList(kind, code, name, 24), i, per = 4, pages;
+    float lw = cw * 0.62f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f;
+    int n = PortOnlineList(kind, code, name, 24), s, shown;
 
-    OnPanel(cx, y0, cw, 276.0f - y0, a, 1);
-    OnHeading(kind == FK_IN ? PortFrTx("SOLICITUDES DE AMISTAD RECIBIDAS", "FRIEND REQUESTS RECEIVED")
-                            : PortFrTx("SOLICITUDES DE AMISTAD ENVIADAS", "FRIEND REQUESTS SENT"),
-              n, cx + 10.0f, y0 + 5.0f, cw - 20.0f, a);
+    OnPanel(cx, y0, lw, 276.0f - y0, a, 1);
+    OnHeadingMK(kind == FK_IN ? PortFrTx("SOLICITUDES RECIBIDAS", "REQUESTS RECEIVED")
+                              : PortFrTx("SOLICITUDES ENVIADAS", "REQUESTS SENT"),
+                n, cx + 10.0f, y0 + 4.0f, lw - 20.0f, a);
     if (kind == FK_IN)
         PortOnlineMarkSeen(FK_IN);
     if (!n) {
+        OnDragonMark(cx + lw * 0.5f, y0 + 120.0f, 62.0f, a);
         PortOnlineEmpty(kind == FK_IN ? PortFrTx("NINGUNA SOLICITUD", "NO REQUESTS")
                                       : PortFrTx("NINGUNA PENDIENTE", "NONE PENDING"),
                         kind == FK_IN ? PortFrTx("CUANDO ALGUIEN TE A\xc3\x91" "ADA APARECER\xc3\x81 AQU\xc3\x8d",
                                                  "WHEN SOMEONE ADDS YOU IT SHOWS HERE")
                                       : PortFrTx("A\xc3\x91" "ADE AMIGOS EN AMIGOS > + A\xc3\x91" "ADIR AMIGO",
                                                  "ADD FRIENDS IN FRIENDS > + ADD FRIEND"),
-                        cx, y0 + 70.0f, cw, a);
+                        cx, y0 + 70.0f, lw, a);
+        OnPanel(rx, y0, rw, 276.0f - y0, a, 0);
+        OnDragonMark(rx + rw * 0.5f, y0 + 100.0f, 50.0f, a);
         return;
     }
-    pages = (n + per - 1) / per;
-    if (PortOnlinePage >= pages)
-        PortOnlinePage = pages - 1;
-    if (pages > 1) {
-        if (OnButton(OB_UP, "<", cx + cw - 70.0f, y0 + 4.0f, 18.0f, 15.0f,
-                     PortOnlinePage > 0 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage--, PortOnlineFade = 0.4f;
-        if (OnButton(OB_DOWN, ">", cx + cw - 28.0f, y0 + 4.0f, 18.0f, 15.0f,
-                     PortOnlinePage < pages - 1 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage++, PortOnlineFade = 0.4f;
-    }
-    for (i = 0; i < per && PortOnlinePage * per + i < n; i++) {
-        int k = PortOnlinePage * per + i;
-        float dx, t = OnEnter(i, &dx), y = y0 + 34.0f + (float)i * 42.0f, x = cx + 12.0f + dx;
-        float w = cw - 24.0f;
-        char line[48];
-
-        snprintf(line, sizeof line, "%s   %s", kind == FK_IN ? PortFrTx("QUIERE SER TU AMIGO", "WANTS TO BE YOUR FRIEND")
-                                                       : PortFrTx("PENDIENTE", "PENDING"), code[k]);
-        OnCard(OB_CARD0 + i, code[k], name[k], line, kind == FK_IN ? OnGreen : OnGold, kind == FK_IN,
-               x, y, w, 34.0f, 0.0f, a * t);
-        if (kind == FK_IN) {
-            if (OnButton(OB_ACT0 + i, PortFrTx("ACEPTAR", "ACCEPT"), x + w - 176.0f, y + 7.0f, 80.0f,
-                         20.0f, BT_MAIN, a * t)) {
-                port_online_tell("accept", code[k]);
-                PortOnlineDrop(code[k]);
-            }
-            if (OnButton(OB_ACT2 + i, PortFrTx("RECHAZAR", "DECLINE"), x + w - 90.0f, y + 7.0f, 80.0f,
-                         20.0f, BT_NORMAL, a * t)) {
-                port_online_tell("reject", code[k]);
-                PortOnlineDrop(code[k]);
-            }
-        } else if (OnButton(OB_ACT0 + i, PortFrTx("CANCELAR", "CANCEL"), x + w - 90.0f, y + 7.0f, 80.0f,
-                            20.0f, BT_NORMAL, a * t)) {
-            port_online_tell("cancel", code[k]);
-            PortOnlineDrop(code[k]);
-        }
+    s = PortOnlinePeople(kind, code, name, n, PortReqSel, sizeof PortReqSel, cx, y0, lw, a, 0, &shown);
+    if (s >= 0)
+        PortOnlinePeer(kind, code[s], name[s], rx, y0, rw, a, 0);
+    else {
+        OnPanel(rx, y0, rw, 276.0f - y0, a, 0);
+        OnDragonMark(rx + rw * 0.5f, y0 + 100.0f, 50.0f, a);
     }
 }
 
@@ -15684,6 +16412,7 @@ static void PortOnlineProfile(float cx, float cw, float a, int searching, int ni
     static const char *const es[PS_N] = { "MI PERFIL", "MI R\xc3\x89" "CORD", "AMIGOS", "SOLICITUDES RECIBIDAS",
                                           "SOLICITUDES ENVIADAS" };
     static const char *const en[PS_N] = { "MY PROFILE", "MY RECORD", "FRIENDS", "REQUESTS RECEIVED", "REQUESTS SENT" };
+    static float sub_lit[PS_N];
     float sw = cw / (float)PS_N, y0 = 86.0f;
     int i, st;
 
@@ -15698,22 +16427,12 @@ static void PortOnlineProfile(float cx, float cw, float a, int searching, int ni
             snprintf(t, sizeof t, "%s (%d)", PortFrTx(es[i], en[i]), nin);
         else
             snprintf(t, sizeof t, "%s", PortFrTx(es[i], en[i]));
-        {
-            static const float p0[4] = { 0.10f, 0.10f, 0.095f, 0.82f }, p1[4] = { 0.04f, 0.04f, 0.038f, 0.86f };
-            static const float q0[4] = { 0.44f, 0.11f, 0.07f, 0.95f }, q1[4] = { 0.22f, 0.05f, 0.03f, 0.96f };
-            OnVGrad(x + 2.0f, 62.0f, sw - 4.0f, 18.0f, on ? q0 : p0, on ? q1 : p1, 1.0f);
-            OnFrame(x + 2.0f, 62.0f, sw - 4.0f, 18.0f, 0.7f, 0.74f, 0.58f, 0.30f, 0.75f);
-        }
-        if (st == 2)
-            OnFrame(x + 2.0f, 62.0f, sw - 4.0f, 18.0f, 1.0f, 1.0f, 0.30f, 0.22f, 1.0f);
-        else if (st)
-            OnFrame(x + 2.0f, 62.0f, sw - 4.0f, 18.0f, 0.8f, 0.92f, 0.78f, 0.46f, 0.9f);
+        sub_lit[i] += ((on ? 1.0f : 0.0f) - sub_lit[i]) * 0.25f / limeFPSScaleFactor;
+        OnTabPlate(t, x + 3.0f, 62.0f, sw - 6.0f, 18.0f, 0.38f, on, st, sub_lit[i], 1.0f);
         if (i == PS_IN && fin && !on) {        /* a new request: lit red */
             float p = 0.6f + 0.4f * sinf(PortOnlineT * 5.0f);
-            OnFrame(x + 2.0f, 62.0f, sw - 4.0f, 18.0f, 1.2f, 1.0f, 0.2f, 0.12f, p);
+            OnGlow(x + 3.0f, 62.0f, sw - 6.0f, 18.0f, 1.0f, 0.2f, 0.12f, p);
         }
-        OnText(t, x + sw * 0.5f, 65.0f, 1, 0.40f, sw - 10.0f,
-               on ? OnAmber : i == PS_IN && nin ? OnRed : OnPale, 1.0f);
     }
     switch (PortOnlineSub) {
     case PS_ME:      PortOnlineMe(cx, cw, y0, a); break;
@@ -16109,7 +16828,7 @@ static void PortRoomTick(void)
                          OnName(w->name));
                 PortLobbySay(line);
             } else if ((ra == 'D' || rb == 'D') && PortRoomShown[0])
-                PortLobbySay(PortFrTx("LA PELEA QUEDÃ EN EMPATE", "THE FIGHT WAS A DRAW"));
+                PortLobbySay(PortFrTx("LA PELEA QUEDÓ EN EMPATE", "THE FIGHT WAS A DRAW"));
             snprintf(PortRoomShown, sizeof PortRoomShown, "%s", gn);
         } else if (!PortRoomShown[0])
             snprintf(PortRoomShown, sizeof PortRoomShown, "-");   /* a call before this game came */
@@ -16266,9 +16985,9 @@ static void PortLobbyMe(void)
         snprintf(ang, sizeof ang, "%d", me->angle);
     else
         snprintf(ang, sizeof ang, "-");
-    snprintf(look, sizeof look, "%d|%06x|%c|%06x|%s|%d", me->icon, me->color & 0xffffffu,
+    snprintf(look, sizeof look, "%d|%06x|%c|%06x|%s|%d|%d", me->icon, me->color & 0xffffffu,
              me->dark == 1 ? 'D' : me->dark == 2 ? 'C' : 'L', me->color2 & 0xffffffu, ang,
-             me->alt);
+             me->alt, prof_rec()->bg);   /* port: the banner's stage last (Mary 2026-12-04) */
     mplobby_set_me(me->id, me->name, look, PortLobbyReady);
     mplobby_set_msg(prof_rec()->msg);   /* port: the PROFILE's message, with the banner */
 }
@@ -17324,13 +18043,69 @@ static void PortLobbyKeyText(char *s, int n)
     snprintf(s, (size_t)n, "%s", k);
 }
 
-/* the list and CREATE LOBBY */
+/* LOBBIES' browser (Mary 2026-12-04, her concept): left the lobbies --
+ * NORMAL ones or the hills apart, the search (a name, the host or a key),
+ * the filters (ALL, AVAILABLE, MY RULES, MY FRIENDS'), the mode, the order --
+ * each a card with the host's fighter, the players, the mode, the rules,
+ * OPEN or FULL and JOIN. Right CREATE LOBBY: the kind (FIGHT or KING OF THE
+ * HILL), name, visibility, players, key (typed, made up, copied), rules.
+ * The lists are filtered and ordered here, on what the search brought: no
+ * more asks of the server. No ping: the lobbies give none. */
+static int   PortLobbyCat;              /* 0 normal lobbies, 1 the hills */
+static int   PortLobbyFilt;             /* 0 all, 1 available, 2 my rules, 3 my friends' */
+static int   PortLobbySort;             /* 0 newest, 1 most players, 2 fewest, 3 name */
+static int   PortLobbyModeF;            /* 0 any, 1 1 VS 1, 2 rotation, 3 TAG, 4 SIMUL */
+static int   PortLobbyMakeKoth;         /* CREATE: 0 a fight's lobby, 1 a hill */
+static int   PortLobbyCreateOpen;       /* CREATE LOBBY's window */
+static char  PortLobbySelId[128];       /* the lobby chosen: its facts at the right */
+static void PortLobbyCreateWin(float vw, float a, int busy);
+
+/* a lobby's mode: 1 VS 1, ROTATION (the room's), TAG / SIMUL (the rules') */
+static int PortLobbyModeOf(const struct mplobby_info *r, int *team)
+{
+    lq_opts o;
+    online_rules rr;
+    *team = rules_decode(r->rules, &rr) ? rr.mode : ONLINE_MODE_1V1;
+    if (!lq_opts_decode(r->room, &o))
+        lq_opts_default(&o);
+    return r->koth ? LQ_ROTATION : o.mode;
+}
+
+static const char *PortLobbyModeName(const struct mplobby_info *r)
+{
+    static char s[48];
+    int team, m = PortLobbyModeOf(r, &team);
+    snprintf(s, sizeof s, "%s%s", r->koth ? PortFrTx("REY DE LA COLINA", "KING OF THE HILL")
+                                  : m == LQ_ROTATION ? PortFrTx("ROTACI\xc3\x93N", "ROTATION") : "1 VS 1",
+             team == ONLINE_MODE_TAG ? "  TAG" : team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
+    return s;
+}
+
+/* the host's fighter, from the lobby's "hl" (the host's look): -1 unknown */
+static int PortLobbyHostFav(const struct mplobby_info *r, int *alt)
+{
+    const char *p = strrchr(r->hlook, '|');
+    int icon;
+    if (!r->hlook[0] || sscanf(r->hlook, "%d", &icon) != 1 || icon < 0 || icon >= PROF_ICONS)
+        return -1;
+    *alt = p ? atoi(p + 1) : 0;
+    if (*alt < 0 || *alt >= PROF_ALTS)
+        *alt = 0;
+    return icon;
+}
+
 static void PortLobbyBrowser(float cx, float cw, float a)
 {
-    float lw = cw * 0.60f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y;
-    int i, n, pages, busy = mplobby_state() != MPLOBBY_NONE, st, rows, ninv, view[MPLOBBY_MAX_RESULTS], nv = 0;
+    static const char *const sort_es[4] = { "M\xc3\x81S RECIENTES", "M\xc3\x81S JUGADORES", "MENOS JUGADORES", "NOMBRE" };
+    static const char *const sort_en[4] = { "NEWEST", "MOST PLAYERS", "FEWEST PLAYERS", "NAME" };
+    static const char *const mode_es[5] = { "TODOS", "1 VS 1", "ROTACI\xc3\x93N", "TAG", "SIMUL" };
+    float lw = cw * 0.64f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y, lx = cx + 10.0f, iw = lw - 20.0f;
+    int i, j, n, pages, busy = mplobby_state() != MPLOBBY_NONE, rows, ninv, view[MPLOBBY_MAX_RESULTS], nv = 0;
+    int nnorm = 0, nhill = 0;
     struct mplobby_invite inv[8];
     char l1[64], l2[64], line[96];
+    static char fc[24][16], fn[24][32];
+    int nf = PortOnlineList(FK_FRIEND, fc, fn, 24);
 
     /* the search: every 5 seconds, the last answer kept while asking */
     if (!busy && PortOnlineT >= PortLobbyNext)
@@ -17350,124 +18125,337 @@ static void PortLobbyBrowser(float cx, float cw, float a)
         } else
             PortLobbyResN = n;
     }
-    for (i = 0; PortLobbyKey[i]; i++)   /* upper case, as the keys are made */
-        if (PortLobbyKey[i] >= 'a' && PortLobbyKey[i] <= 'z')
-            PortLobbyKey[i] -= 32;
-    /* the box filters the list by the lobbies' names as it is typed */
-    for (i = 0; i < PortLobbyResN; i++)
-        if (PortLobbyHas(PortLobbyRes[i].name, PortLobbyKey))
+    /* what is shown: the kind, the search, the filters, the mode */
+    for (i = 0; i < PortLobbyResN; i++) {
+        const struct mplobby_info *r = &PortLobbyRes[i];
+        int team, m, ok = 1;
+        if (r->quick || !strcmp(r->qm, "party"))
+            continue;                   /* QUICK MATCH's and PARTY's are not browsed */
+        if (r->koth)
+            nhill++;
+        else
+            nnorm++;
+        if (r->koth != (PortLobbyCat == 1))
+            continue;
+        if (PortLobbyKey[0] && !OnFinds(r->name, PortLobbyKey) && !OnFinds(r->host, PortLobbyKey)
+            && !OnFinds(r->key, PortLobbyKey))
+            continue;
+        if (PortLobbyFilt == 1 && r->members >= r->max_members)
+            continue;
+        if (PortLobbyFilt == 3) {
+            ok = 0;
+            for (j = 0; j < nf; j++)
+                if (!strcmp(OnName(fn[j]), OnName(r->host)))
+                    ok = 1;
+        }
+        m = PortLobbyModeOf(r, &team);
+        if (PortLobbyModeF == 1 && (m != LQ_1V1 || r->koth))
+            ok = 0;
+        if (PortLobbyModeF == 2 && m != LQ_ROTATION)
+            ok = 0;
+        if (PortLobbyModeF == 3 && team != ONLINE_MODE_TAG)
+            ok = 0;
+        if (PortLobbyModeF == 4 && team != ONLINE_MODE_SIMUL)
+            ok = 0;
+        if (ok)
             view[nv++] = i;
+    }
+    for (i = 0; i < nv; i++)            /* the order */
+        for (j = i + 1; j < nv; j++) {
+            const struct mplobby_info *p = &PortLobbyRes[view[i]], *q = &PortLobbyRes[view[j]];
+            int sw = PortLobbySort == 1 ? q->members > p->members
+                   : PortLobbySort == 2 ? q->members < p->members
+                   : PortLobbySort == 3 ? strcmp(OnName(q->name), OnName(p->name)) < 0 : 0;
+            if (sw) {
+                int t = view[i];
+                view[i] = view[j];
+                view[j] = t;
+            }
+        }
     ninv = mplobby_invites(inv, 2);
 
     /* ---- left: the lobbies ---- */
     OnPanel(cx, 64.0f, lw, 212.0f, a, 1);
-    OnHeading(PortFrTx("SALAS ABIERTAS", "OPEN LOBBIES"), PortLobbyResN >= 0 ? nv : -1,
-              cx + 10.0f, 69.0f, lw - 20.0f, a);
-    if (OnButton(OB_LALL, PortFrTx("TODAS", "ALL"), cx + 10.0f, 88.0f, 56.0f, 15.0f,
-                 PortLobbyMine ? BT_NORMAL : BT_MAIN, a) && PortLobbyMine) {
-        PortLobbyMine = 0;
-        PortLobbyNext = 0.0f;
-        PortOnlinePage = 0;
+    OnDragonMark(cx + lw * 0.5f, 180.0f, 64.0f, a);
+    OnHeadingMK(PortLobbyCat ? PortFrTx("COLINAS ABIERTAS", "OPEN HILLS") : PortFrTx("SALAS DISPONIBLES", "OPEN LOBBIES"),
+                PortLobbyResN >= 0 ? nv : -1, lx, 68.0f, iw * 0.46f, a);
+    OnSearchBox(OB_LKEY, OB_LSCLR, PortLobbyKey, 24, lx + iw * 0.48f, 67.0f, iw * 0.52f, 16.0f,
+                PortFrTx("SALA, ANFITRI\xc3\x93N O CLAVE...", "LOBBY, HOST OR KEY..."), a);
+    /* the kinds, the order, refresh */
+    {
+        int st0, st1;
+        static float lit[2];
+        float tw2 = 78.0f;
+        if (OnArea(OB_LCAT0, lx, 88.0f, tw2, 15.0f, &st0) && PortLobbyCat != 0)
+            PortLobbyCat = 0, PortOnlinePage = 0, PortOnlineFade = 0.4f;
+        if (OnArea(OB_LCAT1, lx + tw2 + 3.0f, 88.0f, tw2 + 20.0f, 15.0f, &st1) && PortLobbyCat != 1)
+            PortLobbyCat = 1, PortOnlinePage = 0, PortOnlineFade = 0.4f;
+        lit[0] += ((PortLobbyCat == 0) - lit[0]) * 0.25f / limeFPSScaleFactor;
+        lit[1] += ((PortLobbyCat == 1) - lit[1]) * 0.25f / limeFPSScaleFactor;
+        snprintf(line, sizeof line, "%s (%d)", PortFrTx("SALAS", "LOBBIES"), nnorm);
+        OnTabPlate(line, lx, 88.0f, tw2, 15.0f, 0.36f, PortLobbyCat == 0, st0, lit[0], a);
+        snprintf(line, sizeof line, "%s (%d)", PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), nhill);
+        OnTabPlate(line, lx + tw2 + 3.0f, 88.0f, tw2 + 20.0f, 15.0f, 0.36f, PortLobbyCat == 1, st1, lit[1], a);
     }
-    if (OnButton(OB_LMINE, PortFrTx("MIS REGLAS", "MY RULES"), cx + 70.0f, 88.0f, 72.0f, 15.0f,
-                 PortLobbyMine ? BT_MAIN : BT_NORMAL, a) && !PortLobbyMine) {
-        PortLobbyMine = 1;
-        PortLobbyNext = 0.0f;
-        PortOnlinePage = 0;
-    }
-    if (OnButton(OB_LREF, PortFrTx("ACTUALIZAR", "REFRESH"), cx + 146.0f, 88.0f, 70.0f, 15.0f,
+    snprintf(line, sizeof line, "%s: %s", PortFrTx("MODO", "MODE"),
+             PortLobbyModeF == 2 ? PortFrTx("ROTACIÓN", "ROTATION")
+             : PortLobbyModeF == 0 ? PortFrTx("TODOS", "ANY") : mode_es[PortLobbyModeF]);
+    if (OnButton(OB_LMODE0, line, lx + iw - 142.0f, 88.0f, 86.0f, 15.0f, PortLobbyModeF ? BT_MAIN : BT_NORMAL, a))
+        PortLobbyModeF = (PortLobbyModeF + 1) % 5, PortOnlinePage = 0;
+    if (OnButton(OB_LREF, busy ? "..." : PortFrTx("ACTUALIZAR", "REFRESH"), lx + iw - 52.0f, 88.0f, 52.0f, 15.0f,
                  busy ? BT_OFF : BT_NORMAL, a))
         PortLobbyNext = 0.0f;
+    /* the filters, the mode */
+    {
+        static const char *const fes[4] = { "TODAS", "DISPONIBLES", "MIS REGLAS", "DE MIS AMIGOS" };
+        static const char *const fen[4] = { "ALL", "AVAILABLE", "MY RULES", "MY FRIENDS'" };
+        static const int ids[4] = { OB_LALL, OB_LMODE0 + 2, OB_LMINE, OB_LMODE0 + 3 };
+        float fw = (iw - 112.0f) / 4.0f;
+        for (i = 0; i < 4; i++)
+            if (OnButton(ids[i], PortFrTx(fes[i], fen[i]), lx + (fw + 2.0f) * (float)i, 106.0f, fw, 14.0f,
+                         PortLobbyFilt == i ? BT_MAIN : BT_NORMAL, a) && PortLobbyFilt != i) {
+                int was_mine = PortLobbyMine;
+                PortLobbyFilt = i;
+                PortLobbyMine = i == 2;     /* MY RULES: the search itself asks for them */
+                if (PortLobbyMine != was_mine)
+                    PortLobbyNext = 0.0f;
+                PortOnlinePage = 0;
+                PortOnlineFade = 0.4f;
+            }
+        snprintf(line, sizeof line, "%s: %s", PortFrTx("ORDEN", "ORDER"),
+                 PortFrTx(sort_es[PortLobbySort], sort_en[PortLobbySort]));
+        if (OnButton(OB_LMODE0 + 1, line, lx + iw - 104.0f, 106.0f, 104.0f, 14.0f, BT_NORMAL, a))
+            PortLobbySort = (PortLobbySort + 1) % 4, PortOnlinePage = 0;
+    }
     rows = LB_ROWS - ninv;              /* the invites first, in the list's place */
     pages = (nv + rows - 1) / rows;
     if (PortOnlinePage >= pages)
         PortOnlinePage = pages ? pages - 1 : 0;
-    if (pages > 1) {
-        snprintf(line, sizeof line, "%d/%d", PortOnlinePage + 1, pages);
-        if (OnButton(OB_UP, "<", cx + lw - 74.0f, 88.0f, 18.0f, 15.0f,
-                     PortOnlinePage > 0 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage--;
-        OnText(line, cx + lw - 42.0f, 89.0f, 1, 0.38f, 28.0f, OnDim, a);
-        if (OnButton(OB_DOWN, ">", cx + lw - 28.0f, 88.0f, 18.0f, 15.0f,
-                     PortOnlinePage < pages - 1 ? BT_NORMAL : BT_OFF, a))
-            PortOnlinePage++;
-    }
-    y = 108.0f;
-    for (i = 0; i < ninv; i++, y += 25.0f) {    /* an invite: gold, ENTER and X */
+    if (pages > 1)
+        OnScroll(cx + lw - 9.0f, 125.0f, 148.0f, PortOnlinePage, pages, a);
+    y = 125.0f;
+    for (i = 0; i < ninv; i++, y += 30.0f) {    /* an invite: gold, ENTER and X */
         static const float g0[4] = { 0.55f, 0.40f, 0.10f, 0.45f }, g1[4] = { 0.20f, 0.12f, 0.03f, 0.25f };
-        OnVGrad(cx + 8.0f, y, lw - 16.0f, 23.0f, g0, g1, a);
-        OnFrame(cx + 8.0f, y, lw - 16.0f, 23.0f, 0.8f, 1.0f, 0.70f, 0.25f, a);
+        OnVGrad(lx, y, iw - 10.0f, 27.0f, g0, g1, a);
+        OnMetalFrame(lx, y, iw - 10.0f, 27.0f, 0.8f, MT_GOLD, a);
         snprintf(line, sizeof line, PortFrTx("%s TE INVITA", "%s INVITES YOU"), OnName(inv[i].from));
-        OnText(line, cx + 13.0f, y + 2.0f, 0, 0.46f, lw - 120.0f, OnWhite, a);
-        OnText(OnName(inv[i].name), cx + 13.0f, y + 13.0f, 0, 0.32f, lw - 120.0f, OnAmber, a);
-        if (OnButton(OB_LINVOK0 + i, PortFrTx("ENTRAR", "JOIN"), cx + lw - 100.0f, y + 3.0f, 60.0f, 17.0f,
+        OnText(line, lx + 6.0f, y + 3.0f, 0, 0.46f, iw - 120.0f, OnWhite, a);
+        OnText(OnName(inv[i].name), lx + 6.0f, y + 15.0f, 0, 0.32f, iw - 120.0f, OnAmber, a);
+        if (OnButton(OB_LINVOK0 + i, PortFrTx("ENTRAR", "JOIN"), lx + iw - 104.0f, y + 5.0f, 60.0f, 17.0f,
                      busy ? BT_OFF : BT_MAIN, a)) {
             PortLobbyMe();
             if (mplobby_accept_invite(i))
                 PortLobbySay(PortFrTx("ENTRANDO A LA SALA...", "JOINING THE LOBBY..."));
         }
-        if (OnButton(OB_LINVNO0 + i, "X", cx + lw - 36.0f, y + 3.0f, 22.0f, 17.0f, BT_NORMAL, a))
+        if (OnButton(OB_LINVNO0 + i, "X", lx + iw - 40.0f, y + 5.0f, 22.0f, 17.0f, BT_NORMAL, a))
             mplobby_drop_invite(i);
     }
     if (mpeos_state() != MPEOS_READY)
         PortOnlineEmpty(PortFrTx("INTERNET NO DISPONIBLE", "INTERNET NOT READY"),
                         PortFrTx("LAS SALAS USAN EPIC ONLINE SERVICES", "LOBBIES USE EPIC ONLINE SERVICES"),
-                        cx, 150.0f + 12.0f * (float)ninv, lw, a);
+                        cx, 170.0f + 12.0f * (float)ninv, lw, a);
     else if (PortLobbyResN < 0)
         PortOnlineEmpty(PortFrTx("BUSCANDO SALAS...", "LOOKING FOR LOBBIES..."), "", cx,
-                        150.0f + 12.0f * (float)ninv, lw, a);
-    else if (nv == 0)
-        PortOnlineEmpty(PortLobbyKey[0] ? PortFrTx("NINGUNA SALA CON ESE NOMBRE", "NO LOBBY BY THAT NAME")
-                                        : PortFrTx("NO HAY SALAS ABIERTAS", "NO OPEN LOBBIES"),
-                        PortLobbyIsKey(PortLobbyKey) ? PortFrTx("SI ES UNA CLAVE, PULSA ENTRAR", "IF IT IS A KEY, PRESS JOIN")
-                                                     : PortFrTx("CREA UNA A LA DERECHA", "CREATE ONE ON THE RIGHT"),
-                        cx, 150.0f + 12.0f * (float)ninv, lw, a);
-    for (i = 0; i < rows; i++, y += 25.0f) {
-        static const float h0[4] = { 0.80f, 0.60f, 0.30f, 0.0f }, h1[4] = { 0.80f, 0.60f, 0.30f, 0.16f };
-        int k = PortOnlinePage * rows + i;
-        const struct mplobby_info *r;
-        char cnt[16];
-        int full;
-
-        if (k >= nv)
-            break;
-        r = &PortLobbyRes[view[k]];
-        full = r->members >= r->max_members;
-        if (OnArea(OB_LROW0 + i, cx + 8.0f, y, lw - 16.0f, 23.0f, &st) && !busy && !full) {
-            PortLobbyMe();
-            if (mplobby_join(r->id))
-                PortLobbySay(PortFrTx("ENTRANDO A LA SALA...", "JOINING THE LOBBY..."));
-        }
-        OnFill(cx + 8.0f, y, lw - 16.0f, 23.0f, 0.0f, 0.0f, 0.0f, 0.35f * a);
-        if (st)
-            OnVGrad(cx + 8.0f, y, lw - 16.0f, 23.0f, h0, h1, a);
-        if (st == 2)
-            OnFrame(cx + 8.0f, y, lw - 16.0f, 23.0f, 1.0f, 1.0f, 0.30f, 0.22f, a);
-        OnText(OnName(r->name), cx + 13.0f, y + 2.0f, 0, 0.50f, lw - 80.0f, st ? OnWhite : OnPale, a);
-        PortLobbyRulesText(r->rules, l1, sizeof l1, l2, sizeof l2);
-        snprintf(line, sizeof line, "%s  -  %s", OnName(r->host), l1);
-        OnText(line, cx + 13.0f, y + 13.0f, 0, 0.32f, lw - 80.0f, OnDim, a);
-        snprintf(cnt, sizeof cnt, "%d/%d", r->members, r->max_members);
-        OnText(cnt, cx + lw - 14.0f, y + 5.0f, 2, 0.50f, 40.0f, full ? OnRed : OnGreen, a);
-    }
-    OnRule(cx + 12.0f, 234.0f, lw - 24.0f, a);
-    OnText(PortFrTx("CLAVE O NOMBRE DE LA SALA", "A LOBBY'S KEY OR NAME"), cx + 12.0f, 239.0f, 0, 0.34f,
-           lw - 120.0f, OnDim, a);
-    if ((OnTextBox(OB_LKEY, PortLobbyKey, 24, TB_NAME, cx + 12.0f, 250.0f, lw - 120.0f, 20.0f,
-                   PortFrTx("ESCRIBE PARA BUSCAR", "TYPE TO SEARCH"), a) == 2
-         && PortLobbyIsKey(PortLobbyKey) && nv == 0)
-        || OnButton(OB_LKJOIN, PortFrTx("ENTRAR CON CLAVE", "JOIN BY KEY"), cx + lw - 100.0f, 248.0f, 88.0f, 22.0f,
-                    busy || !PortLobbyIsKey(PortLobbyKey) ? BT_OFF : BT_NORMAL, a)) {
-        if (!busy && PortLobbyIsKey(PortLobbyKey)) {
+                        170.0f + 12.0f * (float)ninv, lw, a);
+    else if (nv == 0) {
+        PortOnlineEmpty(PortLobbyKey[0] ? PortFrTx("NINGUNA SALA COINCIDE", "NO LOBBY MATCHES")
+                        : PortLobbyCat ? PortFrTx("NO HAY COLINAS ABIERTAS", "NO OPEN HILLS")
+                        : PortFrTx("NO HAY SALAS ABIERTAS", "NO OPEN LOBBIES"),
+                        PortLobbyIsKey(PortLobbyKey) ? PortFrTx("SI ES LA CLAVE DE UNA PRIVADA, ENTRA CON ELLA",
+                                                                "IF IT IS A PRIVATE LOBBY'S KEY, JOIN WITH IT")
+                        : PortFrTx("CREA UNA A LA DERECHA", "CREATE ONE ON THE RIGHT"),
+                        cx, 160.0f + 12.0f * (float)ninv, lw, a);
+        if (PortLobbyIsKey(PortLobbyKey)
+            && OnButton(OB_LKJOIN, PortFrTx("ENTRAR CON CLAVE", "JOIN BY KEY"), cx + lw * 0.5f - 60.0f, 206.0f, 120.0f,
+                        20.0f, busy ? BT_OFF : BT_MAIN, a) && !busy) {
             mplobby_search(NULL, PortLobbyKey);
             PortLobbyKeyWait = 1;
             PortLobbyNext = PortOnlineT + 5.0f;
         }
     }
+    for (i = 0; i < rows; i++, y += 30.0f) {
+        static const float c0[4] = { 0.10f, 0.085f, 0.065f, 0.92f }, c1[4] = { 0.035f, 0.03f, 0.025f, 0.92f };
+        int k = PortOnlinePage * rows + i, alt = 0, fav, full, st = 0;
+        const struct mplobby_info *r;
+        float dx, t, x, cwid = iw - 10.0f, bxw = 62.0f;
+        char cnt[16];
 
-    /* ---- right: CREATE LOBBY ---- */
-    OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
-    OnHeading(PortFrTx("CREAR SALA", "CREATE LOBBY"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
+        if (k >= nv)
+            break;
+        t = OnEnter(i, &dx);
+        x = lx + dx;
+        r = &PortLobbyRes[view[k]];
+        full = r->members >= r->max_members;
+        {
+            /* the card chooses the lobby (its facts at the right) */
+            int sel = !strcmp(r->id, PortLobbySelId), cst = 0;
+            if (OnArea(OB_LCARD0 + i, x, y, cwid - bxw - 8.0f, 27.0f, &cst))
+                snprintf(PortLobbySelId, sizeof PortLobbySelId, "%s", r->id);
+            st = sel ? 9 : cst;
+        }
+        /* the card: dark steel, the host's fighter in a frame, gold upright before JOIN */
+        OnShadow(x, y, cwid, 27.0f, a * t);
+        OnVGrad(x, y, cwid, 27.0f, c0, c1, a * t);
+        OnSheen(x, y, cwid, 27.0f, 0.25f * a * t);
+        OnMetalFrame(x, y, cwid, 27.0f, st == 9 ? 1.1f : 0.7f, st == 9 || st == 2 || r->koth ? MT_GOLD : MT_BRONZE, a * t);
+        if (st == 9)
+            OnGlow(x, y, cwid, 27.0f, 1.0f, 0.20f, 0.08f, 0.8f * a * t);
+        else if (st == 1)
+            OnFrame(x, y, cwid, 27.0f, 0.6f, 1.0f, 0.80f, 0.45f, 0.7f * a * t);
+        fav = PortLobbyHostFav(r, &alt);
+        OnFill(x + 2.0f, y + 2.0f, 23.0f, 23.0f, 0.0f, 0.0f, 0.0f, 0.6f * a * t);
+        if (fav >= 0) {
+            char key[16];
+            snprintf(key, sizeof key, "#%d:%d", fav, alt);
+            OnArt(key, x + 2.5f, y + 2.0f, 22.0f, a * t);
+        } else
+            OnDragon(x + 13.5f, y + 13.5f, 9.0f, OnMat[MT_BRONZE], 0.8f * a * t);
+        OnMetalFrame(x + 2.0f, y + 2.0f, 23.0f, 23.0f, 0.6f, MT_BRONZE, a * t);
+        OnText(OnName(r->name), x + 30.0f, y + 2.0f, 0, 0.48f, cwid * 0.42f, r->koth ? OnGold : OnWhite, a * t);
+        snprintf(line, sizeof line, "%s: %s%s%s", PortFrTx("ANFITRI\xc3\x93N", "HOST"), OnName(r->host),
+                 fav >= 0 ? "   " : "", fav >= 0 ? CharacterNames[fav] : "");
+        OnText(line, x + 30.0f, y + 15.0f, 0, 0.30f, cwid * 0.42f, OnDim, a * t);
+        /* the middle: the mode and the rules */
+        PortLobbyRulesText(r->rules, l1, sizeof l1, l2, sizeof l2);
+        OnText(PortLobbyModeName(r), x + cwid * 0.50f, y + 3.0f, 0, 0.32f, cwid * 0.25f, OnAmber, a * t);
+        OnText(l1, x + cwid * 0.50f, y + 15.0f, 0, 0.27f, cwid * 0.25f, OnDim, a * t);
+        /* the players, the state */
+        snprintf(cnt, sizeof cnt, "%d/%d", r->members, r->max_members);
+        OnText(cnt, x + cwid - bxw - 32.0f, y + 2.0f, 1, 0.46f, 34.0f, full ? OnRed : OnWhite, a * t);
+        OnStatus(full ? PortFrTx("LLENA", "FULL") : PortFrTx("ABIERTA", "OPEN"), full ? OnRed : OnGreen,
+                 x + cwid - bxw - 50.0f, y + 15.0f, 40.0f, a * t, 0);
+        OnFill(x + cwid - bxw - 6.0f, y + 1.0f, bxw + 5.0f, 25.0f, 0.02f, 0.015f, 0.01f, 0.75f * a * t);
+        OnMetalV(x + cwid - bxw - 7.0f, y + 1.0f, 1.4f, 25.0f, MT_GOLD, a * t);
+        if (OnButton(OB_LROW0 + i, full ? PortFrTx("LLENA", "FULL") : PortFrTx("UNIRSE", "JOIN"),
+                     x + cwid - bxw, y + 4.0f, bxw - 4.0f, 19.0f, busy || full ? BT_OFF : BT_MAIN, a * t)
+            && !busy && !full) {
+            PortLobbyMe();
+            if (mplobby_join(r->id))
+                PortLobbySay(PortFrTx("ENTRANDO A LA SALA...", "JOINING THE LOBBY..."));
+        }
+        (void)st;
+    }
+
+    /* ---- right: the lobby chosen, CREATE LOBBY (a window, Mary: more
+     * order -- the form over the list, not beside it) ---- */
+    {
+        const struct mplobby_info *r = NULL;
+        float dy = 92.0f;
+        for (i = 0; i < nv; i++)
+            if (!strcmp(PortLobbyRes[view[i]].id, PortLobbySelId))
+                r = &PortLobbyRes[view[i]];
+        if (!r && nv > 0) {
+            r = &PortLobbyRes[view[PortOnlinePage * rows < nv ? PortOnlinePage * rows : 0]];
+            snprintf(PortLobbySelId, sizeof PortLobbySelId, "%s", r->id);
+        }
+        OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
+        OnDragonMark(rx + rw * 0.5f, 160.0f, 46.0f, a);
+        OnHeading(r && r->koth ? PortFrTx("LA COLINA", "THE HILL") : PortFrTx("LA SALA", "THE LOBBY"), -1,
+                  rx + 10.0f, 68.0f, rw - 20.0f, a);
+        if (!r)
+            PortOnlineEmpty(PortFrTx("NINGUNA ELEGIDA", "NONE CHOSEN"),
+                            PortFrTx("ELIGE UNA DE LA LISTA", "PICK ONE FROM THE LIST"), rx, 130.0f, rw, a);
+        else {
+            int alt = 0, fav = PortLobbyHostFav(r, &alt), full = r->members >= r->max_members;
+            char cnt[24];
+            /* the host's banner: their fighter on dark steel, the name */
+            OnFill(rx + 8.0f, dy, rw - 16.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.55f * a);
+            OnSheen(rx + 8.0f, dy, rw - 16.0f, 40.0f, 0.3f * a);
+            OnMetalFrame(rx + 8.0f, dy, rw - 16.0f, 40.0f, 0.8f, r->koth ? MT_GOLD : MT_BRONZE, a);
+            if (fav >= 0) {
+                char key[16];
+                snprintf(key, sizeof key, "#%d:%d", fav, alt);
+                OnArt(key, rx + 6.0f, dy - 10.0f, 50.0f, a);
+            }
+            OnText(OnName(r->name), rx + 58.0f, dy + 4.0f, 0, 0.56f, rw - 70.0f, r->koth ? OnGold : OnWhite, a);
+            snprintf(line, sizeof line, "%s: %s", PortFrTx("ANFITRI\xc3\x93N", "HOST"), OnName(r->host));
+            OnText(line, rx + 58.0f, dy + 20.0f, 0, 0.34f, rw - 70.0f, OnPale, a);
+            if (fav >= 0)
+                OnText(CharacterNames[fav], rx + 58.0f, dy + 30.0f, 0, 0.28f, rw - 70.0f, OnDim, a);
+            dy += 48.0f;
+            /* the facts, two columns */
+#define LB_FACT(es, en, val, col) do { \
+                OnText(PortFrTx(es, en), rx + 12.0f, dy, 0, 0.32f, rw * 0.36f, OnAmber, a); \
+                OnText(val, rx + rw * 0.38f, dy, 0, 0.34f, rw * 0.62f - 12.0f, col, a); \
+                dy += 12.0f; } while (0)
+            snprintf(cnt, sizeof cnt, "%d / %d", r->members, r->max_members);
+            LB_FACT("JUGADORES", "PLAYERS", cnt, full ? OnRed : OnWhite);
+            LB_FACT("ESTADO", "STATE", full ? PortFrTx("LLENA", "FULL") : PortFrTx("ABIERTA", "OPEN"), full ? OnRed : OnGreen);
+            LB_FACT("MODO", "MODE", PortLobbyModeName(r), OnWhite);
+            PortLobbyRulesText(r->rules, l1, sizeof l1, l2, sizeof l2);
+            LB_FACT("REGLAS", "RULES", l1, OnWhite);
+            LB_FACT("", "", l2, OnDim);
+#undef LB_FACT
+            if (OnButton(OB_LKJOIN, full ? PortFrTx("LLENA", "FULL") : PortFrTx("UNIRSE", "JOIN"), rx + 10.0f, 208.0f,
+                         rw - 20.0f, 20.0f, busy || full ? BT_OFF : BT_MAIN, a) && !busy && !full) {
+                PortLobbyMe();
+                if (mplobby_join(r->id))
+                    PortLobbySay(PortFrTx("ENTRANDO A LA SALA...", "JOINING THE LOBBY..."));
+            }
+        }
+        if (OnButtonIcon(OB_LMODE0 + 6, IC_ADDUSER, PortFrTx("CREAR SALA", "CREATE LOBBY"), rx + 10.0f, 240.0f, rw - 20.0f,
+                         26.0f, busy || mpeos_state() != MPEOS_READY ? BT_OFF : BT_NORMAL, a))
+            PortLobbyCreateOpen = 1;
+    }
+}
+
+/* CREATE LOBBY, a window over LOBBIES: the kind (FIGHT or KING OF THE
+ * HILL), the name, visibility, players, key (typed, made up, copied) and
+ * the rules; CLOSE or BACK shuts it */
+static void PortLobbyCreateWin(float vw, float a, int busy)
+{
+    float rw = 300.0f, rx = (vw - rw) * 0.5f;
+    int i;
+    char l1[64], l2[64], line[96];
+
+    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 0.60f);
+    OnShadow(rx, 64.0f, rw, 212.0f, a);
+    OnFill(rx, 64.0f, rw, 212.0f, 0.045f, 0.04f, 0.035f, a);
+    OnPanel(rx, 64.0f, rw, 212.0f, a, 1);
+    OnHeadingMK(PortFrTx("CREAR SALA", "CREATE LOBBY"), -1, rx + 10.0f, 68.0f, rw - 40.0f, a);
+    if (OnIconButton(OB_LCLOSE, IC_CLEAR, rx + rw - 26.0f, 67.0f, 16.0f, a))
+        PortLobbyCreateOpen = 0;
+    {
+        /* the banner: the player's own gradient, their fighter, the dragon */
+        static const float ink[3] = { 0.0f, 0.0f, 0.0f };
+        OnBand("", rx + 8.0f, 92.0f, rw - 16.0f, 22.0f, 40.0f, 0.0f, 0, a);
+        OnDragon(rx + rw * 0.62f, 103.0f, 10.0f, ink, 0.35f * a);
+        OnGoldText(PortLobbyMakeKoth ? PortFrTx("REY DE LA COLINA", "KING OF THE HILL") : PortFrTx("COMBATE", "FIGHT"),
+                   rx + rw - 14.0f, 97.0f, 2, 0.46f, rw * 0.5f, a);
+    }
+    /* the kind: a fight's lobby, or a hill (KING OF THE HILL's own way) */
+    if (OnButton(OB_LMODE0 + 4, PortFrTx("COMBATE", "FIGHT"), rx + 10.0f, 118.0f, (rw - 23.0f) * 0.5f, 15.0f,
+                 PortLobbyMakeKoth ? BT_NORMAL : BT_MAIN, a))
+        PortLobbyMakeKoth = 0;
+    if (OnButton(OB_LMODE0 + 5, PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), rx + 13.0f + (rw - 23.0f) * 0.5f,
+                 118.0f, (rw - 23.0f) * 0.5f, 15.0f, PortLobbyMakeKoth ? BT_MAIN : BT_NORMAL, a))
+        PortLobbyMakeKoth = 1;
+    if (PortLobbyMakeKoth) {
+        /* a hill is made as KING OF THE HILL makes it: public, eight, the
+         * winner stays -- its rules are that section's */
+        char t[ONLINE_RULES_TEXT];
+        OnText(PortFrTx("P\xc3\x9a" "BLICA, 8 JUGADORES", "PUBLIC, 8 PLAYERS"), rx + rw * 0.5f, 140.0f, 1, 0.38f, rw - 20.0f,
+               OnPale, a);
+        OnText(PortFrTx("EL GANADOR SE QUEDA, ESCENARIO AL AZAR", "WINNER STAYS, RANDOM STAGE"), rx + rw * 0.5f, 153.0f,
+               1, 0.32f, rw - 20.0f, OnDim, a);
+        rules_encode(PortKothRules(), t, sizeof t);
+        PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
+        OnRule(rx + 12.0f, 170.0f, rw - 24.0f, a);
+        OnText(PortFrTx("REGLAS DE LA COLINA", "THE HILL'S RULES"), rx + 12.0f, 176.0f, 0, 0.38f, rw - 24.0f, OnAmber, a);
+        OnText(l1, rx + 12.0f, 189.0f, 0, 0.32f, rw - 24.0f, OnWhite, a);
+        OnText(l2, rx + 12.0f, 200.0f, 0, 0.32f, rw - 24.0f, OnDim, a);
+        if (OnButton(OB_LRULES, PortFrTx("EDITAR EN REY DE LA COLINA", "EDIT IN KING OF THE HILL"), rx + 10.0f, 214.0f,
+                     rw - 20.0f, 16.0f, BT_NORMAL, a)) {
+            PortOnlineSection = OS_KOTH;
+            PortOnlineFade = 0.0f;
+        }
+        if (OnButton(OB_LCREATE, PortFrTx("CREAR COLINA", "CREATE HILL"), rx + 10.0f, 242.0f, rw - 20.0f, 26.0f,
+                     busy || mpeos_state() != MPEOS_READY ? BT_OFF : BT_MAIN, a) && !PortKothCreate())
+            PortLobbySay(PortFrTx("NO SE PUDO CREAR LA COLINA", "THE HILL COULD NOT BE MADE"));
+        else if (mplobby_state() != MPLOBBY_NONE)
+            PortLobbyCreateOpen = 0;
+        return;
+    }
     if (!PortLobbyNameMine && PortOnlineEdit != OB_LNAME) {
         const struct profile *me = prof_get();
         snprintf(PortLobbyName, sizeof PortLobbyName, PortFrTx("SALA DE %s", "%s'S LOBBY"),
@@ -17475,42 +18463,51 @@ static void PortLobbyBrowser(float cx, float cw, float a)
     }
     if (PortOnlineEdit == OB_LNAME)
         PortLobbyNameMine = 1;
-    OnTextBox(OB_LNAME, PortLobbyName, 24, TB_NAME, rx + 10.0f, 88.0f, rw - 20.0f, 19.0f,
+    OnTextBox(OB_LNAME, PortLobbyName, 24, TB_NAME, rx + 10.0f, 137.0f, rw - 20.0f, 16.0f,
               PortFrTx("NOMBRE DE LA SALA", "LOBBY NAME"), a);
     if (!PortLobbyName[0] && PortOnlineEdit != OB_LNAME)
         PortLobbyNameMine = 0;
-    OnText(PortFrTx("VISIBLE", "VISIBILITY"), rx + 12.0f, 113.0f, 0, 0.40f, rw * 0.45f, OnPale, a);
-    if (OnButton(OB_LVIS, PortLobbyPriv ? PortFrTx("PRIVADA", "PRIVATE") : PortFrTx("P\xc3\x9a" "BLICA", "PUBLIC"),
-                 rx + rw - 92.0f, 111.0f, 82.0f, 16.0f, BT_NORMAL, a))
+    OnText(PortFrTx("VISIBILIDAD", "VISIBILITY"), rx + 12.0f, 159.0f, 0, 0.36f, rw * 0.40f, OnAmber, a);
+    if (OnStepperMK(OB_LVIS, OB_LUP, PortLobbyPriv ? PortFrTx("PRIVADA", "PRIVATE") : PortFrTx("P\xc3\x9a" "BLICA", "PUBLIC"),
+                    rx + rw * 0.42f, 157.0f, rw * 0.58f - 10.0f, 0, a))
         PortLobbyPriv = !PortLobbyPriv;
-    OnText(PortFrTx("JUGADORES", "PLAYERS"), rx + 12.0f, 133.0f, 0, 0.40f, rw * 0.45f, OnPale, a);
-    if (OnButton(OB_LPL, "<", rx + rw - 92.0f, 131.0f, 18.0f, 16.0f,
-                 PortLobbyMax > 2 ? BT_NORMAL : BT_OFF, a))
-        PortLobbyMax--;
+    OnText(PortFrTx("JUGADORES", "PLAYERS"), rx + 12.0f, 177.0f, 0, 0.36f, rw * 0.40f, OnAmber, a);
     snprintf(line, sizeof line, "%d", PortLobbyMax);
-    OnText(line, rx + rw - 51.0f, 132.0f, 1, 0.50f, 30.0f, OnWhite, a);
-    if (OnButton(OB_LPR, ">", rx + rw - 28.0f, 131.0f, 18.0f, 16.0f,
-                 PortLobbyMax < MPLOBBY_MAX_MEMBERS ? BT_NORMAL : BT_OFF, a))
+    i = OnStepperMK(OB_LPL, OB_LPR, line, rx + rw * 0.42f, 175.0f, rw * 0.58f - 10.0f, 0, a);
+    if (i < 0 && PortLobbyMax > 2)
+        PortLobbyMax--;
+    if (i > 0 && PortLobbyMax < MPLOBBY_MAX_MEMBERS)
         PortLobbyMax++;
-    /* the key: the host's own (Mary), or one made up when left empty */
-    OnText(PortFrTx("CLAVE", "KEY"), rx + 12.0f, 153.0f, 0, 0.40f, rw * 0.30f, OnPale, a);
-    OnTextBox(OB_LMYKEY, PortLobbyMyKey, MPLOBBY_KEY_MAX, TB_NAME, rx + rw * 0.36f, 151.0f,
-              rw * 0.64f - 10.0f, 16.0f, PortFrTx("AL AZAR", "MADE UP"), a);
+    /* the key: the host's own (Mary), made up here (the dice), or by the
+     * lobby when left empty; copied to share */
+    OnText(PortFrTx("CLAVE", "KEY"), rx + 12.0f, 195.0f, 0, 0.36f, rw * 0.30f, OnAmber, a);
+    OnTextBox(OB_LMYKEY, PortLobbyMyKey, MPLOBBY_KEY_MAX, TB_NAME, rx + rw * 0.42f, 193.0f,
+              rw * 0.58f - 70.0f, 16.0f, PortFrTx("AL AZAR", "MADE UP"), a);
     PortLobbyKeyText(PortLobbyMyKey, sizeof PortLobbyMyKey);
-    OnText(PortFrTx("REGLAS", "RULES"), rx + 12.0f, 172.0f, 0, 0.40f, rw - 24.0f, OnPale, a);
+    if (OnButton(OB_LMODE0 + 7, PortFrTx("NUEVA", "NEW"), rx + rw - 66.0f, 193.0f, 36.0f, 16.0f, BT_NORMAL, a)) {
+        static const char cs[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        unsigned h = (unsigned)(PortOnlineT * 1000.0f) * 2654435761u ^ (unsigned)PortTick;
+        for (i = 0; i < 6; i++, h = h * 1103515245u + 12345u)
+            PortLobbyMyKey[i] = cs[(h >> 16) % (sizeof cs - 1)];
+        PortLobbyMyKey[6] = 0;
+    }
+    if (OnIconButton(OB_LCOPY, IC_COPY, rx + rw - 27.0f, 192.5f, 17.0f, a) && PortLobbyMyKey[0]) {
+        plat_clipboard_set(PortLobbyMyKey);
+        PortLobbySay(PortFrTx("CLAVE COPIADA", "KEY COPIED"));
+    }
     {
         char t[ONLINE_RULES_TEXT];
         rules_encode(&PortLobbyDraft, t, sizeof t);
         PortLobbyRulesText(t, l1, sizeof l1, l2, sizeof l2);
     }
-    OnText(l1, rx + 12.0f, 185.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
-    OnText(l2, rx + 12.0f, 195.0f, 0, 0.34f, rw - 24.0f, OnDim, a);
-    if (OnButton(OB_LRULES, PortFrTx("EDITAR REGLAS", "EDIT RULES"), rx + 10.0f, 210.0f, rw - 20.0f, 17.0f,
-                 BT_NORMAL, a))
+    OnRule(rx + 12.0f, 213.0f, rw - 24.0f, a);
+    OnText(l1, rx + 12.0f, 217.0f, 0, 0.32f, rw - 90.0f, OnWhite, a);
+    OnText(l2, rx + 12.0f, 228.0f, 0, 0.28f, rw - 90.0f, OnDim, a);
+    if (OnButton(OB_LRULES, PortFrTx("REGLAS", "RULES"), rx + rw - 74.0f, 217.0f, 64.0f, 16.0f, BT_NORMAL, a))
         lobby_rules_open(&PortLobbyDraft, PortLobbyDraftDone);
     if (OnButton(OB_LCREATE, mplobby_state() == MPLOBBY_CREATING ? PortFrTx("CREANDO...", "CREATING...")
                                                                  : PortFrTx("CREAR SALA", "CREATE LOBBY"),
-                 rx + 10.0f, 240.0f, rw - 20.0f, 26.0f,
+                 rx + 10.0f, 242.0f, rw - 20.0f, 26.0f,
                  busy || mpeos_state() != MPEOS_READY ? BT_OFF : BT_MAIN, a)) {
         char t[ONLINE_RULES_TEXT];
         rules_encode(&PortLobbyDraft, t, sizeof t);
@@ -17522,7 +18519,10 @@ static void PortLobbyBrowser(float cx, float cw, float a)
         mplobby_set_room("");           /* the default room, not QUICK MATCH's */
         if (!mplobby_create(PortLobbyName[0] ? PortLobbyName : "LOBBY", t, PortLobbyPriv, PortLobbyMax))
             PortLobbySay(PortFrTx("NO SE PUDO CREAR LA SALA", "THE LOBBY COULD NOT BE MADE"));
+        else
+            PortLobbyCreateOpen = 0;
     }
+    (void)i;
 }
 
 /* the lobby this game is in */
@@ -18386,8 +19386,15 @@ static void PortOnlineLobbies(float cx, float cw, float a)
     else if (st == MPLOBBY_LEAVING) {
         OnPanel(cx, 64.0f, cw, 212.0f, a, 1);
         PortOnlineEmpty(PortFrTx("SALIENDO DE LA SALA...", "LEAVING THE LOBBY..."), "", cx, 150.0f, cw, a);
-    } else
+    } else {
+        int under = PortNoInput;
+        if (PortLobbyCreateOpen)
+            PortNoInput = 1;            /* the window over it takes the input */
         PortLobbyBrowser(cx, cw, a);
+        PortNoInput = under;
+        if (PortLobbyCreateOpen)
+            PortLobbyCreateWin(OnVW(), a, st != MPLOBBY_NONE);
+    }
 }
 
 /* QUICK MATCH's page: FIND OPPONENT, or the search with its clock and
@@ -18677,68 +19684,129 @@ static const char *PortRecKind(int k)
     }
 }
 
+static int  PortRecMsgWin;              /* the message's window, open */
+
+/* a plaque: a number cut in gold over its name, on dark steel */
+static void OnPlaque(const char *label, const char *value, float x, float y, float w, float h, const float *vc,
+                     float a)
+{
+    static const float d0[4] = { 0.0f, 0.0f, 0.0f, 0.15f }, d1[4] = { 0.0f, 0.0f, 0.0f, 0.60f };
+    OnShadow(x, y, w, h, a);
+    OnMetal(x, y, w, h, MT_IRON, a);
+    OnVGrad(x, y, w, h, d0, d1, a);
+    OnMetalFrame(x, y, w, h, 0.8f, MT_BRONZE, a);
+    if (vc)
+        OnText(value, x + w * 0.5f, y + 2.0f, 1, h > 30.0f ? 0.86f : 0.62f, w - 6.0f, vc, a);
+    else
+        OnGoldText(value, x + w * 0.5f, y + 2.0f, 1, h > 30.0f ? 0.86f : 0.62f, w - 6.0f, a);
+    OnText(label, x + w * 0.5f, y + h - 10.0f, 1, 0.28f, w - 6.0f, OnPale, a);
+}
+
+/* PROFILE > MY RECORD (Mary 2026-12-04, as a Mortal Kombat stats screen):
+ * the plaques -- fights, won, lost, drawn -- the bar of won against lost,
+ * the streaks, the fighter used most in the last matches, KING OF THE HILL's
+ * plaques; the message in a window of its own (MESSAGE). Right the last
+ * matches. Only what profiles.c keeps: nothing made up. */
 static void PortOnlineRecord(float cx, float cw, float y0, float a)
 {
     const struct prof_record *r = prof_rec();
-    float lw = cw * 0.46f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, y = y0 + 22.0f;
+    float lw = cw * 0.46f, rx = cx + lw + 8.0f, rw = cw - lw - 8.0f, lx = cx + 12.0f, iw = lw - 24.0f, y;
     char line[128];
     int i, pct = r->fights ? (r->wins * 100 + r->fights / 2) / r->fights : 0;
+    int used[PROF_ICONS], most = -1, nm = 0;
 
     if (!PortRecMsgOn) {
         snprintf(PortRecMsg, sizeof PortRecMsg, "%s", r->msg);
         PortRecMsgOn = 1;
     }
-    OnPanel(cx, y0, lw, 276.0f - y0, a, 1);
-    OnHeading(PortFrTx("MI R\xc3\x89" "CORD", "MY RECORD"), -1, cx + 10.0f, y0 + 4.0f, lw - 20.0f, a);
-#define REC_ROW(es, en, fmt, ...)                                                          \
-    do {                                                                                   \
-        OnText(PortFrTx(es, en), cx + 12.0f, y, 0, 0.36f, lw * 0.55f, OnPale, a);        \
-        snprintf(line, sizeof line, fmt, __VA_ARGS__);                                     \
-        OnText(line, cx + lw - 12.0f, y, 2, 0.38f, lw * 0.4f, OnWhite, a);                \
-        y += 12.0f;                                                                        \
-    } while (0)
-    REC_ROW("PELEAS EN L\xc3\x8dNEA", "ONLINE FIGHTS", "%d", r->fights);
-    REC_ROW("GANADAS", "WON", "%d (%d%%)", r->wins, pct);
-    REC_ROW("PERDIDAS", "LOST", "%d", r->losses);
-    REC_ROW("EMPATES", "DRAWN", "%d", r->draws);
-    REC_ROW("RACHA ACTUAL", "CURRENT STREAK", "%d", r->streak);
-    REC_ROW("MEJOR RACHA", "BEST STREAK", "%d", r->best_streak);
-    OnRule(cx + 12.0f, y + 1.0f, lw - 24.0f, a);
-    y += 5.0f;
-    OnText(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), cx + 12.0f, y, 0, 0.38f, lw - 24.0f, OnAmber, a);
-    y += 12.0f;
-    REC_ROW("CORONAS", "CROWNS", "%d", r->koth_crowns);
-    REC_ROW("REINADO M\xc3\x81S LARGO", "LONGEST REIGN", "%d", r->koth_best);
-    REC_ROW("RESPETO", "RESPECT", "%d", r->koth_respect);
-    snprintf(line, sizeof line, PortFrTx("SALAS %d  R\xc3\x81PIDA %d  GRUPO %d  COLINA %d",
-                                         "LOBBY %d  QUICK %d  PARTY %d  HILL %d"),
-             r->kind_fights[PM_LOBBY], r->kind_fights[PM_QUICK], r->kind_fights[PM_PARTY], r->kind_fights[PM_KOTH]);
-    OnText(line, cx + lw * 0.5f, y + 1.0f, 1, 0.28f, lw - 20.0f, OnDim, a);
-#undef REC_ROW
-    /* the message: shown with the player's banner in the lobbies */
-    OnText(PortFrTx("TU MENSAJE (OPCIONAL)", "YOUR MESSAGE (OPTIONAL)"), cx + 12.0f, 232.0f, 0, 0.34f, lw - 24.0f,
-           OnPale, a);
-    {
-        int r2 = OnTextBox(OB_RMSG, PortRecMsg, PROF_MSG_MAX, TB_NAME, cx + 10.0f, 244.0f, lw - 76.0f, 22.0f,
-                           PortFrTx("ESCRIBE ALGO", "SAY SOMETHING"), a);
-        int changed = strcmp(PortRecMsg, r->msg) != 0;
-        if (OnButton(OB_RSAVE, PortFrTx("GUARDAR", "SAVE"), cx + lw - 62.0f, 244.0f, 52.0f, 22.0f,
-                     changed ? BT_MAIN : BT_OFF, a) || (r2 == 2 && changed)) {
-            prof_rec_set_msg(PortRecMsg);
-            mplobby_set_msg(prof_rec()->msg);
-            PortLobbySay(PortFrTx("MENSAJE GUARDADO", "MESSAGE SAVED"));
+    memset(used, 0, sizeof used);
+    for (i = 0; i < r->n && i < PROF_RECENT; i++)
+        if (r->recent[i].mine >= 0 && r->recent[i].mine < PROF_ICONS && ++used[r->recent[i].mine] > nm) {
+            nm = used[r->recent[i].mine];
+            most = r->recent[i].mine;
         }
+    if (PortRecMsgWin)
+        PortNoInput = 1;
+
+    OnPanel(cx, y0, lw, 276.0f - y0, a, 1);
+    OnDragonMark(cx + lw * 0.5f, y0 + 110.0f, 56.0f, a);
+    OnHeading(PortFrTx("MI R\xc3\x89" "CORD", "MY RECORD"), -1, lx - 2.0f, y0 + 4.0f, iw - 86.0f, a);
+    if (OnButtonIcon(OB_RMSG, IC_PENCIL, PortFrTx("MENSAJE", "MESSAGE"), lx + iw - 80.0f, y0 + 3.0f, 80.0f, 16.0f,
+                     BT_NORMAL, a))
+        PortRecMsgWin = 1;
+    y = y0 + 25.0f;
+    {
+        float tw = (iw - 9.0f) / 4.0f;
+        char v[16];
+        snprintf(v, sizeof v, "%d", r->fights);
+        OnPlaque(PortFrTx("PELEAS", "FIGHTS"), v, lx, y, tw, 32.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->wins);
+        OnPlaque(PortFrTx("VICTORIAS", "WINS"), v, lx + (tw + 3.0f), y, tw, 32.0f, OnGreen, a);
+        snprintf(v, sizeof v, "%d", r->losses);
+        OnPlaque(PortFrTx("DERROTAS", "LOSSES"), v, lx + (tw + 3.0f) * 2.0f, y, tw, 32.0f, OnRed, a);
+        snprintf(v, sizeof v, "%d", r->draws);
+        OnPlaque(PortFrTx("EMPATES", "DRAWS"), v, lx + (tw + 3.0f) * 3.0f, y, tw, 32.0f, OnPale, a);
+    }
+    y += 38.0f;
+    /* won against lost: a bar in a metal frame */
+    snprintf(line, sizeof line, PortFrTx("%d%% DE VICTORIAS", "%d%% WON"), pct);
+    OnText(line, lx, y, 0, 0.36f, iw, OnWhite, a);
+    if (r->fights) {
+        float ww = iw * (float)r->wins / (float)r->fights, lwid = iw * (float)r->losses / (float)r->fights;
+        OnFill(lx, y + 11.0f, iw, 6.0f, 0.0f, 0.0f, 0.0f, 0.7f * a);
+        OnFill(lx, y + 11.0f, ww, 6.0f, OnGreen[0] * 0.8f, OnGreen[1] * 0.8f, OnGreen[2] * 0.8f, a);
+        OnFill(lx + iw - lwid, y + 11.0f, lwid, 6.0f, OnRed[0] * 0.8f, OnRed[1] * 0.8f, OnRed[2] * 0.8f, a);
+        OnSheen(lx, y + 11.0f, iw, 6.0f, 0.5f * a);
+    } else
+        OnFill(lx, y + 11.0f, iw, 6.0f, 0.0f, 0.0f, 0.0f, 0.7f * a);
+    OnMetalFrame(lx - 0.8f, y + 10.2f, iw + 1.6f, 7.6f, 0.8f, MT_BRONZE, a);
+    y += 23.0f;
+    snprintf(line, sizeof line, "%s  %d", PortFrTx("RACHA ACTUAL", "CURRENT STREAK"), r->streak);
+    OnText(line, lx, y, 0, 0.36f, iw * 0.5f, OnPale, a);
+    snprintf(line, sizeof line, "%s  %d", PortFrTx("MEJOR RACHA", "BEST STREAK"), r->best_streak);
+    OnText(line, lx + iw, y, 2, 0.36f, iw * 0.5f, OnPale, a);
+    y += 14.0f;
+    /* the fighter used most, of the matches kept */
+    OnText(PortFrTx("M\xc3\x81S USADO", "MOST USED"), lx, y + 4.0f, 0, 0.34f, 70.0f, OnAmber, a);
+    OnFill(lx + 70.0f, y - 2.0f, 20.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.55f * a);
+    if (most >= 0) {
+        char key[16];
+        snprintf(key, sizeof key, "#%d:0", most);
+        OnArt(key, lx + 71.0f, y - 1.0f, 18.0f, a);
+        snprintf(line, sizeof line, PortFrTx("%s  (%d DE %d)", "%s  (%d OF %d)"), CharacterNames[most], nm,
+                 r->n < PROF_RECENT ? r->n : PROF_RECENT);
+        OnText(line, lx + 96.0f, y + 4.0f, 0, 0.38f, iw - 96.0f, OnWhite, a);
+    } else
+        OnText(PortFrTx("A\xc3\x9aN SIN PELEAS", "NO FIGHTS YET"), lx + 96.0f, y + 4.0f, 0, 0.36f, iw - 96.0f, OnDim, a);
+    OnMetalFrame(lx + 70.0f, y - 2.0f, 20.0f, 20.0f, 0.6f, MT_BRONZE, a);
+    y += 25.0f;
+    OnRule(lx, y, iw, a);
+    OnGoldText(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), lx, y + 4.0f, 0, 0.42f, iw, a);
+    y += 17.0f;
+    {
+        float tw = (iw - 6.0f) / 3.0f;
+        char v[16];
+        snprintf(v, sizeof v, "%d", r->koth_crowns);
+        OnPlaque(PortFrTx("CORONAS", "CROWNS"), v, lx, y, tw, 26.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->koth_best);
+        OnPlaque(PortFrTx("REINADO M\xc3\x81S LARGO", "LONGEST REIGN"), v, lx + tw + 3.0f, y, tw, 26.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->koth_respect);
+        OnPlaque(PortFrTx("RESPETO", "RESPECT"), v, lx + (tw + 3.0f) * 2.0f, y, tw, 26.0f, NULL, a);
+    }
+    if (r->msg[0]) {
+        snprintf(line, sizeof line, "\"%s\"", r->msg);
+        OnText(line, cx + lw * 0.5f, 262.0f, 1, 0.34f, iw, OnDim, a);
     }
 
+    /* ---- the last matches: a plate each, the result first ---- */
     OnPanel(rx, y0, rw, 276.0f - y0, a, 0);
-    OnHeading(PortFrTx("\xc3\x9aLTIMAS PARTIDAS", "LAST MATCHES"), r->n ? r->n : -1, rx + 10.0f, y0 + 4.0f,
-              rw - 20.0f, a);
+    OnHeading(PortFrTx("\xc3\x9aLTIMAS PARTIDAS", "LAST MATCHES"), r->n ? r->n : -1, rx + 10.0f, y0 + 4.0f, rw - 20.0f, a);
     if (!r->n)
         PortOnlineEmpty(PortFrTx("A\xc3\x9aN NO HAS PELEADO EN L\xc3\x8dNEA", "NO ONLINE FIGHTS YET"),
                         PortFrTx("TUS PELEAS APARECEN AQU\xc3\x8d", "YOUR FIGHTS SHOW HERE"), rx, y0 + 70.0f, rw, a);
     for (i = 0; i < r->n && i < PROF_RECENT; i++) {
         const struct prof_match *mt = &r->recent[i];
-        float yy = y0 + 24.0f + 16.0f * (float)i;
+        float yy = y0 + 25.0f + 15.5f * (float)i, px = rx + 10.0f, pw = rw - 20.0f;
         long ago = (long)((long long)time(NULL) - mt->when);
         const float *rc = mt->res == 'W' ? OnGreen : mt->res == 'L' ? OnRed : OnDim;
         char when[24], who[96];
@@ -18748,17 +19816,53 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
             snprintf(when, sizeof when, PortFrTx("HACE %ld H", "%ld H AGO"), ago / 3600);
         else
             snprintf(when, sizeof when, PortFrTx("HACE %ld D", "%ld D AGO"), ago / 86400);
+        OnFill(px, yy, pw, 14.0f, 0.0f, 0.0f, 0.0f, (i & 1 ? 0.30f : 0.45f) * a);
+        OnFill(px, yy, 14.0f, 14.0f, rc[0] * 0.55f, rc[1] * 0.55f, rc[2] * 0.55f, a);
+        OnFrame(px, yy, 14.0f, 14.0f, 0.5f, rc[0], rc[1], rc[2], a);
         OnText(mt->res == 'W' ? PortFrTx("G", "W") : mt->res == 'L' ? PortFrTx("P", "L") : PortFrTx("E", "D"),
-               rx + 14.0f, yy, 1, 0.46f, 14.0f, rc, a);
+               px + 7.0f, yy + 2.0f, 1, 0.38f, 12.0f, OnWhite, a);
         snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
                                                            : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
-        OnText(who, rx + 26.0f, yy, 0, 0.38f, rw * 0.42f, OnWhite, a);
+        OnText(who, px + 19.0f, yy + 2.0f, 0, 0.36f, pw * 0.36f, OnWhite, a);
         if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
             snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
-            OnText(line, rx + 26.0f + rw * 0.42f, yy + 1.0f, 0, 0.28f, rw * 0.30f, OnPale, a);
+            OnText(line, px + 19.0f + pw * 0.38f, yy + 3.0f, 0, 0.28f, pw * 0.34f, OnPale, a);
         }
         snprintf(line, sizeof line, "%s  %s", PortRecKind(mt->kind), when);
-        OnText(line, rx + rw - 10.0f, yy + 1.0f, 2, 0.26f, rw * 0.22f, OnDim, a);
+        OnText(line, px + pw - 4.0f, yy + 3.0f, 2, 0.26f, pw * 0.24f, OnDim, a);
+    }
+    snprintf(line, sizeof line, PortFrTx("SALAS %d   R\xc3\x81PIDA %d   GRUPO %d   COLINA %d",
+                                         "LOBBY %d   QUICK %d   PARTY %d   HILL %d"),
+             r->kind_fights[PM_LOBBY], r->kind_fights[PM_QUICK], r->kind_fights[PM_PARTY], r->kind_fights[PM_KOTH]);
+    OnText(line, rx + rw * 0.5f, 264.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
+
+    /* ---- the message's window ---- */
+    PortNoInput = 0;
+    if (PortRecMsgWin) {
+        float ww = 300.0f, wx = (OnVW() - ww) * 0.5f, wy = 110.0f, wh = 96.0f;
+        int r2, changed;
+        OnFill(0.0f, 0.0f, OnVW(), 320.0f, 0.0f, 0.0f, 0.0f, 0.60f);
+        OnShadow(wx, wy, ww, wh, a);
+        OnFill(wx, wy, ww, wh, 0.045f, 0.04f, 0.035f, a);
+        OnPanel(wx, wy, ww, wh, a, 1);
+        OnHeading(PortFrTx("TU MENSAJE (OPCIONAL)", "YOUR MESSAGE (OPTIONAL)"), -1, wx + 10.0f, wy + 4.0f, ww - 40.0f, a);
+        if (OnIconButton(OB_LCLOSE, IC_CLEAR, wx + ww - 26.0f, wy + 3.0f, 16.0f, a))
+            PortRecMsgWin = 0;
+        OnText(PortFrTx("SE VE CON TU BANNER EN LAS SALAS", "SHOWN WITH YOUR BANNER IN THE LOBBIES"), wx + ww * 0.5f,
+               wy + 26.0f, 1, 0.32f, ww - 20.0f, OnDim, a);
+        r2 = OnTextBox(OB_FSEARCH, PortRecMsg, PROF_MSG_MAX, TB_NAME, wx + 10.0f, wy + 40.0f, ww - 20.0f, 22.0f,
+                       PortFrTx("ESCRIBE ALGO", "SAY SOMETHING"), a);
+        changed = strcmp(PortRecMsg, r->msg) != 0;
+        if (OnButton(OB_RSAVE, PortFrTx("GUARDAR", "SAVE"), wx + ww - 110.0f, wy + 70.0f, 100.0f, 18.0f,
+                     changed ? BT_MAIN : BT_OFF, a) || (r2 == 2 && changed)) {
+            prof_rec_set_msg(PortRecMsg);
+            mplobby_set_msg(prof_rec()->msg);
+            PortLobbySay(PortFrTx("MENSAJE GUARDADO", "MESSAGE SAVED"));
+            PortRecMsgWin = 0;
+        }
+        if (OnButton(OB_FSCLR, PortFrTx("BORRAR", "CLEAR"), wx + 10.0f, wy + 70.0f, 80.0f, 18.0f,
+                     PortRecMsg[0] ? BT_NORMAL : BT_OFF, a))
+            PortRecMsg[0] = 0;
     }
 }
 
@@ -18937,6 +20041,10 @@ static void PortOnlineBGFree(void)
             limeDeleteTexture(PortOnlineBG[i]);
             PortOnlineBG[i] = NULL;
         }
+    if (PortLogoTex) {
+        limeDeleteTexture(PortLogoTex);
+        PortLogoTex = NULL;
+    }
 }
 
 static void *PortOnlineBGTex(int section)
@@ -18966,6 +20074,169 @@ static void PortOnlineBackdrop(void)
     c[3] = PortOnlineBGWas < 0 ? 1.0f : PortOnlineBGFade;
     limeDrawSprite((TEXTURE *)PortOnlineBGTex(PortOnlineSection), 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight, 0.0f, 0.0f, 0.9375f, 0.625f, c);
+}
+
+/* The temple round the screen (Mary 2026-12-04, her reference): the moon
+ * over the right, a red banner hanging at each side with the dragon on it,
+ * a torch burning at each foot -- all at the edges, the panels over them. */
+static void PortOnlineScenery(float vw)
+{
+    static const float moon[3] = { 1.0f, 0.93f, 0.78f }, red[3] = { 0.62f, 0.07f, 0.05f };
+    static const float ink[3] = { 0.05f, 0.02f, 0.02f };
+    static const float fire[3] = { 1.0f, 0.42f, 0.08f }, core[3] = { 1.0f, 0.85f, 0.45f };
+    static const float g0[4] = { 1.0f, 0.35f, 0.05f, 0.0f }, g1[4] = { 1.0f, 0.35f, 0.05f, 0.16f };
+    int k;
+
+    OnRound(OnTexture(TX_MOON), vw * 0.86f, 15.0f, 30.0f, 0.0f, 0.0f, 1.0f, 1.0f, moon, 0.80f);
+    for (k = 0; k < 2; k++) {
+        float bw = 30.0f, bh = 76.0f, bx = k ? vw - bw + 4.0f : -4.0f, by = -2.0f;
+        float sway = 0.6f * sinf(PortOnlineT * 1.3f + (float)k * 2.0f);
+        OnSprite(TX_CLOTH, bx + sway, by, bw, bh, 0.0f, 0.0f, 1.0f, 1.0f, red, 0.95f);
+        OnDragon(bx + bw * 0.5f + sway, by + bh * 0.42f, 10.0f, ink, 0.60f);
+        OnMetal(bx - 2.0f, by, bw + 4.0f, 3.0f, MT_GOLD, 1.0f);
+    }
+    for (k = 0; k < 2; k++) {
+        float tx = k ? vw - 9.0f : 9.0f, fl = 1.0f + 0.10f * sinf(PortOnlineT * 13.0f + (float)k)
+                                                + 0.06f * sinf(PortOnlineT * 21.0f + (float)k * 3.0f);
+        float fh = 34.0f * fl, fw = 18.0f;
+        if (k)
+            OnHGrad(vw - 70.0f, 200.0f, 70.0f, 100.0f, g0, g1, 1.0f);
+        else
+            OnHGrad(0.0f, 200.0f, 70.0f, 100.0f, g1, g0, 1.0f);
+        OnMetalV(tx - 2.0f, 282.0f, 4.0f, 22.0f, MT_IRON, 1.0f);          /* the bracket */
+        OnMetal(tx - 6.0f, 280.0f, 12.0f, 3.5f, MT_BRONZE, 1.0f);
+        OnSprite(TX_FLAME, tx - fw * 0.5f, 281.0f - fh, fw, fh, 0.0f, 0.0f, 1.0f, 1.0f, fire, 0.95f);
+        OnSprite(TX_FLAME, tx - fw * 0.28f, 281.0f - fh * 0.62f, fw * 0.56f, fh * 0.62f, 0.0f, 0.0f, 1.0f,
+                 1.0f, core, 0.9f);
+    }
+}
+
+/* The header: a plate of stone and iron in a gold frame, EN LINEA cut in
+ * gold on it, a dragon medallion at each end */
+static void PortOnlineHeader(float vw)
+{
+    static const float stone[3] = { 0.10f, 0.09f, 0.075f };
+    static const float d0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, d1[4] = { 0.0f, 0.0f, 0.0f, 0.55f };
+    float hw = 216.0f, hx = (vw - hw) * 0.5f, hy = -3.0f, hh = 31.0f;
+
+    OnShadow(hx, hy, hw, hh, 1.0f);
+    OnStone(hx, hy, hw, hh, stone, 1.0f);
+    OnSheen(hx, hy, hw, hh, 0.35f);
+    OnVGrad(hx, hy, hw, hh, d0, d1, 1.0f);
+    OnMetalV(hx - 3.0f, hy, 3.0f, hh, MT_BRONZE, 1.0f);
+    OnMetalV(hx + hw, hy, 3.0f, hh, MT_BRONZE, 1.0f);
+    OnGoldBar(hx - 6.0f, hy + hh, hw + 12.0f, 2.6f, 1.0f);
+    OnFrame(hx + 3.0f, hy + 4.0f, hw - 6.0f, hh - 6.5f, 0.4f, 0.80f, 0.62f, 0.30f, 0.45f);
+    OnGoldText(PortOnlineWord(OT_ONLINE), vw * 0.5f, 1.0f, 1, 1.05f, hw - 70.0f, 1.0f);
+    OnMedal(hx - 4.0f, 13.0f, 18.0f, 1.0f);
+    OnMedal(hx + hw + 4.0f, 13.0f, 18.0f, 1.0f);
+}
+
+float PortNavGlyphOk(float x, float y, float h);    /* below: the layout's ACCEPT key */
+
+/* A hint in the bar at the foot: the key as the layout draws it, what it
+ * does; the x after it. `back` 1: the screen's BACK -- its key is the nav's
+ * own back glyph (drawn by PortNavDraw on this target, the layout's: Esc,
+ * Backspace, B, circle...), and a click on it, Esc or the pad's B press it;
+ * *hit 1 then. `ok` 1: the layout's ACCEPT key. Else `ic` an icon. */
+static float OnHint(int back, int ok, int ic, const char *what, float x, float y, int *hit)
+{
+    static const float hot[3] = { 1.0f, 0.88f, 0.62f };
+    float tw = limeGetStringWidth(&GameFont, PortUC(what)) * 0.42f, kw = 20.0f;
+    int over = 0;
+
+    if (back) {
+        /* the glyph is drawn in this box at 10% across, half its height */
+        PortNavTarget(OnX(x - 2.0f), OnY(y - 6.0f), OnW(22.0f), OnH(26.0f), 1);
+        {
+            float px = OnX(x - 3.0f), py = OnY(y - 3.0f), pw = OnW(kw + tw + 10.0f), ph = OnH(20.0f);
+            over = PortMouseX >= px && PortMouseX <= px + pw && PortMouseY >= py && PortMouseY <= py + ph;
+            if (limeTouchScreenX[0] == -1.0f && limeLastTouchScreenX[0] > px && limeLastTouchScreenX[0] < px + pw
+                && limeLastTouchScreenY[0] > py && limeLastTouchScreenY[0] < py + ph) {
+                if (Settings[3] != 0)
+                    limePlaySound(SFXHandle[0x68 / 4], MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
+                *hit = 1;
+            }
+            if (over)
+                OnGlow(x - 3.0f, y - 3.0f, kw + tw + 10.0f, 20.0f, 1.0f, 0.6f, 0.25f, 0.8f);
+        }
+    } else if (ok) {
+        float gw = PortNavGlyphOk(OnX(x), OnY(y + 0.5f), OnH(13.0f));
+        if (gw > 0.0f)
+            kw = gw / FE_WidthScale + 2.0f;
+    } else
+        OnIcon(ic, x + 2.0f, y, 14.0f, OnWhite, 1.0f);
+    OnText(what, x + kw + 4.0f, y + 1.0f, 0, 0.42f, 110.0f, over ? hot : OnWhite, 1.0f);
+    return x + kw + 4.0f + tw + 18.0f;
+}
+
+/* a separator between the hints: a thin gold upright */
+static void OnHintSep(float x, float y)
+{
+    static const float g0[4] = { 0.80f, 0.60f, 0.30f, 0.0f }, g1[4] = { 0.80f, 0.60f, 0.30f, 0.8f };
+    OnVGrad(x - 9.0f, y - 2.0f, 0.8f, 9.0f, g0, g1, 1.0f);
+    OnVGrad(x - 9.0f, y + 7.0f, 0.8f, 9.0f, g1, g0, 1.0f);
+}
+
+/* The bar at the foot (Mary's concept): a slab of dark stone under a gold
+ * bar; the keys for the device used last -- the first, BACK, pressable --
+ * and at the right a plate with the connection: CONNECTED green, CONNECTING
+ * amber, OFFLINE or an ERROR red. 1 when BACK was pressed. */
+static int PortOnlineFooter(float vw)
+{
+    static const float stone[3] = { 0.075f, 0.068f, 0.058f };
+    static const float amber[3] = { 1.0f, 0.70f, 0.20f };
+    static const float p0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, p1[4] = { 0.0f, 0.0f, 0.0f, 0.6f };
+    static const float d0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, d1[4] = { 0.0f, 0.0f, 0.0f, 0.5f };
+    int pad = pad_nav_device(), eos = mpeos_state(), net = mpnet_internet(), bars, i, hit = 0;
+    const char *word;
+    const float *rgb;
+    float x = 14.0f, y = 302.5f, pw = 128.0f, px = vw - pw;
+
+    OnStone(0.0f, 299.0f, vw, 21.0f, stone, 0.95f);
+    OnVGrad(0.0f, 299.0f, vw, 21.0f, d0, d1, 1.0f);
+    OnGoldBar(0.0f, 297.6f, vw, 1.8f, 1.0f);
+    x = OnHint(1, 0, -1, PortFrTx("ATR\xc3\x81S", "BACK"), x, y, &hit);
+    OnHintSep(x, y);
+    x = OnHint(0, 1, -1, PortFrTx("SELECCIONAR", "SELECT"), x, y, NULL);
+    if (!pad) {
+        OnHintSep(x, y);
+        OnHint(0, 0, IC_MOUSE, PortFrTx("CLIC", "CLICK"), x, y, NULL);
+    }
+
+    if (net == 0) {
+        word = PortFrTx("DESCONECTADO", "OFFLINE");
+        rgb = OnRed;
+        bars = 0;
+    } else if (eos == MPEOS_READY) {
+        word = PortFrTx("CONECTADO", "CONNECTED");
+        rgb = OnGreen;
+        bars = 4;
+    } else if (eos == MPEOS_FAILED) {
+        word = PortFrTx("ERROR DE CONEXI\xc3\x93N", "CONNECTION ERROR");
+        rgb = OnRed;
+        bars = 1;
+    } else if (eos == MPEOS_STARTING || net == 1) {
+        word = PortFrTx("CONECTANDO", "CONNECTING");
+        rgb = amber;
+        bars = 1 + (int)(PortOnlineT * 3.0f) % 4;
+    } else {
+        word = PortFrTx("SOLO RED LOCAL", "LOCAL NETWORK");
+        rgb = amber;
+        bars = 2;
+    }
+    /* the plate: dark, coming in from the right edge, a gold chevron and
+     * a gold line over it */
+    OnHGrad(px - 24.0f, 299.4f, 26.0f, 20.6f, p0, p1, 1.0f);
+    OnMetal(px + 2.0f, 299.4f, pw, 20.6f, MT_IRON, 1.0f);
+    OnVGrad(px + 2.0f, 299.4f, pw, 20.6f, d0, d1, 1.0f);
+    for (i = 0; i < 4; i++) {
+        float bh = 3.5f + 2.6f * (float)i;
+        OnFill(px + 10.0f + 3.6f * (float)i, y + 12.0f - bh, 2.6f, bh, i < bars ? rgb[0] : 0.22f,
+               i < bars ? rgb[1] : 0.22f, i < bars ? rgb[2] : 0.22f, 1.0f);
+    }
+    OnText(word, px + 28.0f, y + 1.0f, 0, 0.46f, pw - 34.0f, rgb, 1.0f);
+    return hit;
 }
 
 void FE_Task_Online(void)
@@ -19000,6 +20271,20 @@ void FE_Task_Online(void)
             PortOnlineEdit = 0;
         }
         last_tick = PortTick;
+        {
+            /* a test aid: UMK3_ONLINE_TAB=<section>,<sub> opens there, held
+             * for the first 90 frames (the menu's jump leaves a click) */
+            static int held;
+            const char *e = getenv("UMK3_ONLINE_TAB");
+            if (e && held < 100000) {     /* the whole run: the scripted menu clicks land late */
+                held++;
+                PortOnlineSection = atoi(e) % OS_N;
+                if (strchr(e, ','))
+                    PortOnlineSub = atoi(strchr(e, ',') + 1) % PS_N;
+                if (held == 30 && getenv("UMK3_ONLINE_WIN"))
+                    PortLobbyCreateOpen = 1;    /* and CREATE LOBBY's window */
+            }
+        }
     }
     if (!mpnet_session_exists() && !PortOnlineLeaving)  /* back here after a disconnection */
         startMP();
@@ -19091,6 +20376,7 @@ void FE_Task_Online(void)
         OnVGrad(0.0f, 0.0f, vw, 100.0f, l0, l1, 1.0f);
         OnVGrad(0.0f, 0.0f, vw, 28.0f, k0, k1, 1.0f);
     }
+    PortOnlineScenery(vw);
 
     cw = vw - 24.0f;
     if (cw > 640.0f)
@@ -19105,42 +20391,21 @@ void FE_Task_Online(void)
         goto room_drawn;
     }
 
-    /* ---- the title, the players on line, the sections' bar ---- */
-    OnText(PortOnlineWord(OT_ONLINE), vw * 0.5f, 4.0f, 1, 0.95f, 0.0f, OnWhite, 1.0f);
+    /* ---- the header, the players on line, the sections' plates ---- */
+    PortOnlineHeader(vw);
     if (players >= 0) {
         char line[48];
+        float room = (vw - 216.0f) * 0.5f - 30.0f - cx;
         snprintf(line, sizeof line, "%d%s %s", players, players >= 200 ? "+" : "",
                  PortFrTx("JUGADORES EN L\xc3\x8dNEA", "PLAYERS ONLINE"));
-        OnStatus(line, OnGreen, cx + 2.0f, 9.0f, 170.0f, 1.0f, 0);
-    }
-    {
-        static const float stone[3] = { 0.085f, 0.078f, 0.066f };
-        static const float b0[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, b1[4] = { 0.0f, 0.0f, 0.0f, 0.40f };
-        int k;
-        OnShadow(cx, 30.0f, cw, 26.0f, 1.0f);
-        OnStone(cx, 30.0f, cw, 26.0f, stone, 0.80f);
-        OnVGrad(cx, 30.0f, cw, 26.0f, b0, b1, 1.0f);
-        OnGoldBar(cx - 4.0f, 28.0f, cw + 8.0f, 2.4f, 1.0f);
-        OnMetal(cx - 4.0f, 55.4f, cw + 8.0f, 2.0f, MT_BRONZE, 1.0f);
-        OnFrame(cx - 4.0f, 55.4f, cw + 8.0f, 2.0f, 0.4f, 0.06f, 0.04f, 0.02f, 0.7f);
-        OnFrame(cx, 30.4f, cw, 25.0f, 0.6f, 0.0f, 0.0f, 0.0f, 0.9f);
-        for (k = 0; k < 2; k++) {       /* the end caps, studded, a gold chevron out of each */
-            float ex = k ? cx + cw - 2.0f : cx - 4.0f;
-            OnMetalV(ex, 27.0f, 6.0f, 32.0f, MT_GOLD, 1.0f);
-            OnFrame(ex, 27.0f, 6.0f, 32.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.8f);
-            OnOrn(ORN_STUD, ex + 1.0f, 30.0f, 4.0f, 4.0f, 0, 0, MT_BRONZE, 1.0f);
-            OnOrn(ORN_STUD, ex + 1.0f, 52.0f, 4.0f, 4.0f, 0, 0, MT_BRONZE, 1.0f);
-            OnOrn(ORN_CHEVRON, k ? cx + cw + 4.0f : cx - 11.0f, 38.5f, 6.0f, 9.0f, !k, 0, MT_GOLD, 1.0f);
-        }
+        OnStatus(line, OnGreen, cx + 2.0f, 9.0f, room < 150.0f ? room : 150.0f, 1.0f, 0);
     }
     for (i = 0; i < OS_N; i++) {
-        static const float r0[4] = { 0.55f, 0.11f, 0.06f, 0.55f }, r1[4] = { 0.28f, 0.04f, 0.03f, 0.75f };
-        static const float h0[4] = { 0.80f, 0.60f, 0.30f, 0.0f }, h1[4] = { 0.80f, 0.60f, 0.30f, 0.14f };
         float x = cx + tw * (float)i;
         int on = i == PortOnlineSection;
         const char *t = PortFrTx(tab_es[i], tab_en[i]);
 
-        if (OnArea(OB_TAB0 + i, x, 30.0f, tw, 26.0f, &st) && !on) {
+        if (OnArea(OB_TAB0 + i, x + 1.5f, 31.0f, tw - 3.0f, 24.0f, &st) && !on) {
             PortOnlineSection = i;
             PortOnlineFade = 0.0f;
             PortOnlinePage = 0;
@@ -19149,17 +20414,7 @@ void FE_Task_Online(void)
                 PortOnlineSub = PS_IN;
         }
         tab_lit[i] += ((on ? 1.0f : 0.0f) - tab_lit[i]) * 0.25f / limeFPSScaleFactor;
-        if (i) {                        /* a bronze upright between sections, studded */
-            OnMetalV(x - 0.4f, 32.0f, 0.8f, 22.0f, MT_BRONZE, 0.8f);
-            OnOrn(ORN_STUD, x - 1.4f, 41.6f, 2.8f, 2.8f, 0, 0, MT_GOLD, 1.0f);
-        }
-        OnVGrad(x, 30.0f, tw, 26.0f, r0, r1, tab_lit[i]);
-        if (st && !on)
-            OnVGrad(x, 30.0f, tw, 26.0f, h0, h1, 1.0f);
-        if (st == 2)
-            OnFrame(x + 1.0f, 31.0f, tw - 2.0f, 24.0f, 1.0f, 1.0f, 0.30f, 0.22f, 1.0f);
-        OnText(t, x + tw * 0.5f, 36.0f, 1, 0.48f, tw - 8.0f,
-               on ? OnWhite : st ? OnAmber : OnPale, 1.0f);
+        OnTabPlate(t, x + 1.5f, 31.0f, tw - 3.0f, 24.0f, 0.46f, on, st, tab_lit[i], 1.0f);
         if (i == OS_PROFILE && nin + ninv > 0) {
             /* what waits: red and beating while some of it is new, quiet
              * once it has been seen */
@@ -19167,20 +20422,11 @@ void FE_Task_Online(void)
             int fresh = fin + finv;
             float p = fresh ? 0.75f + 0.25f * sinf(PortOnlineT * 5.0f) : 1.0f;
             snprintf(nb, sizeof nb, "%d", nin + ninv);
-            OnFill(x + tw - 15.0f, 32.0f, 12.0f, 10.0f, fresh ? 0.95f : 0.30f, fresh ? 0.12f : 0.36f,
+            OnFill(x + tw - 16.0f, 32.5f, 12.0f, 10.0f, fresh ? 0.95f : 0.30f, fresh ? 0.12f : 0.36f,
                    fresh ? 0.08f : 0.50f, p);
-            OnText(nb, x + tw - 9.0f, 32.5f, 1, 0.34f, 11.0f, OnWhite, 1.0f);
+            OnFrame(x + tw - 16.0f, 32.5f, 12.0f, 10.0f, 0.5f, 1.0f, 0.80f, 0.45f, p);
+            OnText(nb, x + tw - 10.0f, 33.0f, 1, 0.34f, 11.0f, OnWhite, 1.0f);
         }
-    }
-    {
-        /* the red bar slides to the section, a glow above it */
-        static const float g0[4] = { 1.0f, 0.15f, 0.08f, 0.0f }, g1[4] = { 1.0f, 0.15f, 0.08f, 0.45f };
-        float want = cx + tw * (float)PortOnlineSection;
-        if (PortOnlineBarX < 0.0f)
-            PortOnlineBarX = want;
-        PortOnlineBarX += (want - PortOnlineBarX) * 0.25f / limeFPSScaleFactor;
-        OnVGrad(PortOnlineBarX + 6.0f, 47.0f, tw - 12.0f, 6.0f, g0, g1, 1.0f);
-        OnMetal(PortOnlineBarX + 4.0f, 53.0f, tw - 8.0f, 2.5f, MT_GOLD, 1.0f);
     }
 
     /* ---- the section ---- */
@@ -19202,14 +20448,36 @@ room_drawn:
         plat_text_clear();
 
     /* ---- a new request or invite: a notice, top right, for a while ---- */
+    {
+        /* the connection changing, a lobby's invite come: told too */
+        static int was_eos = -2, was_inv = -1;
+        struct mplobby_invite li[8];
+        int e = mpeos_state(), ni = mplobby_invites(li, 8);
+        if (was_eos != -2 && e != was_eos)
+            PortLobbySay(e == MPEOS_READY ? PortFrTx("CONECTADO AL SERVIDOR", "CONNECTED TO THE SERVER")
+                         : e == MPEOS_FAILED ? PortFrTx("ERROR DE CONEXI\xc3\x93N", "CONNECTION ERROR")
+                         : PortFrTx("CONECTANDO...", "CONNECTING..."));
+        if (was_inv >= 0 && ni > was_inv && ni > 0) {
+            char t[64];
+            snprintf(t, sizeof t, PortFrTx("%s TE INVITA A UNA SALA", "%s INVITES YOU TO A LOBBY"),
+                     OnName(li[ni - 1].from));
+            PortLobbySay(t);
+        }
+        was_eos = e;
+        was_inv = ni;
+    }
     if (PortToastT > 0.0f) {
-        static const float t0[4] = { 0.30f, 0.04f, 0.04f, 0.94f }, t1[4] = { 0.04f, 0.04f, 0.10f, 0.94f };
-        float w = 210.0f, x = cx + cw - w, k = OnClamp(PortToastT / 30.0f);
+        /* a plate hanging top right, a red edge, the dragon's mark */
+        static const float t0[4] = { 0.30f, 0.04f, 0.03f, 0.95f }, t1[4] = { 0.06f, 0.05f, 0.04f, 0.95f };
+        float w = 156.0f, x = vw - w - 6.0f, y = 4.0f, h = 21.0f, k = OnClamp(PortToastT / 30.0f);
+        float drop = (1.0f - OnClamp((240.0f - PortToastT) / 12.0f)) * -24.0f;
         PortToastT -= 1.0f / limeFPSScaleFactor;
-        OnShadow(x, 6.0f, w, 20.0f, k);
-        OnHGrad(x, 6.0f, w, 20.0f, t0, t1, k);
-        OnFill(x, 6.0f, 2.5f, 20.0f, 1.0f, 0.2f, 0.12f, k);
-        OnText(PortToast, x + 8.0f, 9.5f, 0, 0.40f, w - 14.0f, OnWhite, k);
+        y += drop;
+        OnShadow(x, y, w, h, k);
+        OnHGrad(x, y, w, h, t0, t1, k);
+        OnMetalFrame(x, y, w, h, 0.9f, MT_GOLD, k);
+        OnFill(x + 1.0f, y + 1.0f, 2.5f, h - 2.0f, 1.0f, 0.2f, 0.12f, k);
+        OnText(PortToast, x + 8.0f, y + 5.0f, 0, 0.38f, w - 14.0f, OnWhite, k);
     }
 
     /* ---- the status line, under everything ---- */
@@ -19229,12 +20497,18 @@ room_drawn:
                searching ? OnGold : OnWhite, searching ? p : 1.0f);
     }
 
-    back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
-    limeDrawFONT(&GameFont, GameText(7),
-                 FE_X(423.0f), FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+    /* BACK: the footer's first hint (Mary: the game's own BACK button went,
+     * the bar already says it) -- clicked, Esc or the pad's B */
+    back = PortOnlineFooter(vw);
     if (back && PortOskOn) {
         PortOnlineEdit = 0;             /* the pad's B: the keyboard shuts first */
         PortOskOn = PortOskNow = 0;
+    } else if (back && PortRecMsgWin) {
+        PortRecMsgWin = 0;              /* MY RECORD's message window */
+        PortOnlineEdit = 0;
+    } else if (back && PortLobbyCreateOpen) {
+        PortLobbyCreateOpen = 0;        /* then CREATE LOBBY's window */
+        PortOnlineEdit = 0;
     } else if (back && in_room) {
         mplobby_leave();                /* the room's BACK: out of the lobby, to LOBBIES */
         PortLobbyReady = 0;
@@ -22948,8 +24222,19 @@ static void nav_text(const char *t, float x, float y, float sc, const float *c)
     limeDrawFONT(&GameFont, t, x, y, 0, sc, c);
 }
 
+static char PortNavOkName[96];          /* the layout's ACCEPT glyph, as PortNavDraw last had it */
+
+/* the layout's ACCEPT key at (x, y), `h` high, in pixels; its width, 0 none
+ * known yet (the ONLINE screen's footer) */
+float PortNavGlyphOk(float x, float y, float h)
+{
+    return PortNavOkName[0] ? nav_glyph(PortNavOkName, x, y, h) : 0.0f;
+}
+
 void PortNavDraw(const char *ok, const char *back, int left)
 {
+    if (ok)
+        snprintf(PortNavOkName, sizeof PortNavOkName, "%s", ok);
     int es = Language[0] == 'E' && Language[1] == 'S';
     const char *a = es ? "ACEPTAR" : "ACCEPT", *b = es ? "ATR\xc1S" : "BACK";
     /* sized by the height, as on 4:3 (where the width is 480 x 320's 4/3 of

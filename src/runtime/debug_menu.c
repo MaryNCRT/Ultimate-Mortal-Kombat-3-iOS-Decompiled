@@ -2667,19 +2667,45 @@ static unsigned st_tex(const char *file)
     return cache[i].name;
 }
 
+static int g_st_cover;                  /* 1: crop the picture to the box's shape, never stretch it */
+
 static void st_pic(unsigned name, float x, float y, float w, float h,
                    float u1, float v1)
 {
+    float u0 = 0.0f, v0 = 0.0f;
+
     if (!name)
         return;
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, name);
+    if (g_st_cover && w > 0.0f && h > 0.0f) {
+        /* port (Mary 2026-12-04: "los escenarios estirados"): the middle of
+         * the picture at its own shape, as a CSS cover -- the box's shape
+         * cut out of it */
+        GLint tw = 0, th = 0;
+        float src = 1.5f, box = w / h;  /* every stage picture is 3:2 (480x320, the 960x640 sheets) */
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
+        if (tw > 0 && th > 0)           /* the GL can say (not every backend can) */
+            src = (u1 * (float)tw) / (v1 * (float)th);
+        {
+            if (box > src) {            /* a wider box: the top and bottom cut */
+                float span = v1 * src / box;
+                v0 = (v1 - span) * 0.5f;
+                v1 = v0 + span;
+            } else {                    /* a taller box: the sides cut */
+                float span = u1 * box / src;
+                u0 = (u1 - span) * 0.5f;
+                u1 = u0 + span;
+            }
+        }
+    }
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(x, y);
-    glTexCoord2f(u1, 0.0f);   glVertex2f(x + w, y);
-    glTexCoord2f(u1, v1);     glVertex2f(x + w, y + h);
-    glTexCoord2f(0.0f, v1);   glVertex2f(x, y + h);
+    glTexCoord2f(u0, v0); glVertex2f(x, y);
+    glTexCoord2f(u1, v0); glVertex2f(x + w, y);
+    glTexCoord2f(u1, v1); glVertex2f(x + w, y + h);
+    glTexCoord2f(u0, v1); glVertex2f(x, y + h);
     glEnd();
     glDisable(GL_TEXTURE_2D);
 }
@@ -2813,6 +2839,15 @@ void stage_room_thumb(int place, float vw, float x, float y, float w, float h)
     begin_2d_w(vw);
     st_thumb(mpLevelList[place], x, y, w, h, 1.0f);
     end_2d();
+}
+
+/* the same, cut to the box's shape instead of stretched (the ONLINE
+ * screen's banners, FrontEnd.c OnBand) */
+void stage_room_thumb_cover(int place, float vw, float x, float y, float w, float h)
+{
+    g_st_cover = 1;
+    stage_room_thumb(place, vw, x, y, w, h);
+    g_st_cover = 0;
 }
 
 const char *stage_room_name(int place)

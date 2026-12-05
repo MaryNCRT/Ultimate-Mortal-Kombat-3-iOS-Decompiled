@@ -87,6 +87,8 @@ struct prof_record {
     int n;                              /* matches in recent[] */
     struct prof_match recent[PROF_RECENT];   /* the newest first */
     char msg[PROF_MSG_MAX * 4 + 1];     /* the message, UTF-8, "" none */
+    int  bg;                            /* the banner's stage behind the gradient: 0..13
+                                           (the room's stages, debug_menu.c), -1 none */
 };
 
 struct prof_record *prof_rec(void);     /* never NULL */
@@ -96,6 +98,8 @@ void prof_rec_match(int kind, int team, const char *opp, int mine, int theirs, c
  * respect points received */
 void prof_rec_koth(int crowned, int reign, int respect);
 void prof_rec_set_msg(const char *msg);
+/* the banner's stage (-1 none), saved */
+void prof_rec_set_bg(int bg);
 void prof_rec_save(void);
 
 #endif

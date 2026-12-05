@@ -10,6 +10,67 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.6 beta (2026-12-04) -- the last online update for now
+
+**A hiatus on the online side starts with this release.** It is the last
+update about the online modes for a while; what is here stays and keeps
+working, and the work picks up again later.
+
+- **The ONLINE screen redesigned** (Mary's concepts: MK Deception and
+  Armageddon). A stone header with EN LINEA cut in gold between two dragon
+  medallions -- the dragon cut round from the game's own logo, gold on dark
+  bronze --; the moon, red banners and torches at the edges; every section
+  and sub-section a plate of black steel, the open one blood red in gold;
+  every panel's heading with its medallion; the dragon pressed faintly into
+  the panels. Nothing of it is a file: it is drawn in the game's own
+  renderer, the materials made in memory.
+- **The bar at the foot.** BACK (the old BACK button is gone: the bar says
+  it, and a click on it, Esc or the pad's B go back), SELECT and the mouse,
+  with the keys of the layout in use; the connection at the right:
+  CONNECTED green, CONNECTING amber, OFFLINE or CONNECTION ERROR red.
+  Notices (a friend request, an invite, a lobby's invite, the connection
+  changing) hang top right.
+- **FRIENDS and the requests.** A search over the list (a name or a player
+  ID, as it is typed, with an X to empty it; the pad types in it on its own
+  keys); NO PLAYERS FOUND when nothing matches. The cards end in a block
+  with CHALLENGE; the profile at the right has COPY for the ID and icon
+  buttons (INVITE TO FIGHT, REMOVE FRIEND, which asks a second press). The
+  requests have the same list and the chosen one's profile at the right
+  (ACCEPT / DECLINE, or CANCEL REQUEST, which asks again). The server gives
+  neither a friend's state nor their statistics: none are shown.
+- **MY PROFILE.** The banner across the screen with a PREVIEW of the card
+  the lists show and the favourite; IDENTITY (the name with a pencil, the
+  fighter and GALLERY, the banner's STAGE) and APPEARANCE (each background
+  shown as it would look, the colours as framed swatches, the direction).
+  **The banner's stage is new**: one of the rooms' stage pictures behind
+  the player's gradient, cut to the banner's shape, saved with SAVE and
+  shown to the lobby's members. Friends' lists do not show it yet (their
+  looks come from the account's server, which has no such field).
+- **MY RECORD** as a stats screen: plaques (fights, wins, losses, draws),
+  the bar of won against lost, the streaks, the fighter used most in the
+  last matches, KING OF THE HILL's plaques; the message in a window of its
+  own (MESSAGE).
+- **LOBBIES.** Normal lobbies and the hills apart (LOBBIES / KING OF THE
+  HILL); a search by the lobby's name, the host or a key; filters ALL,
+  AVAILABLE, MY RULES and MY FRIENDS'; MODE (1 VS 1, ROTATION, TAG, SIMUL)
+  and ORDER (newest, most or fewest players, name). Each lobby a card with
+  the host's fighter, the players, the mode, the rules, OPEN or FULL and
+  JOIN; the chosen one's facts at the right. CREATE LOBBY opens a window:
+  FIGHT or KING OF THE HILL, name, visibility, players, a key typed, made
+  up (NEW) or copied, the rules. No ping is shown: the lobbies give none.
+- **KING OF THE HILL** (its own section) and **PROFILE > MY RECORD**:
+  hills with the winner staying, the crown and streak in the room and the
+  fight, NEW CHALLENGER, the scoreboard and respect from the spectators;
+  the record keeps every online fight. Checked with three copies on one
+  PC: a streak of 3, respect votes, 0 desyncs. The hill on one PC (several
+  players taking turns) is not done: it waits for after the hiatus.
+- A fix: the draw's notice in a lobby (THE FIGHT WAS A DRAW) showed a
+  garbled letter in Spanish.
+
+Checked here with screenshots of every section at 1920 x 1080 (DLSS off,
+muted). Not yet played by Mary.
+
+
 ## 0.7.5 beta (2026-12-04)
 
 - **TAG TEAM and SIMUL online.** A lobby's rules have a MODE: 1 VS 1, TAG

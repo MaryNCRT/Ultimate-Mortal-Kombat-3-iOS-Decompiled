@@ -89,6 +89,8 @@ struct mplobby_info {
                                            "koth" a KING OF THE HILL, "party" a PARTY */
     int  quick;                         /* a QUICK MATCH lobby (the tag "n<version>") */
     int  koth;                          /* a KING OF THE HILL */
+    char hlook[48];                     /* the host's look ("icon|colour|...", the member's "look"):
+                                           the browser's cards show the host's fighter */
     int  members, max_members;
 };
 
