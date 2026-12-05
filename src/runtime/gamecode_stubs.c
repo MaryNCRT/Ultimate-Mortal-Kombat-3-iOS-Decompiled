@@ -762,7 +762,7 @@ int port_patrons(int i, const char **tier, const char **names)
                 char *bar = strchr(line, '|'), *e = line + strlen(line);
                 while (e > line && (e[-1] == '\n' || e[-1] == '\r'))
                     *--e = 0;
-                if (line[0] == ';' || !bar || !bar[1])
+                if (line[0] == ';' || !bar)     /* a tier without names yet too */
                     continue;
                 *bar = 0;
                 mayhem_name(g_pat_tier[g_pat_n], sizeof g_pat_tier[0], line);

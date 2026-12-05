@@ -82,9 +82,11 @@ async function list(fetchFn = fetch) {
 }
 
 /* patrons.txt beside umk3.ini, for the game's ABOUT > PC PORT page
- * (src/runtime/gamecode_stubs.c, port_patrons): one "<tier>|<names>" line
- * a tier with names. Written before the game starts and again while it
- * runs; offline the last list stays. */
+ * (src/runtime/gamecode_stubs.c, port_patrons): one "<tier> (<price>)|<names>"
+ * line a tier, its names empty while it has none -- the game shows every
+ * tier as PLAY's box does (Mary, 2026-12-05: with no tier written the page
+ * only said to start the game from the launcher). Written before the game
+ * starts and again while it runs; offline the last list stays. */
 async function writeFile(root, fetchFn = fetch) {
     const fs = require('fs'), path = require('path');
     const r = await list(fetchFn);
@@ -92,7 +94,8 @@ async function writeFile(root, fetchFn = fetch) {
     const clean = t => String(t).replace(/[^ -~]/g, '?').replace(/\|/g, '/');
     const lines = ['; UMK3 patrons: written by the launcher from SPONSORS.md'];
     for (const t of r.tiers)
-        if (t.names.length) lines.push(`${clean(t.name)}|${t.names.map(clean).join(', ')}`);
+        /* the game's font has no "$": "$25/month" is "25 USD/month" there */
+        lines.push(`${clean(t.name)} (${clean(String(t.price).replace(/\$\s*([\d.]+)/, '$1 USD'))})|${t.names.map(clean).join(', ')}`);
     const file = path.join(root, 'patrons.txt');
     const text = lines.join('\n') + '\n';
     let old = '';

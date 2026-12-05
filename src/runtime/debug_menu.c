@@ -1206,7 +1206,7 @@ static int draw_ios(const char *title, const char *const *tabs, int ntabs,
     else if (g_shot) {                  /* the frozen frame, dimmed */
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, g_shot);
-        glColor4f(0.6f, 0.6f, 0.6f, 1.0f);
+        glColor4f(0.4f, 0.4f, 0.4f, 1.0f);   /* dimmed more: the panel reads over it */
         glBegin(GL_QUADS);                      /* glReadPixels is bottom-up */
         glTexCoord2f(0, 1); glVertex2f(0, 0);
         glTexCoord2f(1, 1); glVertex2f(g_ow, 0);
@@ -1237,6 +1237,19 @@ static int draw_ios(const char *title, const char *const *tabs, int ntabs,
         }
         g_gap = 6 * f;                  /* the columns, 6 apart */
         g_cw = g_split < rows ? (g_bw - g_gap) * 0.5f : g_bw;
+
+        /* an opaque ground under the panel, its corners left round: the
+         * panel's picture is see-through, and the screen behind (ABOUT's
+         * credits, the menu's words) read through it (Mary, 2026-12-05) */
+        {
+            float m = 6 * f, r = 18 * f;
+            glDisable(GL_TEXTURE_2D);
+            glColor4f(0.02f, 0.035f, 0.08f, 1.0f);
+            glBegin(GL_QUADS);
+            rect(x + m + r, y + m, w - 2 * (m + r), h - 2 * m);
+            rect(x + m, y + m + r, w - 2 * m, h - 2 * (m + r));
+            glEnd();
+        }
 
         glEnable(GL_TEXTURE_2D);
         glEnable(GL_BLEND);

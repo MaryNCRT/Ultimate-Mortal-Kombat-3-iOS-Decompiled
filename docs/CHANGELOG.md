@@ -50,6 +50,12 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 - **The ONLINE screen:** the torches' light no longer cuts a straight line
   across the wall, and the banner's shade no longer leaves an edge beside
   the fighter.
+- **ABOUT > PC PORT in the game** shows every Patreon tier the launcher
+  reads (a tier with no names yet says so) and the repository's whole
+  address, github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled.
+- **The settings menu (OPTIONS)** is opaque: the screen behind it no longer
+  shows through, and the profile banner in its left column is drawn whole,
+  no longer in two pieces over the menu.
 
 Tested: Mary saw the neural rendering again with the interface layer off.
 The profile pages were checked here with screenshots and test data at

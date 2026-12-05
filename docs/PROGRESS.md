@@ -179,6 +179,17 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   online_player.txt: MY PROFILE (7 online, the record), FRIENDS (ONLINE,
   the record line, VIEW), a friend's profile. Not checked: two real
   accounts against the deployed server.
+- **Mary's three reports before release.** (1) ABOUT > PC PORT showed no
+  patrons: lib/patrons.js wrote only tiers with names, and SPONSORS.md has
+  none yet; it now writes every tier ("$" becomes "USD": the game's font
+  has no "$"), and port_patrons accepts empty names (shown as NO NAMES
+  YET). (2) The repository row is the whole address. (3) The settings menu
+  let the frozen screen show through its panel, and the banner in its left
+  column came out in two pieces: debug_menu.c draws an opaque rounded base
+  under the panel texture and dims the frozen frame; FrontEnd.c's
+  `PortSkinOn` (set by PortSkinBegin/End) keeps OnBand from drawing the
+  stage picture there, whose limeSet2DDrawing put the game's projection
+  back. Checked in Test with screenshots of both screens.
 
 
 ### 2026-12-04 -- The repository made fully open source; the docs brought up to date

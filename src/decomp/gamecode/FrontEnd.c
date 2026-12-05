@@ -10398,7 +10398,8 @@ static void PortAboutPort(void)
     ROW(es ? "C\xc3\x93" "DIGO: CLAUDE (ANTHROPIC) - INVESTIGACI\xc3\x93N: DEEPSEEK"
            : "CODE: CLAUDE (ANTHROPIC) - RESEARCH: DEEPSEEK", 1.0f, fontcol);
     ROW(es ? "BANNERS: ERMACCER - LOGO UHD: JUANANOLAGARZA" : "BANNERS: ERMACCER - UHD LOGO: JUANANOLAGARZA", 0.9f, dim);
-    ROW(es ? "GRATIS Y DE C\xc3\x93" "DIGO ABIERTO: GITHUB.COM/MARYNCRT" : "FREE AND OPEN SOURCE: GITHUB.COM/MARYNCRT", 0.9f, dim);
+    ROW(es ? "GRATIS Y DE C\xc3\x93" "DIGO ABIERTO:" : "FREE AND OPEN SOURCE:", 0.9f, dim);
+    ROW("GITHUB.COM/MARYNCRT/ULTIMATE-MORTAL-KOMBAT-3-IOS-DECOMPILED", 0.9f, link);
     y += 7.0f;
     ROW(es ? "APOYA EL PROYECTO EN PATREON" : "SUPPORT THE PROJECT ON PATREON", 1.15f, gold);
     /* the link: lit under the mouse, a click opens it */
@@ -10421,9 +10422,14 @@ static void PortAboutPort(void)
             0.9f, dim);
     else if (n == 0)
         ROW(es ? "A\xc3\x9aN NO HAY NOMBRES EN LA LISTA" : "NO NAMES ON THE LIST YET", 0.9f, dim);
+    else
+        ROW(es ? "GRACIAS A QUIENES APOYAN EL PROYECTO" : "THANK YOU TO EVERYONE WHO SUPPORTS THE PROJECT", 0.8f, dim);
     for (i = 0; i < n && y < 270.0f; i++) {
         port_patrons(i, &tier, &names);
-        snprintf(line, sizeof line, "%s: %s", tier, names);
+        /* a tier with no names yet says so, as the launcher's PLAY box
+         * (lib/patrons.js writes every tier, Mary 2026-12-05) */
+        snprintf(line, sizeof line, "%s: %s", tier,
+                 names[0] ? names : es ? "A\xc3\x9aN SIN NOMBRES" : "NO NAMES YET");
         for (over = 0; line[over]; over++)          /* upper case, as the credits */
             if (line[over] >= 'a' && line[over] <= 'z')
                 line[over] = (char)(line[over] - 32);
@@ -10443,6 +10449,13 @@ void FE_Task_About_About(void)
     float cjk;
 
     cjk = (strcmp(Language, "ZH") == 0) ? 1.0f : ABOUTABOUT_CJK_SCALE;
+    {   /* port, a test aid: UMK3_ABOUT_PAGE=<n> opens on that page once */
+        static int once;
+        if (!once && getenv("UMK3_ABOUT_PAGE")) {
+            once = 1;
+            AboutPage = atoi(getenv("UMK3_ABOUT_PAGE")) % ABOUTABOUT_PAGES;
+        }
+    }
 
     limeDrawSprite((TEXTURE *)*FEBackground, 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight,
@@ -14514,6 +14527,7 @@ static void OnProfileSky(const char *code, float x, float y, float w, float h, f
  * right end; and the fighter, `art` high, standing on the band's bottom and
  * out of its left end and top. `st` the touch's state over it (OnArea),
  * `sel` the chosen one's light. */
+static int PortSkinOn;                  /* drawing for runtime/ (PortSkinBegin): its own 2D space */
 static void OnBand(const char *code, float x, float y, float w, float h, float art,
                    float sel, int st, float a)
 {
@@ -14529,7 +14543,11 @@ static void OnBand(const char *code, float x, float y, float w, float h, float a
 
     OnShadow(x, y, w, h, a);
     {
-        int bg = OnBgOf(code);
+        /* not in the settings menu's space (PortSkinBegin): the stage's
+         * picture and limeSet2DDrawing after it put the game's projection
+         * back, and the banner came out in two pieces over the menu (Mary,
+         * 2026-12-05) */
+        int bg = PortSkinOn ? -1 : OnBgOf(code);
         if (bg >= 0) {
             /* the stage, then the player's colour over it, half through, so
              * the fighter stands clear of both */
@@ -24950,6 +24968,7 @@ void PortSkinBegin(void)
     FE_HeightScale = 1.0f;
     FE_YOffset = 0.0f;
     PortOnlineT += 1.0f / 60.0f;
+    PortSkinOn = 1;
 }
 
 void PortSkinEnd(void)
@@ -24957,6 +24976,7 @@ void PortSkinEnd(void)
     FE_WidthScale = PortSkinSave[0];
     FE_HeightScale = PortSkinSave[1];
     FE_YOffset = PortSkinSave[2];
+    PortSkinOn = 0;
 }
 
 float PortSkinTime(void) { return PortOnlineT; }
