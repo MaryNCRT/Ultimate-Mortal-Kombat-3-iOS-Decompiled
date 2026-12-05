@@ -23,6 +23,8 @@
 </script>
 
 <Page>
+  <div class="cols">
+   <div class="col">
     <div class="state {app.ready ? 'ok' : 'need'}">{app.ready ? tx('builtAt') + ' — ' + when : tx('notBuilt')}</div>
     <div class="field">
         <label class="lbl" for="lang">{tx('lang')}</label>
@@ -55,7 +57,8 @@
         onchange={e => save({ compileShaders: e.currentTarget.checked })}><span>{tx('shaders')}</span></label>
     <p class="note">{tx('offlineNote')}</p>
     <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
-    <section class="pat">
+   </div>
+    <section class="col pat">
         <div class="pathead">
             <span class="lbl">{tx('patHead')}</span>
             <button class="btn" onpointerenter={hoverBlip} onclick={() => window.umk3.patrons.open()}>{tx('patBtn')}</button>
@@ -70,12 +73,17 @@
             <p class="note">{pat.ok ? tx('patNone') : tx('patOff')}</p>
         {/if}
     </section>
+  </div>
 </Page>
 
 <style>
-    .pat {
-        margin-top: calc(var(--u) * 2.4); padding-top: calc(var(--u) * 1.6);
-        border-top: 1px solid var(--gold2);
+    /* two columns: the settings and PLAY, then the Patreon box */
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(var(--u) * 3); align-items: start; }
+    .col { min-width: 0; }
+    .pat { padding-left: calc(var(--u) * 3); border-left: 1px solid var(--gold2); }
+    @media (max-width: 760px) {
+        .cols { grid-template-columns: 1fr; }
+        .pat { padding-left: 0; border-left: 0; border-top: 1px solid var(--gold2); padding-top: calc(var(--u) * 1.6); }
     }
     .pathead { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1.2); }
     .patlist { margin-top: calc(var(--u) * 1.4); }
