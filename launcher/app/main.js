@@ -699,7 +699,11 @@ const g_frSeen = new Set(), g_invSeen = new Set();
  *   find CODE                              who has this player ID: online_find.txt
  *   rename NAME                            the profile's new name, checked:
  *                                          online_result.txt "rename|ok|NAME",
- *                                          "rename|taken|NAME" or "rename|error|WHY" */
+ *                                          "rename|taken|NAME" or "rename|error|WHY"
+ * friends.txt also has "online|N", the players online now (seen by the
+ * server in the last minute), and after each friend's line, when that friend
+ * has sent a record, "stats|CODE|fights|wins|losses|draws|best_streak|
+ * koth_crowns|koth_best|koth_respect|on|message" (on: 1 online now). */
 function writeGameFriends(r) {
     const f = g_root && path.join(g_root, 'friends.txt');
     if (!f) return;
@@ -713,13 +717,42 @@ function writeGameFriends(r) {
         const lines = (r.invites || []).map(p => `invite|${p.code}|${clean(p.name)}|${look(p)}`)
             .concat(r.friends.map(p => `friend|${p.code}|${clean(p.name)}|${look(p)}`))
             .concat((r.incoming || []).map(p => `incoming|${p.code}|${clean(p.name)}|${look(p)}`))
-            .concat((r.outgoing || []).map(p => `outgoing|${p.code}|${clean(p.name)}|${look(p)}`));
+            .concat((r.outgoing || []).map(p => `outgoing|${p.code}|${clean(p.name)}|${look(p)}`))
+            .concat(r.friends.filter(p => p.stats).map(p => statsLine(p)))
+            .concat(Number.isInteger(r.online) ? [`online|${r.online}`] : []);
         const text = lines.join('\n') + '\n';
         if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== text) {
             fs.writeFileSync(f + '.tmp', text);
             fs.renameSync(f + '.tmp', f);
         }
     } catch (_) { /* the next answer writes it */ }
+}
+
+/* a player's record as the game reads it (friends.txt, online_player.txt) */
+function statsLine(p) {
+    const s = p.stats || {};
+    const n = k => Math.max(0, s[k] | 0);
+    return ['stats', p.code, n('fights'), n('wins'), n('losses'), n('draws'), n('best_streak'),
+            n('koth_crowns'), n('koth_best'), n('koth_respect'), p.on ? 1 : 0,
+            String(s.msg || '').replace(/[|\r\n]/g, ' ')].join('|');
+}
+
+/* The game's record (profiles_record.ini, beside profiles.ini: MY RECORD),
+ * sent to the account when it changed, for friends to see on the profile */
+let g_statsSent = '';
+async function pushStats() {
+    let text = '';
+    try { text = fs.readFileSync(path.join(g_root, 'profiles_record.ini'), 'utf8'); } catch (_) { return; }
+    const get = k => (text.match(new RegExp('^' + k + '=(.*)$', 'm')) || [, ''])[1].trim();
+    const c = get('counts').split('|').map(x => parseInt(x, 10) || 0);
+    const k = get('koth').split('|').map(x => parseInt(x, 10) || 0);
+    const body = { fights: c[0] || 0, wins: c[1] || 0, losses: c[2] || 0, draws: c[3] || 0,
+                   best_streak: c[5] || 0, koth_crowns: k[1] || 0, koth_best: k[2] || 0,
+                   koth_respect: k[3] || 0, msg: get('msg') };
+    const key = JSON.stringify(body);
+    if (key === g_statsSent) return;
+    const r = await account.putStats(g_root, body).catch(() => null);
+    if (r && r.ok) g_statsSent = key;
 }
 
 async function gameAsked() {
@@ -747,6 +780,7 @@ async function gameAsked() {
         else if (what === 'reject' || what === 'cancel' || what === 'remove')
             await account.removeFriend(g_root, code).catch(() => {});
         else if (what === 'find') await gameFind(code);
+        else if (what === 'player') await gamePlayer(code);
     }
     pollFriends();
 }
@@ -782,6 +816,21 @@ async function gameFind(code) {
     gameResult('online_find.txt', `${p.code}|${clean(p.name)}|${look}|${state}`);
 }
 
+/* A player's profile on the game's PROFILE (a friend, or one FIND found):
+ * online_player.txt "player|CODE|name|look" then their "stats|..." line
+ * (none if they never sent one); "-|guest", "-|notfound" or "-|error" */
+async function gamePlayer(code) {
+    if (!account.status(g_root).user)
+        return gameResult('online_player.txt', '-|guest');
+    const r = await account.player(g_root, code).catch(() => null);
+    if (!r || !r.ok)
+        return gameResult('online_player.txt', r && r.error === 'no_player' ? '-|notfound' : '-|error');
+    const clean = s => String(s || '').replace(/[|\r\n]/g, ' ');
+    const look = String(r.look || '').replace(/[^0-9A-Za-z|-]/g, '');
+    gameResult('online_player.txt', `player|${r.code}|${clean(r.name)}|${look}`
+        + (r.stats ? '\n' + statsLine(r) : ''));
+}
+
 /* RENAME on the game's PROFILE: the game saved the name in profiles.ini;
  * with an account the server must take it (one name per player) */
 async function gameRename(name) {
@@ -802,6 +851,7 @@ async function pollFriends() {
         writeGameFriends(null);
         return;
     }
+    await pushStats().catch(() => {});
     const r = await account.friends(g_root).catch(() => null);
     if (!r || !r.ok || !g_win) return;
     writeGameFriends(r);

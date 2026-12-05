@@ -46,11 +46,11 @@ print('patched')
 # 4. the final composition (the proxy compositor, after NR and DLSS/DLAA):
 #    where the game's alpha says interface, the original pixel goes on top --
 #    the HUD, texts and menus a layer over everything, never processed.
-#    The game hands the mask inverted (render/shaders/ff.hlsl, layer fix):
-#    the scene at alpha 1, the interface at 0 -- NVIDIA's pass left a scene
-#    at alpha 0 untouched and DLSS 5 showed nothing (Mary, 2026-12-05).
-#    So NVIDIA's own UI correction (Umk3NvUiCorrection, 1.-3.), which reads
-#    alpha 1 as interface, does not fit this mask; it stays off.
+#    The game's mask (render/shaders/ff.hlsl, layer fix): the interface at
+#    alpha 1, the scene at 0. Only with dlss5_hud_layer=1 (experimental, off):
+#    with it on, the neural rendering did not show and the cause is not known
+#    yet (Mary, 2026-12-05; inverting the mask doubled the brightness).
+#    NVIDIA's own UI correction (Umk3NvUiCorrection, 1.-3.) stays off too.
 rep('"Texture2D<float3> Neural:register(t0); Texture2D<float3> Original:register(t1);',
     '"Texture2D<float3> Neural:register(t0); Texture2D<float4> Original:register(t1);')
 rep('float3 original=Original.Load(int3(op,0));',
