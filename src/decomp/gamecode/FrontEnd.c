@@ -19807,7 +19807,7 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
     for (i = 0; i < r->n && i < PROF_RECENT; i++) {
         const struct prof_match *mt = &r->recent[i];
         float yy = y0 + 25.0f + 15.5f * (float)i, px = rx + 10.0f, pw = rw - 20.0f;
-        long ago = (long)((long long)time(NULL) - mt->when);
+        long ago = (long)((int64_t)time(NULL) - mt->when);
         const float *rc = mt->res == 'W' ? OnGreen : mt->res == 'L' ? OnRed : OnDim;
         char when[24], who[96];
         if (ago < 3600)
