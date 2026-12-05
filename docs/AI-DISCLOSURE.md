@@ -76,6 +76,12 @@ The key and button pictures since 0.1.3 are Julio Cacko's
 credited in `launcher/aditional textures/glyphs/CREDITS.txt` anyway): drawn by
 a person, not generated.
 
+The ONLINE screen of 0.7.6 was written by Claude Code in C on the game's own
+renderer, with no UI framework, after Mary's concept images; the agent
+followed four design skills (written rules, not code): frontend-design,
+ui-ux-pro-max, web-design-guidelines and impeccable. Details in
+[ONLINE-UI.md](ONLINE-UI.md).
+
 **Devin** (Cognition) joined the relay on 2026-08-20 and wrote the SDL2 backend
 for the vertical slice, which is hand-written port code rather than anything
 derived from the binary.
