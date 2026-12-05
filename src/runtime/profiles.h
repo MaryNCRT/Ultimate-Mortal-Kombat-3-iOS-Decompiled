@@ -3,6 +3,14 @@
 #ifndef UMK3_PROFILES_H
 #define UMK3_PROFILES_H
 
+/* int64_t, not long long: the game's files on 64-bit Linux are compiled with
+   savestate.h's `#define long int`, which makes `long long` invalid. There
+   <sys/types.h> (included before the remap) already gives int64_t, and
+   <stdint.h> is only safe to include while `long` is still `long`. */
+#ifndef long
+#include <stdint.h>
+#endif
+
 #define PROF_NAME_MAX  24               /* characters, not bytes */
 #define PROF_ICONS     24
 
@@ -69,7 +77,7 @@ unsigned prof_look_key(const struct profile *p);
 enum { PM_LOBBY, PM_QUICK, PM_PARTY, PM_KOTH, PM_N };   /* where a match was played */
 
 struct prof_match {
-    long long when;                     /* time(), seconds */
+    int64_t when;                       /* time(), seconds */
     int  kind;                          /* PM_* */
     int  team;                          /* online_rules.h's mode: 1 VS 1, TAG TEAM, SIMUL */
     char opp[64];                       /* the opponent's name, UTF-8 */
