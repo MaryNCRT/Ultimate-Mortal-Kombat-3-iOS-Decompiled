@@ -220,7 +220,7 @@ The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher
 ## Documentation
 
 - **Start here:** [How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md)
-- **How it is made:** [Methodology](docs/METHODOLOGY.md) · [Verification](docs/VERIFICATION.md) · [Contributing](docs/CONTRIBUTING.md) · [AGENTS.md](AGENTS.md)
+- **How it is made:** [Methodology](docs/METHODOLOGY.md) · [Verification](docs/VERIFICATION.md) · [Contributing](docs/CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [How the ONLINE screen is made](docs/ONLINE-UI.md)
 - **Where it stands:** [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) (current state, open problems) · [Handoff](docs/HANDOFF.md) (how to pick up the work) · [Changelog](docs/CHANGELOG.md) (every release)
 - **Port features:** [Online](docs/ONLINE.md) · [DLSS 5](docs/DLSS5-MOD.md) · [Photo Mode](docs/PHOTO-MODE.md) · [Discord Presence](docs/DISCORD-PRESENCE.md) · [Steam Integration](docs/STEAM-INTEGRATION.md) · [Performance Audit](docs/PERFORMANCE-AUDIT.md) · design studies in [`docs/research/`](docs/research/)
 - **Licences:** [LICENSE](LICENSE) (GPL-2.0-or-later) · [Third-Party Notices](THIRD-PARTY-NOTICES.md)
