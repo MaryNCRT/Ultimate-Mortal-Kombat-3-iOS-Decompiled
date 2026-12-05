@@ -1,7 +1,13 @@
-# ONLINE: lobbies, Quick Match, party -- the plan
+# ONLINE: lobbies, Quick Match, party -- the design record
 
-Date: 2026-11-12. It follows [ONLINE-MENU-AUDIT.md](ONLINE-MENU-AUDIT.md), whose
-stages 1-2 (audit, HOME, PROFILE) are done.
+**Status (0.7.6 beta, 2026-12-04): every stage below is built.** The online
+side is on hiatus; only the test between two machines (stage 7) is left.
+For an overview of how online play works, read [ONLINE.md](../ONLINE.md)
+first. This file keeps the detailed design of each stage, which the code's
+comments refer to ("stage 3", "stage 4c"...).
+
+Written 2026-11-12, after the audit of the old ONLINE screen (stages 1-2:
+audit, HOME, PROFILE), which is no longer in the tree.
 
 ## Decisions (Mary)
 
@@ -494,7 +500,7 @@ machines, a human partner in SIMUL (the CPU's, as locally).
 | 4 | Rules checked in HELLO, HOST ADVANTAGE OFF's draw | done (#215) |
 | 4b | The room: its page, 1 VS 1 / ROTATION, the line, the stage, joining, READY clock, DISSOLVE / MAKE LEADER | done; partly seen in play by Mary; the second fight's desyncs closed (2026-12-04, see "Known problem" below) |
 | 4b | Engine: a tie on time, ROUNDS 1 as kode 0x13, ROUNDS 5 at three | done; ROUNDS 1's FINISH HIM to be seen in play |
-| 4c | Spectators: the room watches the fight live (replays, rollback) | in progress (2026-11-21): WATCH in the room, the host streams confirmed inputs, rollback.c runs them; tested with three copies on one PC |
+| 4c | Spectators: the room watches the fight live (replays, rollback) | done: WATCH in the room, the host streams confirmed inputs, rollback.c runs them; tested with three copies on one PC |
 | 5 | QUICK MATCH: FIND OPPONENT, join or open a quick lobby, the fight by itself | done (2026-12-04), see "QUICK MATCH" below; two copies on one PC |
 | 6 | PARTY: a private room of friends, the leader's; INVITE from the friends list | done (2026-12-04), see "PARTY" below; two copies on one PC |
 | 7 | Tests on two machines, every rule, desyncs 0 | partly: one PC, two and three copies |

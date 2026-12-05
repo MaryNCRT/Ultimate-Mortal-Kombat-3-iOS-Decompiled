@@ -10,7 +10,7 @@ python tools/meshview.py res/GRAVEYARD_LEVEL.meshset out.png --size 560 --pitch 
 
 **Status: working.** Geometry, UVs, textures, depth and perspective all render
 correctly, with perspective-correct texturing. Skinned characters assemble and
-pose too — see [`tools/pose.py`](../tools/pose.py) below.
+pose too — see [`tools/pose.py`](../../tools/decomp/pose.py) below.
 
 ---
 
@@ -23,16 +23,16 @@ Three times this project has burned hours on a problem that one glance at an
 image ended: touchHLE's gamepad drawn off-screen, MAME's door interlock, and a
 PVRTC "decoder bug" that turned out to live in the reference data. The rule that
 came out of those — [numerical evidence sustains a hunt, visual evidence ends
-one](METHODOLOGY.md) — argues for output you can actually open. So it writes a
+one](../METHODOLOGY.md) — argues for output you can actually open. So it writes a
 file. numpy and Pillow, no OpenGL, no display.
 
 ## What it exercises
 
 | Piece | Source | What a correct render proves |
 |---|---|---|
-| geometry, UVs | [`tools/meshset.py`](../tools/meshset.py) | the `.meshset` layout is right |
-| PVRTC textures | [`tools/pvr.py`](../tools/pvr.py), [`tools/pvrtc.py`](../tools/pvrtc.py) | the decoder is right, end to end |
-| projection | [`decomp/lime/Matrix.c`](../decomp/lime/Matrix.c) | the decompiled matrix code is right |
+| geometry, UVs | [`tools/meshset.py`](../../tools/decomp/meshset.py) | the `.meshset` layout is right |
+| PVRTC textures | [`tools/pvr.py`](../../tools/decomp/pvr.py), [`tools/pvrtc.py`](../../tools/decomp/pvrtc.py) | the decoder is right, end to end |
+| projection | [`decomp/lime/Matrix.c`](../../src/decomp/lime/Matrix.c) | the decompiled matrix code is right |
 
 The projection is the engine's own `CreatePerspectiveMatrix`, not a textbook
 one: `f = sin(fov) / (1 - cos(fov))`, which is `cot(fov/2)`, computed in double
@@ -45,7 +45,7 @@ decompilation.
 
 ## Verified renders
 
-![The Balcony platform rendered from BALCONY_LEVEL.meshset](img/viewer-balcony.png)
+![The Balcony platform rendered from BALCONY_LEVEL.meshset](../img/viewer-balcony.png)
 
 `BALCONY_LEVEL.meshset` — one mesh, 24 triangles — was the control. It came out
 as a clean platform with correct depth ordering, correct shading, and a
@@ -53,7 +53,7 @@ checkerboard texture whose squares shrink toward the back. **A wrong projection
 does not produce a correct-looking checkerboard in perspective**, which is what
 makes this small image worth more than its triangle count suggests.
 
-![The Graveyard stage rendered from GRAVEYARD_LEVEL.meshset](img/viewer-graveyard.png)
+![The Graveyard stage rendered from GRAVEYARD_LEVEL.meshset](../img/viewer-graveyard.png)
 
 `GRAVEYARD_LEVEL.meshset` — 3,618 triangles — then rendered as the recognisable
 Graveyard stage: full moon, cloud band, mountain silhouette, and a floor with
@@ -66,7 +66,7 @@ for closed geometry.
 
 ### Why these images are in the repo when assets are not
 
-The [zero-assets rule](../README.md#legal) exists so that cloning this
+The [zero-assets rule](../../README.md#legal--credits) exists so that cloning this
 repository does not hand anyone a playable copy of the game. Two 480-pixel PNGs
 do not do that — nothing can be reconstructed from them, and they cannot be fed
 back into an engine. They are documentation of our own tooling working, which is
@@ -85,9 +85,9 @@ The Graveyard render shows the sky backdrop and the ground plane far apart, with
 a gap between them. That is not a bug. **A `.meshset` holds geometry in local
 space and nothing else.** Where each piece goes is somewhere else:
 
-- for a **stage**, in the [`.scene`](SCENE-FORMAT.md), whose 64-byte objects
+- for a **stage**, in the [`.scene`](../formats/SCENE-FORMAT.md), whose 64-byte objects
   name a mesh via `LIME_FindMeshByName` and position it
-- for a **character**, in [`.skin` and `.bones`](SKIN-FORMAT.md)
+- for a **character**, in [`.skin` and `.bones`](../formats/SKIN-FORMAT.md)
 
 This is why `KANO_STANDARD.meshset` — 79 meshes, 19,533 triangles — renders as
 scattered disconnected chunks. Every limb is sitting at its own origin because
@@ -99,7 +99,7 @@ a picture, having not been obvious from any amount of reading the loader.
 
 ## Skinning: solved, in `tools/pose.py`
 
-![Kano posed from .bones, .skinanim and .skin](img/pose-kano.png)
+![Kano posed from .bones, .skinanim and .skin](../img/pose-kano.png)
 
 **Kano stands up.** Front and side, vertices in green and bones in red — head,
 torso, both arms with the finger bones clustered at each hand, both legs, feet
@@ -120,8 +120,8 @@ That the test has teeth is not a claim — two earlier attempts failed visibly:
 The second failure is the informative one: it proves the rest pose is *not* in
 `.bones`, and sent us to the animation frames for the rotations.
 
-Full derivation in [SKIN-FORMAT.md](SKIN-FORMAT.md); the maths comes from
-[`decomp/lime/RenderSkinned.c`](../decomp/lime/RenderSkinned.c).
+Full derivation in [SKIN-FORMAT.md](../formats/SKIN-FORMAT.md); the maths comes from
+[`decomp/lime/RenderSkinned.c`](../../src/decomp/lime/RenderSkinned.c).
 
 ```bash
 UMK3_RES=/path/to/res python tools/pose.py KANO_STANDARD kano.png idle
@@ -129,7 +129,7 @@ UMK3_RES=/path/to/res python tools/pose.py KANO_STANDARD kano.png idle
 
 ### Textured
 
-![Kano posed and textured](img/pose-kano-textured.png)
+![Kano posed and textured](../img/pose-kano-textured.png)
 
 ```bash
 UMK3_RES=/path/to/res python tools/pose.py KANO_STANDARD kano.png idle --render --angle 20
@@ -143,7 +143,7 @@ the maths from `GetMFromQuat2`, `MatrixMul2` and `DrawSkinnedMesh2`.
 
 ### Frame 0 is not a pose, and every character has its own
 
-![Six characters in their fighting stances](img/pose-cast.png)
+![Six characters in their fighting stances](../img/pose-cast.png)
 
 <sub>Kano, Sheeva, Motaro, Shao Kahn, Sektor, Jax — each in the stance found
 automatically in its own animation stream.</sub>

@@ -1,7 +1,9 @@
 # Screen-space contact shadows: study and plan
 
-Research only. Nothing here is implemented yet; no game code was changed
-for it. Asked for by Mary on 2026-11-06, as a companion to
+**Status (0.7.6):** built. CONTACT SHADOWS is a row of the settings menu
+(`settings_menu.c`) and part of ENHANCED LIGHTING and of the GRAPHICS
+QUALITY presets (`gfx_preset.c`), Vulkan and Direct3D 12 only. The study
+below was written before the work began. Asked for by Mary on 2026-11-06, as a companion to
 `AMBIENT-OCCLUSION.md` and `DYNAMIC-LIGHTING.md`. Contact shadows are the
 small, sharp shadows the 4096² shadow map is too coarse and too biased to
 draw: the sole of a foot on the floor, an arm on the torso, a fighter

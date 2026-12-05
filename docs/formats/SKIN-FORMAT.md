@@ -241,7 +241,7 @@ the disassembly has not been read far enough to say which. **Unresolved.**
 
 Recovered from the **armv6 slice** of `RenderSkinned.cpp`, where the same source
 compiles to plain scalar VFP instead of the packed NEON that makes the armv7
-build unreadable. Decompiled C: [`decomp/lime/RenderSkinned.c`](../decomp/lime/RenderSkinned.c).
+build unreadable. Decompiled C: [`decomp/lime/RenderSkinned.c`](../../src/decomp/lime/RenderSkinned.c).
 
 ### `SKINMATRIX43` is 9 + 3, and the rotation stride is 3
 
@@ -435,7 +435,7 @@ in several triangles — and it gets the same UV each time. Kano's triangles 0 a
 wrong layout does not produce that agreement.
 
 With this, a character is fully specified: skinned positions from §7, topology
-and UVs from here. [`tools/pose.py`](../tools/pose.py) renders one.
+and UVs from here. [`tools/pose.py`](../../tools/decomp/pose.py) renders one.
 
 ## 11. Characters have a rig **and** shape keys
 
@@ -507,7 +507,7 @@ above plus rotations from a `.skinanim` frame.
 
 The **layout** was already settled — every file in the game walks to its exact
 last byte — and now the **interpretation** is settled too, for everything the
-[mesh viewer](MESH-VIEWER.md) needs in order to pose a character.
+[mesh viewer](../engine/MESH-VIEWER.md) needs in order to pose a character.
 
 
 ---

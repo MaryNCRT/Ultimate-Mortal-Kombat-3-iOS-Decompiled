@@ -7,7 +7,7 @@ Binary format specification, derived from the **disassembly of `_LIME_LoadMeshSe
 >
 > Every offset and size in §6 was independently confirmed field by field against Ghidra's decompilation of the loader.
 
-Reader implementation: [`tools/meshset.py`](../tools/meshset.py) — supports `validate`, `dump`, and `obj` export.
+Reader implementation: [`tools/meshset.py`](../../tools/decomp/meshset.py) — supports `validate`, `dump`, and `obj` export.
 
 ---
 
@@ -183,7 +183,7 @@ These accompany `.meshset`. All but one are now solved:
 |---|---|---|
 | `.skin` | skinning weights | ✅ 29/29 — [SKIN-FORMAT.md](SKIN-FORMAT.md) |
 | `.bones` | skeleton hierarchy | ✅ 27/29 (ROBO1/ROBO2 use a 24-byte bone) |
-| `.skinanim` | skeletal animation | ✅ 28/29 ([issue #2](../../issues/2) for SINDEL) |
+| `.skinanim` | skeletal animation | ✅ 28/29 ([issue #2](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/2) for SINDEL) |
 | `.events` | effect tracks | ✅ 544/545 — [EVENTS-FORMAT.md](EVENTS-FORMAT.md) |
 | `.scene` | scene graph | ✅ 545/547 — [SCENE-FORMAT.md](SCENE-FORMAT.md), including the placement records |
 

@@ -31,7 +31,7 @@ The objection to AI-assisted decompilation is not unreasonable. A language model
 
 So the project was built around the assumption that **neither the AI nor the decompiler can be trusted**, and correctness has to come from somewhere else:
 
-1. **A second, independent implementation.** `tools/armrecomp/recomp.py` translates the original machine code to C instruction by instruction. It does not interpret or infer — it transcribes. Whatever it produces behaves like the original binary because it *is* the original binary, mechanically restated.
+1. **A second, independent implementation.** `tools/decomp/armrecomp/recomp.py` translates the original machine code to C instruction by instruction. It does not interpret or infer — it transcribes. Whatever it produces behaves like the original binary because it *is* the original binary, mechanically restated.
 
 2. **Differential testing as the acceptance criterion.** No hand-written function enters `decomp/` until it has been proven to behave identically to the recompiled reference across thousands of generated inputs. `Matrix.cpp` passed 40,006 cases; `limeVector.cpp` passed 20,013. Zero divergences, or it does not ship.
 
@@ -45,7 +45,7 @@ This method has already caught things a human reviewer plausibly would not have.
 
 ## What this does not mean
 
-- It does not mean the code is guaranteed correct. It means the parts marked verified have been mechanically checked, and the parts that have not are marked as such in [docs/PROGRESS.md](docs/PROGRESS.md).
+- It does not mean the code is guaranteed correct. It means the parts marked verified have been mechanically checked, and the parts that have not are marked as such in [PROGRESS.md](PROGRESS.md).
 - It does not mean review is unnecessary. Human review of this code is welcome and wanted.
 - It does not mean we think this approach is right for every project, or that people who object to it are wrong to.
 
@@ -63,7 +63,7 @@ We agree with both halves of that sentence.
 
 Since 2026-08-14 the project has been worked by **Anthropic's Claude** (via
 Claude Code) and **DeepSeek**, handing over to each other as context runs out.
-The working agreement between them is [AGENTS.md](AGENTS.md).
+The working agreement between them is [AGENTS.md](../AGENTS.md).
 
 DeepSeek's contribution so far is research rather than code: mapping the
 cooperative process scheduler in `gamecode/logic/other.c` — `StartThreadAt`,

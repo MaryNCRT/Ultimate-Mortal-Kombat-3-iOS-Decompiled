@@ -30,7 +30,7 @@ This compiles without error. Under a quick review it looks like a slightly ugly 
 
 **Why it happened:** EA's compiler emitted *scalar* arithmetic using **2-lane NEON instructions** on D registers (`vmul.f32 d6, d6, d7`). Ghidra models those as opaque vector primitives and loses the aliasing between `d6` and the `s12`/`s13` pair. On top of that, Ghidra does not know the binary uses AAPCS soft-float — that a returned `float` arrives in `r0` — and emits `/* WARNING: Unknown calling convention */`.
 
-**How widespread:** measured with `tools/slices.py neon`, **153 functions across the binary** use packed `.f32` SIMD on D/Q registers. Within the engine core that is **32 of 109 — 29%** — concentrated exactly where it hurts most:
+**How widespread:** measured with `tools/decomp/slices.py neon`, **153 functions across the binary** use packed `.f32` SIMD on D/Q registers. Within the engine core that is **32 of 109 — 29%** — concentrated exactly where it hurts most:
 
 | File | Functions | NEON-affected |
 |---|---|---|
@@ -64,7 +64,7 @@ Used to produce a *draft*: correct control flow, meaningful names, recognisable 
 
 ### Route 2 — the oracle (faithful, unreadable)
 
-`tools/armrecomp/recomp.py` is a static recompiler. It translates each ARM/Thumb instruction into the C that performs exactly that instruction, with processor state held in an explicit context struct:
+`tools/decomp/armrecomp/recomp.py` is a static recompiler. It translates each ARM/Thumb instruction into the C that performs exactly that instruction, with processor state held in an explicit context struct:
 
 ```
 add  r4, r4, #0x20      →   ctx->r4 = ADD32(ctx->r4, 0x20);
@@ -125,7 +125,7 @@ mismatches:             1     (KANO_STANDARD.meshset, vertex lighting)
 
 Agreement was byte-for-byte on mesh counts, names, vertex counts, face counts, bounding radii, index data and vertex data, and on per-vertex lighting for 7,325 of 7,326 meshes.
 
-This is not two of our own readers agreeing with each other. It is **our understanding checked against EA's code running on EA's data**. Two errors in the specification were found and corrected this way — see [MESHSET-FORMAT.md](MESHSET-FORMAT.md).
+This is not two of our own readers agreeing with each other. It is **our understanding checked against EA's code running on EA's data**. Two errors in the specification were found and corrected this way — see [MESHSET-FORMAT.md](formats/MESHSET-FORMAT.md).
 
 ### When walking a file proves nothing
 
@@ -191,7 +191,7 @@ armv7 (Ghidra loses this)          armv6 (readable)
   vsqrt.f32 s14, s14
 ```
 
-`tools/slices.py neon` measures the reach: **153 functions use packed `.f32`
+`tools/decomp/slices.py neon` measures the reach: **153 functions use packed `.f32`
 SIMD in armv7, 58 in armv6, and 107 are affected in armv7 only.** Those 107 are
 readable in the other slice for free.
 
@@ -267,7 +267,7 @@ process dispatcher, per-process stacks and stack jumping, inherited from the
 arcade original's TMS34010 — dispatch through function pointers is its
 architecture. **The oracle will never cover the fight engine, by structure
 rather than for want of work.** That is why the emulator matters there, and why
-issues [#5](../../issues/5) and [#6](../../issues/6) attack it by observing the
+issues [#5](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/5) and [#6](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/6) attack it by observing the
 running game instead.
 
 ---
@@ -323,7 +323,7 @@ The second one matters strategically: the fight logic (`mkdrone.c`, `moves.c`, `
 
 Verification is only useful if it can keep up with decompilation. Three things make that work:
 
-**Rank by difficulty, attack the easy ones first.** `tools/rank.py` scores each function on instruction count, conditional branches, loops, calls, IT blocks, indirect jumps and undecodable bytes. Working easiest-first builds up signatures and struct knowledge that make the hard ones tractable when you reach them, instead of being blocked on day one.
+**Rank by difficulty, attack the easy ones first.** `tools/decomp/rank.py` scores each function on instruction count, conditional branches, loops, calls, IT blocks, indirect jumps and undecodable bytes. Working easiest-first builds up signatures and struct knowledge that make the hard ones tractable when you reach them, instead of being blocked on day one.
 
 **Signatures as accumulating knowledge.** `tools/signatures/` holds what has been learned about types, stored as text rather than embedded in code. Each addition improves every future regeneration:
 
@@ -339,7 +339,7 @@ void _limeMatrixLoadIdentity(float *m)
 
 Same machine code, entirely different readability. Declaring `MESHINFO`, `MESHSETINFO` and `LIMEVERTEX` turned the mesh loader from pointer arithmetic into ordinary struct access.
 
-**Automate the loop.** `python tools/decomp_driver.py --all-lime` chains ranking, headless Ghidra with signatures applied, and verification. Adding knowledge to the signature files and re-running is cheap.
+**Automate the loop.** `python tools/decomp/decomp_driver.py --all-lime` chains ranking, headless Ghidra with signatures applied, and verification. Adding knowledge to the signature files and re-running is cheap.
 
 ---
 
@@ -352,7 +352,7 @@ were what was left. Since then every fix has followed the same loop:
 
 1. Reproduce what a player saw; note the task and screen (`UMK3_LOG_TASKS`, F3).
 2. Find the function that draws or decides it.
-3. Read the original with `tools/cd.py` and compare line by line.
+3. Read the original with `tools/decomp/cd.py` and compare line by line.
 4. Fix the C to match, with the proving addresses in the comment.
 5. Reproduce with a scripted run (`UMK3_SHOT`, `UMK3_TAPS`, `UMK3_DBG_KEY`...),
    then a human checks it in the game.

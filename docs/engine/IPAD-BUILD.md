@@ -186,7 +186,7 @@ absence of a feature.
 **This is the port's most valuable inheritance from the iPad build.** Local
 two-player on one machine is far more useful to a PC port than GKSession
 peer-to-peer, which needs two devices and an Apple networking stack that will
-have to be replaced wholesale. It is now [a stated goal](../README.md).
+have to be replaced wholesale. It is now [a stated goal](../../README.md).
 
 ## What the iPad build *is* good for
 

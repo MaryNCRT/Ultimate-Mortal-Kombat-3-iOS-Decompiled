@@ -1,12 +1,12 @@
 # Lighting
 
 There is no lighting hardware in play. The engine targets **OpenGL ES 1.1 fixed
-function** -- [77 entry points, no shaders anywhere](LIME-ENGINE.md) -- and it
+function** -- [77 entry points, no shaders anywhere](../engine/LIME-ENGINE.md) -- and it
 never enables GL lighting. Everything below is computed on the CPU, per vertex,
 and handed to GL as vertex colour.
 
 Recovered from the **armv6 slice**, where the same source compiles to plain
-scalar VFP. C in [`decomp/lime/RenderSkinned.c`](../decomp/lime/RenderSkinned.c).
+scalar VFP. C in [`decomp/lime/RenderSkinned.c`](../../src/decomp/lime/RenderSkinned.c).
 
 ---
 

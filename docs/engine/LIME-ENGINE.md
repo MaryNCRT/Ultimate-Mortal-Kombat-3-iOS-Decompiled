@@ -101,7 +101,7 @@ that turns out to have been costing us.
 ARMv7 has NEON, and EA's compiler used **2-lane packed NEON to do scalar float
 maths**. Ghidra models those as opaque vector intrinsics and loses the
 arithmetic entirely — its `_Len` returns an uninitialised variable and still
-compiles. See [METHODOLOGY.md](METHODOLOGY.md).
+compiles. See [METHODOLOGY.md](../METHODOLOGY.md).
 
 **ARMv6 has no NEON.** The armv6 slice is a second, independent compilation of
 the same source in plain scalar VFP:
@@ -212,8 +212,8 @@ show up in the mangled names but are not declared yet. Adding them to
 ## Asset formats
 
 Every format needed to draw an animated character is solved. See
-[MESHSET-FORMAT.md](MESHSET-FORMAT.md), [SKIN-FORMAT.md](SKIN-FORMAT.md) and
-[EVENTS-FORMAT.md](EVENTS-FORMAT.md).
+[MESHSET-FORMAT.md](../formats/MESHSET-FORMAT.md), [SKIN-FORMAT.md](../formats/SKIN-FORMAT.md) and
+[EVENTS-FORMAT.md](../formats/EVENTS-FORMAT.md).
 
 | Format | Status | |
 |---|---|---|
@@ -352,7 +352,7 @@ Worth not confusing:
 - **`gamecode/logic` is not.** It is cooperative multitasking with per-process
   stacks and stack jumping, inherited from the arcade original's TMS34010.
   **The oracle cannot follow it, by design rather than for want of work** — see
-  [METHODOLOGY.md](METHODOLOGY.md).
+  [METHODOLOGY.md](../METHODOLOGY.md).
 
   This is established from our own binary, not from anyone's reading of the
   arcade source: **1,172 `t_` functions, 139 `q_`, 105 `c_`**, plus
@@ -377,7 +377,7 @@ Worth not confusing:
 
 ## The GL surface the port has to implement
 
-Measured, not guessed: [`tools/glsurface.py`](../tools/glsurface.py) walks every
+Measured, not guessed: [`tools/glsurface.py`](../../tools/decomp/glsurface.py) walks every
 named function in the armv6 slice and counts calls that land on a GL import
 stub. **77 distinct entry points**, all OpenGL ES 1.1 fixed function plus the
 `OES` framebuffer extensions.

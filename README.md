@@ -6,7 +6,7 @@
 
 **A clean-room decompilation of the 2011 iOS release of *Ultimate Mortal Kombat 3* (v1.2.59): all 2,572 game functions transcribed to C and checked against the original binary, with a native PC port for Windows and Linux built from the player's own copy of the game.**
 
-[Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/METHODOLOGY.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md)
+[How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md) · [Support on Patreon](https://www.patreon.com/cw/MaryNCRTProjects)
 
 </div>
 
@@ -24,7 +24,9 @@ The iOS game is a 2011 EA Mobile port of Midway's 1995 arcade game: Midway's fig
 2. **The native port** (`src/runtime/`): what the iPhone gave the game, written for a PC — the window, OpenGL / Vulkan / Direct3D 12 drawing, sound, keyboard and pads, files, online play — plus features the original never had (replays, mods, smoothing, wide screens).
 3. **The launcher** (`launcher/`): a desktop program that takes your `.ipa`, compiles the game, configures it, updates it, and has a full set of modding tools (viewers, texture and model replacement, Blender-style editors, exports).
 
-The only source of truth is the binary. Nothing enters the tree that is not derived from it and checked against it ([AGENTS.md](AGENTS.md) explains why, and [AI Disclosure](docs/AI-DISCLOSURE.md) who did what).
+The only source of truth is the binary. Nothing enters the tree that is not derived from it and checked against it ([AGENTS.md](AGENTS.md) explains why, and [AI Disclosure](docs/AI-DISCLOSURE.md) who did what). [How It Was Made](docs/HOW-IT-WAS-MADE.md) tells the whole story, from the first disassembly to online play.
+
+**Fully open source.** Everything in this repository is GPL-2.0-or-later: the decompilation, the port, the launcher, the tools and the documentation. Anyone can study it, build it, change it and share it. Third-party parts keep their own licences, including the Epic Online Services SDK in `tools/eos`, which online play needs: see [Third-Party Notices](THIRD-PARTY-NOTICES.md).
 
 ## Status
 
@@ -36,6 +38,19 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
+
+## Screenshots
+
+Version 0.7.6 beta at 1920 x 1080: Direct3D 12 with RTX, ENHANCED LIGHTING and SMOOTH MODELS on, and the HD NINJAS texture pack from the MOD HUB.
+
+<p align="center">
+  <img src="docs/img/screenshots/0.7.6-rooftop-liu-kang-vs-kung-lao.jpg" alt="Liu Kang against Kung Lao on the rooftop" width="880">
+</p>
+
+| | |
+|---|---|
+| ![Scorpion against Sub-Zero](docs/img/screenshots/0.7.6-balcony-scorpion-vs-sub-zero.jpg) | ![Kitana against Jade on The Street](docs/img/screenshots/0.7.6-street-kitana-vs-jade.jpg) |
+| ![The ONLINE screen: LOBBIES](docs/img/screenshots/0.7.6-online-lobbies.jpg) | ![The ONLINE screen: KING OF THE HILL](docs/img/screenshots/0.7.6-online-king-of-the-hill.jpg) |
 
 ## Playing it
 
@@ -63,40 +78,51 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## What the port has
 
-**The game, as on the device.** Every mode of the iOS game (arcade tower, VS, training, survival, karnage, treasures, kodes), its menus, HUD, finishers, sounds and music, from the decompiled code. The iPad build's layout is used on 4:3.
+**The game, as on the device.** Every mode of the iOS game (arcade tower, VS, training, survival, karnage, treasures, kodes), its menus, HUD, finishers, sounds and music, all running from the decompiled code. On 4:3 screens the port uses the iPad build's layout.
 
-**Added by the port:**
-- **Renderers:** OpenGL, Vulkan and Direct3D 12 (`src/runtime/render/`), HD textures, antialiasing, ENHANCED LIGHTING (real-time shadows, relief and specular on every texture, mipmaps, every glow a coloured light, each stage lit by its sky, per-stage lighting files, ambient occlusion, contact shadows), GRAPHICS QUALITY presets (ORIGINAL / ENHANCED) with bloom and tonemapping over the fight that leave the HUD alone, VSYNC, LOW LATENCY (at most one frame queued between the keys and the screen), pipeline caches compiled ahead of play.
-- **Screens:** 3:2, 4:3, 16:9 and 21:9; menus and panels laid out for each.
-- **SMOOTH ANIMATIONS** (frames between the game's frames) and **SMOOTH MODELS** (Blender's weld + Catmull-Clark subdivision, with sharp-edge controls).
-- **TAG TEAM** (PLAY > TAG TEAM, **experimental**): two fighters a side, in the arcade mod UMK3 TAG's design, built on the game's own endurance mechanism. It has tags with a flip in and a backflip out, assists that do the partner's own special, a Kombo Breaker, a Team Fatal Blow, the bench healing red life, the round lost when both of a team are down, a CPU that tags, and the mod's HUD ([docs/research/TAG-TEAM.md](docs/research/TAG-TEAM.md)).
-- **SIMUL** (PLAY > SIMUL, **experimental**): two fighters a side on the screen at once, each with his own bar; the humans play the first pick and the CPU the partners; one out of health falls and stays down while his partner fights on ([docs/research/SIMUL.md](docs/research/SIMUL.md)).
-- **TRAINING's screen** (0.4.5): the fighter's moves in the left corner and every input pressed in the right one, with the pad's own buttons; the pause menu turns them. **DUEL against the CPU** (0.4.5): beside OK, PLAYER 2 or CPU and its level; player two joins with START.
-- **Dynamic stage music** (port, `dynamic_music=0` in umk3.ini turns it off): FINISH HIM jumps the stage tune to a critical stretch, the winner gets an ending one, and an uppercut through the ceiling to another stage switches to that stage's tune.
-- **PC performance** (0.5.5): fighters go to the GPU indexed and the scene's shadow, occlusion and light passes use every core (finishers that fill the screen with bodies no longer lag on Direct3D 12); textures upload through one buffer kept for the session and their mip levels are made on every core (the boot to the menus 3.6 -> 1.55 s with HD packs).
-- **Button icons** of Xbox, PlayStation 5 / 4, Nintendo and SEGA DREAMCAST (0.5.5) pads, in the game and the launcher.
-- **STAGE SELECT** before VS, training and online fights, with a picture of every stage; the select screen's music plays on through it.
-- **Online** over LAN or the internet (Epic Online Services), rollback netcode with an input delay that follows the ping; online fights always use the game's own data (only models and textures from mods).
-- **The ONLINE screen** (0.4.0): HOME, PROFILE, LOBBIES, QUICK MATCH and PARTY; PROFILE edits the player's banner (name, fighter, favourite, gradient) and holds the friends and friend requests; players online counted; the main menu's banner and OPTIONS > EDIT PROFILE open it. LOBBIES came in 0.4.6; since then both games check they have the lobby's same rules before a fight (no fight, and a notice, when not), HOST ADVANTAGE OFF draws the side and the stage, and a fight ends back in the lobby. Since then a lobby opens its own room page: 1 VS 1 or ROTATION, a line the leader orders, the stage picked in the room (the leader, a vote, the fighters, the loser), joining on request, fights until the room is closed; several fights in a row in one session now hold together (checked with two and three copies on one PC, 0 desyncs). QUICK MATCH finds an opponent on the same version, or waits for one, and starts the fight by itself; PARTY makes a private room of friends where the leader calls each fight. A lobby's rules can be TAG TEAM or SIMUL: two fighters a player. The rules (rounds, a series of fights, time, kodes, kombo slide) are built and already used by the local versus, where SELECT on the select screen opens them. 0.4.1 gives it the MK Deception / Armageddon finish (aged gold, bronze, stone, ornaments) over each section's own UMK3 stage, steel Player Banners, and AUDIO > MENU CLICK SOUND. 0.4.2 renews the launcher in the same family (dark blued steel, gold, red), rebuilds its PROFILE around the Player Banner, makes the icon the favourite fighter, and draws STAGE SELECT in the ONLINE skin.
-- **Discord Rich Presence:** the mode, the fighters and the time on the player's Discord profile, with a Join button in an online lobby; through the Discord app already open, no account to link ([docs/DISCORD-PRESENCE.md](docs/DISCORD-PRESENCE.md)).
-- **REPLAYS:** every local fight recorded and played back in the game with a full player (pause, frame step, seek, speed).
-- **Mods:** a folder per mod in `mods\`, files named like the game's replace them; data overrides for the fight tables (`data.ini`).
-- **RTX** (0.7.0; GRAPHICS > RTX, Direct3D 12 on a card with DXR 1.1 -- NVIDIA RTX 20 and later, AMD RDNA 2 and later, Intel Arc): ray-traced sun and light shadows, ray-traced ambient occlusion and one bounce of the lights' colour, planar reflections on the floor (a faint polished floor, not wet), street lamps as downward spots, a glow in the air around every light, parallax relief from each texture near the fighters (the sky and far backdrops are left as they were), all in-house (DXR inline ray queries, no NVIDIA SDK in the game).
-- **DLSS 5** (0.7.0): community neural rendering built in. The game brings our own ReShade build and DLSS5 ReShade AIO build; the player adds NVIDIA's two DLLs with the launcher's ADD NVIDIA FILES (only NVIDIA-signed DLLs are accepted) and turns on GRAPHICS > DLSS 5. The HUD, texts and menus are kept out of the neural pass; NEURAL RENDERING on/off, presets (REALISTIC, CINEMATIC, VIVID, SUBTLE) and SCALING (DLAA, QUALITY, BALANCED, PERFORMANCE). Direct3D 12, NVIDIA RTX 50 ([docs/DLSS5-MOD.md](docs/DLSS5-MOD.md)).
-- **Outfits that add** (0.4.8): a mod whose `mod.ini` says `type=skin` replaces nothing: it is another outfit for one fighter, with its own model and its own COLOR 1, COLOR 2 and frozen sheets (any file names; `skin=`, `model=`, `color1=`, `color2=`, `ice=`), beside the original. On the select screen the OUTFIT list (the gi in the top corner, or triangle / Y, or T) picks it, and the preview shows it; the COLOR list is beside it. Online, the other player sees it only if they have the same outfit, else the original; the fight is the same either way.
+**Graphics**
+- **Renderers:** OpenGL, Vulkan and Direct3D 12 (`src/runtime/render/`), any resolution, antialiasing, HD textures, VSYNC, LOW LATENCY (at most one frame queued between the keys and the screen), pipeline caches compiled ahead of play.
+- **Screens:** 3:2, 4:3, 16:9 and 21:9, with menus and panels laid out for each.
+- **ENHANCED LIGHTING** (Vulkan, Direct3D 12): real-time shadows, relief and specular on every texture, mipmaps, every glow a coloured light, each stage lit by its sky, per-stage lighting files, ambient occlusion, contact shadows. **GRAPHICS QUALITY** presets (ORIGINAL / ENHANCED) add bloom and tonemapping to the fight and leave the HUD alone.
+- **RTX** (Direct3D 12 on a card with DXR 1.1: NVIDIA RTX 20 and later, AMD RDNA 2 and later, Intel Arc): ray-traced shadows from the sun and the lights, ray-traced ambient occlusion and one bounce of the lights' colour, planar floor reflections, street lamps as spots, a glow around every light, parallax relief near the fighters. Written in-house with DXR inline ray queries; no NVIDIA SDK in the game.
+- **DLSS 5** (Direct3D 12, NVIDIA RTX 50): community neural rendering through our own ReShade and DLSS5 ReShade AIO builds. The player adds NVIDIA's two DLLs with the launcher's ADD NVIDIA FILES (only NVIDIA-signed DLLs are accepted). The HUD, texts and menus stay out of the neural pass. Presets and SCALING ([DLSS5-MOD.md](docs/DLSS5-MOD.md)).
+- **SMOOTH ANIMATIONS** (frames between the game's frames) and **SMOOTH MODELS** (Blender's weld and Catmull-Clark subdivision, with sharp-edge controls).
+- **PHOTO MODE:** the fight frozen, an orbiting camera with zoom, saved presets, and PNG photos without the HUD, in fights and replays ([PHOTO-MODE.md](docs/PHOTO-MODE.md)).
+
+**Play**
+- **Controls:** keyboard and pads, rebindable for fights and menus; about 870 pads known through SDL_GameControllerDB; button icons for Xbox, PlayStation 5 / 4, Nintendo and SEGA DREAMCAST pads, in the game and the launcher.
+- **Local:** 2 players on one PC, DUEL against the CPU, STAGE SELECT with a picture of every stage, the TRAINING screen with the fighter's moves and every input pressed.
+- **TAG TEAM** (**experimental**): two fighters a side, one in the fight at a time, after the design of the arcade mod UMK3 TAG. It has tags, assists, a Kombo Breaker, a Team Fatal Blow, the bench healing red life, and a CPU that tags ([TAG-TEAM.md](docs/research/TAG-TEAM.md)).
+- **SIMUL** (**experimental**): two fighters a side on screen at once, each with their own bar; the humans play the first pick and the CPU the partners ([SIMUL.md](docs/research/SIMUL.md)).
+- **REPLAYS:** every local fight recorded, played back in the game with a full player (pause, frame step, seek, speed), with a page per mode.
+- **Outfits and colours:** colours 3 to 6 for 23 fighters, and mods that add outfits beside the original, picked on the select screen.
+- **Dynamic stage music:** FINISH HIM jumps the tune to a critical stretch, the winner gets an ending, and an uppercut to another stage switches to its tune.
 - **Debug menu** (`F2`): any fighter including the bosses, stage, round, hitboxes, save states.
 
-**The launcher's MODS section:**
-- **MOD MANAGER:** order, on/off, new mod, open folder.
-- **MOD HUB:** mods published by Mary and her collaborators in [UMK3-IOS-Mod-Hub](https://github.com/MaryNCRT/UMK3-IOS-Mod-Hub), downloaded into `mods\` with a click and updated when a newer version is out.
-- **CHARACTER VIEWER:** inside a fighter, MODELS / TEXTURES in the bar above, then the model chosen with the whole window; OUTFIT slots (1 the original, the outfits that add, + NEW OUTFIT as a copy of the original) and COLOR 1 / 2 / FROZEN with the chosen sheet and REPLACE TEXTURE under it; every fighter with its derived models, animations, a stage behind it; texture replacement; **REPLACE MODEL** from FBX, GLB or OBJ (humanoid rigs retargeted, weights painted and smoothed, bones posed with a Blender-style gizmo, shape keys with a keyed timeline); corrective animation layers; exports for Blender.
-- **STAGE VIEWER:** a stage played as the engine plays it, with its effects; elements picked, isolated and edited as in Blender (move / rotate / scale, keyframes, a dope-sheet timeline, shape keys and sculpting), kept per stage and exported as GLB, FBX or USD; its textures seen and replaced.
-- **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
-- **TEXTURES:** every texture of the game by where it belongs, replaced into a mod.
-- **EXPORT:** fighters, stages, models and textures as FBX, GLB, USD (USDA/USDC/USDZ) or OBJ with PNG textures.
+**Online** ([ONLINE.md](docs/ONLINE.md))
+- LAN (and virtual LANs such as Radmin VPN) and the internet through Epic Online Services: no Epic account and no ports to open.
+- **Rollback netcode**, with an input delay that follows the ping, and spectators. Online fights always use the game's own data; mods supply only models and textures.
+- **The ONLINE screen**, in the style of MK Deception and Armageddon: HOME, PROFILE (the Player Banner, MY RECORD, friends and requests), LOBBIES (search, filters, rooms with 1 VS 1 or ROTATION), KING OF THE HILL (crown, streaks, scoreboard, respect), QUICK MATCH and PARTY. Lobbies can play TAG TEAM or SIMUL.
+- **Discord Rich Presence**, with a Join button in an online lobby ([DISCORD-PRESENCE.md](docs/DISCORD-PRESENCE.md)).
+
+**Mods**
+- A folder per mod in `mods\`: files named like the game's replace them, `data.ini` overrides the fight tables, and `type=skin` mods add outfits.
+
+**The launcher**
+- Compiles the game with a bundled `zig cc` (nothing to install), keeps every setting, updates itself from GitHub releases.
+- **PROFILE** with an optional **ACCOUNT** (progress in the cloud, the game's leaderboards live) and **FRIENDS**.
+- **STEAM:** adds the launcher to the Steam library as a non-Steam game, with SteamGridDB artwork ([STEAM-INTEGRATION.md](docs/STEAM-INTEGRATION.md)).
+- **MODS:**
+  - **MOD MANAGER:** order, on/off, new mod, open folder.
+  - **MOD HUB:** mods from [UMK3-IOS-Mod-Hub](https://github.com/MaryNCRT/UMK3-IOS-Mod-Hub), installed and updated with a click.
+  - **CHARACTER VIEWER:** every fighter with their models, outfits, colours, animations and a stage behind them; texture replacement; **REPLACE MODEL** from FBX, GLB or OBJ (humanoid rigs retargeted, weights painted, Blender-style bones, shape keys with a keyed timeline); corrective animation layers.
+  - **STAGE VIEWER:** a stage played as the engine plays it; elements picked, isolated and edited as in Blender (move, rotate, scale, keyframes, shape keys, sculpting), exported as GLB, FBX or USD.
+  - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
+  - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
 ## Known problems (0.7.6 beta)
 
+- **DLSS 5: a strange, flickering light in fights** (Mary, 2026-12-04): seen with DLSS 5 (CINEMATIC preset, with RTX on) in scripted fights on The Balcony, The Street and Rooftop. Not investigated yet; planned fix.
 - **Online hiatus:** 0.7.6 is the last online update for now. Pending for later: KING OF THE HILL on one PC, the final test between two machines, a friend's state and statistics and the banner's stage in friends' lists (both need the account's server), SIMUL with a human partner.
 - The redesigned ONLINE screen (0.7.6) was checked here with screenshots of every section at 1920 x 1080; Mary has not played it yet.
 
@@ -117,6 +143,17 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - PHOTO MODE's saved presets, HEIGHT and the fighters' depth order are new in 0.7.0 and not yet played by the tester.
 - On Linux the stage's music is still decoded on the game's thread (Windows decodes it on a thread of its own).
 - MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
+
+## Roadmap
+
+Patrons vote on the order of the planned features ([Roadmap](docs/GOALS.md)):
+
+1. **Fully restored characters:** Noob Saibot, Rain, Shao Kahn and Motaro made fully playable, plus Raiden, whose 3D model is already in the game.
+2. **More game modes.**
+3. **Mortal Kombat Trilogy characters**, each with their own 3D model.
+4. **New stages.**
+
+**New platforms:** Android, macOS and Nintendo Switch (homebrew).
 
 ## Building from source
 
@@ -141,7 +178,9 @@ cmake -S . -B build -G Ninja -DUMK3_IPA=path/to/UMK3_1.2.59.ipa
 cmake --build build --target umk3-game
 ```
 
-The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher/app` (see [Getting Started](docs/GETTING-STARTED.md)).
+The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher/app` (see [Getting Started](docs/GETTING-STARTED.md) and [the launcher's README](launcher/app/README.md)).
+
+**Online over the internet** uses the Epic Online Services SDK in `tools/eos`, which the build and the release scripts pick up on their own (`UMK3_EOS_DIR` points them at another copy).
 
 ## How the work is done
 
@@ -151,7 +190,7 @@ The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher
 - **Port code is marked.** Anything the binary does not have is labelled `Port, not in the binary` where it is.
 - **The tester plays every build** before it counts as working; problems are traced to the binary's own mechanism before anything is changed.
 
-[Methodology](docs/METHODOLOGY.md) and [Verification](docs/VERIFICATION.md) describe all of it in detail.
+[How It Was Made](docs/HOW-IT-WAS-MADE.md) tells the whole story; [Methodology](docs/METHODOLOGY.md) and [Verification](docs/VERIFICATION.md) describe the checks in detail.
 
 ## Repository layout
 
@@ -163,27 +202,41 @@ The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher
 │   │   ├── lime/         LIME 3D engine (matrices, meshes, scenes, fonts, camera)
 │   │   ├── gamecode/     front end, HUD, stage and fighter drawing, sound, multiplayer
 │   │   └── gamecode/logic/  the arcade fight engine (moves, AI, combos, finishers)
-│   ├── runtime/          the PC port around it (window, renderers, audio, input,
-│   │                     online, replays, mods, menus added by the port)
+│   ├── runtime/          the PC port around it
+│   │   ├── platform/     window, input, audio (Win32 and SDL2)
+│   │   ├── render/       OpenGL, Vulkan, Direct3D 12, shaders
+│   │   └── *.c           online, rollback, replays, mods, menus and features added by the port
 │   └── thirdparty/       Blender's subdivision code (SMOOTH MODELS)
 ├── tools/
 │   ├── build/            build-time extractors (.ipa, Mach-O, the 229 data tables)
-│   └── decomp/           reverse-engineering tools (armrecomp, difftest, factdiff, disassembler)
+│   ├── decomp/           reverse-engineering tools (armrecomp, difftest, factdiff, disassembler)
+│   └── neural/           builds ReShade and DLSS5 ReShade AIO for DLSS 5
 ├── launcher/             the desktop launcher (Electron + SvelteKit), updater, release packager
-├── tests/                differential tests of the LIME engine modules
-└── docs/                 documentation (below)
+├── tests/                differential tests, format tests, unit tests
+├── docs/                 documentation (below)
+└── THIRD-PARTY-NOTICES.md   every third-party component and its licence
 ```
 
 ## Documentation
 
-- **Start here:** [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md)
+- **Start here:** [How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md)
 - **How it is made:** [Methodology](docs/METHODOLOGY.md) · [Verification](docs/VERIFICATION.md) · [Contributing](docs/CONTRIBUTING.md) · [AGENTS.md](AGENTS.md)
-- **Where it stands:** [Progress](docs/PROGRESS.md) (current state, open problems) · [Handoff](docs/HANDOFF.md) (how to pick up the work) · [Changelog](docs/CHANGELOG.md) (every release) · [Goals](docs/GOALS.md)
+- **Where it stands:** [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) (current state, open problems) · [Handoff](docs/HANDOFF.md) (how to pick up the work) · [Changelog](docs/CHANGELOG.md) (every release)
+- **Port features:** [Online](docs/ONLINE.md) · [DLSS 5](docs/DLSS5-MOD.md) · [Photo Mode](docs/PHOTO-MODE.md) · [Discord Presence](docs/DISCORD-PRESENCE.md) · [Steam Integration](docs/STEAM-INTEGRATION.md) · [Performance Audit](docs/PERFORMANCE-AUDIT.md) · design studies in [`docs/research/`](docs/research/)
+- **Licences:** [LICENSE](LICENSE) (GPL-2.0-or-later) · [Third-Party Notices](THIRD-PARTY-NOTICES.md)
 - **Asset formats** (`docs/formats/`): [MeshSet](docs/formats/MESHSET-FORMAT.md) · [Skin & Bones](docs/formats/SKIN-FORMAT.md) · [Scene](docs/formats/SCENE-FORMAT.md) · [Events](docs/formats/EVENTS-FORMAT.md) · [PVR / PVRTC](docs/formats/PVR-FORMAT.md) · [Fonts](docs/formats/FONT-FORMAT.md) · [Lighting](docs/formats/LIGHTING.md) · [Animation Streams](docs/formats/ANIMATION-STREAMS.md) · [Frame Lists](docs/formats/FRAMELISTS.md) · [X-Tables](docs/formats/X-TABLES.md)
 - **Engine reference** (`docs/engine/`): [LIME Engine](docs/engine/LIME-ENGINE.md) · [Physics](docs/engine/PHYSICS.md) · [Moves Tables](docs/engine/MOVES-TABLES.md) · [Fatality Tables](docs/engine/FATALITY-TABLES.md) · [Game Events](docs/engine/GAME-EVENTS.md) · [Roster](docs/engine/ROSTER.md) · [Stages](docs/engine/STAGES.md) · [Game Bugs](docs/engine/GAME-BUGS.md) · [Hidden Content](docs/engine/HIDDEN-CONTENT.md) · [iPad Build](docs/engine/IPAD-BUILD.md) · [MAME Arcade Reference](docs/engine/MAME-ARCADE.md) · [Mesh Viewer](docs/engine/MESH-VIEWER.md) · [touchHLE Patch](docs/engine/TOUCHHLE-PATCH.md)
+
+## Support MaryNCRT Projects
+
+This port is part of **MaryNCRT Projects**: free, open-source native PC ports of classic games, built through clean-room reverse engineering. Everything is and always will be free.
+
+If you would like to help, you can support the work on Patreon: **[patreon.com/MaryNCRTProjects](https://www.patreon.com/cw/MaryNCRTProjects)**
+
+Contributions fund research and reverse engineering, new ports and features, the preservation of games from discontinued platforms, and the maintenance of the ports already released, including the AI tools used in development, which shortens the wait between updates. Members vote on which planned feature comes next; see the [Patreon page](https://www.patreon.com/cw/MaryNCRTProjects) for the tiers. Supporters are acknowledged in [SPONSORS.md](https://github.com/MaryNCRT/.github/blob/main/SPONSORS.md), only with their permission.
 
 ## Legal & credits
 
 *Ultimate Mortal Kombat 3* was created by **Midway Games** (1995) and ported to iOS by **EA Mobile** (2011). This project is an independent clean-room reverse-engineering effort for interoperability and software preservation, unaffiliated with Warner Bros. Entertainment or Electronic Arts. No copyrighted code or assets are distributed here.
 
-The project is released under the [GNU GPL, version 2 or later](LICENSE): it contains code from [Blender](https://www.blender.org) (`src/thirdparty/blender`, the weld and Catmull-Clark of SMOOTH MODELS). Releases up to 0.1.9-beta were MIT and stay so. Banner renders by [ermaccer](https://github.com/ermaccer) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); UHD logo by [u/JuananoLaGarza](https://www.reddit.com/r/MortalKombat/comments/mvm4uo/ultimate_mortal_kombat_3_logo_redone_in_uhd/).
+The project is open source under the [GNU GPL, version 2 or later](LICENSE): it contains code from [Blender](https://www.blender.org) (`src/thirdparty/blender`, the weld and Catmull-Clark of SMOOTH MODELS). Releases up to 0.1.9-beta were MIT and stay so. Every third-party component and its licence is listed in [Third-Party Notices](THIRD-PARTY-NOTICES.md). Banner renders by [ermaccer](https://github.com/ermaccer) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); UHD logo by [u/JuananoLaGarza](https://www.reddit.com/r/MortalKombat/comments/mvm4uo/ultimate_mortal_kombat_3_logo_redone_in_uhd/).

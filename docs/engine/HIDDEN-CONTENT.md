@@ -1,9 +1,9 @@
 # Hidden and possibly unreachable content
 
-![The hidden tier: Noob Saibot, Human Smoke, Classic Sub-Zero, Motaro, Shao Kahn](img/hidden-tier.png)
+![The hidden tier: Noob Saibot, Human Smoke, Classic Sub-Zero, Motaro, Shao Kahn](../img/hidden-tier.png)
 
 <sub>Left to right: **Noob Saibot**, **Human Smoke**, **Classic Sub-Zero**,
-**Motaro**, **Shao Kahn** — posed by [`tools/pose.py`](../tools/pose.py) from
+**Motaro**, **Shao Kahn** — posed by [`tools/pose.py`](../../tools/decomp/pose.py) from
 their own `.bones`, `.skinanim` and `.skin`. Noob renders as a pure black
 silhouette because that is his design, not because anything is missing.</sub>
 
@@ -67,7 +67,7 @@ text search; nothing is missing.
 
 ## The select-screen portraits give the tier away
 
-![Character-select portraits: the hidden tier against the normal roster](img/hidden-portraits.png)
+![Character-select portraits: the hidden tier against the normal roster](../img/hidden-portraits.png)
 
 Every one of the **24 normal selectable characters has a 128x128 portrait**.
 Exactly five files are **64x64**, and they are precisely the hidden tier plus
@@ -236,4 +236,4 @@ table**, which names 4,342 functions. It must not come from leaked retail
 source, or from third-party write-ups that are themselves readings of leaked
 source. That rule is why this project's findings are reusable at all, and
 restoration work does not get an exception from it. See
-[METHODOLOGY.md](METHODOLOGY.md).
+[METHODOLOGY.md](../METHODOLOGY.md).

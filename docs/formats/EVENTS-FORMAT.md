@@ -4,7 +4,7 @@ Effect tracks attached to scenes: a named slot, a colour, and a block of
 per-event data. 545 files ship with the game.
 
 Derived from `LIME_LoadEvents` (`0x000a477c`) in the armv7 slice.
-Parser and validator: [`tools/events.py`](../tools/events.py).
+Parser and validator: [`tools/events.py`](../../tools/decomp/events.py).
 
 **Status: solved.** 544 of 545 files walk to their exact last byte, the split
 is provably unique across the corpus, and the on-disk header is accounted for
