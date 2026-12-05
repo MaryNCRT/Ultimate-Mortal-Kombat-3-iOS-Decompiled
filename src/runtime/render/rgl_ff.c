@@ -1901,6 +1901,11 @@ static void point_shadows(rgl_light_block *b)
  *                          occlusion, no tint -- and each a light of its
  *                          texture's colour where it is, as the glows are.
  *                          The game's own fullbright meshes are so already
+ *   lit=statue_GEO         meshes the game draws fullbright (their light
+ *                          baked in) that take the lights all the same, by
+ *                          name, commas between: a back wall the lamps in
+ *                          front of it should light (Mary, The Pit: lit by
+ *                          nothing, it looked a flat picture)
  *   no_relief=Plane006     meshes drawn without relief and specular, by
  *                          name, commas between (a sky whose texture's
  *                          own lines showed: Mary, The Rooftop)
@@ -1935,6 +1940,7 @@ static struct {
     int has_sky_col, has_lift;
     char no_relief[256];                /* ",name,name," */
     char emissive[256];                 /* the same, the self-lit ones */
+    char lit[256];                      /* and the fullbright ones lit all the same */
     cfg_light l[CFG_LIGHTS];
     int n;
 } g_cfg;
@@ -2063,8 +2069,9 @@ static void cfg_load(const char *scene)
             else if (!strcmp(k, "glow_power")) g_cfg.glow_power = strtof(v, NULL);
             else if (!strcmp(k, "relief")) g_cfg.relief = strtof(v, NULL);
             else if (!strcmp(k, "fighter_lift")) { g_cfg.fighter_lift = strtof(v, NULL); g_cfg.has_lift = 1; }
-            else if (!strcmp(k, "no_relief") || !strcmp(k, "emissive")) {
-                char *dst = !strcmp(k, "emissive") ? g_cfg.emissive : g_cfg.no_relief, *q;
+            else if (!strcmp(k, "no_relief") || !strcmp(k, "emissive") || !strcmp(k, "lit")) {
+                char *dst = !strcmp(k, "emissive") ? g_cfg.emissive : !strcmp(k, "lit") ? g_cfg.lit
+                          : g_cfg.no_relief, *q;
                 snprintf(dst, sizeof g_cfg.no_relief, ",%s,", v);
                 for (q = dst; *q; q++)  /* "a, b" as "a,b" */
                     if (*q == ' ' || *q == '\t')
@@ -2107,6 +2114,16 @@ static int cfg_emissive(const char *mesh)
         return 0;
     snprintf(key, sizeof key, ",%s,", mesh);
     return strstr(g_cfg.emissive, key) != NULL;
+}
+
+/* a fullbright mesh the stage's file lights all the same (lit) */
+static int cfg_lit(const char *mesh)
+{
+    char key[70];
+    if (!mesh || !g_cfg.lit[0])
+        return 0;
+    snprintf(key, sizeof key, ",%s,", mesh);
+    return strstr(g_cfg.lit, key) != NULL;
 }
 
 /* a mesh the stage's file draws without relief (no_relief) */
@@ -2412,8 +2429,9 @@ static void lights_build(void)
     sky_build(&b);
     if (b.count && (g_lights_log++ % 600) == 0)
         printf("dynamic lights: %d from %d emissive draws, the first at (%.1f %.1f %.1f) r %.1f "
-               "colour %.2f %.2f %.2f x%.2f\n", b.count, g_nemit, b.l[0].pos[0], b.l[0].pos[1],
-               b.l[0].pos[2], b.l[0].pos[3], b.l[0].col[0], b.l[0].col[1], b.l[0].col[2], b.l[0].col[3]);
+               "colour %.2f %.2f %.2f x%.2f; the eye at (%.1f %.1f %.1f)\n", b.count, g_nemit,
+               b.l[0].pos[0], b.l[0].pos[1], b.l[0].pos[2], b.l[0].pos[3], b.l[0].col[0], b.l[0].col[1],
+               b.l[0].col[2], b.l[0].col[3], b.eye[0], b.eye[1], b.eye[2]);
     {
         static long sky_log;
         if ((sky_log++ % 600) == 0)
@@ -3873,7 +3891,7 @@ static void submit(int topo, rgl_vtx *v, int n)
             float e = c[k] / (float)n - SH.inv_view.m[12 + k];
             d2 += e * e;
         }
-        if (d2 > SKY_DIST * SKY_DIST) {
+        if (d2 > SKY_DIST * SKY_DIST && !(g_sky_stage && cfg_lit(g_mesh_now))) {   /* lit=: lit though far */
             f.bump = 0.0f;
             backdrop = 1;               /* unlit after the lights' notes, below */
         }
@@ -3892,7 +3910,7 @@ static void submit(int topo, rgl_vtx *v, int n)
         /* an emissive material (Mary): the game's fullbright meshes and
          * the stage file's emissive ones are light themselves -- not
          * shadowed, occluded or tinted, and a light of their colour */
-        if (!SH.caster && g_sky_stage && (g_mesh_fb || cfg_emissive(g_mesh_now))
+        if (!SH.caster && g_sky_stage && ((g_mesh_fb && !cfg_lit(g_mesh_now)) || cfg_emissive(g_mesh_now))
             && !(p.blend && p.dst == RGL_BF_ONE)) {
             emit_note(t, v, n);
             f.lit = 0;
