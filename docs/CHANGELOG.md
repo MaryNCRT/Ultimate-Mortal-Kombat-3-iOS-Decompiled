@@ -10,6 +10,8 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.8 beta (2026-12-06)
+
 - **Patreon, live.** The patrons list in the launcher (PLAY) and in the
   game (ABOUT > PC PORT) now comes from Patreon itself, through the account
   server: every active paid member under their tier, renewed every few

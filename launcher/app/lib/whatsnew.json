@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.8",
+      "date": "2026-12-06",
+      "ES": [
+        "Patreon en vivo: la lista de patrons se actualiza sola, en el launcher y en el juego.",
+        "Los últimos posts de Patreon en JUGAR, con su imagen y un resumen.",
+        "Un clic abre el post en un pequeño navegador dentro del launcher.",
+        "En el juego, ACERCA DE > PC PORT muestra los patrons y los últimos posts."
+      ],
+      "EN": [
+        "Patreon live: the patrons list updates by itself, in the launcher and in the game.",
+        "The Patreon's newest posts on PLAY, with their picture and a preview.",
+        "A click opens the post in a small browser inside the launcher.",
+        "In the game, ABOUT > PC PORT shows the patrons and the newest posts."
+      ]
+    },
+    {
       "version": "0.7.7",
       "date": "2026-12-05",
       "ES": [

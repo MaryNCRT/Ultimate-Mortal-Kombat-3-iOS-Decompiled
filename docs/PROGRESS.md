@@ -138,7 +138,7 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
-### 2026-12-06 -- Patreon live: patrons and posts in the launcher and the game
+### 2026-12-06 -- 0.7.8 beta: Patreon live, patrons and posts in the launcher and the game
 
 Mary: the Patreon has members now; the list should update by itself, and
 the posts should show with their picture and a preview, "un mini navegador".
