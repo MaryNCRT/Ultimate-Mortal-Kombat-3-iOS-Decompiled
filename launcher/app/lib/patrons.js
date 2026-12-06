@@ -1,17 +1,21 @@
 'use strict';
 
 /*
- * patrons.js -- PLAY's Patreon box: the link to MaryNCRT Projects' Patreon
- * and the patrons who agreed to be credited. The list is SPONSORS.md of the
- * MaryNCRT/.github repository (the one GitHub shows as the account's
- * sponsors page), read at run time, so a name added there shows in every
- * launcher without a new release. Only names are in that file, and only with
- * the patron's permission (docs/funding/PATREON.md).
+ * patrons.js -- PLAY's Patreon box: the link to MaryNCRT Projects' Patreon,
+ * its patrons and its newest posts, live.
  *
- * Same sources and time limit as the MOD HUB (hub.js, 0.5.3): GitHub's raw
- * files, jsDelivr's copy, GitHub's API. No answer: an empty list, the link
- * still works.
+ * First the account server's GET /v1/patreon (umk3-accounts, patreon.js):
+ * the server reads Patreon's API with the creator's token -- which never
+ * leaves the server -- and keeps the answer 3 minutes. Active patrons of a
+ * paid tier under their tier, and the five newest public posts.
+ *
+ * When the server has no Patreon token yet, or cannot be reached: SPONSORS.md
+ * of the MaryNCRT/.github repository, by hand, as before (same sources and
+ * time limit as the MOD HUB, hub.js). No answer at all: an empty list, the
+ * link still works.
  */
+
+const account = require('./account');
 
 const PATREON_URL = 'https://www.patreon.com/cw/MaryNCRTProjects';
 const REPO = 'MaryNCRT/.github';
@@ -22,7 +26,7 @@ const SOURCES = [
     'https://api.github.com/repos/' + REPO + '/contents/' + FILE + '?ref=main',
 ];
 const TIME_LIMIT = 8000;                /* ms */
-const KEEP = 10 * 60 * 1000;            /* ms a list read is reused */
+const KEEP = 2 * 60 * 1000;             /* ms a list read is reused */
 
 let g_cache = null, g_at = 0;
 
@@ -51,6 +55,29 @@ function parse(md) {
     return tiers;
 }
 
+/* a post's link, only on patreon.com */
+function postUrl(u) {
+    try {
+        const url = new URL(String(u || ''));
+        return url.protocol === 'https:' && /(^|\.)patreon\.com$/.test(url.hostname) ? url.href : '';
+    } catch { return ''; }
+}
+
+/* the server's answer, checked */
+function fromServer(j) {
+    if (!j || !j.ok || !Array.isArray(j.tiers)) return null;
+    const str = (s, n) => String(s || '').slice(0, n);
+    return {
+        url: PATREON_URL, ok: true, live: true,
+        tiers: j.tiers.slice(0, 8).map(t => ({ name: str(t.name, 32), price: str(t.price, 20),
+                                               names: (Array.isArray(t.names) ? t.names : []).map(n => str(n, 40)) })),
+        posts: (Array.isArray(j.posts) ? j.posts : []).slice(0, 5)
+            .map(p => ({ title: str(p.title, 90), url: postUrl(p.url), date: str(p.date, 10),
+                         image: /^https:\/\//.test(String(p.image || '')) ? str(p.image, 2000) : '',
+                         excerpt: str(p.excerpt, 300) })),
+    };
+}
+
 async function fetchText(fetchFn, url) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), TIME_LIMIT);
@@ -65,37 +92,52 @@ async function fetchText(fetchFn, url) {
     }
 }
 
-/* { url, tiers: [{ name, price, names }], ok } */
-async function list(fetchFn = fetch) {
+/* { url, tiers: [{ name, price, names }], posts: [{ title, url, date, image,
+ * excerpt }], ok, live } */
+async function list(root, fetchFn = fetch) {
     if (g_cache && Date.now() - g_at < KEEP) return g_cache;
+    if (root) {
+        const live = fromServer(await account.patreon(root).catch(() => null));
+        if (live) {
+            g_cache = live;
+            g_at = Date.now();
+            return g_cache;
+        }
+    }
     for (const url of SOURCES) {
         try {
             const tiers = parse(await fetchText(fetchFn, url));
             if (tiers.length) {
-                g_cache = { url: PATREON_URL, tiers, ok: true };
+                g_cache = { url: PATREON_URL, tiers, posts: [], ok: true, live: false };
                 g_at = Date.now();
                 return g_cache;
             }
         } catch { /* the next source */ }
     }
-    return { url: PATREON_URL, tiers: [], ok: false };
+    return g_cache || { url: PATREON_URL, tiers: [], posts: [], ok: false };
 }
 
+/* the game's font: ASCII, accents dropped ("José" is "Jose"), no "|" */
+const clean = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^ -~]/g, '?').replace(/\|/g, '/');
+
 /* patrons.txt beside umk3.ini, for the game's ABOUT > PC PORT page
- * (src/runtime/gamecode_stubs.c, port_patrons): one "<tier> (<price>)|<names>"
- * line a tier, its names empty while it has none -- the game shows every
- * tier as PLAY's box does (Mary, 2026-12-05: with no tier written the page
- * only said to start the game from the launcher). Written before the game
- * starts and again while it runs; offline the last list stays. */
+ * (src/runtime/gamecode_stubs.c, port_patrons / port_patreon_post): one
+ * "<tier> (<price>)|<names>" line a tier, its names empty while it has none
+ * (Mary, 2026-12-05), then one "post|<date>|<title>|<link>" line a post.
+ * Written before the game starts and again while it runs (main.js, every
+ * ten seconds, the list renewed every KEEP); the game reads it again when it
+ * changes. Offline the last file stays. */
 async function writeFile(root, fetchFn = fetch) {
     const fs = require('fs'), path = require('path');
-    const r = await list(fetchFn);
+    const r = await list(root, fetchFn);
     if (!r.ok) return r;
-    const clean = t => String(t).replace(/[^ -~]/g, '?').replace(/\|/g, '/');
-    const lines = ['; UMK3 patrons: written by the launcher from SPONSORS.md'];
+    const lines = ['; UMK3 patrons: written by the launcher from ' + (r.live ? 'Patreon' : 'SPONSORS.md')];
     for (const t of r.tiers)
         /* the game's font has no "$": "$25/month" is "25 USD/month" there */
         lines.push(`${clean(t.name)} (${clean(String(t.price).replace(/\$\s*([\d.]+)/, '$1 USD'))})|${t.names.map(clean).join(', ')}`);
+    for (const p of r.posts || [])
+        lines.push(`post|${clean(p.date)}|${clean(p.title)}|${clean(p.url)}`);
     const file = path.join(root, 'patrons.txt');
     const text = lines.join('\n') + '\n';
     let old = '';
@@ -107,4 +149,4 @@ async function writeFile(root, fetchFn = fetch) {
     return r;
 }
 
-module.exports = { PATREON_URL, parse, list, writeFile };
+module.exports = { PATREON_URL, parse, list, writeFile, postUrl, fromServer };

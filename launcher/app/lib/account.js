@@ -460,9 +460,11 @@ const newRecovery = (root, password) => authedApi(root, 'POST', '/v1/recovery', 
 const removeFriend = (root, code) => authedApi(root, 'DELETE', '/v1/friends', { code });
 /* the game's record (MY RECORD), for other players; another player's profile */
 const putStats = (root, stats) => authedApi(root, 'PUT', '/v1/stats', stats);
+/* the Patreon's tiers, patrons and newest posts (lib/patrons.js): no login */
+const patreon = root => api(root, 'GET', '/v1/patreon');
 const player = (root, code) => authedApi(root, 'GET', '/v1/player?code=' + encodeURIComponent(String(code || '')));
 
-module.exports = { setVault, status, register, login, recover, logout, me, setEmail, setPassword,
+module.exports = { patreon, setVault, status, register, login, recover, logout, me, setEmail, setPassword,
                    remove, pull, push, resolve, scores, postScore, boards, flushScores, live, saveDir,
                    claim, rename, friends, findPlayers, addFriend, removeFriend, recovery, newRecovery,
                    invite, dropInvite, putStats, player, PROGRESS, BOARDS };

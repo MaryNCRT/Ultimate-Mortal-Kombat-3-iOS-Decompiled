@@ -731,21 +731,25 @@ int port_board_me(const char *key, long *score)
 }
 
 
-/* ABOUT > PC PORT (FrontEnd.c, FE_Task_About_About): the patrons, from
- * patrons.txt beside umk3.ini -- the launcher writes it from SPONSORS.md of
- * MaryNCRT/.github before the game starts and again while it runs
- * (launcher/app/lib/patrons.js), so a name added there shows here without a
- * new build. One "<tier>|<names>" line a tier. Read again when it changed.
- * The count of tiers with names; -1 when there is no file (the game was not
- * started from the launcher, or it was never online). */
+/* ABOUT > PC PORT (FrontEnd.c, FE_Task_About_About): the patrons and the
+ * Patreon's newest posts, from patrons.txt beside umk3.ini -- the launcher
+ * writes it from Patreon, live through the account server (or SPONSORS.md
+ * of MaryNCRT/.github), before the game starts and again while it runs
+ * (launcher/app/lib/patrons.js), so a new patron or post shows here without
+ * a new build. One "<tier>|<names>" line a tier, one
+ * "post|<date>|<title>|<link>" line a post. Read again when it changed.
+ * The count of tiers; -1 when there is no file (the game was not started
+ * from the launcher, or it was never online). */
 #define PATRON_TIERS 8
-static char g_pat_tier[PATRON_TIERS][32], g_pat_names[PATRON_TIERS][200];
-static int  g_pat_n = -1;
+#define PATRON_POSTS 5
+static char g_pat_tier[PATRON_TIERS][32], g_pat_names[PATRON_TIERS][1000];
+static char g_post_date[PATRON_POSTS][12], g_post_title[PATRON_POSTS][96], g_post_url[PATRON_POSTS][160];
+static int  g_pat_n = -1, g_post_n;
 static struct stat g_pat_st;
 
 int port_patrons(int i, const char **tier, const char **names)
 {
-    char path[600], line[256];
+    char path[600], line[1100];
     struct stat st;
     FILE *f;
 
@@ -757,12 +761,26 @@ int port_patrons(int i, const char **tier, const char **names)
     if (g_pat_n < 0 || st.st_mtime != g_pat_st.st_mtime || st.st_size != g_pat_st.st_size) {
         g_pat_st = st;
         g_pat_n = 0;
+        g_post_n = 0;
         if ((f = fopen(path, "rb")) != NULL) {
-            while (g_pat_n < PATRON_TIERS && fgets(line, sizeof line, f)) {
+            while (fgets(line, sizeof line, f)) {
                 char *bar = strchr(line, '|'), *e = line + strlen(line);
                 while (e > line && (e[-1] == '\n' || e[-1] == '\r'))
                     *--e = 0;
                 if (line[0] == ';' || !bar)     /* a tier without names yet too */
+                    continue;
+                if (strncmp(line, "post|", 5) == 0) {
+                    char *t = strchr(line + 5, '|'), *u = t ? strchr(t + 1, '|') : NULL;
+                    if (!u || g_post_n >= PATRON_POSTS)
+                        continue;
+                    *t = *u = 0;
+                    mayhem_name(g_post_date[g_post_n], sizeof g_post_date[0], line + 5);
+                    mayhem_name(g_post_title[g_post_n], sizeof g_post_title[0], t + 1);
+                    mayhem_name(g_post_url[g_post_n], sizeof g_post_url[0], u + 1);
+                    g_post_n++;
+                    continue;
+                }
+                if (g_pat_n >= PATRON_TIERS)
                     continue;
                 *bar = 0;
                 mayhem_name(g_pat_tier[g_pat_n], sizeof g_pat_tier[0], line);
@@ -777,6 +795,22 @@ int port_patrons(int i, const char **tier, const char **names)
         *names = g_pat_names[i];
     }
     return g_pat_n;
+}
+
+/* The Patreon's newest posts, newest first, out of the same file (read by
+ * port_patrons): the count; i >= 0 gives that post's date (YYYY-MM-DD),
+ * title and link. */
+int port_patreon_post(int i, const char **date, const char **title, const char **url)
+{
+    const char *t, *n;
+    if (port_patrons(-1, &t, &n) < 0)
+        return 0;
+    if (i >= 0 && i < g_post_n) {
+        *date = g_post_date[i];
+        *title = g_post_title[i];
+        *url = g_post_url[i];
+    }
+    return g_post_n;
 }
 
 /* -------------------------------------------------------- multiplayer ---- */

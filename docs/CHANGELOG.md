@@ -10,6 +10,21 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **Patreon, live.** The patrons list in the launcher (PLAY) and in the
+  game (ABOUT > PC PORT) now comes from Patreon itself, through the account
+  server: every active paid member under their tier, renewed every few
+  minutes while the launcher or the game is open. SPONSORS.md stays as the
+  fallback. Needs the server's update deployed and the Patreon token set on
+  it (Mary).
+- **The Patreon's newest posts.** PLAY shows the five newest public posts as
+  cards, each with its picture, date, title and the start of its text; a
+  click opens the post in a small browser inside the launcher (it stays on
+  patreon.com, other links open in the system's browser). The game's PC
+  PORT page lists them beside the patrons, and a click opens the post in
+  the browser.
+- The game's PC PORT page: the patrons' names break into lines instead of
+  running off the screen.
+
 ## 0.7.7 beta (2026-12-05)
 
 - **DLSS 5: NEURAL RENDERING shows again.** Since 22 November the

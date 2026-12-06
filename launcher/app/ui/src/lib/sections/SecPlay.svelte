@@ -9,11 +9,29 @@
     const when = $derived(app.builtAt ? new Date(app.builtAt).toLocaleString(app.ui === 'ES' ? 'es' : 'en') : '');
     const archIdx = $derived(Math.max(0, ARCH.indexOf(app.cfg.arch || (isWin ? 'x86' : 'x64'))));
 
-    /* the Patreon box: the list is read once when PLAY opens */
+    /* the Patreon box: read when PLAY opens and again every two minutes
+     * while it is open (lib/patrons.js: Patreon live through the account
+     * server, else SPONSORS.md) */
     let pat = $state(null);
     $effect(() => {
-        if (window.umk3?.patrons) window.umk3.patrons.list().then(r => { pat = r; }).catch(() => { pat = { tiers: [], ok: false }; });
+        if (!window.umk3?.patrons) return;
+        const read = () => window.umk3.patrons.list().then(r => { pat = r; })
+            .catch(() => { if (!pat) pat = { tiers: [], posts: [], ok: false }; });
+        read();
+        const t = setInterval(read, 120000);
+        return () => clearInterval(t);
     });
+    const posts = $derived(pat && pat.posts ? pat.posts.filter(p => p.title) : []);
+    /* the posts' pictures, fetched by the launcher (main.js patrons:image) */
+    let imgs = $state({});
+    $effect(() => {
+        for (const p of posts)
+            if (p.image && !(p.image in imgs) && window.umk3?.patrons?.image) {
+                imgs[p.image] = '';
+                window.umk3.patrons.image(p.image).then(d => { imgs[p.image] = d || ''; }).catch(() => {});
+            }
+    });
+    const day = d => { const t = Date.parse(d); return t ? new Date(t).toLocaleDateString(app.ui === 'ES' ? 'es' : 'en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : d; };
     const credited = $derived(pat ? pat.tiers.filter(t => t.names.length) : []);
 
     async function arch(e) {
@@ -72,6 +90,21 @@
         {:else if pat}
             <p class="note">{pat.ok ? tx('patNone') : tx('patOff')}</p>
         {/if}
+        {#if posts.length}
+            <div class="lbl patlist">{tx('patPosts')}</div>
+            {#each posts as p}
+                <!-- a card: the picture, the date, the title and the start of the
+                     text; a click opens the post in the launcher's small browser -->
+                <button class="post" disabled={!p.url} onpointerenter={hoverBlip} onclick={() => window.umk3.patrons.post(p.url)}>
+                    {#if imgs[p.image]}<img class="pimg" src={imgs[p.image]} alt="" />{:else}<span class="pimg none"></span>{/if}
+                    <span class="pbody">
+                        <span class="pd">{day(p.date)}</span>
+                        <span class="pt">{p.title}</span>
+                        {#if p.excerpt}<span class="px">{p.excerpt}</span>{/if}
+                    </span>
+                </button>
+            {/each}
+        {/if}
     </section>
   </div>
 </Page>
@@ -89,4 +122,19 @@
     .patlist { margin-top: calc(var(--u) * 1.4); }
     .tier { font-size: calc(var(--t) * 1.4); margin-top: calc(var(--u) * .6); }
     .tn { color: var(--gold1); font-weight: 700; margin-right: calc(var(--u) * .6); }
+    /* a post: its picture beside the date, the title and the start of the
+     * text; a click opens it in the launcher's small browser */
+    .post { display: flex; gap: calc(var(--u) * 1.2); align-items: flex-start; width: 100%; text-align: left;
+            background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--gold2) 35%, transparent);
+            padding: calc(var(--u) * .8) 0; color: inherit; font: inherit; font-size: calc(var(--t) * 1.4); cursor: pointer; }
+    .post:hover:not(:disabled) .pt { color: var(--gold1); }
+    .post:hover:not(:disabled) .pimg { outline: 1px solid var(--gold1); }
+    .post:disabled { cursor: default; }
+    .pimg { flex: none; width: calc(var(--u) * 13); aspect-ratio: 16 / 9; object-fit: cover; display: block;
+            background: color-mix(in srgb, var(--gold2) 12%, transparent); }
+    .pbody { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .25); }
+    .pd { color: var(--gold2); font-size: .8em; }
+    .pt { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .px { font-size: .8em; opacity: .75; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2;
+          line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

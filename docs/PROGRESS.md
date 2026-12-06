@@ -138,6 +138,48 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-06 -- Patreon live: patrons and posts in the launcher and the game
+
+Mary: the Patreon has members now; the list should update by itself, and
+the posts should show with their picture and a preview, "un mini navegador".
+
+- **Server** (Mary's private repo, not this one): `GET /v1/patreon`
+  (src/patreon.js, no login) reads Patreon's API v2 with the creator's token
+  (secrets `PATREON_TOKEN`, and `PATREON_CLIENT_ID` / `_SECRET` /
+  `_REFRESH_TOKEN` so it renews the token itself, the renewed pair sealed in
+  D1 `patreon_auth`). Tiers from `/campaigns?include=tiers` (paid, published),
+  members from `/campaigns/{id}/members` (all pages; active patrons, under
+  their highest paid tier, the name they show on Patreon; `PATREON_HIDE`
+  leaves names out), posts from `/campaigns/{id}/posts` (public, newest five:
+  title, link, date, the first picture of the text or the embed's thumbnail,
+  the start of the text as plain text). The answer is kept 3 minutes in D1
+  `patreon_cache`; when Patreon fails the last answer is given and Patreon
+  is asked again a minute later. Tests: `node test/patreon.test.mjs` (a
+  stand-in for Patreon: pagination, tiers, hiding, posts, the cache, a 401
+  renewed with the refresh token, kept sealed), added to deploy.cmd.
+  Committed there, **not deployed**, no token set yet.
+- **Launcher.** lib/patrons.js asks the server first (account.js `patreon`)
+  and falls back to SPONSORS.md; the list is kept 2 minutes. PLAY reads it
+  again every 2 minutes; the posts are cards (picture, date, title, two
+  lines of text). Pictures come through main.js `patrons:image` (https,
+  image types, 4 MB, as data: addresses: the page's CSP allows no other
+  site). A click opens `openPost`: a BrowserWindow of its own, no preload,
+  sandboxed, session `persist:patreon`, kept on patreon.com (will-navigate,
+  will-redirect and window.open elsewhere go to the system's browser).
+  patrons.txt gains `post|date|title|link` lines.
+- **Game.** gamecode_stubs.c reads the post lines (`port_patreon_post`);
+  FrontEnd.c `PortAboutPort` draws the patrons on the left and LATEST POSTS on
+  the right when there are posts, each tier on its line and its names
+  broken into lines under it (`PortAboutWrap`, the old single line ran off
+  the screen); a click on a post calls game_main.c `port_open_patreon_post`,
+  which only opens `https://www.patreon.com/posts/<letters, digits, - _>`.
+- **Checked:** server tests pass (patreon, worker, admin). Test built; the
+  PC PORT page captured with a test patrons.txt (4 tiers, 18 names, 3
+  posts). The launcher's PLAY captured against a local stand-in server: the
+  tiers and the three cards with their pictures. **Not checked:** the small
+  browser window by a click (no click in the capture aid), and the real
+  Patreon API (no token yet).
+
 ### 2026-12-05 -- 0.7.7 beta: neural rendering back, PROFILE pages, the online count
 
 - **DLSS 5.** Mary: NEURAL RENDERING no longer showed. With `dlss5_layers=0`
