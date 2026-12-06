@@ -5350,13 +5350,12 @@ int main(int argc, char **argv)
     return 0;
 }
 
-/* ABOUT > PC PORT's link: MaryNCRT Projects' Patreon in the system's
- * browser. The one fixed address, nothing read from a file. */
-void port_open_patreon(void)
+/* A Patreon address in the system's browser: only the two kinds built
+ * below, never text from a file as it is. */
+static void port_open_url(const char *url)
 {
-    static const char url[] = "https://www.patreon.com/cw/MaryNCRTProjects";
 #ifdef _WIN32
-    char cmd[200];
+    char cmd[300];
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     snprintf(cmd, sizeof cmd, "rundll32.exe url.dll,FileProtocolHandler %s", url);
@@ -5367,7 +5366,33 @@ void port_open_patreon(void)
         CloseHandle(pi.hProcess);
     }
 #else
-    if (system("xdg-open 'https://www.patreon.com/cw/MaryNCRTProjects' >/dev/null 2>&1 &") != 0)
+    char cmd[300];
+    snprintf(cmd, sizeof cmd, "xdg-open '%s' >/dev/null 2>&1 &", url);
+    if (system(cmd) != 0)
         printf("about: could not open %s\n", url);
 #endif
+}
+
+/* ABOUT > PC PORT's link: MaryNCRT Projects' Patreon. */
+void port_open_patreon(void)
+{
+    port_open_url("https://www.patreon.com/cw/MaryNCRTProjects");
+}
+
+/* ABOUT > PC PORT's posts: one post, from the link patrons.txt gives
+ * ("https://www.patreon.com/posts/<name>"). Only that form, and the post's
+ * name only letters, digits, "-" and "_": nothing else reaches the shell. */
+void port_open_patreon_post(const char *link)
+{
+    static const char pre[] = "https://www.patreon.com/posts/";
+    char url[200];
+    size_t i, n = sizeof pre - 1;
+    if (!link || strncmp(link, pre, n) != 0 || !link[n] || strlen(link + n) > 120)
+        return;
+    for (i = n; link[i]; i++)
+        if (!((link[i] >= 'a' && link[i] <= 'z') || (link[i] >= 'A' && link[i] <= 'Z')
+              || (link[i] >= '0' && link[i] <= '9') || link[i] == '-' || link[i] == '_'))
+            return;
+    snprintf(url, sizeof url, "%s", link);
+    port_open_url(url);
 }

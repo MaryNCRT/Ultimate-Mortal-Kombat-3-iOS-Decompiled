@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('umk3', {
     patrons: {
         list: () => ipcRenderer.invoke('patrons:list'),
         open: () => ipcRenderer.invoke('patrons:open'),
+        post: url => ipcRenderer.invoke('patrons:post', url),
+        image: url => ipcRenderer.invoke('patrons:image', url),
     },
     account: {
         status: () => ipcRenderer.invoke('account:status'),

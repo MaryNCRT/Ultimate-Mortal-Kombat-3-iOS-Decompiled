@@ -10369,23 +10369,81 @@ extern long AboutPage;                  /* 0x00101190 */
 extern CREDITSENTRY CreditsText[];      /* 0x00101194 */
 
 int  port_patrons(int i, const char **tier, const char **names);   /* gamecode_stubs.c */
+int  port_patreon_post(int i, const char **date, const char **title, const char **url);
 void port_open_patreon(void);
+void port_open_patreon_post(const char *link);                       /* game_main.c */
 extern float PortMouseX, PortMouseY;
 
+/* PC PORT's text, upper case (ASCII), centred on x, broken into lines no
+ * wider than maxw at most maxl lines (the last one ends "..."); y moves
+ * down. */
+static float PortAboutWrap(const char *txt, float x, float y, float sc, const float *col,
+                           float maxw, int maxl)
+{
+    const float k = FE_WidthScale * 0.8f * sc;
+    char line[128];
+    const char *p = txt;
+    int lines = 0;
+
+    while (*p && lines < maxl) {
+        int cut = 0, e, j;
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            break;
+        /* the most words that fit (a word wider than the line: alone) */
+        while (p[cut] && cut < (int)sizeof line - 4) {
+            e = cut;
+            while (p[e] == ' ')
+                e++;
+            while (p[e] && p[e] != ' ')
+                e++;
+            if (e > (int)sizeof line - 4)
+                e = (int)sizeof line - 4;
+            memcpy(line, p, (size_t)e);
+            line[e] = 0;
+            for (j = 0; j < e; j++)
+                if (line[j] >= 'a' && line[j] <= 'z')
+                    line[j] = (char)(line[j] - 32);
+            if (cut > 0 && limeGetStringWidth(&GameFont, PortUC(line)) * k > maxw)
+                break;
+            cut = e;
+        }
+        memcpy(line, p, (size_t)cut);
+        line[cut] = 0;
+        p += cut;
+        lines++;
+        if (lines == maxl && *p) {          /* more than fits: "..." */
+            int m = cut;
+            while (m > 0 && limeGetStringWidth(&GameFont, PortUC(line)) * k > maxw - 10.0f)
+                line[--m] = 0;
+            snprintf(line + m, sizeof line - (size_t)m, "...");
+        }
+        for (j = 0; line[j]; j++)
+            if (line[j] >= 'a' && line[j] <= 'z')
+                line[j] = (char)(line[j] - 32);
+        limeDrawFONT(&GameFont, PortUC(line), x, FE_Y(y), 1, k, col);
+        y += 12.8f * sc;
+    }
+    return y;
+}
+
 /* Port, not in the binary: ABOUT's PC PORT page (Mary 2026-12-05) -- who
- * made the port, MaryNCRT Projects' Patreon (a click opens it) and the
- * patrons, kept up to date by the launcher (patrons.txt). Drawn as the
- * credits pages are: centred rows in the game's font. */
+ * made the port, MaryNCRT Projects' Patreon (a click opens it), the patrons
+ * and the newest posts (a click opens one), kept up to date by the launcher
+ * from Patreon (patrons.txt). Drawn as the credits pages are: centred rows
+ * in the game's font; the patrons and the posts side by side. */
 static void PortAboutPort(void)
 {
     const int es = Language[0] == 'E' && Language[1] == 'S';
     const float cx = (float)(limeScreenWidth / 2), k = FE_WidthScale * 0.8f;
     static const float gold[4] = { 1.0f, 0.78f, 0.30f, 1.0f }, dim[4] = { 0.70f, 0.70f, 0.66f, 1.0f };
     static const float link[4] = { 0.55f, 0.82f, 1.0f, 1.0f }, hot[4] = { 0.85f, 0.95f, 1.0f, 1.0f };
-    const char *tier, *names;
-    char line[300];
-    float y = 16.0f, ly, lw;
-    int i, n, over;
+    const char *tier, *names, *pd, *pt, *pu;
+    char line[1100];
+    float y = 16.0f, ly, lw, px, pw, top;
+    static const float tierc[4] = { 1.0f, 0.88f, 0.62f, 1.0f };
+    int i, n, np, over, lines;
 
 #define ROW(txt, sc, col) limeDrawFONT(&GameFont, PortUC(txt), cx, FE_Y(y), 1, k * (sc), (col)), y += 12.8f * (sc)
     ROW("UMK3 PC PORT", 1.6f, fontcol);
@@ -10415,25 +10473,64 @@ static void PortAboutPort(void)
     }
     ROW("PATREON.COM/CW/MARYNCRTPROJECTS", 1.1f, over ? hot : link);
     y += 7.0f;
-    ROW(es ? "PATRONS" : "PATRONS", 1.15f, gold);
     n = port_patrons(-1, &tier, &names);
+    np = port_patreon_post(-1, &pd, &pt, &pu);
+    /* the patrons: the whole width, or the left half when there are posts */
+    top = y;
+    px = np > 0 ? cx - (float)limeScreenWidth * 0.235f : cx;
+    pw = np > 0 ? (float)limeScreenWidth * 0.44f : (float)limeScreenWidth * 0.9f;
+#define CROW(txt, sc, col) limeDrawFONT(&GameFont, PortUC(txt), px, FE_Y(y), 1, k * (sc), (col)), y += 12.8f * (sc)
+    CROW("PATRONS", 1.15f, gold);
     if (n < 0)
-        ROW(es ? "ABRE EL JUEGO DESDE EL LAUNCHER PARA VER LA LISTA" : "START THE GAME FROM THE LAUNCHER TO SEE THE LIST",
-            0.9f, dim);
+        y = PortAboutWrap(es ? "ABRE EL JUEGO DESDE EL LAUNCHER PARA VER LA LISTA"
+                             : "START THE GAME FROM THE LAUNCHER TO SEE THE LIST", px, y, 0.9f, dim, pw, 2);
     else if (n == 0)
-        ROW(es ? "A\xc3\x9aN NO HAY NOMBRES EN LA LISTA" : "NO NAMES ON THE LIST YET", 0.9f, dim);
+        CROW(es ? "A\xc3\x9aN NO HAY NOMBRES EN LA LISTA" : "NO NAMES ON THE LIST YET", 0.9f, dim);
     else
-        ROW(es ? "GRACIAS A QUIENES APOYAN EL PROYECTO" : "THANK YOU TO EVERYONE WHO SUPPORTS THE PROJECT", 0.8f, dim);
-    for (i = 0; i < n && y < 270.0f; i++) {
+        y = PortAboutWrap(es ? "GRACIAS A QUIENES APOYAN EL PROYECTO" : "THANK YOU TO EVERYONE WHO SUPPORTS THE PROJECT",
+                          px, y, 0.8f, dim, pw, 2);
+    for (i = 0; i < n && y < 285.0f; i++) {
         port_patrons(i, &tier, &names);
-        /* a tier with no names yet says so, as the launcher's PLAY box
-         * (lib/patrons.js writes every tier, Mary 2026-12-05) */
-        snprintf(line, sizeof line, "%s: %s", tier,
-                 names[0] ? names : es ? "A\xc3\x9aN SIN NOMBRES" : "NO NAMES YET");
+        /* the tier on its line, its names under it, smaller, in as many
+         * lines as the page has room for; a tier with no names yet says so,
+         * as the launcher's PLAY box (lib/patrons.js writes every tier,
+         * Mary 2026-12-05) */
+        snprintf(line, sizeof line, "%s", tier);
         for (over = 0; line[over]; over++)          /* upper case, as the credits */
             if (line[over] >= 'a' && line[over] <= 'z')
                 line[over] = (char)(line[over] - 32);
-        ROW(line, 0.9f, fontcol);
+        CROW(line, 0.8f, tierc);
+        lines = (int)((298.0f - y) / (12.8f * 0.75f));
+        y = PortAboutWrap(names[0] ? names : es ? "A\xc3\x9aN SIN NOMBRES" : "NO NAMES YET", px, y, 0.75f,
+                          names[0] ? fontcol : dim, pw, lines > 0 ? lines : 1);
+        y += 2.0f;
+    }
+#undef CROW
+    /* the newest posts, right half: the date, then the title (two lines at
+     * most); lit under the mouse, a click opens the post */
+    if (np > 0) {
+        px = cx + (float)limeScreenWidth * 0.235f;
+        y = top;
+        limeDrawFONT(&GameFont, PortUC(es ? "\xc3\x9aLTIMOS POSTS" : "LATEST POSTS"), px, FE_Y(y), 1, k * 1.15f, gold);
+        y += 12.8f * 1.15f;
+        for (i = 0; i < np && y < 280.0f; i++) {
+            float y0 = y, y1;
+            port_patreon_post(i, &pd, &pt, &pu);
+            limeDrawFONT(&GameFont, PortUC(pd), px, FE_Y(y), 1, k * 0.75f, dim);
+            y += 12.8f * 0.75f;
+            /* the rows' height first, for the mouse: the date and up to two lines */
+            y1 = y + 12.8f * 0.9f * 2.0f;
+            over = pu[0] && PortMouseX >= px - pw * 0.5f && PortMouseX <= px + pw * 0.5f
+                   && PortMouseY >= FE_Y(y0 - 2.0f) && PortMouseY <= FE_Y(y1);
+            if (pu[0] && limeTouchScreenX[0] == -1.0f && limeLastTouchScreenX[0] >= px - pw * 0.5f
+                && limeLastTouchScreenX[0] <= px + pw * 0.5f && limeLastTouchScreenY[0] >= FE_Y(y0 - 2.0f)
+                && limeLastTouchScreenY[0] <= FE_Y(y1)) {
+                limeLastTouchScreenX[0] = -1.0f;
+                port_open_patreon_post(pu);
+            }
+            y = PortAboutWrap(pt, px, y, 0.9f, over ? hot : link, pw, 2);
+            y += 4.0f;
+        }
     }
 #undef ROW
 }

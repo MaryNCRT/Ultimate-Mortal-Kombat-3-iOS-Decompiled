@@ -1127,9 +1127,66 @@ ipcMain.handle('art:open', () => {
     shell.openPath(p);
     return true;
 });
-/* PLAY's Patreon box: the patrons list (SPONSORS.md) and the page itself,
+/* PLAY's Patreon box: the patrons and posts (lib/patrons.js) and the page itself,
  * the one fixed address and nothing else */
-ipcMain.handle('patrons:list', () => patrons.list());
+ipcMain.handle('patrons:list', () => patrons.list(g_root));
+/* a post of that list, in the launcher's own small browser: a window of its
+ * own (no preload, sandboxed, its own session) that stays on patreon.com --
+ * a link anywhere else goes to the system's browser. Only a patreon.com
+ * address opens it (patrons.postUrl). */
+let g_postWin = null;
+const onPatreon = u => { try { const h = new URL(u).hostname; return new URL(u).protocol === 'https:' && /(^|\.)patreon\.com$/.test(h); } catch { return false; } };
+const elsewhere = u => { if (/^https?:\/\//i.test(u)) shell.openExternal(u); };
+function openPost(u) {
+    if (g_postWin && !g_postWin.isDestroyed()) {
+        g_postWin.loadURL(u);
+        g_postWin.show();
+        g_postWin.focus();
+        return;
+    }
+    const b = g_win ? g_win.getBounds() : { width: 1280, height: 800 };
+    g_postWin = new BrowserWindow({
+        width: Math.min(1100, Math.round(b.width * 0.85)), height: Math.min(860, Math.round(b.height * 0.9)),
+        minWidth: 480, minHeight: 360, parent: g_win || undefined, title: 'Patreon -- MaryNCRT Projects',
+        backgroundColor: '#050505', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.ico'),
+        webPreferences: { partition: 'persist:patreon', contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    g_postWin.setMenu(null);
+    const wc = g_postWin.webContents;
+    wc.setWindowOpenHandler(({ url }) => {
+        if (onPatreon(url)) wc.loadURL(url); else elsewhere(url);
+        return { action: 'deny' };
+    });
+    wc.on('will-navigate', (e, url) => { if (!onPatreon(url)) { e.preventDefault(); elsewhere(url); } });
+    wc.on('will-redirect', (e, url) => { if (!onPatreon(url)) { e.preventDefault(); elsewhere(url); } });
+    g_postWin.on('closed', () => { g_postWin = null; });
+    g_postWin.loadURL(u);
+}
+ipcMain.handle('patrons:post', (_ev, url) => {
+    const u = patrons.postUrl(url);
+    if (u) openPost(u);
+    return !!u;
+});
+/* a post's picture for PLAY's cards, as a data: address (the page allows no
+ * other sites' pictures); https only, a picture, 4 MB at most, kept */
+const g_postImg = new Map();
+ipcMain.handle('patrons:image', async (_ev, url) => {
+    let u;
+    try { u = new URL(String(url)); } catch { return ''; }
+    if (u.protocol !== 'https:') return '';
+    if (g_postImg.has(u.href)) return g_postImg.get(u.href);
+    try {
+        const r = await fetch(u.href, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'UMK3-Launcher' } });
+        const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+        if (!r.ok || !/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return '';
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 4 * 1024 * 1024) return '';
+        const data = 'data:' + type + ';base64,' + buf.toString('base64');
+        if (g_postImg.size > 20) g_postImg.clear();
+        g_postImg.set(u.href, data);
+        return data;
+    } catch { return ''; }
+});
 ipcMain.handle('patrons:open', () => { shell.openExternal(patrons.PATREON_URL); return true; });
 /* SteamGridDB's own pages, nothing else */
 ipcMain.handle('art:site', (_ev, which) => {
