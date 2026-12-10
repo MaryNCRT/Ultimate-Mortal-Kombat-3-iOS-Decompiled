@@ -9254,6 +9254,18 @@ static long PortKombosRead(long character, int six)
     return PortKomboCount;
 }
 
+/* Port, not in the binary: Noob Saibot (23) has no row of his own in
+ * MovesListTab -- the binary's table stops at Human Smoke -- and his special
+ * moves are the port's (logic/port_noob.c), typed as in the arcade. Their
+ * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 7 LP, 14 P. */
+static const struct {
+    const char *es, *en;
+    int six[6], five[6];
+} PortNoobSpecials[] = {
+    { "INHABILITADOR", "DISABLER", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
+    { "TELETRANSPORTE", "TELEPORT", { 3, 2, -1 }, { 3, 2, -1 } },
+};
+
 static void PortMvAllPage(long character, int p2)
 {
     const MOVESLISTENTRY *e = &MovesListTab[character];
@@ -9290,6 +9302,28 @@ static void PortMvAllPage(long character, int p2)
                             cap, vs);
         }
         base += e->section[s].rows;
+    }
+    if (character == 0x17) {            /* port: Noob Saibot, see above */
+        int six = (p2 ? Player2NumButtons : Player1NumButtons) != 5;
+        long n = (long)(sizeof PortNoobSpecials / sizeof PortNoobSpecials[0]);
+
+        vs = PortMvSpacing(n, 0);
+        y = 52.0f * FE_HeightScale;
+        for (r = 0; r < n; r++) {
+            char ucs[96];               /* the game's text is UCS-2 */
+            asciiToUnicode(PortMvTx(PortNoobSpecials[r].es,
+                                    PortNoobSpecials[r].en), ucs, sizeof ucs);
+            usprintf(name, UC("%s"), ucs);
+            y = PortMvEntry(w * 0.5f, y, limeUC(name),
+                            six ? PortNoobSpecials[r].six
+                                : PortNoobSpecials[r].five, 0, vs);
+        }
+        {                               /* no finishers yet: a dash */
+            char dash[8];
+            asciiToUnicode("-", dash, sizeof dash);
+            limeDrawFONT(&GameFont, dash, w * 1.5f, 60.0f * FE_HeightScale, 1,
+                         0.6f * FE_WidthScale, fontcol);
+        }
     }
     vs = PortMvSpacing(e->rows3, 0);
     y = 52.0f * FE_HeightScale;
@@ -9672,6 +9706,21 @@ static void train_moves_panel(float px, float py, float pw, float ph)
             nm[n] = GameTextNoHeader(e->section[si].nameId + r);
             cp[n] = GameTextNoHeader(e->section[si].captionId + r);
             seq[n] = (const int *)((const char *)table + (base + r) * 0x40);
+        }
+        if (sec == 1 && ch == 0x17) {   /* port: Noob Saibot's own specials */
+            const int es = Language[0] == 'E' && Language[1] == 'S';
+            for (r = 0; r < (long)(sizeof PortNoobSpecials
+                                   / sizeof PortNoobSpecials[0]) && n < 24;
+                 r++, n++) {
+                static char ucs[8][96];  /* the game's text is UCS-2 */
+                asciiToUnicode(es ? PortNoobSpecials[r].es
+                                  : PortNoobSpecials[r].en, ucs[r & 7],
+                               sizeof ucs[0]);
+                nm[n] = ucs[r & 7];
+                cp[n] = NULL;
+                seq[n] = six ? PortNoobSpecials[r].six
+                             : PortNoobSpecials[r].five;
+            }
         }
     } else if (e->rows3) {
         base = e->section[0].rows + e->section[1].rows;
@@ -13795,6 +13844,12 @@ void RenderLevelPlayers(void)
             case 4:  w[0x538 / 4] = 1; break;
             default: break;
             }
+            {   /* Port, not in the binary: the Disabler's white (Particles.c) */
+                int port_noob_fx_white(int slot);
+
+                if (slot <= 1 && port_noob_fx_white((int)slot))
+                    w[0x53c / 4] = 1;
+            }
 
             glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -13840,6 +13895,27 @@ void RenderLevelPlayers(void)
                  * after set_inviso -- an invisible fighter re-fires its
                  * frame's events every draw -- and the body was sucked in
                  * again every eleven frames until the round ended. */
+                /* Port, not in the binary: Noob Saibot's Disabler
+                 * (logic/port_noob.c). Its projectile is Ermac's, whose
+                 * frames on Noob's rig are his own body: not drawn -- the
+                 * MUGEN character's cloud is, at its place (Particles.c).
+                 * And where each fighter is, for the curse it leaves. */
+                {
+                    void port_noob_fx_cloud(const float pos[3], int mirror,
+                                            float unit, int side);
+                    void port_noob_fx_fighter(int slot, const float pos[3]);
+
+                    if (slot > 1 && chr == 0x17) {
+                        port_noob_fx_cloud(&pf[0x5c8 / 4],
+                                           (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
+                                           RLP_DEF(chr)->scale * PlayerSize,
+                                           (int)side);
+                        w[0x14 / 4] = -1;
+                    } else if (slot <= 1) {
+                        port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                    }
+                }
+
                 if (slot <= 1) {
                     static long port_pose[2] = { -1, -1 }, port_chr[2];
 
@@ -13873,6 +13949,9 @@ void RenderLevelPlayers(void)
                         else
                             LIME_printf(5, "p%d: %s (!NOTFOUND!)char=%s",
                                         slot, name, RLP_DEFNAME(chr));
+                        if (getenv("UMK3_LOG_NOOB"))    /* port: debug */
+                            printf("NOTFOUND slot %d: %s (%d)\n", (int)slot,
+                                   name, (int)frame);
                     } else if (slot > 1) {
                         LIME_printf(5, "   --projectile@%d: %s (fr%d)"
                                        "owned by p%d,chartype=%s\n",

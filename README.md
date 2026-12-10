@@ -98,6 +98,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **Outfits and colours:** colours 3 to 6 for 23 fighters, and mods that add outfits beside the original, picked on the select screen.
 - **Dynamic stage music:** FINISH HIM jumps the tune to a critical stretch, the winner gets an ending, and an uppercut to another stage switches to its tune.
 - **Debug menu** (`F2`): any fighter including the bosses, stage, round, hitboxes, save states.
+- **Noob Saibot** (**in progress**, port code): his DISABLER (down, forward, LP) after the MUGEN character and the HD sprites -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob). It is listed on his moves page and in the training window.
 
 **Online** ([ONLINE.md](docs/ONLINE.md))
 - LAN (and virtual LANs such as Radmin VPN) and the internet through Epic Online Services: no Epic account and no ports to open.
@@ -157,6 +158,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - PHOTO MODE's saved presets, HEIGHT and the fighters' depth order are new in 0.7.0 and not yet played by the tester.
 - On Linux the stage's music is still decoded on the game's thread (Windows decodes it on a thread of its own).
 - MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
+- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. His other moves and finishers are still to come.
 
 ## Roadmap
 

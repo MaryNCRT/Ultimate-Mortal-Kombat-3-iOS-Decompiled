@@ -138,6 +138,134 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: Disabler polish, idle, hands, shoulders (port code, draft)
+
+All port code, not in the binary, built and seen in game (shots only, no
+differential test applies):
+
+- **Throw poses from the HD sprites.** 338..340 are fitted to the HD
+  character's 100-4700/4701/4702 (Mortal Kombat Trilogy HD, used only as a
+  visual reference, nothing copied in). The kneel is fitted from the lunge with
+  a stiff spine, so the back no longer bulges like a shell. The tabard is given
+  the idle's world rotation, so it hangs instead of swinging out with the hip.
+  The guard keeps his own fists. The lunge and the kneel have open hands: the
+  fingers come from his own frame 34, the wrists are bent back up to 70
+  degrees, and the back forearm is turned so that palm faces out (it was palm
+  down).
+- **Rise.** The rise uses `t_backwards_ani2`. The throw is an ani2 animation,
+  and `t_backwards_ani` was playing a kick. The animation's tail frames ICEBS1
+  and OBLOPUNCH1, which Noob does not have, map to the kneel. The move is 56
+  ticks long, as in MUGEN.
+- **Damage.** MUGEN's 10/1000 becomes 2 of 166 unblocked and 0 blocked. It used
+  to keep Ermac's damage.
+- **Idle.** The nine idle frames as the game builds them are low-passed (mean
+  plus first harmonic), and both feet are planted. This removes the tremor:
+  the front ankle used to travel 3.9 units. The old seam blend is gone. Both
+  collarbones are set to the median of his own frames, which stops the
+  shoulder pads lifting a corner.
+- **Curse rules.** These were seen working in the log: after a second cloud,
+  Noob's strikes miss.
+
+Later the same day, after the user's review against the HD sprites:
+
+- **Profile.** All three throw poses are turned to profile, as the HD draws
+  them. Every arm and leg segment follows the HD's angle. The spine is leaned
+  to the HD's pelvis-to-neck angle.
+- **The kneel.** The front foot is on the floor, the back knee is down and the
+  back foot rests on its toes. The thighs, shins and hip height give way only
+  as much as the model's proportions require.
+- **Palms.** These follow the HD. The raised hand faces forward with the
+  fingers up. The low hand faces down with the fingers forward; this is the
+  "315" forearm turn the user picked from offline renders. Each hand's turn
+  about its own length is carried by the forearm, not the wrist.
+- **Skin.** The collarbones and the upper-arm twist were relaxed to cut the
+  shoulder and back stretch from 34 to about 22 units. Torso vertices no longer
+  carry the small arm weights under 0.3: 14 vertices, dropped when Noob's skin
+  loads.
+- **Move lists.** The training window's specials list now shows INHABILITADOR
+  and TELETRANSPORTE. It reads the binary's table, which has no row for Noob,
+  so before this it showed nothing. The ASCII names were garbled, and so was
+  the finishers dash on the moves page that stood in for "no finishers"; all
+  of them now go through asciiToUnicode.
+
+A tooling note: offline renders of the skinned mesh
+(scratchpad/tools/render_pose.py) made it possible to pick the hand pose with
+the user before building.
+
+### 2026-12-10 -- Noob Saibot: first specials, kombos and moves page (port code, draft)
+
+Noob Saibot (character 0x17) has no special moves in the binary: every
+per-button input table has 0 at index 23, DoASpecial stops at 0x16, and his
+frame list is Scorpion's clips (docs/research/NOOB-ARCADE-POSES.md). The
+user chose to build him from the binary's own routines, with the arcade and
+a MUGEN Noob (used with its author's permission) as references for behaviour
+and poses only. Port code, marked "not in the binary":
+
+- `logic/port_noob.c` (installed from `fight_runtime_init`): D,F,LP throws
+  Ermac's projectile (`t_do_ermac_zap`, through a `secret_move_search` entry
+  on `ochar_lp_close[23]`); D,U is Scorpion's teleport (`stick_look_lr2` with
+  `scom_lao_teleport`, `t_do_scorp_tele`); his kombo trees are Scorpion's
+  (`ct_scorp_elbow2`, `ct_scorp_knee2`) in place of the Kano trees the table
+  held.
+- `Players.c` `port_noob_frames`: frames his routines ask for and his list
+  lacks (Ermac's SKPRO wind-up, Sub-Zero's SZICEPRO push) get his SCSPEAR
+  frames, written into his frame list -- what the draw reads -- and the
+  remap. Without it he was invisible for the whole throw.
+  `UMK3_LOG_NOOB=1` prints each substitution and any frame still missing
+  (GameCode.c).
+- `GameCode.c` moves page: FIREBALL (D,F,LP) and TELEPORT (D,U) listed for
+  him.
+
+Checked in a scripted fight (`--fight 23 0 0`, Test folder): the fireball is
+thrown with him visible and damages Kano, the teleport goes off, no frame is
+reported missing. **Not checked:** the kombo (HP,HP,LP,HK) landing, the moves
+page on screen. A first version that rebuilt the throw from the spear's
+routine crashed (null `slave` in `adjust_xy_a5`) and was dropped.
+
+Idle: his SCSTANCE (Scorpion's, fist raised) takes Reptile's RPSTANCE
+rotations when his animation loads (`port_noob_stance`, Players.c) -- the
+arcade ninja's low guard, as the MUGEN reference shows it. Same 48-bone
+hierarchy; read from the player's own REPTILE_STANDARD.skinanim, in memory
+only. Seen in game: hands low in front, the raised fist gone.
+Then the arms fitted to the arcade sprites: joint points marked on the nine
+MUGEN idle frames (the back arm corrected by the user: its forearm crosses
+the body), each arm fitted from its own shoulder in the game's view with the
+depth of Reptile's guard kept, the result a table in Players.c
+(`noob_idle_q`). Fitting the whole body first, or at the sprite's 3/4 angle,
+deformed him (twisted torso, arms behind) and was dropped. Seen in game: the
+back forearm across the chest, the front fist down by the hip.
+The MK4 Noob model the user supplied (OBJ, kept outside the repo) was tried
+next, fitted to Noob's skeleton in 3D: in game his crossing arm went through
+the torso (12 units deep, against Reptile's 1.5), so at the user's word the
+sprite-fitted arms came back. Kept from that try: his own finger rotations
+survive the copy from Reptile, so both fists are closed (seen in game).
+Then, at the user's word, the fingers come from Kano's guard (KNSTANCE, his
+own KANO_STANDARD.skinanim at load; Kano's skeleton is Noob's plus three
+bones at the end of the walk, so the finger slots match), and the arm that
+crosses the chest was turned by one shared rotation (under 0.35 rad) until
+none of its vertices sat inside the torso's hull -- it had gone 3.3 units in.
+Seen in game: both fists shut, the forearm in front of the chest -- but the
+hands looked deformed. Close renders showed every finger set (his, Kano's)
+makes a fist on its own; what bent them was Reptile's wrist rotation. Now
+his whole hands are kept from his own SCSTANCE (wrist bones 12 and 26 and
+the fingers), Kano's fingers dropped. Seen in game: straight wrists,
+compact closed fists.
+Then the whole body toward an HD render of the same pose the user supplied
+(kept outside the repo): joints marked on it, Noob's spine, neck, arms and
+legs turned so each bone points the same way in the game's view (directions,
+not positions -- the HD model's legs are longer), feet kept on the floor,
+root lowered 3.8 into the wider crouch; one correction on all nine frames.
+Fit error 0-2 degrees on arms and legs. Seen in game beside the reference:
+the wide bent-knee stance, crossing forearm, front fist low and forward.
+The user then saw the front foot off the floor: the breathing in the nine
+frames lifted that ankle up to 4.6 and tipped the toe 3.6 above the heel.
+Per frame, the front hip and knee now bring the ankle back to its height and
+the foot keeps its old world rotation. Seen in game: sole flat on the floor.
+
+Not done: the Disabler's effect (blocking specials ~210 ticks), the
+Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
+two-handed push pose made by hand (no such frame of his exists).
+
 ### 2026-12-10 -- 0.7.10 beta: the patrons shown, THANKS in the credits, running checked
 
 - Patrons missing in Mary's launcher: the server's `/v1/patreon` answered
@@ -5376,3 +5504,59 @@ Both were reported by the tester and both are confirmed fixed in her build.
    - Passes with 0 errors.
 3. **Launcher Unit Tests (`node --test test/*.js` in `launcher/app/`)**
    - 15 unit tests passing covering configuration, ZIP reader, Mach-O parser, globals transformation, and launcher state.
+
+## 2026-12-10 -- Noob Saibot: Disabler, first part (port code, draft)
+
+D,F,LP is now the Disabler: Ermac's zap routines copied (port_noob.c) with
+the MUGEN character's cloud drawn in place of the projectile's body, its
+sounds, and the curse aura on the victim for 210 ticks, Ermac's fire gone.
+Seen in game. Not done: the throw animation (frames 338..340 are written but
+Ermac's wind-up plays other frames -- find which), the timings against
+action 1200, the white pulse, the stagger reaction, the cloud's start in
+front of him (it starts behind). Data and mapping:
+docs/research/NOOB-MUGEN-DISABLER.md. The user also reports a "strange
+tremor" in his animations: the idle steps on the same schedule as Reptile's
+and Scorpion's, so where it shows is still to be asked.
+
+Full review of the MUGEN character (every special, the curse rules, the
+stagger, the finishers) against the public move lists:
+docs/research/NOOB-MUGEN-CHAR.md. Key finding: the Disabler's curse makes
+Noob unhittable by the victim and his attacks unblockable until the round
+ends; the 210 ticks are only the aura.
+
+### 2026-12-10 -- Disabler throw animation, cloud start, idle seam
+
+- The Disabler's throw (Ermac's SZICEPRO1..3 on Noob) now plays the MUGEN
+  poses written to frames 338..340, at 3 ticks a frame with the kneel held 39
+  ticks more (MUGEN: 3, 3, 42). Those frames were invisible at first: a frame
+  is only built when its header's first word reads above 0.5, and frames the
+  list never names do not; they take frame 216's. Seen in game.
+- The cloud starts 63 MUGEN px in front of Noob, toward the opponent. Seen.
+- Idle "tremor" the user reported: the loop's first pose (216) was out of
+  step -- 216->217 moved the most-moved joint 12.6 units, every other step
+  under 7.8. Frame 216 is now the half-way pose between 224 and 217 at load
+  (seam steps 6.4 and 6.8, measured on the offline copy). Not yet confirmed by
+  the user in game.
+- Still to do: the victim's reaction is Ermac's knockdown (the collision system
+  picks it, not the zap routine); MUGEN's is the 28-tick stagger 21238, the
+  white pulse, and the curse rules (Noob unhittable by the victim, his attacks
+  unblockable). The 4+4-tick rise back to stand is not played.
+
+### 2026-12-10 -- Disabler: the victim stays standing and turns white; the kneel from the arcade
+
+- The victim's reaction is picked by the strike entry the zap names (strike
+  0x19 of the ninjas' shared row; byte 1 of its fifth word indexes
+  `_reaction_table`, 0x77 = `_t_r_ermac_zap`, the knockdown). Noob gets his own
+  copy with reaction 2 (`_t_r_hi_punch`): pushed back on his feet, as MUGEN's
+  stagger. Hook in `get_char_stk` (other.c) -> `port_noob_strike`
+  (port_noob.c); the shared row is untouched. Seen in game. The hi-punch
+  reaction spits blood, which MUGEN's does not.
+- The victim pulses white for 210 ticks (the game's white tint, two ticks in
+  three, period 12) -- MUGEN's palfx. Seen.
+- The kneel (frame 340) refitted to the user's arcade capture: front hand
+  raised high, the back one low and forward. Seen.
+- The Disabler is on Noob's moves page as INHABILITADOR / DISABLER (D,F,LP).
+- Idle loop: confirmed fixed by the user.
+- Still to do: the curse rules (Noob unhittable by the victim, his attacks
+  unblockable while it lasts), the second cloud flying back, the rise from
+  the kneel.

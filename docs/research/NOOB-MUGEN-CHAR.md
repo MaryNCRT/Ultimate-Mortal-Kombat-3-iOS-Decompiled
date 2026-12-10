@@ -1,0 +1,155 @@
+# Noob Saibot: the MUGEN character, reviewed in full, and the move lists on the web
+
+What the MUGEN Noob Saibot character (`mugen/chars/noob_saibot`, used with its
+author's permission) does, read from its files, and what the public move lists
+say. It is a behaviour and visual reference only: none of its files go in this
+repository. The game's own behaviour still comes from the iOS binary
+(AGENTS.md). The Disabler's port mapping is in
+[NOOB-MUGEN-DISABLER.md](NOOB-MUGEN-DISABLER.md).
+
+## The files
+
+| File | What it holds |
+|---|---|
+| `noob_saibot.DEF` | credits: base Cyrax by the MKP Team, UMK3 arcade sprites ripped by Fly, UMK3 sounds by Le@N, smoke effects by PhoboSS, extra frames by Leandro, compiled by borg117. localcoord 400x254. 12 palettes |
+| `1.CMD` | inputs and the state each one starts |
+| `1.cns` | basics; `Sp.st` the specials; `Kombos.st` the chains; `Finishers.st`, `brutality.st` the finishers |
+| `1.air` | animations (action -> sprite group,index / ticks) |
+| `1.sff`, `1.SND` | sprites, sounds (group 20 = his own, 5 = shared hits, 3 = falls) |
+| `../../data/MKP/COMMON1.CNS` | the shared states his moves send the opponent to (21238 stagger, 1991 curse) |
+
+Buttons in this character: **a = LP, b = LK, x = HP, y = HK, c = Run, z = Block**
+(`down_x` is the uppercut, state 430).
+
+## Inputs: the character against the web
+
+| Move | MUGEN (`1.CMD`) | StrategyWiki MKT | MK Warehouse UMK3/MKT | State |
+|---|---|---|---|---|
+| Disabler | D,F,LP | D,F,LP | D,F,LP ("Fireball") | 1000 |
+| Shadow Throw | F,F,HP | F,F,HP | F,F,HP ("Shadow Toss") | 1610 |
+| Teleport Slam | D,U | D,U | D,U | 1630 |
+| Chain combos | generic MKP chains (HP starter 2003, kick starter 2101) | LK,LK,LK,LK; HP,HP,LP,HK | those two and HP,HP,D+LP,LK | 2003, 2101, 2009, 2107 |
+| Fatality "Teleport Slams" | D,D,U,Run or D x5 | D,D,U,Run | hold Block, D,U,Run (close) | 3000 |
+| Fatality "Shadow Spin" (storm cloud) | B,B,F,F,HK or B x4 | B,B,F,F,HK (sweep) | B,B,F,F,HK (sweep) | 3100 |
+| Fatality "clone kills" | B,F,B,D,LK or F x4 | — | — | 3200 (the character's own) |
+| Animality (anteater) | B,F,B,F,HK or D,D,D,U,HK or F,F,B,B | B,F,B,F,HK | B,F,B,F,HK (close) | 3800, needs Mercy |
+| Babality | F,F,F,LP | F,F,F,LP | F,F,F,LP | 3600 |
+| Friendship (bowling) | F,F,B,HP or Run x4 | F,F,B,HP (full screen) | F,F,B,HP | 3700 |
+| Stage | F,D,F,Block (or D+HP) | F,D,F,Block | F,D,F,Block | 4000 |
+| Brutality | — | HP,LK,LP,BL,LK,HK,HP,LP,BL,LK,HK | same | 2200 |
+| Mercy | D,D,D, release Run | — | — | 3997 |
+
+The web lists agree with each other and with the character on every special.
+MK Warehouse notes that in the UMK3 arcade Noob was only reachable with
+cheats, and that his finishers are from MK Trilogy; the Fandom wiki says the
+Disabler "disables the opponent's special moves and blocks" (MKT).
+
+## Disabler (D,F,LP) — Sp.st 1000..1608
+
+**Noob, state 1000.** Anim 1200: 1004-0 3t, 1004-1 3t, 1004-2 42t, 1004-1 4t,
+1004-0 4t = **56 ticks**, then back to stand with control. Usable standing or
+crouching, also cancelling out of 200/201, 220/221 (punches), 229, 111, 157.
+Not while his own curse marker is up.
+
+**The cloud, helper 1601**, made at animelem 3 (tick 6, the start of the
+42-tick kneel) at **63 forward, 77 up** from Noob:
+- anim 1250 (additive) and explod 1251 (subtractive) on top, 3,3,3 ticks then a
+  loop of 4,4,4;
+- velocity +10 px/tick from tick 2; launch sound 20,34 at tick 0;
+- hit: 10 damage, sound 20,33, unblockable-low priority ("Miss"), the
+  opponent turns white with a pulse (palfx add 255, sinadd 5500 period 12) for
+  210 ticks, and goes to state 1603;
+- blocked: state 1607, the end anims 1255/1256 at -30,-2 and gone after 3 ticks;
+- gone past 100 px off screen, or if Noob is hit in its first 9 ticks.
+
+**On hit, helper 1602:** the curse explods 1253 (A) + 1254 (S) at the victim,
+0,-77, loop of 5-tick frames for **210 ticks**; at 210 the end anims 1255 (A) +
+1256 (S), 3 frames x 5 ticks; gone at 211, or earlier if the curse ends.
+
+**The victim, 1603:** gets the marker explod **1991** (anim 888, invisible,
+endless), then **state 21238** (COMMON1.CNS): the stagger — anim 21238, sprites
+1238-0..4, 8, 5..7, ticks 3,4,3,3,3,3,3,3,3 = **28 ticks**, pushed back 3 px
+a tick, then stand with control. (In the air: 21240, anim 5030, falls.)
+
+**What the curse does (COMMON1.CNS 2395..2416).** While the victim carries
+1991, **Noob cannot be hit by them** (nothitby SCA) and **Noob's attacks are
+unguardable**. That is the Disabler. It ends at round end, when either one is
+dead (9010), on state 333, or when var(4)/var(19) are set (meaning not
+established). The 210-tick aura is only the visual.
+
+**Second Disabler while the opponent is cursed:** the cloud's second HitDef
+fires instead — no damage; the victim goes to 1604 (curse removed, state 12002)
+and the cloud turns round (1605: anim 1250 from elem 4, explod 1252) and flies
+back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
+**Noob is cursed himself** (1606 aura on him 200 ticks, 1608, stagger).
+
+## Shadow Throw (F,F,HP) — Sp.st 1610..1621
+
+- **Noob, 1610:** anim 1000: 1001-0,1,2 at 3t, 1001-3 60t, 1001-2 7t, 200-0 3t.
+  Sound 20,36 at tick 3. The clone is made at animelem 3 (tick 6). **Noob is
+  back in control at tick 21**, while the clone runs.
+- **Clone, 1611:** anim 1005 (run, 21-0..11 at 3t), 10 px/tick, no shadow,
+  drawn dark (palfx add -200). Unblockable while the opponent is cursed. Lives
+  180 ticks.
+- **Hit:** the clone goes to 1612 and throws (anim 25: 1-0..7, ticks
+  4,4,4,4,4,3,3,14 then back down 1-6..1-1 at 4t; sounds f5,141 and f5,155;
+  the victim bound at 52,0 then 0,0), then runs back (anim 100) and fades.
+- **The victim, 1620 -> 1621:** 8 ticks of the hit pose, then the throw anim 26
+  (5070-0,0,10,20,20,30,40), moved +157,-72, then thrown up (4,-9.5, gravity
+  0.5), takes half damage while up, lands 5050. Fall damage 90.
+- **Blocked:** explod 1006 (10009-26..30 at 4t) at 17,-80, shake 12 ticks,
+  sound 20,17, the victim pushed back, the clone vanishes.
+
+## Teleport Slam (D,U) — Sp.st 1630..1643
+
+- **1630:** anim 1700 (182-0..5 at 2t), up at -16 px/tick, accelerating 1 a
+  tick, sound 20,35; a shadow helper (1633) leaves trail explods 1703 every 3
+  ticks. At 240 px above the floor -> 1631.
+- **1631:** appears 80 px above the floor at the opponent's x, 60 px on the far
+  side of them (the near side if they are at the wall), turned to face them;
+  anim 1701 at tick 3; falls with gravity 0.9375. HitDef: 20 damage, sound
+  5,141, blocked 5,140 (Noob goes to 1102, bounced back). Below 30 px -> 1632,
+  falls to land (52).
+- **Caught, 1640 / 1641:** anim 1702; both rise, then drop (1642: -240 px,
+  sound f5,15, falling +4 a tick); **1643** on the floor: **160 damage**, the
+  opponent dropped, sound f5,21, screen shake ampl 6 for 16 ticks, Noob back
+  in control.
+
+## Finishers (Finishers.st, brutality.st)
+
+| State | What |
+|---|---|
+| 3000/3050..3057 | Teleport Slams: the slam repeated (anims 1700, 1701, 1702) |
+| 3100/3150..3155 | Storm cloud: the Disabler cloud (3120) descends (3116+), the curse anims 1253+ round the opponent, who shakes (5002) and dies |
+| 3200/3250..3257 | Clone kills: clone jumps out (41), stretches the opponent (5822/5831) with blackouts |
+| 3600 | Babality |
+| 3700/3707..3723 | Friendship: bowling (3740..3742) |
+| 3800/3850..3853 | Animality: ape (3851/3852) — the web lists an anteater for MKT |
+| 2200/2201/3300 | Brutality: hit counter then the finish (2400) |
+| 3997 | Mercy |
+
+## How the port uses this (status)
+
+| MUGEN data | Port | State |
+|---|---|---|
+| 1250/1251 cloud, 20,34 | Particles.c `port_noob_fx_cloud`, `noob_disabler.wav` | done, seen |
+| 20,33, 1253/1254, 1255/1256 | `noob_disabler_hit.wav`, `port_noob_fx_curse` | done, seen |
+| 1200 throw: 1004-0, 1004-1 3t each, the kneel 42t | SZICEPRO1..3 (Ermac's throw) point at frames 338..340; 3 ticks a frame, the kneel held 39 more (port_noob.c); the 4+4-tick rise back is not played | done, seen |
+| cloud at 63,-77 from Noob | drawn 63 px toward the opponent from Noob at launch, the offset kept for the flight | done, seen |
+| idle loop | the seam frame (216) blended between 224 and 217: its jump was 12.6 units against under 7.8 | done (measured) |
+| palfx white pulse 210 ticks | the game's white tint (_WhiteTexture) two ticks in three, period 12, for 210 ticks (Particles.c `port_noob_fx_white`) | done, seen |
+| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 2, `_t_r_hi_punch`, instead of 0x77 `_t_r_ermac_zap`: pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`). The hi-punch reaction spits blood; MUGEN's has none | done, seen |
+| 1991: Noob unhittable by the victim, his attacks unblockable | — | to do |
+| second cloud flies back and curses Noob | — | to do |
+| Shadow Throw, Teleport Slam, finishers | — | to do |
+
+## Sources
+
+- MUGEN character files listed above (read locally).
+- StrategyWiki, Mortal Kombat Trilogy/Moves, Noob Saibot section:
+  https://strategywiki.org/wiki/Mortal_Kombat_Trilogy/Moves
+- Mortal Kombat Warehouse, UMK3/MKT Noob Saibot:
+  https://www.mortalkombatwarehouse.com/mko_/umk3/noobsaibot/
+- Mortal Kombat Wiki (Fandom), Bi-Han / Noob Saibot:
+  https://mortalkombat.fandom.com/wiki/Noob_Saibot
+- Sega Retro's MKT page refused automated reading.

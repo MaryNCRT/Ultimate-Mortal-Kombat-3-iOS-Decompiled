@@ -92,6 +92,11 @@ void fight_runtime_init(void)
     H            = (char *)umk3_common_H;
     MKEventQueue = umk3_common_MKEventQueue;
     RoundParam   = (long *)umk3_common_RoundParam;
+
+    {   /* port: Noob Saibot's moves (logic/port_noob.c) */
+        extern void port_noob_install(void);
+        port_noob_install();
+    }
 }
 
 /* Port, not in the binary: the device's rand() is its C library's, and the

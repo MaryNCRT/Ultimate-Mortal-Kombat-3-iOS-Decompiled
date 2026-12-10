@@ -6,6 +6,9 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
+#include <math.h>
+#include <stdlib.h>
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 
 /* The pool is 0x6000 bytes of 0x30-byte records -- 512 of them -- and this
@@ -664,7 +667,240 @@ void MaintainParticles(void)
         }
     }
 
+    {
+        void port_noob_fx_draw(void);
+        port_noob_fx_draw();
+    }
+
     limeEnableDepthWrites();
     limeEnableDepthTest();
     limeDisableAlphaBlending();
+}
+
+
+/* =========================================================================
+ * Port, not in the binary: Noob Saibot's Disabler, drawn.
+ *
+ * The iOS game has no move of his; the move is port code (logic/port_noob.c)
+ * on the binary's own projectile, and what is seen of it is the MUGEN
+ * character's effect, used with its author's permission, as the user asked:
+ * his sprite group 10009 played as its .air plays it -- the cloud is action
+ * 1250 (additive) over 1251 (subtractive), the curse on the victim 1253 over
+ * 1254 for 210 ticks, its end 1255 over 1256. The sprites are not in this
+ * tree: the player's "aditional textures/noob_disabler" holds them (aN.png
+ * additive, sN.png subtractive, each on a 160-square canvas with the sprite's
+ * axis at the centre). Missing files draw nothing.
+ *
+ * MUGEN's subtract (dst - src) is drawn as black at the sprite's brightness,
+ * which darkens the same places by about the same amount.
+ * ========================================================================= */
+typedef struct TEXTURE TEXTURE;
+TEXTURE *lime_load_extra_texture(const char *file);
+void limeEnableAlphaBlending_Additive(void);
+
+/* world units a MUGEN pixel is, per unit of the fighter's model scale, and
+ * the victim's chest above his position (MUGEN's pos 0,-77) */
+#define PN_PX_SCALE  (float)(getenv("UMK3_PN_PX") ? atof(getenv("UMK3_PN_PX")) : 1.7)
+#define PN_CHEST     (float)(getenv("UMK3_PN_CHEST") ? atof(getenv("UMK3_PN_CHEST")) : 77.0)
+/* the cloud's height: MUGEN's helper flies at 77, a standing chest, but Noob
+ * throws it down on one knee (Players.c's 340), his low hand at 0.65 of his
+ * standing chest's height over the floor -- 50; the user saw it come out
+ * far too high */
+#define PN_CLOUD_Y   (float)(getenv("UMK3_PN_CLOUD_Y") ? atof(getenv("UMK3_PN_CLOUD_Y")) : 50.0)
+
+static float pn_cloud[3], pn_unit = 1.0f, pn_fighter[2][3];
+static long  pn_cloud_draw = -100, pn_draws;
+static int   pn_cloud_mirror, pn_victim = -1, pn_owner;
+static float pn_cloud_t, pn_curse_t = -1.0f;
+static float pn_cloud_off[2];           /* added to the projectile's x, y */
+
+/* GameCode.c's object loop, each draw: where the projectile is, and where
+ * the fighters are (the victim's chest is the curse's place) */
+void port_noob_fx_cloud(const float pos[3], int mirror, float unit, int side)
+{
+    pn_owner = side;
+    pn_cloud[0] = pos[0]; pn_cloud[1] = pos[1]; pn_cloud[2] = pos[2];
+    pn_cloud_mirror = mirror;
+    pn_unit = unit;
+    if (pn_draws - pn_cloud_draw > 2) {
+        /* a new cloud starts its action, and where MUGEN's helper does:
+         * 63 px in front of the thrower (Sp.st 1000, pos = 63,-77). The
+         * projectile starts somewhere else; the difference is kept for its
+         * whole flight. Forward is toward the other fighter. */
+        const float *me = pn_fighter[side & 1], *him = pn_fighter[(side & 1) ^ 1];
+        float dx = him[0] - me[0], dy = him[1] - me[1];
+        float l = sqrtf(dx * dx + dy * dy);
+        float fwd = 63.0f * PN_PX_SCALE * unit;
+
+        pn_cloud_t = 0.0f;
+        pn_cloud_off[0] = pn_cloud_off[1] = 0.0f;
+        if (l > 1e-3f) {
+            pn_cloud_off[0] = me[0] + dx / l * fwd - pos[0];
+            pn_cloud_off[1] = me[1] + dy / l * fwd - pos[1];
+        }
+    }
+    pn_cloud_draw = pn_draws;
+}
+
+/* MUGEN's hit (Sp.st 1601): palfx add 255,255,255 with a sinadd of period
+ * 12 for 210 ticks, colour 0 -- the victim drawn white, pulsing. Here the
+ * game's own white (GameCode.c's tint 2, _WhiteTexture at full bright) while
+ * the pulse is up: two ticks in three. */
+int port_noob_fx_white(int slot)
+{
+    if (slot != pn_victim || pn_curse_t < 0.0f || pn_curse_t >= 210.0f)
+        return 0;
+    return sinf(pn_curse_t * (2.0f * 3.14159265f / 12.0f)) > -0.5f;
+}
+
+void port_noob_fx_fighter(int slot, const float pos[3])
+{
+    if (slot == 0 || slot == 1) {
+        pn_fighter[slot][0] = pos[0];
+        pn_fighter[slot][1] = pos[1];
+        pn_fighter[slot][2] = pos[2];
+    }
+}
+
+/* port_noob.c, when the cloud strikes: the curse starts on the fighter
+ * facing the cloud's owner */
+/* Who carries the curse (MUGEN's explod 1991), -1 nobody. A second cloud
+ * into the cursed one sends it back to the thrower (Sp.st 1604/1605: the
+ * curse lifted, the cloud turned round, and it curses Noob himself) -- here
+ * at once, the aura and the white moving to him. The rules it brings are
+ * other.c's (strike_check_regs), ended by port_noob_curse_side. */
+static int pn_cursed = -1;
+
+void port_noob_fx_curse(void)
+{
+    pn_cursed  = (pn_cursed == (pn_owner ^ 1)) ? pn_owner : (pn_owner ^ 1);
+    pn_victim  = pn_cursed;
+    pn_curse_t = 0.0f;
+}
+
+int port_noob_fx_cursed(void)
+{
+    return pn_cursed;
+}
+
+void port_noob_fx_uncurse(void)
+{
+    pn_cursed = -1;
+}
+
+/* one action: its frames and the ticks each is held; loop from `loop` */
+typedef struct { const char *kind; int first, n, loop; const int *ticks; } PNACT;
+
+static TEXTURE *pn_tex(const char *kind, int n)
+{
+    static TEXTURE *cache[2][32];
+    static unsigned char tried[2][32];
+    int k = kind[0] == 's';
+    char f[64];
+
+    if (n < 0 || n >= 32)
+        return NULL;
+    if (!tried[k][n]) {
+        tried[k][n] = 1;
+        snprintf(f, sizeof f, "noob_disabler/%s%d.png", kind, n);
+        cache[k][n] = lime_load_extra_texture(f);
+    }
+    return cache[k][n];
+}
+
+static int pn_frame(const PNACT *a, float t)
+{
+    int i, total = 0, loopsum = 0;
+
+    for (i = 0; i < a->n; i++) {
+        if (t < (float)(total + a->ticks[i]))
+            return a->first + i;
+        total += a->ticks[i];
+    }
+    if (a->loop < 0)
+        return -1;                      /* played once and gone */
+    for (i = a->loop; i < a->n; i++)
+        loopsum += a->ticks[i];
+    t = (float)((long)(t - total) % loopsum);
+    for (i = a->loop; i < a->n; i++) {
+        if (t < (float)a->ticks[i])
+            return a->first + i;
+        t -= (float)a->ticks[i];
+    }
+    return a->first + a->n - 1;
+}
+
+static void pn_sprite(const char *kind, int n, const float *at, float px,
+                      int mirror)
+{
+    TEXTURE *tex = pn_tex(kind, n);
+    float size = 160.0f * px;           /* the canvas, in world units */
+
+    if (tex == NULL)
+        return;
+    if (kind[0] == 'a')
+        limeEnableAlphaBlending_Additive();
+    else
+        limeEnableAlphaBlending_Basic();
+    /* face_sprite puts the quad's bottom edge at the point: down half */
+    limeDrawFaceMeSprite(tex, FaceMeMatrix, at[0], at[1] - size * 0.5f, at[2],
+                         mirror ? 1.0f : 0.0f, 0.0f,
+                         mirror ? -1.0f : 1.0f, 1.0f,
+                         size, 1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+void port_noob_fx_draw(void)
+{
+    static const int t_cloud_a[] = { 3, 3, 3, 4, 4, 4 };
+    static const int t_cloud_s[] = { 3, 3, 3, 4, 4, 4 };
+    static const int t_curse[]   = { 5, 5, 5, 5 };
+    static const int t_end[]     = { 5, 5, 5 };
+    static const PNACT cloud_a = { "a", 0, 6, 3, t_cloud_a };
+    static const PNACT cloud_s = { "s", 13, 6, 3, t_cloud_s };
+    static const PNACT curse_a = { "a", 6, 4, 0, t_curse };
+    static const PNACT curse_s = { "s", 19, 4, 0, t_curse };
+    static const PNACT end_a   = { "a", 10, 3, -1, t_end };
+    static const PNACT end_s   = { "s", 23, 3, -1, t_end };
+    float step = 1.0f / limeFPSScaleFactor;   /* MUGEN ticks, at 60 */
+    float px = pn_unit * PN_PX_SCALE;
+    int f;
+
+    pn_draws++;
+    if (pn_draws - pn_cloud_draw <= 1) {
+        float at[3];
+
+        /* the projectile's place is on the floor; MUGEN's helper flies at
+         * the thrower's pos 63,-77 -- the same height as the curse */
+        at[0] = pn_cloud[0] + pn_cloud_off[0];
+        at[1] = pn_cloud[1] + pn_cloud_off[1];
+        at[2] = pn_cloud[2] + PN_CLOUD_Y * px;
+        if ((f = pn_frame(&cloud_s, pn_cloud_t)) >= 0)
+            pn_sprite("s", f, at, px, pn_cloud_mirror);
+        if ((f = pn_frame(&cloud_a, pn_cloud_t)) >= 0)
+            pn_sprite("a", f, at, px, pn_cloud_mirror);
+        if (!GamePaused)
+            pn_cloud_t += step;
+    }
+    if (pn_curse_t >= 0.0f && (pn_victim == 0 || pn_victim == 1)) {
+        float at[3];
+
+        at[0] = pn_fighter[pn_victim][0];
+        at[1] = pn_fighter[pn_victim][1];
+        at[2] = pn_fighter[pn_victim][2] + PN_CHEST * px;   /* z is up */
+        if (pn_curse_t < 210.0f) {
+            pn_sprite("s", pn_frame(&curse_s, pn_curse_t), at, px, 0);
+            pn_sprite("a", pn_frame(&curse_a, pn_curse_t), at, px, 0);
+        } else {
+            int fs = pn_frame(&end_s, pn_curse_t - 210.0f);
+            int fa = pn_frame(&end_a, pn_curse_t - 210.0f);
+
+            if (fs >= 0) pn_sprite("s", fs, at, px, 0);
+            if (fa >= 0) pn_sprite("a", fa, at, px, 0);
+            if (fs < 0 && fa < 0)
+                pn_curse_t = -1.0f;
+        }
+        if (pn_curse_t >= 0.0f && !GamePaused)
+            pn_curse_t += step;
+    }
+    limeEnableAlphaBlending_Basic();
 }
