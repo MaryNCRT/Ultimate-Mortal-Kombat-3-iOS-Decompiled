@@ -3065,6 +3065,11 @@ void get_char_stk(MK3OBJ *obj)
         return;
     }
     obj->field1c = row[obj->field1c];
+    {   /* Port, not in the binary: Noob Saibot's Disabler (port_noob.c) */
+        uint32_t port_noob_strike(uint32_t chr, uint32_t stk);
+
+        obj->field1c = port_noob_strike(chr, obj->field1c);
+    }
 }
 
 

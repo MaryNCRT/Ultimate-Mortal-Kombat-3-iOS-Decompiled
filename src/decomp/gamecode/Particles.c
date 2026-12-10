@@ -737,6 +737,17 @@ void port_noob_fx_cloud(const float pos[3], int mirror, float unit, int side)
     pn_cloud_draw = pn_draws;
 }
 
+/* MUGEN's hit (Sp.st 1601): palfx add 255,255,255 with a sinadd of period
+ * 12 for 210 ticks, colour 0 -- the victim drawn white, pulsing. Here the
+ * game's own white (GameCode.c's tint 2, _WhiteTexture at full bright) while
+ * the pulse is up: two ticks in three. */
+int port_noob_fx_white(int slot)
+{
+    if (slot != pn_victim || pn_curse_t < 0.0f || pn_curse_t >= 210.0f)
+        return 0;
+    return sinf(pn_curse_t * (2.0f * 3.14159265f / 12.0f)) > -0.5f;
+}
+
 void port_noob_fx_fighter(int slot, const float pos[3])
 {
     if (slot == 0 || slot == 1) {

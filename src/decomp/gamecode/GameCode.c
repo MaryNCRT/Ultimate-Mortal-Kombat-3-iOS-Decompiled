@@ -13823,6 +13823,12 @@ void RenderLevelPlayers(void)
             case 4:  w[0x538 / 4] = 1; break;
             default: break;
             }
+            {   /* Port, not in the binary: the Disabler's white (Particles.c) */
+                int port_noob_fx_white(int slot);
+
+                if (slot <= 1 && port_noob_fx_white((int)slot))
+                    w[0x53c / 4] = 1;
+            }
 
             glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 

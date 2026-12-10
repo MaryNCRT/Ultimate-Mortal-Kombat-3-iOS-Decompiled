@@ -31,6 +31,7 @@
  * character's entry.
  */
 
+#include <string.h>
 #include "mk3logic.h"
 
 extern uint32_t ochar_lp_close[];          /* 0x0016e78c, 24 entries */
@@ -205,6 +206,32 @@ static void noob_up(MK3OBJ *obj, MK3OBJ *other)
         obj->field38 = (uint32_t)(uintptr_t)t_do_scorp_tele;
         restricted_xfer(obj, other);
     }
+}
+
+/* The Disabler's strike. Strike 0x19 is the ninjas' shared one (strike_tables
+ * rows 18..23 are one row, 0x169f50, and its 0x19 is 0x169c94): box
+ * 0x6d,0x3a,0x22,0x09, then 0x7701 -- block reaction 1, reaction 0x77
+ * (_reaction_table: _t_r_ermac_zap, the knockdown) -- then the damage 0x1403
+ * and 1. MUGEN's Disabler does not knock down: the victim staggers back on
+ * his feet (COMMON1.CNS 21238, 28 ticks) and is cursed. Noob's copy keeps the
+ * box and the damage and takes reaction 2, _t_r_hi_punch: pushed back,
+ * standing. Only for Noob (get_char_stk, other.c); the row is untouched. */
+static uint32_t noob_disabler_stk[7];
+
+uint32_t port_noob_strike(uint32_t chr, uint32_t stk)
+{
+    const uint32_t *e;
+
+    if (chr != NOOB_SAIBOT || stk == 0)
+        return stk;
+    e = (const uint32_t *)(uintptr_t)stk;
+    /* the ninjas' zap strike, recognised by its box and its reaction */
+    if (e[0] != 0x6d || e[1] != 0x3a || e[2] != 0x22 || e[3] != 0x09
+        || (e[4] & 0xff00) != 0x7700)
+        return stk;
+    memcpy(noob_disabler_stk, e, sizeof noob_disabler_stk);
+    noob_disabler_stk[4] = (e[4] & ~0xff00u) | 0x0200u;
+    return (uint32_t)(uintptr_t)noob_disabler_stk;
 }
 
 void port_noob_install(void)

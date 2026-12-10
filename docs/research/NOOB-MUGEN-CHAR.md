@@ -137,8 +137,8 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | 1200 throw: 1004-0, 1004-1 3t each, the kneel 42t | SZICEPRO1..3 (Ermac's throw) point at frames 338..340; 3 ticks a frame, the kneel held 39 more (port_noob.c); the 4+4-tick rise back is not played | done, seen |
 | cloud at 63,-77 from Noob | drawn 63 px toward the opponent from Noob at launch, the offset kept for the flight | done, seen |
 | idle loop | the seam frame (216) blended between 224 and 217: its jump was 12.6 units against under 7.8 | done (measured) |
-| palfx white pulse 210 ticks | — | to do |
-| 21238 stagger, 28 ticks | the reaction is still Ermac's | to do |
+| palfx white pulse 210 ticks | the game's white tint (_WhiteTexture) two ticks in three, period 12, for 210 ticks (Particles.c `port_noob_fx_white`) | done, seen |
+| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 2, `_t_r_hi_punch`, instead of 0x77 `_t_r_ermac_zap`: pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`). The hi-punch reaction spits blood; MUGEN's has none | done, seen |
 | 1991: Noob unhittable by the victim, his attacks unblockable | — | to do |
 | second cloud flies back and curses Noob | — | to do |
 | Shadow Throw, Teleport Slam, finishers | — | to do |

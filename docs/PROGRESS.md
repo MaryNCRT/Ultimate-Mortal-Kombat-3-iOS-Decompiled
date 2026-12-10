@@ -5487,3 +5487,22 @@ ends; the 210 ticks are only the aura.
   picks it, not the zap routine); MUGEN's is the 28-tick stagger 21238, the
   white pulse, and the curse rules (Noob unhittable by the victim, his attacks
   unblockable). The 4+4-tick rise back to stand is not played.
+
+### 2026-12-10 -- Disabler: the victim stays standing and turns white; the kneel from the arcade
+
+- The victim's reaction is picked by the strike entry the zap names (strike
+  0x19 of the ninjas' shared row; byte 1 of its fifth word indexes
+  `_reaction_table`, 0x77 = `_t_r_ermac_zap`, the knockdown). Noob gets his own
+  copy with reaction 2 (`_t_r_hi_punch`): pushed back on his feet, as MUGEN's
+  stagger. Hook in `get_char_stk` (other.c) -> `port_noob_strike`
+  (port_noob.c); the shared row is untouched. Seen in game. The hi-punch
+  reaction spits blood, which MUGEN's does not.
+- The victim pulses white for 210 ticks (the game's white tint, two ticks in
+  three, period 12) -- MUGEN's palfx. Seen.
+- The kneel (frame 340) refitted to the user's arcade capture: front hand
+  raised high, the back one low and forward. Seen.
+- The Disabler is on Noob's moves page as INHABILITADOR / DISABLER (D,F,LP).
+- Idle loop: confirmed fixed by the user.
+- Still to do: the curse rules (Noob unhittable by the victim, his attacks
+  unblockable while it lasts), the second cloud flying back, the rise from
+  the kneel.
