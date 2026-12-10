@@ -196,6 +196,13 @@ makes a fist on its own; what bent them was Reptile's wrist rotation. Now
 his whole hands are kept from his own SCSTANCE (wrist bones 12 and 26 and
 the fingers), Kano's fingers dropped. Seen in game: straight wrists,
 compact closed fists.
+Then the whole body toward an HD render of the same pose the user supplied
+(kept outside the repo): joints marked on it, Noob's spine, neck, arms and
+legs turned so each bone points the same way in the game's view (directions,
+not positions -- the HD model's legs are longer), feet kept on the floor,
+root lowered 3.8 into the wider crouch; one correction on all nine frames.
+Fit error 0-2 degrees on arms and legs. Seen in game beside the reference:
+the wide bent-knee stance, crossing forearm, front fist low and forward.
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
