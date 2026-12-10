@@ -702,6 +702,11 @@ void limeEnableAlphaBlending_Additive(void);
  * the victim's chest above his position (MUGEN's pos 0,-77) */
 #define PN_PX_SCALE  (float)(getenv("UMK3_PN_PX") ? atof(getenv("UMK3_PN_PX")) : 1.7)
 #define PN_CHEST     (float)(getenv("UMK3_PN_CHEST") ? atof(getenv("UMK3_PN_CHEST")) : 77.0)
+/* the cloud's height: MUGEN's helper flies at 77, a standing chest, but Noob
+ * throws it down on one knee (Players.c's 340), his low hand at 0.65 of his
+ * standing chest's height over the floor -- 50; the user saw it come out
+ * far too high */
+#define PN_CLOUD_Y   (float)(getenv("UMK3_PN_CLOUD_Y") ? atof(getenv("UMK3_PN_CLOUD_Y")) : 50.0)
 
 static float pn_cloud[3], pn_unit = 1.0f, pn_fighter[2][3];
 static long  pn_cloud_draw = -100, pn_draws;
@@ -868,7 +873,7 @@ void port_noob_fx_draw(void)
          * the thrower's pos 63,-77 -- the same height as the curse */
         at[0] = pn_cloud[0] + pn_cloud_off[0];
         at[1] = pn_cloud[1] + pn_cloud_off[1];
-        at[2] = pn_cloud[2] + PN_CHEST * px;
+        at[2] = pn_cloud[2] + PN_CLOUD_Y * px;
         if ((f = pn_frame(&cloud_s, pn_cloud_t)) >= 0)
             pn_sprite("s", f, at, px, pn_cloud_mirror);
         if ((f = pn_frame(&cloud_a, pn_cloud_t)) >= 0)

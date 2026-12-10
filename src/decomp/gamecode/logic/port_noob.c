@@ -34,6 +34,8 @@
 #include <string.h>
 #include "mk3logic.h"
 
+#define NOOB_REACTION 0x18   /* the Disabler's reaction slot, see t_r_noob_disabler */
+
 extern uint32_t ochar_lp_close[];          /* 0x0016e78c, 24 entries */
 extern uint32_t ochar_up[];                /* 24 entries */
 extern uint32_t ochar_elbow_combos[];      /* 0x001663fc, 24 entries */
@@ -242,7 +244,8 @@ static void noob_up(MK3OBJ *obj, MK3OBJ *other)
  * (_reaction_table: _t_r_ermac_zap, the knockdown) -- then the damage 0x1403
  * and 1. MUGEN's Disabler does not knock down: the victim staggers back on
  * his feet (COMMON1.CNS 21238, 28 ticks) and is cursed. Noob's copy keeps the
- * box, takes MUGEN's damage and reaction 2, _t_r_hi_punch: pushed back,
+ * box, takes MUGEN's damage and reaction 0x18, _t_r_hi_punch's without the
+ * blood (t_r_noob_disabler below): pushed back,
  * standing. Only for Noob (get_char_stk, other.c); the row is untouched. */
 static uint32_t noob_disabler_stk[7];
 
@@ -258,7 +261,7 @@ uint32_t port_noob_strike(uint32_t chr, uint32_t stk)
         || (e[4] & 0xff00) != 0x7700)
         return stk;
     memcpy(noob_disabler_stk, e, sizeof noob_disabler_stk);
-    noob_disabler_stk[4] = (e[4] & ~0xff00u) | 0x0200u;
+    noob_disabler_stk[4] = (e[4] & ~0xff00u) | (NOOB_REACTION << 8);
     /* the damage, MUGEN's (Sp.st 1601, damage = 10,0): 10 of a life of 1000
      * through no block, none through one. Health here is 0xa6 (166), so 2
      * and 0 -- byte 1 full, byte 0 chip, as strike_check_regs reads them.
@@ -272,6 +275,60 @@ uint32_t port_noob_strike(uint32_t chr, uint32_t stk)
  * his block (unguardable). It lasts until the round ends -- someone's health
  * at 0, or the cursed one's health back up, the next round or fight. The
  * side cursed, or -1. Read by strike_check_regs (other.c). */
+/* Port, not in the binary: the Disabler's reaction. _t_r_hi_punch
+ * (mkreact.c, armv7 0x45784) state for state -- the victim pushed back on his
+ * feet, SCHIHIT at rate 3 -- without its create_blood_proc: MUGEN's cloud
+ * draws no blood, and the user asked for none. It takes slot 0x18 of
+ * _reaction_table, a _t_r_dummy no strike row names, through
+ * port_noob_reaction (other.c's react_xfer_him). */
+void rsnd_react_voice(MK3OBJ *obj);
+void rsnd_func(MK3OBJ *unused, uint32_t which);
+void dec_my_p_hit(MK3OBJ *obj);
+void inc_p_block(MK3OBJ *obj);
+long t_r_airpunch(MK3THREAD *thread);
+long t_cc_hi_punch(MK3THREAD *thread);
+long t_reaction_start(MK3THREAD *thread);
+long t_animate_a9(MK3THREAD *thread);
+
+
+static long t_r_noob_disabler(MK3THREAD *thread)
+{
+    MK3OBJ *obj = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0xe66) {
+        rsnd_react_voice(obj);
+        rsnd_func(obj, 7);
+        dec_my_p_hit(obj);
+        obj->field00->field18 = 0x509;
+        obj->field1c = 0x509;
+        obj->field40 = 0x3001c;
+        *mk3_frame(thread, thread->frame + 1) = 0xe72;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_animate_a9;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+    if (token == 0xe72)
+        return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
+    if (token != 0)
+        return -3;
+    inc_p_block(obj);
+    obj->field30 = (uint32_t)(uintptr_t)t_r_airpunch;
+    obj->field34 = 1;
+    obj->field38 = (uint32_t)(uintptr_t)t_cc_hi_punch;
+    *mk3_frame(thread, thread->frame + 1) = 0xe66;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_reaction_start;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+uint32_t port_noob_reaction(uint32_t idx, uint32_t fn)
+{
+    return idx == NOOB_REACTION ? (uint32_t)(uintptr_t)t_r_noob_disabler : fn;
+}
+
 int  port_noob_fx_cursed(void);
 void port_noob_fx_uncurse(void);
 

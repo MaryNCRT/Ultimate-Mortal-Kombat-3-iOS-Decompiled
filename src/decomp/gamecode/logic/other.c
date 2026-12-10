@@ -4534,7 +4534,11 @@ void react_xfer_him(MK3OBJ *obj)
 
     clear_queues(his->field08);
 
-    obj->field38 = reaction_table[((const uint8_t *)obj)[0x49]];
+    {   /* port: Noob's Disabler has a reaction of its own (port_noob.c) */
+        uint32_t port_noob_reaction(uint32_t idx, uint32_t fn);
+        uint8_t ri = ((const uint8_t *)obj)[0x49];
+        obj->field38 = port_noob_reaction(ri, reaction_table[ri]);
+    }
     xfer_otherguy(obj);
 
     obj->field00->field00->field00->field10 |= 4u;
