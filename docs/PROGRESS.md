@@ -185,6 +185,12 @@ next, fitted to Noob's skeleton in 3D: in game his crossing arm went through
 the torso (12 units deep, against Reptile's 1.5), so at the user's word the
 sprite-fitted arms came back. Kept from that try: his own finger rotations
 survive the copy from Reptile, so both fists are closed (seen in game).
+Then, at the user's word, the fingers come from Kano's guard (KNSTANCE, his
+own KANO_STANDARD.skinanim at load; Kano's skeleton is Noob's plus three
+bones at the end of the walk, so the finger slots match), and the arm that
+crosses the chest was turned by one shared rotation (under 0.35 rad) until
+none of its vertices sat inside the torso's hull -- it had gone 3.3 units in.
+Seen in game: both fists shut, the forearm in front of the chest.
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a

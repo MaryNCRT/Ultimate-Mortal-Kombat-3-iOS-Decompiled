@@ -2183,7 +2183,9 @@ static void port_noob_frames(const char *name, EPLAYER who, const short *list)
 /* Port, not in the binary: Noob Saibot's idle arms, fitted to the arcade
  * sprites (MUGEN reference, action 0, sprites 0-0..0-8 played 0,8,7,...,1;
  * the back arm as corrected by the user), each arm measured from its own
- * shoulder in the game's view, the depth kept from Reptile's guard. One row
+ * shoulder in the game's view, the depth kept from Reptile's guard; then the
+ * arm that crosses the chest turned (one rotation for all nine frames, under
+ * 0.35 rad) until no vertex of it sits inside the torso. One row
  * a frame of SCSTANCE1..9: the root, then the rotation (x, y, z, w) of each
  * bone in noob_idle_slot, by its slot in the frame. */
 static const unsigned char noob_idle_slot[6] = { 9, 10, 11, 23, 24, 25 };
@@ -2200,73 +2202,73 @@ static const float noob_idle_root[9][3] = {
 };
 static const float noob_idle_q[9][6][4] = {
     {
-        { 0.611624f, 0.039739f, 0.788229f, -0.055062f },
-        { -0.240522f, 0.352717f, 0.014982f, 0.904166f },
-        { 0.137858f, 0.088590f, -0.372110f, 0.913609f },
+        { 0.667830f, 0.163453f, 0.725159f, -0.037814f },
+        { -0.167574f, 0.281708f, -0.018852f, 0.944566f },
+        { 0.197123f, 0.233968f, -0.336266f, 0.890689f },
         { -0.568541f, -0.051012f, 0.819978f, 0.042365f },
         { 0.038990f, -0.228750f, -0.335278f, 0.913095f },
         { -0.100844f, -0.087348f, -0.728706f, 0.671706f },
     },
     {
-        { 0.608337f, 0.057069f, 0.786552f, -0.089472f },
-        { -0.229482f, 0.372145f, 0.011768f, 0.899282f },
-        { 0.226482f, 0.130649f, -0.340028f, 0.903337f },
+        { 0.660008f, 0.183276f, 0.725177f, -0.070123f },
+        { -0.157696f, 0.301328f, -0.024404f, 0.940073f },
+        { 0.279779f, 0.272974f, -0.290363f, 0.873440f },
         { -0.625586f, -0.039323f, 0.778345f, 0.035697f },
         { 0.013546f, -0.301958f, -0.450742f, 0.839922f },
         { -0.081174f, -0.087065f, -0.664363f, 0.737870f },
     },
     {
-        { 0.541401f, 0.059864f, 0.835830f, -0.068475f },
-        { -0.231522f, 0.291125f, 0.026967f, 0.927856f },
-        { 0.223100f, 0.123542f, -0.362318f, 0.896487f },
+        { 0.599868f, 0.182805f, 0.777948f, -0.039213f },
+        { -0.154339f, 0.220068f, -0.002792f, 0.963193f },
+        { 0.279982f, 0.264884f, -0.312970f, 0.868042f },
         { -0.658868f, -0.017583f, 0.751473f, 0.029520f },
         { -0.035577f, -0.348643f, -0.479297f, 0.804647f },
         { -0.044954f, -0.059908f, -0.633001f, 0.770519f },
     },
     {
-        { 0.520659f, 0.061818f, 0.850163f, -0.048117f },
-        { -0.203339f, 0.293384f, 0.051948f, 0.932674f },
-        { 0.208880f, 0.114261f, -0.390965f, 0.889078f },
+        { 0.582252f, 0.182403f, 0.792123f, -0.015920f },
+        { -0.124190f, 0.224766f, 0.019709f, 0.966265f },
+        { 0.270499f, 0.254660f, -0.343609f, 0.862503f },
         { -0.673396f, -0.002699f, 0.738598f, 0.031671f },
         { -0.073518f, -0.367114f, -0.472937f, 0.797592f },
         { -0.028905f, -0.041290f, -0.627600f, 0.776902f },
     },
     {
-        { 0.507114f, 0.057089f, 0.859059f, -0.039926f },
-        { -0.191242f, 0.294439f, 0.065904f, 0.934018f },
-        { 0.199870f, 0.107499f, -0.394014f, 0.890645f },
+        { 0.570767f, 0.176623f, 0.801866f, -0.006337f },
+        { -0.111084f, 0.227199f, 0.032587f, 0.966943f },
+        { 0.262037f, 0.248325f, -0.348062f, 0.865173f },
         { -0.683665f, 0.009418f, 0.728307f, 0.045624f },
         { -0.070352f, -0.372222f, -0.452146f, 0.807506f },
         { -0.033801f, -0.038919f, -0.634658f, 0.771072f },
     },
     {
-        { 0.590943f, 0.040917f, 0.804315f, -0.046794f },
-        { -0.191081f, 0.381796f, 0.077250f, 0.900973f },
-        { 0.214468f, 0.112838f, -0.373079f, 0.895591f },
+        { 0.649454f, 0.163532f, 0.742139f, -0.026403f },
+        { -0.114943f, 0.317328f, 0.037032f, 0.940595f },
+        { 0.273105f, 0.254258f, -0.324994f, 0.868991f },
         { -0.662909f, 0.011915f, 0.745471f, 0.068425f },
-        { -0.052360f, -0.382361f, -0.427257f, 0.817624f },
+        { -0.052360f, -0.382361f, -0.427257f, 0.817625f },
         { -0.061174f, -0.049122f, -0.638269f, 0.765805f },
     },
     {
-        { 0.632134f, -0.001033f, 0.772878f, -0.055369f },
-        { -0.251859f, 0.458413f, 0.129355f, 0.842432f },
-        { 0.150808f, 0.078544f, -0.395289f, 0.902682f },
+        { 0.690099f, 0.123560f, 0.711677f, -0.044856f },
+        { -0.178395f, 0.400761f, 0.087824f, 0.894345f },
+        { 0.213558f, 0.222164f, -0.357145f, 0.881750f },
         { 0.706274f, -0.014432f, -0.705411f, -0.058003f },
         { -0.031741f, -0.444507f, -0.378129f, 0.811433f },
         { -0.085127f, -0.048391f, -0.714730f, 0.692512f },
     },
     {
-        { 0.658319f, -0.018794f, 0.749318f, -0.069177f },
-        { -0.284402f, 0.492598f, 0.126313f, 0.812716f },
-        { 0.127241f, 0.065969f, -0.376913f, 0.915093f },
+        { 0.714149f, 0.107401f, 0.688706f, -0.064343f },
+        { -0.214284f, 0.435846f, 0.084837f, 0.870014f },
+        { 0.187211f, 0.211987f, -0.342709f, 0.895859f },
         { -0.652844f, -0.001264f, 0.754806f, 0.063721f },
         { -0.007965f, -0.387365f, -0.404039f, 0.828636f },
         { -0.117756f, -0.064460f, -0.711699f, 0.689538f },
     },
     {
-        { 0.661982f, -0.027011f, 0.745474f, -0.072931f },
-        { -0.318881f, 0.473579f, 0.091555f, 0.815877f },
-        { 0.117991f, 0.061571f, -0.344009f, 0.929486f },
+        { 0.717785f, 0.099592f, 0.685598f, -0.069435f },
+        { -0.250316f, 0.412941f, 0.054344f, 0.873996f },
+        { 0.172717f, 0.210065f, -0.311602f, 0.910465f },
         { -0.615585f, -0.030438f, 0.785758f, 0.052093f },
         { 0.027662f, -0.289123f, -0.382510f, 0.877114f },
         { -0.126214f, -0.077222f, -0.761113f, 0.631517f },
@@ -2280,22 +2282,27 @@ static const float noob_idle_q[9][6][4] = {
  * the same parents; only the lengths differ), so each bone's rotation carries
  * over. When Noob's animation is loaded, his nine SCSTANCE frames take
  * RPSTANCE's rotations, read from the player's own REPTILE_STANDARD.skinanim,
- * then the fitted arms above; his fingers (closed fists), root position and
- * frame tag stay his. Only his copy in memory changes:
+ * then the fitted arms above; the fingers are Kano's guard (shut fists),
+ * his own where Kano's are missing; root position and frame tag stay his. Only his copy in memory changes:
  * no file is written, and Reptile is untouched. */
 static void port_noob_stance(const char *name, char *frames, int32_t fsz,
                              const short *list)
 {
-    const int32_t *rb;
-    const short *rl;
-    long nid[16], rid[16];
-    int nn = 0, rn = 0, k;
+    const int32_t *rb, *kb;
+    const short *rl, *kl;
+    long nid[16], rid[16], kid[16];
+    int nn = 0, rn = 0, kn = 0, k;
     long i;
 
     if (strcmp(name, "NOOBSAIBOTFRAMES") != 0 || fsz <= 16)
         return;
     rb = (const int32_t *)limeLoadFile("REPTILE_STANDARD.skinanim");
     rl = (const short *)limeLoadFile("framelists/REPTILEFRAMES.bin");
+    /* Kano's guard, for the fingers: his fists are shut tight. His skeleton
+     * is Noob's with three bones more at the end of the walk, so the finger
+     * slots (13..22 and 27..36, by visit) are the same. */
+    kb = (const int32_t *)limeLoadFile("KANO_STANDARD.skinanim");
+    kl = (const short *)limeLoadFile("framelists/KANOFRAMES.bin");
     if (rb != NULL && rl != NULL && rb[2] == fsz) {
         const char *rframes = (const char *)(rb + 3);
 
@@ -2308,6 +2315,10 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
             if (strncmp(f, "RPSTANCE", 8) == 0 && f[8] >= '1' && f[8] <= '9'
                 && rl[i] != -1 && rn < 16)
                 rid[rn++] = rl[i];
+            if (kb != NULL && kl != NULL && kb[2] == 16 + 51 * 20
+                && strncmp(f, "KNSTANCE", 8) == 0 && f[8] >= '1'
+                && f[8] <= '9' && kl[i] != -1 && kl[i] < kb[1] && kn < 16)
+                kid[kn++] = kl[i];
         }
         for (k = 0; k < nn && rn > 0 && rb[1] > 0; k++) {
             long s = rid[k * rn / nn];
@@ -2322,6 +2333,13 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
             if (s < rb[1])
                 memcpy(fr + 16, rframes + (size_t)s * fsz + 16,
                        (size_t)fsz - 16);
+            if (kn > 0) {
+                const char *kf = (const char *)(kb + 3)
+                                 + (size_t)kid[k * kn / nn] * kb[2];
+
+                memcpy(fist[0], kf + 16 + 13 * 20, sizeof fist[0]);
+                memcpy(fist[1], kf + 16 + 27 * 20, sizeof fist[1]);
+            }
             memcpy(fr + 16 + 13 * 20, fist[0], sizeof fist[0]);
             memcpy(fr + 16 + 27 * 20, fist[1], sizeof fist[1]);
             /* then the arms fitted to the arcade sprites */
@@ -2333,10 +2351,12 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
             }
         }
         if (getenv("UMK3_LOG_NOOB"))
-            printf("noob stance: %d frames from RPSTANCE (%d)\n", nn, rn);
+            printf("noob stance: %d frames from RPSTANCE (%d), fists from Kano %d\n", nn, rn, kn);
     }
     if (rb) limeFree((void *)rb);
     if (rl) limeFree((void *)rl);
+    if (kb) limeFree((void *)kb);
+    if (kl) limeFree((void *)kl);
 }
 
 /* Port, not in the binary: the added skin (mods.c id, 0 the game's) the
