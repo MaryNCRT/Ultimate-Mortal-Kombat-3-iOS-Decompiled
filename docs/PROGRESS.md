@@ -5463,3 +5463,9 @@ front of him (it starts behind). Data and mapping:
 docs/research/NOOB-MUGEN-DISABLER.md. The user also reports a "strange
 tremor" in his animations: the idle steps on the same schedule as Reptile's
 and Scorpion's, so where it shows is still to be asked.
+
+Full review of the MUGEN character (every special, the curse rules, the
+stagger, the finishers) against the public move lists:
+docs/research/NOOB-MUGEN-CHAR.md. Key finding: the Disabler's curse makes
+Noob unhittable by the victim and his attacks unblockable until the round
+ends; the 210 ticks are only the aura.
