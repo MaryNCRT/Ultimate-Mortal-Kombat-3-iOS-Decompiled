@@ -168,6 +168,12 @@ reported missing. **Not checked:** the kombo (HP,HP,LP,HK) landing, the moves
 page on screen. A first version that rebuilt the throw from the spear's
 routine crashed (null `slave` in `adjust_xy_a5`) and was dropped.
 
+Idle: his SCSTANCE (Scorpion's, fist raised) takes Reptile's RPSTANCE
+rotations when his animation loads (`port_noob_stance`, Players.c) -- the
+arcade ninja's low guard, as the MUGEN reference shows it. Same 48-bone
+hierarchy; read from the player's own REPTILE_STANDARD.skinanim, in memory
+only. Seen in game: hands low in front, the raised fist gone.
+
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
 two-handed push pose made by hand (no such frame of his exists).

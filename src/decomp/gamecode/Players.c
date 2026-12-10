@@ -2180,6 +2180,55 @@ static void port_noob_frames(const char *name, EPLAYER who, const short *list)
     }
 }
 
+/* Port, not in the binary: Noob Saibot's idle. His SCSTANCE is Scorpion's --
+ * the lead fist up by the head -- where the arcade's ninja stands hunched
+ * with both hands low in front (the MUGEN reference, action 0). Reptile's
+ * RPSTANCE is that guard, and his skeleton is Noob's bone for bone (48 bones,
+ * the same parents; only the lengths differ), so each bone's rotation carries
+ * over. When Noob's animation is loaded, his nine SCSTANCE frames take
+ * RPSTANCE's rotations, read from the player's own REPTILE_STANDARD.skinanim;
+ * his root position and frame tag stay his. Only his copy in memory changes:
+ * no file is written, and Reptile is untouched. */
+static void port_noob_stance(const char *name, char *frames, int32_t fsz,
+                             const short *list)
+{
+    const int32_t *rb;
+    const short *rl;
+    long nid[16], rid[16];
+    int nn = 0, rn = 0, k;
+    long i;
+
+    if (strcmp(name, "NOOBSAIBOTFRAMES") != 0 || fsz <= 16)
+        return;
+    rb = (const int32_t *)limeLoadFile("REPTILE_STANDARD.skinanim");
+    rl = (const short *)limeLoadFile("framelists/REPTILEFRAMES.bin");
+    if (rb != NULL && rl != NULL && rb[2] == fsz) {
+        const char *rframes = (const char *)(rb + 3);
+
+        for (i = 0; i < 7244; i++) {
+            const char *f = port_frame_name(i);
+
+            if (strncmp(f, "SCSTANCE", 8) == 0 && f[8] >= '1' && f[8] <= '9'
+                && list[i] != -1 && nn < 16)
+                nid[nn++] = list[i];
+            if (strncmp(f, "RPSTANCE", 8) == 0 && f[8] >= '1' && f[8] <= '9'
+                && rl[i] != -1 && rn < 16)
+                rid[rn++] = rl[i];
+        }
+        for (k = 0; k < nn && rn > 0 && rb[1] > 0; k++) {
+            long s = rid[k * rn / nn];
+
+            if (s < rb[1])
+                memcpy(frames + (size_t)nid[k] * fsz + 16,
+                       rframes + (size_t)s * fsz + 16, (size_t)fsz - 16);
+        }
+        if (getenv("UMK3_LOG_NOOB"))
+            printf("noob stance: %d frames from RPSTANCE (%d)\n", nn, rn);
+    }
+    if (rb) limeFree((void *)rb);
+    if (rl) limeFree((void *)rl);
+}
+
 /* Port, not in the binary: the added skin (mods.c id, 0 the game's) the
  * next LoadAnimatedCharacter loads; set around a load and put back to 0. */
 int PortSkinLoad;
@@ -2319,6 +2368,8 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         meshCount = hdr[0];
         c->meshTable = hdr + 2;
         c->meshCount = meshCount;
+        port_noob_stance(name, (char *)(uintptr_t)(hdr + 2),
+                         (int32_t)hdr[1], list);    /* port: see above */
 
         if (fe)
             ((long *)fe)[0x5f0 / 4] =
