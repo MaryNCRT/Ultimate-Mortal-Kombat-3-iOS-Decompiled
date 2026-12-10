@@ -10,6 +10,25 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.10 beta (2026-12-10)
+
+- **The patrons showed "be the first patron"** although SPONSORS.md lists
+  two (Mary). The account server answered `/v1/patreon` with HTTP 200 and an
+  empty list when it has no Patreon token, and the launcher took that as the
+  live list. The server now answers 503 (deployed 2026-12-10) and the
+  launcher ignores a list with no names (`lib/patrons.js`).
+- **The patrons panel covered the menu** in a small window: it was held
+  under the title bar by a minimum and slid onto the menu. It is now as tall
+  as its names and always ends above the menu.
+- **THANKS, the credits' last page** (ABOUT): the patrons, by tier
+  (FrontEnd.c `PortAboutThanks`).
+- **Running checked** (Mary): in a scripted fight Scorpion ran 9 times and
+  his run voice (`Vprun`, the binary's group_table row 7 read by
+  run_setup's group_sound) played every time, the footsteps too; the empty
+  turbo bar refused the other presses, as the binary's is_run_pressed does.
+  `UMK3_LOG_SOUND=1` now logs every sound played. Note for scripts: with
+  5 buttons (umk3.ini buttons=5) run is `r` in UMK3_KEYS, not `run`.
+
 ## 0.7.9 beta (2026-12-10)
 
 - **The patrons on the launcher's start screen.** A small stone tablet in

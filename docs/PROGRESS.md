@@ -138,6 +138,23 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- 0.7.10 beta: the patrons shown, THANKS in the credits, running checked
+
+- Patrons missing in Mary's launcher: the server's `/v1/patreon` answered
+  200 {ok:false, tiers:[]} without a token; account.js read the 200 as a live
+  list, which hid SPONSORS.md. Server: 503 (services repo, branch
+  claude/net-logs, deployed version 18a7b3d4). Launcher: fromServer() refuses
+  a list with no names.
+- PatronsCorner.svelte: height auto, max-height ends at backdrop y 150 (the
+  menu starts at 197, its orb above it); checked in the harness at 1000x620,
+  1280x720, 1600x900.
+- FrontEnd.c: ABOUTABOUT_PAGES 8, page 7 `PortAboutThanks` (port).
+- Running: run_setup (0x30fbc) -> group_sound kind 7 -> group_table[7] =
+  0x1797dc, the "run" names (Pbrun Vprun Dfrun Eblrun Jhrun - Lkrun Amrun),
+  read from the binary. Test: `UMK3_KEYS` right+r every 150 ticks, 21
+  presses: 9 runs, 9 Vprun (Scorpion's voice group), Foot4 steps. Works.
+  lime_menu.c: `UMK3_LOG_SOUND` logs each play.
+
 ### 2026-12-10 -- 0.7.9 beta: every crash report sent, with function names
 
 - **Crash reports with names:** `launcher/app/lib/crashmap.js`. zig 0.13
