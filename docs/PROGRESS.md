@@ -5469,3 +5469,21 @@ stagger, the finishers) against the public move lists:
 docs/research/NOOB-MUGEN-CHAR.md. Key finding: the Disabler's curse makes
 Noob unhittable by the victim and his attacks unblockable until the round
 ends; the 210 ticks are only the aura.
+
+### 2026-12-10 -- Disabler throw animation, cloud start, idle seam
+
+- The Disabler's throw (Ermac's SZICEPRO1..3 on Noob) now plays the MUGEN
+  poses written to frames 338..340, at 3 ticks a frame with the kneel held 39
+  ticks more (MUGEN: 3, 3, 42). Those frames were invisible at first: a frame
+  is only built when its header's first word reads above 0.5, and frames the
+  list never names do not; they take frame 216's. Seen in game.
+- The cloud starts 63 MUGEN px in front of Noob, toward the opponent. Seen.
+- Idle "tremor" the user reported: the loop's first pose (216) was out of
+  step -- 216->217 moved the most-moved joint 12.6 units, every other step
+  under 7.8. Frame 216 is now the half-way pose between 224 and 217 at load
+  (seam steps 6.4 and 6.8, measured on the offline copy). Not yet confirmed by
+  the user in game.
+- Still to do: the victim's reaction is Ermac's knockdown (the collision system
+  picks it, not the zap routine); MUGEN's is the 28-tick stagger 21238, the
+  white pulse, and the curse rules (Noob unhittable by the victim, his attacks
+  unblockable). The 4+4-tick rise back to stand is not played.

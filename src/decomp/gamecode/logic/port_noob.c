@@ -140,7 +140,9 @@ static long tl_do_noob_zap(MK3THREAD *thread)
         obj->field40 = 0x11;
         get_char_ani2(obj);
 
-        obj->field1c = 0x00040003;
+        /* MUGEN action 1200: 1004-0 and 1004-1 three ticks each, then
+         * the kneel (frames 338..340, Players.c) -- Ermac's 4 a frame */
+        obj->field1c = 0x00030003;
         q_is_he_react_fk(obj);
         if (obj->field5c != 0)
             obj->field1c = 0x00020003;
@@ -166,7 +168,9 @@ static long tl_do_noob_zap(MK3THREAD *thread)
     obj->field38 = (uint32_t)(uintptr_t)t_noob_zap_proc;
     create_proj_proc(obj);
 
-    obj->field20 = 0x23;
+    /* the kneel held: 42 ticks in MUGEN from its first tick, three of them
+     * already shown; Ermac holds 0x23 */
+    obj->field20 = 39;
 
     return mk3_install(thread, (MK3THREADFUNC)tl_do_proj_sitting_duck);
 }

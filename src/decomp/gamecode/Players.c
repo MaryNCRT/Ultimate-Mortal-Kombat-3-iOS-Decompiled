@@ -7,7 +7,8 @@
 
 #include <stdint.h>
 #include "lime_glapi.h"   /* the GL calls' calling convention */
-#include <string.h>   /* memcpy, strcmp, strcpy */
+#include <string.h>
+#include <math.h>   /* memcpy, strcmp, strcpy */
 #include <stdio.h>    /* sprintf */
 #include <stdlib.h>   /* malloc, free: the bakes kept */
 #include "../../runtime/smooth_models.h"   /* port: SMOOTH MODELS */
@@ -2287,6 +2288,10 @@ static void port_noob_lunge(const char *name, char *frames, int32_t fsz,
     for (k = 0; k < 3; k++) {
         char *fr = frames + (size_t)(NOOB_LUNGE_FRAME + k) * fsz;
 
+        /* the header's first word: a frame is only built (the lighting
+         * copied, LoadAnimatedCharacter) when it reads above 0.5; the
+         * frames his list never names do not -- take frame 216's, his idle */
+        memcpy(fr, frames + (size_t)216 * fsz, 4);
         memcpy(fr + 4, noob_lunge_root[k], sizeof noob_lunge_root[k]);
         for (j = 0; j < 48; j++)
             memcpy(fr + 16 + j * 20, noob_lunge_q[k][j],
@@ -2324,7 +2329,7 @@ static void port_noob_frames(const char *name, EPLAYER who, const short *list)
      * each, in order. SZICEPRO is the push Ermac's fireball holds (Sub-Zero's
      * ice throw), held on its third frame -- the spear's arm-out frame. */
     static const struct { const char *from; int n; const char *to[12]; } sub[] = {
-        { "SZICEPRO", 3, { "SCSPEAR2", "SCSPEAR3", "SCSPEAR4" } },
+        { "SZICEPRO", 3, { "#338", "#339", "#340" } },
         /* the Disabler's throw: "#n" is a frame of his animation by number,
          * the MUGEN poses port_noob_lunge writes there -- drawn back, the
          * lunge, the kneel held, then back up through the lunge */
@@ -2628,6 +2633,40 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
                 for (j = 0; j < sizeof noob_idle_slot; j++)
                     memcpy(fr + 16 + noob_idle_slot[j] * 20,
                            noob_idle_q[k][j], sizeof noob_idle_q[k][j]);
+            }
+        }
+        /* the loop's seam: the first pose sat out of step -- 216 to 217
+         * moved the body twice as far as any other step (12.6 against
+         * under 7.8 at the most-moved joint), a jolt each time the idle came
+         * round. It becomes the half-way pose between the last and the
+         * second (root averaged, each rotation normalised-lerped), and the
+         * seam steps 6.4 and 6.8. */
+        if (nn == 9 && fsz == 16 + 48 * 20) {
+            char *f0 = frames + (size_t)nid[0] * fsz;
+            const char *fa = frames + (size_t)nid[8] * fsz;
+            const char *fb = frames + (size_t)nid[1] * fsz;
+            float a[4], b[4], q[4], d, l;
+            int j, c;
+
+            for (c = 0; c < 3; c++) {
+                memcpy(a, fa + 4 + c * 4, 4);
+                memcpy(b, fb + 4 + c * 4, 4);
+                q[0] = 0.5f * (a[0] + b[0]);
+                memcpy(f0 + 4 + c * 4, q, 4);
+            }
+            for (j = 0; j < 48; j++) {
+                memcpy(a, fa + 16 + j * 20, sizeof a);
+                memcpy(b, fb + 16 + j * 20, sizeof b);
+                d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+                for (c = 0; c < 4; c++)
+                    q[c] = a[c] + (d < 0 ? -b[c] : b[c]);
+                l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]
+                          + q[3] * q[3]);
+                if (l > 1e-6f) {
+                    for (c = 0; c < 4; c++)
+                        q[c] /= l;
+                    memcpy(f0 + 16 + j * 20, q, sizeof q);
+                }
             }
         }
         if (getenv("UMK3_LOG_NOOB"))

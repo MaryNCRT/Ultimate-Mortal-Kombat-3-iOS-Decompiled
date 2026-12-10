@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 
@@ -706,6 +707,7 @@ static float pn_cloud[3], pn_unit = 1.0f, pn_fighter[2][3];
 static long  pn_cloud_draw = -100, pn_draws;
 static int   pn_cloud_mirror, pn_victim = -1, pn_owner;
 static float pn_cloud_t, pn_curse_t = -1.0f;
+static float pn_cloud_off[2];           /* added to the projectile's x, y */
 
 /* GameCode.c's object loop, each draw: where the projectile is, and where
  * the fighters are (the victim's chest is the curse's place) */
@@ -715,8 +717,23 @@ void port_noob_fx_cloud(const float pos[3], int mirror, float unit, int side)
     pn_cloud[0] = pos[0]; pn_cloud[1] = pos[1]; pn_cloud[2] = pos[2];
     pn_cloud_mirror = mirror;
     pn_unit = unit;
-    if (pn_draws - pn_cloud_draw > 2)
-        pn_cloud_t = 0.0f;              /* a new cloud starts its action */
+    if (pn_draws - pn_cloud_draw > 2) {
+        /* a new cloud starts its action, and where MUGEN's helper does:
+         * 63 px in front of the thrower (Sp.st 1000, pos = 63,-77). The
+         * projectile starts somewhere else; the difference is kept for its
+         * whole flight. Forward is toward the other fighter. */
+        const float *me = pn_fighter[side & 1], *him = pn_fighter[(side & 1) ^ 1];
+        float dx = him[0] - me[0], dy = him[1] - me[1];
+        float l = sqrtf(dx * dx + dy * dy);
+        float fwd = 63.0f * PN_PX_SCALE * unit;
+
+        pn_cloud_t = 0.0f;
+        pn_cloud_off[0] = pn_cloud_off[1] = 0.0f;
+        if (l > 1e-3f) {
+            pn_cloud_off[0] = me[0] + dx / l * fwd - pos[0];
+            pn_cloud_off[1] = me[1] + dy / l * fwd - pos[1];
+        }
+    }
     pn_cloud_draw = pn_draws;
 }
 
@@ -820,8 +837,8 @@ void port_noob_fx_draw(void)
 
         /* the projectile's place is on the floor; MUGEN's helper flies at
          * the thrower's pos 63,-77 -- the same height as the curse */
-        at[0] = pn_cloud[0];
-        at[1] = pn_cloud[1];
+        at[0] = pn_cloud[0] + pn_cloud_off[0];
+        at[1] = pn_cloud[1] + pn_cloud_off[1];
         at[2] = pn_cloud[2] + PN_CHEST * px;
         if ((f = pn_frame(&cloud_s, pn_cloud_t)) >= 0)
             pn_sprite("s", f, at, px, pn_cloud_mirror);
