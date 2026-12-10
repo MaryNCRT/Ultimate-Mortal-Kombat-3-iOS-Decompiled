@@ -2,6 +2,20 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.10",
+      "date": "2026-12-10",
+      "ES": [
+        "Los patrons ya aparecen en el launcher (CryoSting520 y Javlonbeck Rustamoff). ¡Gracias!",
+        "Los créditos del juego (ACERCA DE) terminan con una página de agradecimientos a los patrons.",
+        "El panel de patrons ya no tapa el menú en ventanas pequeñas."
+      ],
+      "EN": [
+        "The patrons now show in the launcher (CryoSting520 and Javlonbeck Rustamoff). Thank you!",
+        "The game's credits (ABOUT) end with a page thanking the patrons.",
+        "The patrons panel no longer covers the menu in small windows."
+      ]
+    },
+    {
       "version": "0.7.9",
       "date": "2026-12-10",
       "ES": [

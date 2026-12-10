@@ -1115,6 +1115,8 @@ void limePlaySound(long h, float v, float p, long f)
      * DrawButtonNew, the OPTIONS panel; GameCode.c's INFO and PAUSE) */
     if (!port_menu_clicks && h == SFXHandle[26])
         return;
+    if (getenv("UMK3_LOG_SOUND") && h >= 0 && h < LIME_SOUNDS)   /* a test's ears */
+        printf("limePlaySound: %s (slot %ld, volume %.2f)\n", g_sound[h].name, h, v);
     t0 = plat_time();
     play_sound(h, v, p, f);
     port_prof_ms[1] += (plat_time() - t0) * 1000.0;
