@@ -9310,14 +9310,20 @@ static void PortMvAllPage(long character, int p2)
         vs = PortMvSpacing(n, 0);
         y = 52.0f * FE_HeightScale;
         for (r = 0; r < n; r++) {
-            usprintf(name, UC("%s"), PortMvTx(PortNoobSpecials[r].es,
-                                              PortNoobSpecials[r].en));
+            char ucs[96];               /* the game's text is UCS-2 */
+            asciiToUnicode(PortMvTx(PortNoobSpecials[r].es,
+                                    PortNoobSpecials[r].en), ucs, sizeof ucs);
+            usprintf(name, UC("%s"), ucs);
             y = PortMvEntry(w * 0.5f, y, limeUC(name),
                             six ? PortNoobSpecials[r].six
                                 : PortNoobSpecials[r].five, 0, vs);
         }
-        limeDrawFONT(&GameFont, limeUC("-"), w * 1.5f, 60.0f * FE_HeightScale, 1,
-                     0.6f * FE_WidthScale, fontcol);
+        {                               /* no finishers yet: a dash */
+            char dash[8];
+            asciiToUnicode("-", dash, sizeof dash);
+            limeDrawFONT(&GameFont, dash, w * 1.5f, 60.0f * FE_HeightScale, 1,
+                         0.6f * FE_WidthScale, fontcol);
+        }
     }
     vs = PortMvSpacing(e->rows3, 0);
     y = 52.0f * FE_HeightScale;
@@ -9700,6 +9706,21 @@ static void train_moves_panel(float px, float py, float pw, float ph)
             nm[n] = GameTextNoHeader(e->section[si].nameId + r);
             cp[n] = GameTextNoHeader(e->section[si].captionId + r);
             seq[n] = (const int *)((const char *)table + (base + r) * 0x40);
+        }
+        if (sec == 1 && ch == 0x17) {   /* port: Noob Saibot's own specials */
+            const int es = Language[0] == 'E' && Language[1] == 'S';
+            for (r = 0; r < (long)(sizeof PortNoobSpecials
+                                   / sizeof PortNoobSpecials[0]) && n < 24;
+                 r++, n++) {
+                static char ucs[8][96];  /* the game's text is UCS-2 */
+                asciiToUnicode(es ? PortNoobSpecials[r].es
+                                  : PortNoobSpecials[r].en, ucs[r & 7],
+                               sizeof ucs[0]);
+                nm[n] = ucs[r & 7];
+                cp[n] = NULL;
+                seq[n] = six ? PortNoobSpecials[r].six
+                             : PortNoobSpecials[r].five;
+            }
         }
     } else if (e->rows3) {
         base = e->section[0].rows + e->section[1].rows;

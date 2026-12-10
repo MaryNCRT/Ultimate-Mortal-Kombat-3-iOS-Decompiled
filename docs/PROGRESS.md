@@ -166,8 +166,31 @@ differential test applies):
 - **Curse rules.** These were seen working in the log: after a second cloud,
   Noob's strikes miss.
 
-Not done: the kneel's lower hand points up rather than forward as in the HD
-sprite. The front thigh is still about 35 degrees off.
+Later the same day, after the user's review against the HD sprites:
+
+- **Profile.** All three throw poses are turned to profile, as the HD draws
+  them. Every arm and leg segment follows the HD's angle. The spine is leaned
+  to the HD's pelvis-to-neck angle.
+- **The kneel.** The front foot is on the floor, the back knee is down and the
+  back foot rests on its toes. The thighs, shins and hip height give way only
+  as much as the model's proportions require.
+- **Palms.** These follow the HD. The raised hand faces forward with the
+  fingers up. The low hand faces down with the fingers forward; this is the
+  "315" forearm turn the user picked from offline renders. Each hand's turn
+  about its own length is carried by the forearm, not the wrist.
+- **Skin.** The collarbones and the upper-arm twist were relaxed to cut the
+  shoulder and back stretch from 34 to about 22 units. Torso vertices no longer
+  carry the small arm weights under 0.3: 14 vertices, dropped when Noob's skin
+  loads.
+- **Move lists.** The training window's specials list now shows INHABILITADOR
+  and TELETRANSPORTE. It reads the binary's table, which has no row for Noob,
+  so before this it showed nothing. The ASCII names were garbled, and so was
+  the finishers dash on the moves page that stood in for "no finishers"; all
+  of them now go through asciiToUnicode.
+
+A tooling note: offline renders of the skinned mesh
+(scratchpad/tools/render_pose.py) made it possible to pick the hand pose with
+the user before building.
 
 ### 2026-12-10 -- Noob Saibot: first specials, kombos and moves page (port code, draft)
 
