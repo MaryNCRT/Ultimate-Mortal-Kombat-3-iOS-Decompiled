@@ -173,6 +173,13 @@ rotations when his animation loads (`port_noob_stance`, Players.c) -- the
 arcade ninja's low guard, as the MUGEN reference shows it. Same 48-bone
 hierarchy; read from the player's own REPTILE_STANDARD.skinanim, in memory
 only. Seen in game: hands low in front, the raised fist gone.
+Then the arms fitted to the arcade sprites: joint points marked on the nine
+MUGEN idle frames (the back arm corrected by the user: its forearm crosses
+the body), each arm fitted from its own shoulder in the game's view with the
+depth of Reptile's guard kept, the result a table in Players.c
+(`noob_idle_q`). Fitting the whole body first, or at the sprite's 3/4 angle,
+deformed him (twisted torso, arms behind) and was dropped. Seen in game: the
+back forearm across the chest, the front fist down by the hip.
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
