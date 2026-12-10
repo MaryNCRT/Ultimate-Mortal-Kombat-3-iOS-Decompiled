@@ -2207,8 +2207,8 @@ static const float noob_lunge_q[3][48][4] = {
         { 0.000000f, -0.000000f, 0.003033f, 0.999995f },
         { -0.527830f, -0.156171f, 0.733195f, 0.399289f },
         { 0.145699f, -0.360819f, -0.544289f, 0.743189f },
-        { 0.919805f, -0.127219f, 0.012243f, -0.370977f },
-        { 0.002884f, 0.040190f, 0.222287f, 0.974148f },
+        { 0.370977f, -0.012243f, -0.127219f, 0.919805f },
+        { -0.002737f, 0.040200f, 0.084548f, 0.995604f },
         { -0.536305f, -0.220484f, -0.176861f, 0.795289f },
         { 0.000000f, 0.000000f, -0.038065f, 0.999275f },
         { -0.025908f, -0.028921f, -0.019563f, 0.999054f },
@@ -2257,8 +2257,8 @@ static const float noob_lunge_q[3][48][4] = {
         { 0.000000f, -0.000000f, 0.003033f, 0.999995f },
         { -0.592506f, -0.180162f, 0.658854f, 0.427070f },
         { 0.128263f, -0.375142f, -0.501345f, 0.769071f },
-        { -0.852306f, -0.016294f, -0.021126f, 0.522362f },
-        { 0.007521f, 0.079908f, 0.265273f, 0.960827f },
+        { 0.522362f, -0.021126f, 0.016294f, 0.852306f },
+        { -0.010647f, 0.079552f, 0.042335f, 0.995874f },
         { -0.536305f, -0.220484f, -0.176861f, 0.795289f },
         { 0.000000f, 0.000000f, -0.038065f, 0.999275f },
         { -0.025908f, -0.028921f, -0.019563f, 0.999054f },
@@ -2317,7 +2317,9 @@ static void port_noob_lunge(const char *name, char *frames, int32_t fsz,
          * turned 180 degrees about the fingers (the user's correction, in two
          * steps of 90); then each wrist's twist about the forearm moved into
          * the forearm, the hand left where it is: a twist at the wrist wrung
-         * the skin there (the user saw it) */
+         * the skin there (the user saw it); last, the back forearm turned a
+         * further 180 and the wrist bent so that hand lies on its edge, fingers
+         * forward and some 15 degrees down, as the user marked it */
         if (k == 0) {
             memcpy(fr + 16 + 12 * 20,
                    frames + (size_t)216 * fsz + 16 + 12 * 20, 11 * 20);
