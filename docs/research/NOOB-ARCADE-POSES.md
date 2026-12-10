@@ -54,7 +54,7 @@ through cheats.
 | alt special a101–a104 | 4 | straight punch then hands to face | `SCTELEPUNCH` | 1 |
 | alt special a501–a502 | 2 | low lunge | `SCSWEEPKICK`? | 8 |
 | alt special a601–a603 | 3 | knee up | ? | |
-| finishers f101–f105 | 5 | points, raises arm overhead | `SCSUMMON` (the `NOOBSAIBOT_FLOAT` fatality) | 5 |
+| finishers f101–f105 | 5 | points, raises arm overhead | `SCSUMMON`? | 5 |
 | finishers f201–f207 | 7 | pulls the mask off, skull face, holds the mask | `SCMASKOFF` | 6 |
 | finishers b01 | 1 | baby | `BABYSCORP`, `NOOBSAIBOTBABY.pvr` | 1 |
 | finishers fr01–fr06 | 6 | holds a box | `SCJACKBOX` + `SCSKULLBOX*` | 7 |
@@ -75,6 +75,25 @@ ball, summon), the iOS clip is most likely the same animation remade in 3D.
   frame list, so iOS carries it.
 - **The shadow clone.** `noob_p` and `delete_slave` at `0x162ea0` in the binary.
   The arcade draws it as a second, darker Noob running (alt a201–a204).
+
+## What the binary says about him
+
+- **No specials.** `DoASpecial` (armv7 0x000517f0, decompiled in
+  `src/decomp/gamecode/logic/moves.c`) has 23 per-character arms, 0 to 0x16; a
+  character above 0x16 falls out with no handler. Noob is 0x17.
+- **No move table.** `tools/moves.py` finds 23 characters' tables; the list stops
+  at `Humansmoke` (docs/engine/MOVES-TABLES.md).
+- **A throw.** `t_noob_slam` (0x0004a34c) sets his number to 0x12, Scorpion,
+  runs `body_slam_init`, and puts it back.
+- **His clips are Scorpion's.** Every name in `noobsaibotframes.txt` uses
+  Scorpion's `SC` prefix (`SCSPEAR`, `SCTELEPUNCH`, `SCSPINHOOK`, `SCORPFIRE`,
+  `SCMASKOFF`), so the iOS Noob was given Scorpion's animation set on his own
+  skin. None of them is proof of a Noob-only move.
+- **`NOOBSAIBOT_DECAP` and `NOOBSAIBOT_FLOAT` are not his finishers.** There are
+  24 `*_DECAP` and 24 `*_FLOAT` scenes, one per character: they are how each
+  fighter dies to someone else's decapitation or float. HIDDEN-CONTENT.md and
+  FRAMELISTS.md list them as "own finishers"; that line is wrong.
+  `BABALITY_NOOBSAIBOT` is the same kind of per-character scene.
 
 ## Next step
 
