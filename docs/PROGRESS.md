@@ -138,6 +138,37 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: Shadow Throw, Teleport Slam, the kneel again (port code, draft)
+
+- **Disabler kneel:** the hips levelled (the pelvis rolled 24 degrees; the
+  front hip sat 10 units above the back one), so the legs take the HD's
+  angles (front thigh level, back thigh -112, back shin -164) with the front
+  foot and the back knee on the floor, though this model's thigh is longer
+  than its shin. Collarbones relaxed again (up to 35 degrees an axis): the
+  shoulder stretch 26 -> 21 units. Seen in game.
+- **Shadow Throw (F, F, HP)**, logic/port_noob.c: Noob pushes forward (338,
+  339) and his shadow runs out -- a projectile (create_proj_proc,
+  tl_projectile_flight) playing his run (0x46) at MUGEN's 10 px a tick,
+  drawn with his body, dark (GameCode.c: a Noob projectile whose poses are
+  not the Disabler's 338..340; brightness 0.18). Its strike is asked by an
+  index no row has (NOOB_CLONE_STK, other.c `get_char_stk` ->
+  `port_noob_strike_index`): the ninja zap strike with a short reach (0x30),
+  reaction 0x19 and damage 15. On the hit the shadow takes the grab (0x23)
+  and goes; the victim (`t_r_noob_shadow`) is thrown over it toward Noob on
+  the knockdown pose, MUGEN's -4, -9.5, 0.5, and lands on his back. Animation
+  0x42 (tl_do_swat_zoom's thrown pose) was tried first and moved the victim
+  behind Noob in one tick: it carries the thrower's offsets. Seen in game.
+- **Teleport Slam (D, U):** still Scorpion's teleport; for Noob its strike
+  (ninja row 0x17) has reaction 0x1f, `t_r_noob_slam` -- lifted 8 up at 0.75
+  and dropped, shaken on landing -- and MUGEN's damage, 30. Seen in game.
+- Moves list and training window: LANZAMIENTO SOMBRA / SHADOW THROW (F F HP),
+  TELETRANSPORTE / TELEPORT SLAM.
+- Sounds: res/audio/noob_shadow.wav from the MUGEN character's 20,36
+  (8-bit 16 kHz), in the test folder only, like the Disabler's.
+- Not done: the shadow is as dark as Noob himself (no translucency); a
+  blocked Shadow Throw has no spark; Noob does not rise with the slammed
+  victim; finishers.
+
 ### 2026-12-10 -- Noob Saibot: Disabler polish, idle, hands, shoulders (port code, draft)
 
 All port code, not in the binary, built and seen in game (shots only, no

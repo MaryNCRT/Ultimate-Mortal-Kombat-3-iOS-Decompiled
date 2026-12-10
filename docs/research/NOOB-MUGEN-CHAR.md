@@ -138,10 +138,15 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | cloud at 63,-77 from Noob | drawn 63 px toward the opponent from Noob at launch, the offset kept for the flight | done, seen |
 | idle loop | the seam frame (216) blended between 224 and 217: its jump was 12.6 units against under 7.8 | done (measured) |
 | palfx white pulse 210 ticks | the game's white tint (_WhiteTexture) two ticks in three, period 12, for 210 ticks (Particles.c `port_noob_fx_white`) | done, seen |
-| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 2, `_t_r_hi_punch`, instead of 0x77 `_t_r_ermac_zap`: pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`). The hi-punch reaction spits blood; MUGEN's has none | done, seen |
-| 1991: Noob unhittable by the victim, his attacks unblockable | — | to do |
-| second cloud flies back and curses Noob | — | to do |
-| Shadow Throw, Teleport Slam, finishers | — | to do |
+| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 0x18, `t_r_noob_disabler` (`_t_r_hi_punch` without its blood): pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`, `react_xfer_him` -> `port_noob_reaction`) | done, seen |
+| 1991: Noob unhittable by the victim, his attacks unblockable; a second cloud curses Noob | other.c `strike_check_regs`, Particles.c | done (log) |
+| 1200's rise, 4+4 ticks | `t_backwards_ani2` on the throw, 56 ticks in all | done, seen |
+| Shadow Throw 1610: anim 1000, clone made at tick 6, Noob free at 21 | `tl_do_noob_shadow`: 338, 339 at 3 ticks, the shadow made, 12 held, back at 3 a frame (24) | done, seen |
+| clone 1611: run at 10 px/tick, drawn dark | `t_noob_clone_proc`: a projectile (create_proj_proc, tl_projectile_flight) playing Noob's run (0x46) at 0xa0000, drawn with his body at brightness 0.18 (GameCode.c: a Noob projectile whose poses are not 338..340) | done, seen |
+| 1612 throw, 1620/1621 thrown 4,-9.5, gravity 0.5, fall damage 90 | the shadow's strike, NOOB_CLONE_STK (the ninja zap strike, reach 0x30, reaction 0x19, damage 15); the shadow takes the grab (0x23) and goes; `t_r_noob_shadow`: t_reaction_start, t_flight on the knockdown (0x1e) at -4, -9.5, 0.5 toward Noob, `t_land_on_my_back`. No blood | done, seen |
+| Shadow Throw blocked (explod 1006, pushback) | the binary's block of the strike; no explod | partly |
+| Teleport Slam 1630..1643 | Scorpion's teleport (`t_do_scorp_tele`, D,U) brings him in behind; its strike (row 0x17) for Noob has reaction 0x1f, `t_r_noob_slam` (the victim lifted 8 up at 0.75 and dropped, shaken on landing), damage 30 (MUGEN's 20 + 160 of 1000). Noob does not rise with him | done, seen |
+| finishers | — | to do |
 
 ## Sources
 
