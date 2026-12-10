@@ -73,6 +73,8 @@
         onchange={e => save({ komboSlide: !e.currentTarget.checked })}><span>{tx('noSlide')}</span></label>
     <label class="chk"><input type="checkbox" checked={!!app.cfg.compileShaders}
         onchange={e => save({ compileShaders: e.currentTarget.checked })}><span>{tx('shaders')}</span></label>
+    <label class="chk"><input type="checkbox" checked={app.cfg.netLogs !== false}
+        onchange={e => save({ netLogs: e.currentTarget.checked })}><span>{tx('netLogs')}</span></label>
     <p class="note">{tx('offlineNote')}</p>
     <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
    </div>

@@ -104,15 +104,16 @@ async function list(root, fetchFn = fetch) {
             return g_cache;
         }
     }
-    for (const url of SOURCES) {
-        try {
-            const tiers = parse(await fetchText(fetchFn, url));
-            if (tiers.length) {
-                g_cache = { url: PATREON_URL, tiers, posts: [], ok: true, live: false };
-                g_at = Date.now();
-                return g_cache;
-            }
-        } catch { /* the next source */ }
+    /* all three at once, the one with the most names kept: a CDN can serve
+     * a copy minutes old (raw.githubusercontent.com did, 2026-12-10, after
+     * the first patrons were added) */
+    const got = await Promise.all(SOURCES.map(url => fetchText(fetchFn, url).then(parse).catch(() => [])));
+    const count = t => t.reduce((n, x) => n + x.names.length, 0);
+    const tiers = got.filter(t => t.length).sort((a, b) => count(b) - count(a))[0];
+    if (tiers) {
+        g_cache = { url: PATREON_URL, tiers, posts: [], ok: true, live: false };
+        g_at = Date.now();
+        return g_cache;
     }
     return g_cache || { url: PATREON_URL, tiers: [], posts: [], ok: false };
 }
