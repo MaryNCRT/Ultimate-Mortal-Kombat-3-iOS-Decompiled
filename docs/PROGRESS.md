@@ -190,7 +190,12 @@ own KANO_STANDARD.skinanim at load; Kano's skeleton is Noob's plus three
 bones at the end of the walk, so the finger slots match), and the arm that
 crosses the chest was turned by one shared rotation (under 0.35 rad) until
 none of its vertices sat inside the torso's hull -- it had gone 3.3 units in.
-Seen in game: both fists shut, the forearm in front of the chest.
+Seen in game: both fists shut, the forearm in front of the chest -- but the
+hands looked deformed. Close renders showed every finger set (his, Kano's)
+makes a fist on its own; what bent them was Reptile's wrist rotation. Now
+his whole hands are kept from his own SCSTANCE (wrist bones 12 and 26 and
+the fingers), Kano's fingers dropped. Seen in game: straight wrists,
+compact closed fists.
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a

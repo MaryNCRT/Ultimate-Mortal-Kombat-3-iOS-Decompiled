@@ -2282,27 +2282,22 @@ static const float noob_idle_q[9][6][4] = {
  * the same parents; only the lengths differ), so each bone's rotation carries
  * over. When Noob's animation is loaded, his nine SCSTANCE frames take
  * RPSTANCE's rotations, read from the player's own REPTILE_STANDARD.skinanim,
- * then the fitted arms above; the fingers are Kano's guard (shut fists),
- * his own where Kano's are missing; root position and frame tag stay his. Only his copy in memory changes:
+ * then the fitted arms above; his hands (wrists and fingers: closed
+ * fists), root position and frame tag stay his. Only his copy in memory changes:
  * no file is written, and Reptile is untouched. */
 static void port_noob_stance(const char *name, char *frames, int32_t fsz,
                              const short *list)
 {
-    const int32_t *rb, *kb;
-    const short *rl, *kl;
-    long nid[16], rid[16], kid[16];
-    int nn = 0, rn = 0, kn = 0, k;
+    const int32_t *rb;
+    const short *rl;
+    long nid[16], rid[16];
+    int nn = 0, rn = 0, k;
     long i;
 
     if (strcmp(name, "NOOBSAIBOTFRAMES") != 0 || fsz <= 16)
         return;
     rb = (const int32_t *)limeLoadFile("REPTILE_STANDARD.skinanim");
     rl = (const short *)limeLoadFile("framelists/REPTILEFRAMES.bin");
-    /* Kano's guard, for the fingers: his fists are shut tight. His skeleton
-     * is Noob's with three bones more at the end of the walk, so the finger
-     * slots (13..22 and 27..36, by visit) are the same. */
-    kb = (const int32_t *)limeLoadFile("KANO_STANDARD.skinanim");
-    kl = (const short *)limeLoadFile("framelists/KANOFRAMES.bin");
     if (rb != NULL && rl != NULL && rb[2] == fsz) {
         const char *rframes = (const char *)(rb + 3);
 
@@ -2315,33 +2310,23 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
             if (strncmp(f, "RPSTANCE", 8) == 0 && f[8] >= '1' && f[8] <= '9'
                 && rl[i] != -1 && rn < 16)
                 rid[rn++] = rl[i];
-            if (kb != NULL && kl != NULL && kb[2] == 16 + 51 * 20
-                && strncmp(f, "KNSTANCE", 8) == 0 && f[8] >= '1'
-                && f[8] <= '9' && kl[i] != -1 && kl[i] < kb[1] && kn < 16)
-                kid[kn++] = kl[i];
         }
         for (k = 0; k < nn && rn > 0 && rb[1] > 0; k++) {
             long s = rid[k * rn / nn];
 
             char *fr = frames + (size_t)nid[k] * fsz;
-            char fist[2][10][20];
+            char fist[2][11][20];
             size_t j;
 
-            /* his own fingers -- closed fists -- kept across the copy */
-            memcpy(fist[0], fr + 16 + 13 * 20, sizeof fist[0]);
-            memcpy(fist[1], fr + 16 + 27 * 20, sizeof fist[1]);
+            /* his own hands -- wrist and fingers, closed fists -- kept across
+             * the copy: Reptile's wrists bent his fists out of shape */
+            memcpy(fist[0], fr + 16 + 12 * 20, sizeof fist[0]);
+            memcpy(fist[1], fr + 16 + 26 * 20, sizeof fist[1]);
             if (s < rb[1])
                 memcpy(fr + 16, rframes + (size_t)s * fsz + 16,
                        (size_t)fsz - 16);
-            if (kn > 0) {
-                const char *kf = (const char *)(kb + 3)
-                                 + (size_t)kid[k * kn / nn] * kb[2];
-
-                memcpy(fist[0], kf + 16 + 13 * 20, sizeof fist[0]);
-                memcpy(fist[1], kf + 16 + 27 * 20, sizeof fist[1]);
-            }
-            memcpy(fr + 16 + 13 * 20, fist[0], sizeof fist[0]);
-            memcpy(fr + 16 + 27 * 20, fist[1], sizeof fist[1]);
+            memcpy(fr + 16 + 12 * 20, fist[0], sizeof fist[0]);
+            memcpy(fr + 16 + 26 * 20, fist[1], sizeof fist[1]);
             /* then the arms fitted to the arcade sprites */
             if (k < 9 && fsz == 16 + 48 * 20) {
                 memcpy(fr + 4, noob_idle_root[k], sizeof noob_idle_root[k]);
@@ -2351,12 +2336,10 @@ static void port_noob_stance(const char *name, char *frames, int32_t fsz,
             }
         }
         if (getenv("UMK3_LOG_NOOB"))
-            printf("noob stance: %d frames from RPSTANCE (%d), fists from Kano %d\n", nn, rn, kn);
+            printf("noob stance: %d frames from RPSTANCE (%d)\n", nn, rn);
     }
     if (rb) limeFree((void *)rb);
     if (rl) limeFree((void *)rl);
-    if (kb) limeFree((void *)kb);
-    if (kl) limeFree((void *)kl);
 }
 
 /* Port, not in the binary: the added skin (mods.c id, 0 the game's) the
