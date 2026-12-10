@@ -10349,7 +10349,8 @@ turn:
  * rather than pushing them down.
  */
 
-#define ABOUTABOUT_PAGES     7           /* port: 6, with PC PORT the second */
+#define ABOUTABOUT_PAGES     8           /* port: 6, with PC PORT the second and THANKS the last */
+#define ABOUTABOUT_THANKS    7           /* port: the patrons, after the credits */
 #define ABOUTABOUT_PORT      1           /* port: the PC port's page */
 #define ABOUTABOUT_ROWS      16
 #define ABOUTABOUT_PITCH     16
@@ -10534,6 +10535,47 @@ static void PortAboutPort(void)
     }
 #undef ROW
 }
+/* Port, not in the binary: the credits' last page, the patrons (Mary
+ * 2026-12-10: "tienen que estar en los creditos tambien"). From patrons.txt
+ * as PC PORT's page; only the tiers that have names, each centred with its
+ * names under it. */
+static void PortAboutThanks(void)
+{
+    const int es = Language[0] == 'E' && Language[1] == 'S';
+    const float cx = (float)(limeScreenWidth / 2), k = FE_WidthScale * 0.8f;
+    static const float gold[4] = { 1.0f, 0.78f, 0.30f, 1.0f }, dim[4] = { 0.70f, 0.70f, 0.66f, 1.0f };
+    static const float tierc[4] = { 1.0f, 0.88f, 0.62f, 1.0f };
+    const char *tier, *names;
+    char line[64];
+    float y = 32.0f;
+    int i, j, n, shown = 0;
+
+    limeDrawFONT(&GameFont, PortUC(es ? "AGRADECIMIENTOS ESPECIALES" : "SPECIAL THANKS"), cx, FE_Y(y), 1, k * 1.4f, fontcol);
+    y += 12.8f * 1.4f + 6.0f;
+    limeDrawFONT(&GameFont, PortUC(es ? "PATRONS DE MARYNCRT PROJECTS" : "MARYNCRT PROJECTS' PATRONS"), cx, FE_Y(y), 1, k * 1.15f, gold);
+    y += 12.8f * 1.15f + 8.0f;
+    n = port_patrons(-1, &tier, &names);
+    for (i = 0; i < n && y < 285.0f; i++) {
+        port_patrons(i, &tier, &names);
+        if (!names || !names[0])
+            continue;
+        snprintf(line, sizeof line, "%s", tier);
+        for (j = 0; line[j]; j++)
+            if (line[j] >= 'a' && line[j] <= 'z')
+                line[j] -= 32;
+        limeDrawFONT(&GameFont, PortUC(line), cx, FE_Y(y), 1, k * 1.0f, tierc);
+        y += 12.8f + 2.0f;
+        y = PortAboutWrap(names, cx, y, 1.0f, fontcol, (float)limeScreenWidth * 0.8f, 6);
+        y += 8.0f;
+        shown++;
+    }
+    if (!shown)
+        limeDrawFONT(&GameFont, PortUC(n < 0 ? (es ? "ABRE EL JUEGO DESDE EL LAUNCHER PARA VER LA LISTA"
+                                                   : "START THE GAME FROM THE LAUNCHER TO SEE THE LIST")
+                                             : (es ? "SÃ EL PRIMERO: PATREON.COM/CW/MARYNCRTPROJECTS"
+                                                   : "BE THE FIRST: PATREON.COM/CW/MARYNCRTPROJECTS")),
+                     cx, FE_Y(y), 1, k * 0.9f, dim);
+}
 extern char AboutSpiltText[];           /* 0x0018dd5c, 256 bytes a line */
 extern BUTTONNEW BUTTON_NEXTSTATS;      /* 0x001007f8 */
 
@@ -10560,6 +10602,8 @@ void FE_Task_About_About(void)
 
     if (AboutPage == ABOUTABOUT_PORT) {
         PortAboutPort();                /* port: the PC port's page */
+    } else if (AboutPage == ABOUTABOUT_THANKS) {
+        PortAboutThanks();              /* port: the patrons, the credits' end */
     } else if (AboutPage != 0) {
         /* ---- the credits, sixteen rows out of the table (port: the
          * page after PC PORT's reads the table's first) ---- */

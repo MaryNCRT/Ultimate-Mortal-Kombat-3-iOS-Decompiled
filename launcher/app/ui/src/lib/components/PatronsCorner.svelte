@@ -73,13 +73,17 @@
 </button>
 
 <style>
-    /* in the backdrop's box: x 24..424, y 50..200, above the menu (y 197);
-     * never under the title bar nor past the window's left edge */
+    /* in the backdrop's box: x 24..424, from y 50, never under the title bar
+     * nor past the window's left edge; as tall as its names, and always ending
+     * above the menu and its orb (y 197 less a margin) -- it covered the menu
+     * in a small window (Mary 2026-12-10: "no puede estar tapando nada") */
     .pc {
         position: fixed; z-index: 5; box-sizing: border-box;
         left: max(calc(var(--u) * 1.4), calc(50vw + (24 - 800) * var(--k)));
         top: max(calc(var(--u) * 4.8), calc(50vh + (50 - 450) * var(--k)));
-        width: calc(var(--k) * 400); height: calc(var(--k) * 150);
+        width: calc(var(--k) * 400); height: auto;
+        max-height: min(calc(var(--k) * 150),
+                        calc(50vh + (150 - 450) * var(--k) - max(calc(var(--u) * 4.8), calc(50vh + (50 - 450) * var(--k)))));
         display: flex; flex-direction: column; padding: 0; text-align: left; cursor: pointer;
         font: inherit; color: var(--text); text-shadow: 0 1px 0 #000;
         background: var(--orn-bl) left 2px bottom 2px / calc(var(--k) * 18) no-repeat,
@@ -106,7 +110,7 @@
     .ttl { color: var(--gold1); font-weight: 700; font-size: calc(var(--k) * 23); letter-spacing: .08em; }
     .cnt { margin-left: auto; color: var(--gold2); font-size: calc(var(--k) * 17); font-weight: 700; }
     .body { flex: 1; min-height: 0; display: block; width: 100%; box-sizing: border-box; overflow: hidden; position: relative;
-            padding: calc(var(--k) * 6) calc(var(--k) * 12) 0;
+            padding: calc(var(--k) * 6) calc(var(--k) * 12) calc(var(--k) * 10);
             mask-image: linear-gradient(transparent, #000 calc(var(--k) * 8), #000 calc(100% - var(--k) * 12), transparent); }
     .list { display: flex; flex-direction: column; }
     .list.roll { animation: roll var(--dur) linear infinite; }

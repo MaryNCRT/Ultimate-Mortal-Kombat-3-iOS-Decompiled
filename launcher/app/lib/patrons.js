@@ -66,6 +66,9 @@ function postUrl(u) {
 /* the server's answer, checked */
 function fromServer(j) {
     if (!j || !j.ok || !Array.isArray(j.tiers)) return null;
+    /* a list with no names is no list: SPONSORS.md's, typed by Mary, wins
+     * (2026-12-10: an empty answer from the server hid them) */
+    if (!j.tiers.some(t => t && Array.isArray(t.names) && t.names.length)) return null;
     const str = (s, n) => String(s || '').slice(0, n);
     return {
         url: PATREON_URL, ok: true, live: true,
