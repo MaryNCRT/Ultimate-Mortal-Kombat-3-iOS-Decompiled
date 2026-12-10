@@ -15,7 +15,7 @@
  * each move does. Nothing here comes from the arcade program; the inputs are
  * the published ones:
  *
- *      Fireball        D, F, LP    t_do_ermac_zap (zap 0x2c). Its wind-up is
+ *      Disabler        D, F, LP    Ermac's zap with MUGEN's cloud (below). Its wind-up is
  *                                  Ermac's SKPRO frames, which Noob's list
  *                                  lacks: Players.c gives him his spear
  *                                  throw in their place (port_noob_frames)
@@ -49,6 +49,19 @@ long t_do_scorp_tele(MK3THREAD *thread);
 
 long t_do_ermac_zap(MK3THREAD *thread);
 
+void zap_init_special_act(MK3OBJ *obj);
+void get_char_ani2(MK3OBJ *obj);
+void borrow_char_ani(MK3OBJ *obj);
+void q_is_he_react_fk(MK3OBJ *obj);
+void ochar_sound(MK3OBJ *obj);
+void adjust_xy_a5(MK3OBJ *obj);
+void set_proj_vel(MK3OBJ *obj);
+MK3OBJ *create_proj_proc(MK3OBJ *obj);
+long t_animate_a0_frames(MK3THREAD *thread);
+long tl_projectile_flight(MK3THREAD *thread);
+long tl_delete_proj_and_die(MK3THREAD *thread);
+long tl_do_proj_sitting_duck(MK3THREAD *thread);
+
 #define NOOB_SAIBOT 0x17
 
 /* secret_move_search's 0x48-byte entries (moves.c): the button pair, the
@@ -56,8 +69,118 @@ long t_do_ermac_zap(MK3THREAD *thread);
  * a deadline and two six-word halves, newest direction first, one half per
  * facing. 7 is down; 8 and 9 are back and forward, swapped between the two
  * halves. This is sm_ermac_lpc's entry with forward in place of back. */
+/* The Disabler (MUGEN's "stun cloud", D,F,LP): Ermac's zap, launch, flight
+ * and collision as the binary has them (mkzap.c tl_do_ermac_zap and
+ * t_ermac_zap_proc, copied line for line), with what is SEEN and HEARD
+ * changed: the MUGEN character's sounds (20,34 thrown, 20,33 on the hit,
+ * res/audio/noob_disabler*.wav in the player's files) in place of Ermac's,
+ * and at the impact the curse it leaves on the victim (Particles.c) in place
+ * of the fire create_fx 5 makes. Missing sounds stay silent. */
+void port_noob_fx_curse(void);
+long lime_port_sound(const char *name);
+void limePlaySound(long h, float v, float p, long f);
+extern int   Settings[10];
+extern float MusicVol[];
+
+static void noob_sound(const char *name)
+{
+    if (Settings[3] != 0)
+        limePlaySound(lime_port_sound(name), MusicVol[Settings[3]] / 100.0f,
+                      1.0f, 0);
+}
+
+static long t_noob_zap_proc(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t frame = thread->frame;
+    uint32_t token = *mk3_frame(thread, frame + 1);
+
+    if (token == 0) {
+        obj->field40 = 0x17;
+        obj->field1c = 0x19;
+        borrow_char_ani(obj);
+
+        obj->field1c = 0xa0000;
+        q_is_he_react_fk(obj);
+        if (obj->field5c != 0)
+            obj->field1c = 0xd0000;
+
+        obj->field20 = 3;
+        set_proj_vel(obj);
+
+        obj->field48 = 0x19;
+
+        *mk3_frame(thread, frame + 1) = 0xc7;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)tl_projectile_flight;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token != 0xc7)
+        return -3;
+
+    noob_sound("noob_disabler_hit");
+    port_noob_fx_curse();
+    return mk3_install(thread, (MK3THREADFUNC)tl_delete_proj_and_die);
+}
+
+static long tl_do_noob_zap(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t frame = thread->frame;
+    uint32_t token = *mk3_frame(thread, frame + 1);
+
+    if (token == 0) {
+        obj->field20 = 0x27;
+        obj->a10     = 0;
+        zap_init_special_act(obj);
+
+        obj->field40 = 0x11;
+        get_char_ani2(obj);
+
+        obj->field1c = 0x00040003;
+        q_is_he_react_fk(obj);
+        if (obj->field5c != 0)
+            obj->field1c = 0x00020003;
+
+        *mk3_frame(thread, frame + 1) = 0xf1;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_animate_a0_frames;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+
+    if (token != 0xf1)
+        return -3;
+
+    noob_sound("noob_disabler");
+
+    obj->field1c = (uint32_t)~0x27u;
+    obj->field20 = (uint32_t)~0x27u + 0x18;
+    obj->field30 = obj->field00->slave;
+    adjust_xy_a5(obj);
+
+    obj->field38 = (uint32_t)(uintptr_t)t_noob_zap_proc;
+    create_proj_proc(obj);
+
+    obj->field20 = 0x23;
+
+    return mk3_install(thread, (MK3THREADFUNC)tl_do_proj_sitting_duck);
+}
+
+/* t_do_ermac_zap's shape, its handler ours rather than projectile_jumps[44] */
+static long t_do_noob_zap(MK3THREAD *thread)
+{
+    if (*mk3_frame(thread, thread->frame + 1) != 0)
+        return -3;
+    return mk3_push_handler(thread, (MK3THREADFUNC)tl_do_noob_zap);
+}
+
 static uint32_t sm_noob_lpc[19] = {
-    0x10000, 0x100000, 0x0, 0x0, 0x0 /* t_do_ermac_zap */, 0x10,
+    0x10000, 0x100000, 0x0, 0x0, 0x0 /* t_do_noob_zap */, 0x10,
     0x9, 0x7, 0x0, 0x0, 0x0, 0x0,
     0x8, 0x7, 0x0, 0x0, 0x0, 0x0,
     0x0,
@@ -88,7 +211,7 @@ void port_noob_install(void)
         return;
     done = 1;
 
-    sm_noob_lpc[4] = (uint32_t)(uintptr_t)t_do_ermac_zap;
+    sm_noob_lpc[4] = (uint32_t)(uintptr_t)t_do_noob_zap;
 
     ochar_lp_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_lp_close;
     ochar_up[NOOB_SAIBOT]           = (uint32_t)(uintptr_t)noob_up;

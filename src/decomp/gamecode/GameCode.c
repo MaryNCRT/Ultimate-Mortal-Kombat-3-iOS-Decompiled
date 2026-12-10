@@ -9262,7 +9262,7 @@ static const struct {
     const char *es, *en;
     int six[6], five[6];
 } PortNoobSpecials[] = {
-    { "BOLA DE FUEGO", "FIREBALL", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
+    { "INHABILITADOR", "DISABLER", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
     { "TELETRANSPORTE", "TELEPORT", { 3, 2, -1 }, { 3, 2, -1 } },
 };
 
@@ -13868,6 +13868,27 @@ void RenderLevelPlayers(void)
                  * after set_inviso -- an invisible fighter re-fires its
                  * frame's events every draw -- and the body was sucked in
                  * again every eleven frames until the round ended. */
+                /* Port, not in the binary: Noob Saibot's Disabler
+                 * (logic/port_noob.c). Its projectile is Ermac's, whose
+                 * frames on Noob's rig are his own body: not drawn -- the
+                 * MUGEN character's cloud is, at its place (Particles.c).
+                 * And where each fighter is, for the curse it leaves. */
+                {
+                    void port_noob_fx_cloud(const float pos[3], int mirror,
+                                            float unit, int side);
+                    void port_noob_fx_fighter(int slot, const float pos[3]);
+
+                    if (slot > 1 && chr == 0x17) {
+                        port_noob_fx_cloud(&pf[0x5c8 / 4],
+                                           (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
+                                           RLP_DEF(chr)->scale * PlayerSize,
+                                           (int)side);
+                        w[0x14 / 4] = -1;
+                    } else if (slot <= 1) {
+                        port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                    }
+                }
+
                 if (slot <= 1) {
                     static long port_pose[2] = { -1, -1 }, port_chr[2];
 

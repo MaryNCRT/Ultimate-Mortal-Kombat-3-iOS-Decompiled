@@ -5450,3 +5450,16 @@ Both were reported by the tester and both are confirmed fixed in her build.
    - Passes with 0 errors.
 3. **Launcher Unit Tests (`node --test test/*.js` in `launcher/app/`)**
    - 15 unit tests passing covering configuration, ZIP reader, Mach-O parser, globals transformation, and launcher state.
+
+## 2026-12-10 -- Noob Saibot: Disabler, first part (port code, draft)
+
+D,F,LP is now the Disabler: Ermac's zap routines copied (port_noob.c) with
+the MUGEN character's cloud drawn in place of the projectile's body, its
+sounds, and the curse aura on the victim for 210 ticks, Ermac's fire gone.
+Seen in game. Not done: the throw animation (frames 338..340 are written but
+Ermac's wind-up plays other frames -- find which), the timings against
+action 1200, the white pulse, the stagger reaction, the cloud's start in
+front of him (it starts behind). Data and mapping:
+docs/research/NOOB-MUGEN-DISABLER.md. The user also reports a "strange
+tremor" in his animations: the idle steps on the same schedule as Reptile's
+and Scorpion's, so where it shows is still to be asked.
