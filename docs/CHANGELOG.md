@@ -10,6 +10,8 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.7.9 beta (2026-12-10)
+
 - **The patrons on the launcher's start screen.** A small stone tablet in
   the top-left corner of the main menu: Patreon's mark, PATRONS and every
   patron of a paid tier, a gem of the tier's colour before each name; a long
@@ -19,11 +21,14 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
   2026-12-10): the view drew the editor's draft, which is empty until EDIT
   PROFILE opens -- fighter 0, Kano. It now draws the saved profile; checked
   in the game, Mary's Scorpion shows.
-- **Online fights' logs to the server, kept a week.** When the game closes,
-  the launcher sends the log of a session that connected to another player
-  (only its online lines; paths and IP addresses cut out), and a crash report
-  of that session. The account server keeps them seven days. A box on PLAY
-  turns it off. **Needs the server's deploy** (PR 3 of the services repo).
+- **Online fights' and crashes' logs to the server, kept a week.** When the
+  game closes, the launcher sends the log of a session that connected to
+  another player (only its online lines; paths and IP addresses cut out) and
+  **every crash report**, online or not, with the last lines of its session.
+  A crash report's addresses are named from the player's own build
+  (`lib/crashmap.js`: the build's objects, in link order), so it says which
+  function crashed. The account server keeps them seven days (deployed
+  2026-12-10). A box on PLAY turns it off.
 - **The patrons listed:** CryoSting520 and Javlonbeck Rustamoff (Supporters),
   in SPONSORS.md, which the launcher, its start screen and the game's ABOUT >
   PC PORT read while the account server has no Patreon token (the live server

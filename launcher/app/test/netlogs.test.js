@@ -48,3 +48,18 @@ test('sent once: the folder remembers', async () => {
     assert.deepEqual(got.sort(), ['crash', 'desync']);
     assert.equal(await netlogs.sendSince(root, 0, post), 0);
 });
+
+test('an offline crash is sent too, with the last lines of its session', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'umk3-netlogs-'));
+    fs.mkdirSync(path.join(root, 'logs'));
+    fs.writeFileSync(path.join(root, 'logs', 'umk3-20261210-110000.log'), ['session log 2026-12-10 11:00:00', 'tick 0: task 0', 'last words'].join('\n'));
+    fs.writeFileSync(path.join(root, 'logs', 'crash-20261210-110100.log'),
+        ['UMK3 crash report', 'Version 0.7.9-beta, 64-bit', 'Reason: memory access violation (writing address 0x10)',
+         'Tick 300, task 3'].join('\n'));
+    const got = [];
+    assert.equal(await netlogs.sendSince(root, 0, async (_r, b) => { got.push(b); return { ok: true }; }), 1);
+    assert.equal(got[0].kind, 'crash');
+    assert.equal(got[0].version, '0.7.9-beta');
+    assert.match(got[0].summary.reason, /writing address 0x10/);
+    assert.match(got[0].body, /last words/);
+});
