@@ -203,6 +203,10 @@ not positions -- the HD model's legs are longer), feet kept on the floor,
 root lowered 3.8 into the wider crouch; one correction on all nine frames.
 Fit error 0-2 degrees on arms and legs. Seen in game beside the reference:
 the wide bent-knee stance, crossing forearm, front fist low and forward.
+The user then saw the front foot off the floor: the breathing in the nine
+frames lifted that ankle up to 4.6 and tipped the toe 3.6 above the heel.
+Per frame, the front hip and knee now bring the ankle back to its height and
+the foot keeps its old world rotation. Seen in game: sole flat on the floor.
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
