@@ -2,6 +2,20 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.7.9",
+      "date": "2026-12-10",
+      "ES": [
+        "Los patrons del proyecto en la esquina de la pantalla de inicio del launcher.",
+        "MI PERFIL ya muestra tu luchador (antes salía Kano).",
+        "Los logs de las partidas online y de los crasheos se envían para arreglar fallos antes (sin rutas ni IPs, se borran a la semana). Se desactiva en JUGAR."
+      ],
+      "EN": [
+        "The project's patrons in a corner of the launcher's start screen.",
+        "MY PROFILE now shows your fighter (it showed Kano).",
+        "Online fights' and crashes' logs are sent so bugs get fixed sooner (no paths or IPs, deleted after a week). Turn it off in PLAY."
+      ]
+    },
+    {
       "version": "0.7.8",
       "date": "2026-12-06",
       "ES": [

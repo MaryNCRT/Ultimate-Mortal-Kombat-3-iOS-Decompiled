@@ -138,6 +138,28 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- 0.7.9 beta: every crash report sent, with function names
+
+- **Crash reports with names:** `launcher/app/lib/crashmap.js`. zig 0.13
+  writes no map for Windows (`-Wl,--Map` is refused) and the exe has no
+  symbols; but lld lays the objects' `.text` out in link.rsp's order, each on
+  its alignment, from RVA 0x1000 (checked: the first 12 objects match the exe
+  byte for byte except relocations; `main` comes out at its `.pdata` start,
+  0x3080). The objects' COFF symbols then name an exe offset
+  "object:function+0x..". Only when the exe is older than the report.
+- **Every crash is sent** (Mary: crashes with the log option): lib/netlogs.js
+  `crash()`, kind crash, summary {reason, where, state, named, online}, the
+  session log's last 80 lines after the report. `test/netlogs.test.js`.
+- **The two open crashes:** 2026-12-06 14:00 and 14:02 (a 0.7.8 build of that
+  afternoon, in the menu right after DLSS 5's model was made, `main+0x394c`
+  in the current layout's terms only by function start): not seen again in
+  the 0.7.8 release's sessions with DLSS 5 (2026-12-06 22:06, 2026-12-09):
+  taken as gone. 2026-12-05 07:57 (0.7.6, at exit with DLSS 5 loaded, the
+  task word garbage): that build is gone; its offsets do not chain in the
+  current layout. Not fixed; the next one arrives named.
+- Patrons stay by hand (Mary, 2026-12-10: no Patreon token, only the users
+  she registers): SPONSORS.md.
+
 ### 2026-12-10 -- Patrons on the start screen, MY PROFILE's fighter, online logs to the server
 
 - **Launcher, main menu:** `ui/src/lib/components/PatronsCorner.svelte`, in

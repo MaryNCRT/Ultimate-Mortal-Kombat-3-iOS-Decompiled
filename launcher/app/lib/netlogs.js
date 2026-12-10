@@ -9,8 +9,10 @@
  * When the game closes, the session logs it wrote (logs/umk3-*.log) are
  * read. Only a session that connected to another player is sent, and only
  * its start (version, system, renderer) and the online lines: online,
- * rollback, eos, the screens it went through, the exit. A crash report of
- * that session goes too. Paths are cut out: the game's folder becomes
+ * rollback, eos, the screens it went through, the exit. Every crash report
+ * goes too, online or not (Mary, 2026-12-10), its addresses named from the
+ * player's own build (lib/crashmap.js) and the session log's last lines
+ * after it. Paths are cut out: the game's folder becomes
  * "<game>", a user folder "<user>", an IP address "<ip>" (127.0.0.1 is
  * kept: two games on one PC). Off with PLAY's box (umk3.ini
  * net_logs=0). What was sent is remembered in logs/netlogs_sent.txt.
@@ -70,6 +72,36 @@ function digest(text, root) {
     return { kind: summary.desyncs || summary.sync_failed ? 'desync' : 'match', code, started, version, summary, body };
 }
 
+/* A crash report, to send: its addresses named from the player's own build
+ * when the exe that wrote it is still the one there (lib/crashmap.js), then
+ * the last lines of its session's log. `when` the report's time (ms). */
+const TAIL_LINES = 80;
+function crash(text, when, root, session, online) {
+    const wide = /64-bit/.test(text);
+    let report = String(text), named = 0;
+    try {
+        const exe = path.join(root, wide ? 'umk3-game64.exe' : 'umk3-game.exe');
+        const build = path.join(root, 'build');
+        const rsp = fs.readFileSync(path.join(build, 'link.rsp'), 'utf8');
+        if (fs.statSync(exe).mtimeMs < when && rsp.includes(path.basename(exe))) {
+            const r = require('./crashmap').symbolize(report, build);
+            report = r.text;
+            named = r.named;
+        }
+    } catch { /* no build here: the bare addresses */ }
+    const tail = session ? String(session).split(/\r?\n/).filter(l => !/^online ui: button/.test(l)).slice(-TAIL_LINES).join('\n') : '';
+    const body = scrub(report + (tail ? '\n\n--- the session log\'s last lines ---\n' + tail : ''), root).slice(0, BODY_MAX);
+    const line = re => ((re.exec(report) || [])[1] || '').trim().slice(0, 160);
+    return {
+        kind: 'crash', code: online ? online.code : '',
+        started: (/^session log (.+)$/m.exec(session || '') || [])[1] || '',
+        version: line(/^Version ([^\s,]+)/m),
+        summary: { reason: line(/^Reason: (.+)$/m), where: line(/ = (\S+)/), state: line(/^(Tick .+)$/m),
+                   named, online: !!online },
+        body,
+    };
+}
+
 function readSent(dir) {
     try { return fs.readFileSync(path.join(dir, 'netlogs_sent.txt'), 'utf8').split(/\r?\n/).filter(Boolean); }
     catch { return []; }
@@ -88,17 +120,17 @@ async function sendSince(root, since, post) {
         /* the session logs first: a crash report is sent when the run had
          * an online session (they are written in the same moment) */
         .sort((a, b) => (a.f[0] === 'c') - (b.f[0] === 'c') || a.t - b.t);
-    let n = 0, online = null;
-    for (const { f } of fresh) {
+    let n = 0, online = null, session = '';
+    for (const { f, t } of fresh) {
         let text;
         try { text = fs.readFileSync(path.join(dir, f), 'utf8'); } catch { continue; }
         let d = null;
         if (f.startsWith('umk3-')) {
+            session = text;
             d = digest(text, root);
             if (d) online = d;
-        } else if (online)                      /* the crash of an online session */
-            d = { kind: 'crash', code: online.code, started: online.started, version: online.version,
-                  summary: { of: online.started }, body: scrub(text, root).slice(0, BODY_MAX) };
+        } else                                  /* every crash, online or not */
+            d = crash(text, t, root, session, online);
         if (!d) { sent.push(f); continue; }     /* offline: never looked at again */
         const r = await post(root, d).catch(() => null);
         if (r && r.ok) { sent.push(f); n++; }
