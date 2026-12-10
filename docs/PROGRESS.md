@@ -138,6 +138,40 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: first specials, kombos and moves page (port code, draft)
+
+Noob Saibot (character 0x17) has no special moves in the binary: every
+per-button input table has 0 at index 23, DoASpecial stops at 0x16, and his
+frame list is Scorpion's clips (docs/research/NOOB-ARCADE-POSES.md). The
+user chose to build him from the binary's own routines, with the arcade and
+a MUGEN Noob (used with its author's permission) as references for behaviour
+and poses only. Port code, marked "not in the binary":
+
+- `logic/port_noob.c` (installed from `fight_runtime_init`): D,F,LP throws
+  Ermac's projectile (`t_do_ermac_zap`, through a `secret_move_search` entry
+  on `ochar_lp_close[23]`); D,U is Scorpion's teleport (`stick_look_lr2` with
+  `scom_lao_teleport`, `t_do_scorp_tele`); his kombo trees are Scorpion's
+  (`ct_scorp_elbow2`, `ct_scorp_knee2`) in place of the Kano trees the table
+  held.
+- `Players.c` `port_noob_frames`: frames his routines ask for and his list
+  lacks (Ermac's SKPRO wind-up, Sub-Zero's SZICEPRO push) get his SCSPEAR
+  frames, written into his frame list -- what the draw reads -- and the
+  remap. Without it he was invisible for the whole throw.
+  `UMK3_LOG_NOOB=1` prints each substitution and any frame still missing
+  (GameCode.c).
+- `GameCode.c` moves page: FIREBALL (D,F,LP) and TELEPORT (D,U) listed for
+  him.
+
+Checked in a scripted fight (`--fight 23 0 0`, Test folder): the fireball is
+thrown with him visible and damages Kano, the teleport goes off, no frame is
+reported missing. **Not checked:** the kombo (HP,HP,LP,HK) landing, the moves
+page on screen. A first version that rebuilt the throw from the spear's
+routine crashed (null `slave` in `adjust_xy_a5`) and was dropped.
+
+Not done: the Disabler's effect (blocking specials ~210 ticks), the
+Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
+two-handed push pose made by hand (no such frame of his exists).
+
 ### 2026-12-10 -- 0.7.10 beta: the patrons shown, THANKS in the credits, running checked
 
 - Patrons missing in Mary's launcher: the server's `/v1/patreon` answered

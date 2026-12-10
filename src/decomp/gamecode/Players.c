@@ -2107,6 +2107,79 @@ static void *port_bake_lighting(ANIMATEDCHARACTER *c, SKININFO *skin,
     return out;
 }
 
+/* Port, not in the binary: frames Noob Saibot is asked for and does not
+ * have. His special moves are other ninjas' routines (logic/port_noob.c), and
+ * their animations name frames his list lacks: the fireball is Ermac's, held
+ * on SZICEPRO1..3 (Sub-Zero's push), and a frame a character lacks is not
+ * drawn -- he vanished for the whole throw. Each one missing is given a frame
+ * of his own that stands in for it, in his list (what the draw reads,
+ * GameCode.c) and in the remap: Scorpion's spear throw, SCSPEAR. Only for
+ * NOOBSAIBOTFRAMES, and only where his list has nothing of its own.
+ * UMK3_LOG_NOOB=1 prints each one. */
+static const char *port_frame_name(long fid)
+{
+    return AllFramesTable + fid * ALLFRAMES_STRIDE + 1;
+}
+
+static long port_frame_find(const char *nm, const short *list)
+{
+    long j;
+
+    for (j = 0; j < 7244; j++)
+        if (list[j] != -1 && strcmp(port_frame_name(j), nm) == 0)
+            return list[j];
+    return -1;
+}
+
+static void port_noob_frames(const char *name, EPLAYER who, const short *list)
+{
+    /* first: the frame asked for, by clip and count; to[]: his frame for
+     * each, in order. SZICEPRO is the push Ermac's fireball holds (Sub-Zero's
+     * ice throw), held on its third frame -- the spear's arm-out frame. */
+    static const struct { const char *from; int n; const char *to[12]; } sub[] = {
+        { "SZICEPRO", 3, { "SCSPEAR2", "SCSPEAR3", "SCSPEAR4" } },
+        { "SKPRO", 12, { "SCSPEAR1", "SCSPEAR1", "SCSPEAR2", "SCSPEAR3",
+                         "SCSPEAR3", "SCSPEAR4", "SCSPEAR4", "SCSPEAR6",
+                         "SCSPEAR6", "SCSPEAR7", "SCSPEAR8", "SCSPEAR9" } },
+    };
+    long i;
+    size_t k;
+
+    if (getenv("UMK3_LOG_NOOB"))
+        printf("noob frames: list \"%s\"\n", name);
+    if (strcmp(name, "NOOBSAIBOTFRAMES") != 0)
+        return;
+    for (i = 0; i < 7244; i++) {
+        const char *f = port_frame_name(i);
+
+        if (list[i] != -1)
+            continue;
+        for (k = 0; k < sizeof sub / sizeof sub[0]; k++) {
+            size_t l = strlen(sub[k].from);
+            int n;
+            const char *to;
+            long dst;
+
+            if (strncmp(f, sub[k].from, l) != 0 || f[l] < '1' || f[l] > '9')
+                continue;
+            n = atoi(f + l);
+            if (n < 1 || n > sub[k].n)
+                continue;
+            to = sub[k].to[n - 1];
+            dst = port_frame_find(to, list);
+            if (dst != -1) {
+                /* the list is what the draw reads (GameCode.c, +0x2c of
+                 * the animation record); the remap is kept in step */
+                ((short *)list)[i] = (short)dst;
+                if (getenv("UMK3_LOG_NOOB"))
+                    printf("noob frames: %s -> %s (%ld)\n", f, to, dst);
+                FrameRemapTable[i][0] = who;
+                FrameRemapTable[i][1] = dst;
+            }
+        }
+    }
+}
+
 /* Port, not in the binary: the added skin (mods.c id, 0 the game's) the
  * next LoadAnimatedCharacter loads; set around a load and put back to 0. */
 int PortSkinLoad;
@@ -2214,6 +2287,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         FrameRemapTable[i][0] = who;
         FrameRemapTable[i][1] = list[i];
     }
+    port_noob_frames(name, who, list);  /* port: see above the function */
 
     /* ---- scene and mesh textures ---- */
     if ((q != 0 && fe == NULL) || (who == 9 && fe != NULL)) {

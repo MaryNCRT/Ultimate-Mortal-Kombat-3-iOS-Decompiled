@@ -9254,6 +9254,18 @@ static long PortKombosRead(long character, int six)
     return PortKomboCount;
 }
 
+/* Port, not in the binary: Noob Saibot (23) has no row of his own in
+ * MovesListTab -- the binary's table stops at Human Smoke -- and his special
+ * moves are the port's (logic/port_noob.c), typed as in the arcade. Their
+ * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 7 LP, 14 P. */
+static const struct {
+    const char *es, *en;
+    int six[6], five[6];
+} PortNoobSpecials[] = {
+    { "BOLA DE FUEGO", "FIREBALL", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
+    { "TELETRANSPORTE", "TELEPORT", { 3, 2, -1 }, { 3, 2, -1 } },
+};
+
 static void PortMvAllPage(long character, int p2)
 {
     const MOVESLISTENTRY *e = &MovesListTab[character];
@@ -9290,6 +9302,22 @@ static void PortMvAllPage(long character, int p2)
                             cap, vs);
         }
         base += e->section[s].rows;
+    }
+    if (character == 0x17) {            /* port: Noob Saibot, see above */
+        int six = (p2 ? Player2NumButtons : Player1NumButtons) != 5;
+        long n = (long)(sizeof PortNoobSpecials / sizeof PortNoobSpecials[0]);
+
+        vs = PortMvSpacing(n, 0);
+        y = 52.0f * FE_HeightScale;
+        for (r = 0; r < n; r++) {
+            usprintf(name, UC("%s"), PortMvTx(PortNoobSpecials[r].es,
+                                              PortNoobSpecials[r].en));
+            y = PortMvEntry(w * 0.5f, y, limeUC(name),
+                            six ? PortNoobSpecials[r].six
+                                : PortNoobSpecials[r].five, 0, vs);
+        }
+        limeDrawFONT(&GameFont, limeUC("-"), w * 1.5f, 60.0f * FE_HeightScale, 1,
+                     0.6f * FE_WidthScale, fontcol);
     }
     vs = PortMvSpacing(e->rows3, 0);
     y = 52.0f * FE_HeightScale;
@@ -13873,6 +13901,9 @@ void RenderLevelPlayers(void)
                         else
                             LIME_printf(5, "p%d: %s (!NOTFOUND!)char=%s",
                                         slot, name, RLP_DEFNAME(chr));
+                        if (getenv("UMK3_LOG_NOOB"))    /* port: debug */
+                            printf("NOTFOUND slot %d: %s (%d)\n", (int)slot,
+                                   name, (int)frame);
                     } else if (slot > 1) {
                         LIME_printf(5, "   --projectile@%d: %s (fr%d)"
                                        "owned by p%d,chartype=%s\n",
