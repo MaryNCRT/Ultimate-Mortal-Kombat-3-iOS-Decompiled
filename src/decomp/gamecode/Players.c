@@ -2207,8 +2207,8 @@ static const float noob_lunge_q[3][48][4] = {
         { 0.000000f, -0.000000f, 0.003033f, 0.999995f },
         { -0.527830f, -0.156171f, 0.733195f, 0.399289f },
         { 0.145699f, -0.360819f, -0.544289f, 0.743189f },
-        { -0.330251f, 0.074975f, -0.103505f, 0.935201f },
-        { 0.582457f, 0.272784f, -0.431495f, 0.632569f },
+        { 0.919805f, -0.127219f, 0.012243f, -0.370977f },
+        { 0.002884f, 0.040190f, 0.222287f, 0.974148f },
         { -0.536305f, -0.220484f, -0.176861f, 0.795289f },
         { 0.000000f, 0.000000f, -0.038065f, 0.999275f },
         { -0.025908f, -0.028921f, -0.019563f, 0.999054f },
@@ -2257,8 +2257,8 @@ static const float noob_lunge_q[3][48][4] = {
         { 0.000000f, -0.000000f, 0.003033f, 0.999995f },
         { -0.592506f, -0.180162f, 0.658854f, 0.427070f },
         { 0.128263f, -0.375142f, -0.501345f, 0.769071f },
-        { -0.161071f, -0.026640f, -0.001458f, 0.986582f },
-        { 0.570004f, 0.297931f, -0.458677f, 0.613146f },
+        { -0.852306f, -0.016294f, -0.021126f, 0.522362f },
+        { 0.007521f, 0.079908f, 0.265273f, 0.960827f },
         { -0.536305f, -0.220484f, -0.176861f, 0.795289f },
         { 0.000000f, 0.000000f, -0.038065f, 0.999275f },
         { -0.025908f, -0.028921f, -0.019563f, 0.999054f },
@@ -2312,7 +2312,12 @@ static void port_noob_lunge(const char *name, char *frames, int32_t fsz,
          * (about its palm's normal, at most 70 degrees) until the fingers point
          * as near straight up as it goes; the back hand's forearm then turned
          * about its own length (and its wrist bent again) until its palm faces
-         * the way the front one does -- it came out palm up */
+         * the way the front one does -- it came out palm up -- and its wrist then
+         * bent so the fingers point forward, a little up, as in 4701/4702, and
+         * turned 180 degrees about the fingers (the user's correction, in two
+         * steps of 90); then each wrist's twist about the forearm moved into
+         * the forearm, the hand left where it is: a twist at the wrist wrung
+         * the skin there (the user saw it) */
         if (k == 0) {
             memcpy(fr + 16 + 12 * 20,
                    frames + (size_t)216 * fsz + 16 + 12 * 20, 11 * 20);
@@ -2967,6 +2972,68 @@ int PortSkinLoad;
  * palettes.c; 0 none */
 int PortPalLoad;
 
+/* Port, not in the binary: Noob Saibot's skin weights. Some vertices of
+ * his torso and back (bones 3..6, at least 45 hundredths) carry a small share
+ * (under 30 hundredths) of an upper arm (10, 24). With his arms down it does
+ * not show; when the Disabler raises them forward, that share drags the back
+ * and the shoulder out into a lump (up to 3.4 units off in the kneel). The share
+ * is dropped, and the vertex's other weights are scaled back up to a total of
+ * one. Each influence's A and B rows already carry its weight (the skinning
+ * sums A x M + w x T), so they are scaled with it. */
+struct port_skin_view {         /* SKININFO's layout, lime.h */
+    struct port_skin_view *P32 next;
+    int numMatrices, numVerts;
+    uint8_t pad[8];
+    float *P32 matricesA;           /* 12 floats a vertex */
+    void *P32 vertExtra, *P32 uvs;
+    int32_t *P32 indexes;
+    float *P32 weights;
+    float *P32 matricesB;
+};
+
+static void port_noob_skin_weights(struct port_skin_view *sk)
+{
+    int i, k, n = 0;
+
+    for (; sk != NULL; sk = sk->next) {
+        for (i = 0; i < sk->numMatrices; i++) {
+            uint32_t idx = (uint32_t)sk->indexes[i];
+            float *w = sk->weights + i * 4, body = 0.0f, drop = 0.0f;
+            float *a = sk->matricesA + i * 12, *b = sk->matricesB + i * 12;
+
+            for (k = 0; k < 4; k++) {
+                unsigned bone = (idx >> (8 * k)) & 0xff;
+                if (bone >= 3 && bone <= 6 && w[k] > body)
+                    body = w[k];
+            }
+            if (body < 0.45f)
+                continue;
+            for (k = 0; k < 4; k++) {
+                unsigned bone = (idx >> (8 * k)) & 0xff;
+                if ((bone == 10 || bone == 24) && w[k] > 0.0f && w[k] < 0.3f)
+                    drop += w[k];
+            }
+            if (drop <= 0.0f)
+                continue;
+            for (k = 0; k < 4; k++) {
+                unsigned bone = (idx >> (8 * k)) & 0xff;
+                float f = 1.0f / (1.0f - drop);
+                int c;
+                if ((bone == 10 || bone == 24) && w[k] < 0.3f)
+                    f = 0.0f;
+                w[k] *= f;
+                for (c = 0; c < 3; c++) {
+                    a[k * 3 + c] *= f;
+                    b[k * 3 + c] *= f;
+                }
+            }
+            n++;
+        }
+    }
+    if (getenv("UMK3_LOG_NOOB"))
+        printf("noob skin: %d vertices freed of a small arm weight\n", n);
+}
+
 ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
                                          char *bonesFile, char *lightingName,
                                          char *meshbaseFile, char *texBase,
@@ -3043,6 +3110,8 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     }
 
     c->skin = LIME_LoadSkin(skinFile);
+    if (c->skin != NULL && strstr(skinFile, "NOOBSAIBOT_STANDARD"))  /* port */
+        port_noob_skin_weights((struct port_skin_view *)c->skin);
     c->bones = LIME_LoadBones(bonesFile);
     port_skin_bones_loaded(c->bones, skinFile); /* port: skin_mats.c */
     c->frameList = limeLoadFile(framePath);
