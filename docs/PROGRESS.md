@@ -144,8 +144,10 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   front hip sat 10 units above the back one), so the legs take the HD's
   angles (front thigh level, back thigh -112, back shin -164) with the front
   foot and the back knee on the floor, though this model's thigh is longer
-  than its shin. Collarbones relaxed again (up to 35 degrees an axis): the
-  shoulder stretch 26 -> 21 units. Seen in game.
+  than its shin. The arms keep their pose. A second collarbone relax (up to
+  35 degrees an axis, stretch 26 -> 21) broke the back arm's shoulder in the
+  game (Mary: "los brazos se bugean") and was taken out: the arms are again
+  exactly those in main before (checked bone by bone against the spine).
 - **Shadow Throw (F, F, HP)**, logic/port_noob.c: Noob pushes forward (338,
   339) and his shadow runs out -- a projectile (create_proj_proc,
   tl_projectile_flight) playing his run (0x46) at MUGEN's 10 px a tick,
