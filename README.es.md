@@ -44,6 +44,8 @@ Los patrons votan el orden: personajes restaurados por completo (Noob Saibot, Ra
 
 Si quieres ayudar: **[patreon.com/MaryNCRTProjects](https://www.patreon.com/cw/MaryNCRTProjects)**. Las aportaciones financian la investigación, el desarrollo, la preservación y el mantenimiento, incluidas las herramientas de IA que se usan en el desarrollo.
 
+**Patrons — gracias:** CryoSting520 · Javlonbeck Rustamoff (Supporters)
+
 ## Legal
 
 *Ultimate Mortal Kombat 3* fue creado por **Midway Games** (1995) y llevado a iOS por **EA Mobile** (2011). Este es un proyecto independiente de ingeniería inversa para interoperabilidad y preservación, sin relación con Warner Bros. Entertainment ni Electronic Arts.

@@ -122,6 +122,11 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.7.8 beta)
 
+- **Patrons (2026-12-10):** the live account server has not been deployed
+  since before the Patreon update and has no Patreon token, so the patrons
+  come from SPONSORS.md (MaryNCRT/.github), updated by hand (CryoSting520,
+  Javlonbeck Rustamoff). The online-logs upload also waits for that deploy.
+
 - **Patreon, live (0.7.8):** the list and the posts come from the account
   server once its update is deployed with the Patreon token; until then the
   launcher shows SPONSORS.md and no posts. The small post browser was not
@@ -242,6 +247,8 @@ This port is part of **MaryNCRT Projects**: free, open-source native PC ports of
 If you would like to help, you can support the work on Patreon: **[patreon.com/MaryNCRTProjects](https://www.patreon.com/cw/MaryNCRTProjects)**
 
 Contributions fund research and reverse engineering, new ports and features, the preservation of games from discontinued platforms, and the maintenance of the ports already released, including the AI tools used in development, which shortens the wait between updates. Members vote on which planned feature comes next; see the [Patreon page](https://www.patreon.com/cw/MaryNCRTProjects) for the tiers. Supporters are acknowledged in [SPONSORS.md](https://github.com/MaryNCRT/.github/blob/main/SPONSORS.md), only with their permission.
+
+**Patrons — thank you:** CryoSting520 · Javlonbeck Rustamoff (Supporters)
 
 ## Legal & credits
 

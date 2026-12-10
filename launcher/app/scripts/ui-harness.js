@@ -83,6 +83,16 @@ const calls = {
     'art.library': () => artLib(),
     'art.open': () => true, 'art.site': () => true,
     hubList: async () => { g_hub = await hub.fetchIndex(fetch); return { ok: true, mods: await hub.check(fetch, root, g_hub) }; },
+    /* PLAY's Patreon box and the menu's patrons corner: the real list, or
+     * UMK3_HARNESS_PATRONS=1 for a made-up one (to see a full list) */
+    'patrons.list': () => process.env.UMK3_HARNESS_PATRONS ? {
+        url: require('../lib/patrons').PATREON_URL, ok: true, live: true, posts: [],
+        tiers: [{ name: 'Founders', price: '$25/month', names: ['Raiden Fan', 'Kabal Main'] },
+                { name: 'Developers', price: '$10/month', names: ['NightWolf'] },
+                { name: 'Fighters', price: '$5/month', names: ['Sindel_92', 'Jax Briggs', 'ToastyDan'] },
+                { name: 'Supporters', price: '$3/month', names: ['Kung Lao', 'Sektor', 'Cyrax Lover', 'Liu', 'Stryker Cop', 'Mileena'] }],
+    } : require('../lib/patrons').list(root),
+    'patrons.open': () => true, 'patrons.post': () => true, 'patrons.image': () => '',
     hubInstall: async id => { const m = g_hub.find(x => x.id === id); return m ? Object.assign(await hub.get(fetch, root, m), { mods: await hub.check(fetch, root, g_hub) }) : { ok: false, error: 'not in the hub' }; },
 };
 
@@ -98,7 +108,7 @@ const shim = `<script>
     const ns = pre => new Proxy({}, {
         get: (t, k) => (typeof k === 'string' && k.startsWith('on') ? () => {} : (...a) => call(pre + k, a)),
     });
-    window.umk3 = new Proxy({ platform: 'win32', account: ns('account.'), steam: ns('steam.'), art: ns('art.') }, {
+    window.umk3 = new Proxy({ platform: 'win32', account: ns('account.'), steam: ns('steam.'), art: ns('art.'), patrons: ns('patrons.') }, {
         get: (t, k) => (k in t ? t[k] : typeof k === 'string' && k.startsWith('on') ? () => {} : (...a) => call(k, a)),
     });
 })();

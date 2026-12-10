@@ -462,9 +462,12 @@ const removeFriend = (root, code) => authedApi(root, 'DELETE', '/v1/friends', { 
 const putStats = (root, stats) => authedApi(root, 'PUT', '/v1/stats', stats);
 /* the Patreon's tiers, patrons and newest posts (lib/patrons.js): no login */
 const patreon = root => api(root, 'GET', '/v1/patreon');
+/* an online session's log (lib/netlogs.js): no login needed; with one, the
+ * server keeps the account with it */
+const netlog = (root, b) => api(root, 'POST', '/v1/logs', b, session(root).token || undefined);
 const player = (root, code) => authedApi(root, 'GET', '/v1/player?code=' + encodeURIComponent(String(code || '')));
 
-module.exports = { patreon, setVault, status, register, login, recover, logout, me, setEmail, setPassword,
+module.exports = { patreon, netlog, setVault, status, register, login, recover, logout, me, setEmail, setPassword,
                    remove, pull, push, resolve, scores, postScore, boards, flushScores, live, saveDir,
                    claim, rename, friends, findPlayers, addFriend, removeFriend, recovery, newRecovery,
                    invite, dropInvite, putStats, player, PROGRESS, BOARDS };

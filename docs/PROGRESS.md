@@ -138,6 +138,47 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Patrons on the start screen, MY PROFILE's fighter, online logs to the server
+
+- **Launcher, main menu:** `ui/src/lib/components/PatronsCorner.svelte`, in
+  App.svelte beside Logo / MainMenu / Desc. Backdrop box x 24..424, y 50..200
+  (above the menu at y 197), kept under the title bar and inside the window.
+  Data: `window.umk3.patrons.list()` (lib/patrons.js), every 2 min. The list
+  rolls (two copies, translateY) only when it does not fit, paused under the
+  pointer. i18n `patCorner`, `patFirst`. The UI harness answers `patrons.*`;
+  `UMK3_HARNESS_PATRONS=1` gives a made-up full list. Checked: harness
+  screenshots at 1600x900 and 800x450, and the real launcher in the test
+  folder (`UMK3_LAUNCHER_SHOT`), empty state.
+- **MY PROFILE's fighter (Kano instead of Scorpion):** FrontEnd.c
+  PortOnlineView passes code "*" to OnBand -> OnArt; runtime/online_ui.c
+  reads "*" as `PortOnlineDraftLook`, filled only by the editor
+  (PortOnlineMe). Zeros -> icon 0 -> Kano. OnArt and the icon picture now
+  turn "*" into "" (the saved profile) unless `PortDraftOn`. Built into the
+  test folder; a `UMK3_ONLINE_TAB=1,0 --screen 51` shot shows Scorpion.
+- **Online logs:** launcher `lib/netlogs.js` (digest, scrub, sendSince),
+  called from main.js stepAside when the game exits; `account.netlog` ->
+  `POST /v1/logs`; umk3.ini `net_logs=0` / PLAY's box turns it off; sent
+  files remembered in logs/netlogs_sent.txt. Kinds: match, desync (a DESYNC
+  or a failed sync test), crash. `test/netlogs.test.js`. Server (private
+  repo, MaryNCRT/MaryNCRT-Universal-Game-Services PR 3): src/netlogs.js,
+  table `net_logs`, purged on every insert and by a weekly cron
+  (`0 4 * * 1`), admin `/v1/admin/netlogs` and `/v1/admin/netlog`; the worker
+  and admin tests pass. **Not deployed:** the deploy was not allowed from the
+  session; Mary runs `npm run deploy` in umk3-accounts.
+- **Patrons empty everywhere:** the live server answers `not_found` to
+  `/v1/patreon` (last deployed 2026-12-06 14:10, before the Patreon commit)
+  and has no `PATREON_TOKEN` secret; SPONSORS.md has no names. Fix: the
+  deploy above plus `npx wrangler secret put PATREON_TOKEN` (Mary). The
+  member list is not public on Patreon (and patreon.com cannot be opened in
+  the agent's built-in browser): Mary gave the names, CryoSting520 and
+  Javlonbeck Rustamoff (Supporters), put in SPONSORS.md of MaryNCRT/.github
+  (commit 92d4e27) and in the README.
+- **The logs we have:** the test folder's online sessions (latest
+  2026-11-19, 0.5.3) show 0 desyncs; December sessions only repeat EOS's
+  "Lobby not found" on leaving ONLINE (harmless so far, not changed). Two
+  offline crashes on 2026-12-05/06 (SONYA vs STRYKER, stage 13, exe offsets
+  0x13a370 and 0x69cc) were not traced: that build has no symbols.
+
 ### 2026-12-06 -- 0.7.8 beta: Patreon live, patrons and posts in the launcher and the game
 
 Mary: the Patreon has members now; the list should update by itself, and

@@ -14462,6 +14462,8 @@ static void OnPortrait(const char *code, float x, float y, float size, int glow,
             0.75f * a);
     if (n >= PORT_PICS)
         return;
+    if (code && code[0] == '*' && !PortDraftOn)     /* no draft: the saved profile (OnArt) */
+        code = "";
     snprintf(PortOnlinePicCode[n], sizeof PortOnlinePicCode[n], "%s", code ? code : "");
     PortOnlinePicPx[n][0] = OnX(x);
     PortOnlinePicPx[n][1] = OnY(y);
@@ -14479,6 +14481,12 @@ static void OnArt(const char *code, float x, float y, float size, float a)
 
     if (n >= PORT_PICS)
         return;
+    /* "*" is MY PROFILE's draft (PortOnlineDraftLook) only while the editor
+     * has one; the view's "*" is the saved profile. Before, the view read a
+     * draft that was never filled in -- fighter 0, Kano, whoever the player
+     * had chosen (Mary, 2026-12-10: "kano aparece pero tengo a scorpion") */
+    if (code && code[0] == '*' && !PortDraftOn)
+        code = "";
     snprintf(PortOnlinePicCode[n], sizeof PortOnlinePicCode[n], "%s", code ? code : "");
     PortOnlinePicPx[n][0] = OnX(x);
     PortOnlinePicPx[n][1] = OnY(y);

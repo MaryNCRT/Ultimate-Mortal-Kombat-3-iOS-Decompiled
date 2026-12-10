@@ -23,6 +23,7 @@ const prof = require('./lib/profiles');
 const mods = require('./lib/mods');
 const hub = require('./lib/hub');
 const patrons = require('./lib/patrons');
+const netlogs = require('./lib/netlogs');
 const replays = require('./lib/replays');
 const account = require('./lib/account');
 account.setVault(safeStorage);          /* the session token sealed by the system */
@@ -949,6 +950,7 @@ function stepAside(child) {
     if (!child || !g_win)
         return;
     const hide = setTimeout(() => g_win && g_win.hide(), 800);
+    const started = Date.now();
     /* the leaderboards both ways every ten seconds while it runs */
     let busy = false;
     const tick = setInterval(() => {
@@ -972,6 +974,10 @@ function stepAside(child) {
             .then(() => account.claim(g_root)).catch(() => {})
             .then(() => account.push(g_root))
             .then(r => g_win && g_win.webContents.send('account:synced', r), () => {});
+        /* an online session's log to the server, kept there a week
+         * (lib/netlogs.js); PLAY's box turns it off */
+        if (ini.load(path.join(g_root, 'umk3.ini')).netLogs !== false)
+            netlogs.sendSince(g_root, started, account.netlog).catch(() => {});
         if (!g_win)
             return;
         g_win.show();

@@ -15,6 +15,7 @@
     import Logo from './components/Logo.svelte';
     import MainMenu from './components/MainMenu.svelte';
     import Desc from './components/Desc.svelte';
+    import PatronsCorner from './components/PatronsCorner.svelte';
     import SecHead from './components/SecHead.svelte';
     import CmdBar from './components/CmdBar.svelte';
     import Picker from './components/Picker.svelte';
@@ -49,6 +50,7 @@
             <Logo />
             <MainMenu />
             <Desc />
+            <PatronsCorner />
         {/if}
         <CmdBar />
         <Picker />
