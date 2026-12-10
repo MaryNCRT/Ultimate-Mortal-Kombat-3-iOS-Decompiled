@@ -180,13 +180,11 @@ depth of Reptile's guard kept, the result a table in Players.c
 (`noob_idle_q`). Fitting the whole body first, or at the sprite's 3/4 angle,
 deformed him (twisted torso, arms behind) and was dropped. Seen in game: the
 back forearm across the chest, the front fist down by the hip.
-Replaced the same day by the MK4 Noob model the user supplied (OBJ, kept
-outside the repo): joints taken where its parts meet, Noob's skeleton fitted
-to them in 3D bone by bone, the correction applied over Reptile's nine
-RPSTANCE frames. His own finger rotations are kept, so the fists stay closed.
-Seen in game: front arm out at the opponent with a closed fist, knees bent
-wide. The back hand sits low and is partly hidden by the torso; in the MK4
-model it is in front of the chest.
+The MK4 Noob model the user supplied (OBJ, kept outside the repo) was tried
+next, fitted to Noob's skeleton in 3D: in game his crossing arm went through
+the torso (12 units deep, against Reptile's 1.5), so at the user's word the
+sprite-fitted arms came back. Kept from that try: his own finger rotations
+survive the copy from Reptile, so both fists are closed (seen in game).
 
 Not done: the Disabler's effect (blocking specials ~210 ticks), the
 Teleport Slam proper, the Shadow Toss, fatalities, his voices, and a
