@@ -138,6 +138,37 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: Disabler polish, idle, hands, shoulders (port code, draft)
+
+All port code, not in the binary, built and seen in game (shots only, no
+differential test applies):
+
+- **Throw poses from the HD sprites.** 338..340 are fitted to the HD
+  character's 100-4700/4701/4702 (Mortal Kombat Trilogy HD, used only as a
+  visual reference, nothing copied in). The kneel is fitted from the lunge with
+  a stiff spine, so the back no longer bulges like a shell. The tabard is given
+  the idle's world rotation, so it hangs instead of swinging out with the hip.
+  The guard keeps his own fists. The lunge and the kneel have open hands: the
+  fingers come from his own frame 34, the wrists are bent back up to 70
+  degrees, and the back forearm is turned so that palm faces out (it was palm
+  down).
+- **Rise.** The rise uses `t_backwards_ani2`. The throw is an ani2 animation,
+  and `t_backwards_ani` was playing a kick. The animation's tail frames ICEBS1
+  and OBLOPUNCH1, which Noob does not have, map to the kneel. The move is 56
+  ticks long, as in MUGEN.
+- **Damage.** MUGEN's 10/1000 becomes 2 of 166 unblocked and 0 blocked. It used
+  to keep Ermac's damage.
+- **Idle.** The nine idle frames as the game builds them are low-passed (mean
+  plus first harmonic), and both feet are planted. This removes the tremor:
+  the front ankle used to travel 3.9 units. The old seam blend is gone. Both
+  collarbones are set to the median of his own frames, which stops the
+  shoulder pads lifting a corner.
+- **Curse rules.** These were seen working in the log: after a second cloud,
+  Noob's strikes miss.
+
+Not done: the kneel's lower hand points up rather than forward as in the HD
+sprite. The front thigh is still about 35 degrees off.
+
 ### 2026-12-10 -- Noob Saibot: first specials, kombos and moves page (port code, draft)
 
 Noob Saibot (character 0x17) has no special moves in the binary: every

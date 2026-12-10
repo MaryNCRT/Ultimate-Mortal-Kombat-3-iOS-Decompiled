@@ -11479,6 +11479,21 @@ extern uint32_t block_xfers[];          /* through the slot at 0x000f3208 */
  * the attack's box and the target's, and whether they met. NULL otherwise. */
 void (*PortStrikeHook)(const MK3BOX *attack, const MK3BOX *target, long hit);
 
+/* Port, not in the binary: Noob Saibot's Disabler (port_noob.c). The one
+ * who carries the curse cannot hit the other: a strike of his that touches
+ * is a miss. The target's player index is the one the hit below reads. */
+static int port_noob_curse_misses(MK3OBJ *obj)
+{
+    int port_noob_curse_side(void);
+    int c = port_noob_curse_side();
+    uint32_t i;
+
+    if (c < 0)
+        return 0;
+    i = obj->field00->field00->field00->field08;
+    return (int)(i ^ 1u) == c;
+}
+
 long strike_check_regs(MK3OBJ *obj, const uint32_t *p)
 {
     uint32_t saved48;
@@ -11546,6 +11561,8 @@ long strike_check_regs(MK3OBJ *obj, const uint32_t *p)
         obj->field5c = 0;
     } else if (obj->field14 != 0) {             /* asked, not told */
         obj->field5c = 1;
+    } else if (port_noob_curse_misses(obj)) {
+        obj->field5c = 0;               /* Port: the Disabler's curse */
     } else {
         MK3OBJPROC *mine = obj->field00;
         uint32_t packed;
@@ -11559,6 +11576,13 @@ long strike_check_regs(MK3OBJ *obj, const uint32_t *p)
         obj->field34 = i;
 
         is_he_blocking(obj);
+        {   /* Port, not in the binary: the Disabler's curse -- the cursed
+             * one's block does not hold (port_noob.c) */
+            int port_noob_curse_side(void);
+
+            if (port_noob_curse_side() == (int)i)
+                obj->field5c = 0;
+        }
         packed = obj->field38;
 
         if (obj->field5c != 0 &&

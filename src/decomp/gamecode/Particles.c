@@ -759,10 +759,28 @@ void port_noob_fx_fighter(int slot, const float pos[3])
 
 /* port_noob.c, when the cloud strikes: the curse starts on the fighter
  * facing the cloud's owner */
+/* Who carries the curse (MUGEN's explod 1991), -1 nobody. A second cloud
+ * into the cursed one sends it back to the thrower (Sp.st 1604/1605: the
+ * curse lifted, the cloud turned round, and it curses Noob himself) -- here
+ * at once, the aura and the white moving to him. The rules it brings are
+ * other.c's (strike_check_regs), ended by port_noob_curse_side. */
+static int pn_cursed = -1;
+
 void port_noob_fx_curse(void)
 {
-    pn_victim  = pn_owner ^ 1;
+    pn_cursed  = (pn_cursed == (pn_owner ^ 1)) ? pn_owner : (pn_owner ^ 1);
+    pn_victim  = pn_cursed;
     pn_curse_t = 0.0f;
+}
+
+int port_noob_fx_cursed(void)
+{
+    return pn_cursed;
+}
+
+void port_noob_fx_uncurse(void)
+{
+    pn_cursed = -1;
 }
 
 /* one action: its frames and the ticks each is held; loop from `loop` */

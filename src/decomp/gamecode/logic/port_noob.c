@@ -60,6 +60,8 @@ void set_proj_vel(MK3OBJ *obj);
 MK3OBJ *create_proj_proc(MK3OBJ *obj);
 long t_animate_a0_frames(MK3THREAD *thread);
 long tl_projectile_flight(MK3THREAD *thread);
+long t_local_reaction_exit(MK3THREAD *thread);
+long t_backwards_ani2(MK3THREAD *thread);
 long tl_delete_proj_and_die(MK3THREAD *thread);
 long tl_do_proj_sitting_duck(MK3THREAD *thread);
 
@@ -156,6 +158,23 @@ static long tl_do_noob_zap(MK3THREAD *thread)
         return 0;
     }
 
+    if (token == 0xf2) {
+        /* MUGEN's rise (1004-1, 1004-0, 4 ticks each): the binary's own
+         * reverse player (t_backwards_ani2, the get_char_ani2 one: the throw
+         * is an ani2 animation; joy.c's duck stand-up uses the other), on the
+         * throw's animation -- 340, 339, 338 at 4 ticks */
+        obj->field40 = 0x11;
+        obj->field1c = 4;
+        *mk3_frame(thread, frame + 1) = 0xf3;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] =
+            (uint32_t)(uintptr_t)t_backwards_ani2;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+    if (token == 0xf3)
+        return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
+
     if (token != 0xf1)
         return -3;
 
@@ -169,11 +188,20 @@ static long tl_do_noob_zap(MK3THREAD *thread)
     obj->field38 = (uint32_t)(uintptr_t)t_noob_zap_proc;
     create_proj_proc(obj);
 
-    /* the kneel held: 42 ticks in MUGEN from its first tick, three of them
-     * already shown; Ermac holds 0x23 */
-    obj->field20 = 39;
-
-    return mk3_install(thread, (MK3THREADFUNC)tl_do_proj_sitting_duck);
+    /* the kneel held, then the rise: MUGEN's action 1200 is 3+3+42+4+4 =
+     * 56 ticks, the kneel from tick 6. Here 3 frames at 3 ticks (9), the
+     * kneel held 27, the reverse 20 at 4 a frame -- its first three (the
+     * animation's ICEBS1, OBLOPUNCH1 and SZICEPRO3) all the kneel
+     * (Players.c), then 339 and 338: 56, the kneel from tick 6 to 48. The
+     * sitting duck pops back here (token 0xf2) since it is pushed, not
+     * installed. */
+    obj->field20 = 27;
+    *mk3_frame(thread, frame + 1) = 0xf2;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] =
+        (uint32_t)(uintptr_t)tl_do_proj_sitting_duck;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
 }
 
 /* t_do_ermac_zap's shape, its handler ours rather than projectile_jumps[44] */
@@ -214,7 +242,7 @@ static void noob_up(MK3OBJ *obj, MK3OBJ *other)
  * (_reaction_table: _t_r_ermac_zap, the knockdown) -- then the damage 0x1403
  * and 1. MUGEN's Disabler does not knock down: the victim staggers back on
  * his feet (COMMON1.CNS 21238, 28 ticks) and is cursed. Noob's copy keeps the
- * box and the damage and takes reaction 2, _t_r_hi_punch: pushed back,
+ * box, takes MUGEN's damage and reaction 2, _t_r_hi_punch: pushed back,
  * standing. Only for Noob (get_char_stk, other.c); the row is untouched. */
 static uint32_t noob_disabler_stk[7];
 
@@ -231,7 +259,40 @@ uint32_t port_noob_strike(uint32_t chr, uint32_t stk)
         return stk;
     memcpy(noob_disabler_stk, e, sizeof noob_disabler_stk);
     noob_disabler_stk[4] = (e[4] & ~0xff00u) | 0x0200u;
+    /* the damage, MUGEN's (Sp.st 1601, damage = 10,0): 10 of a life of 1000
+     * through no block, none through one. Health here is 0xa6 (166), so 2
+     * and 0 -- byte 1 full, byte 0 chip, as strike_check_regs reads them.
+     * Ermac's zap does 0x14 and 3. */
+    noob_disabler_stk[5] = 0x0200u;
     return (uint32_t)(uintptr_t)noob_disabler_stk;
+}
+
+/* The Disabler's curse (MUGEN COMMON1.CNS 2395..2416): while one fighter
+ * carries it, the other cannot be hit by him (nothitby) and hits him through
+ * his block (unguardable). It lasts until the round ends -- someone's health
+ * at 0, or the cursed one's health back up, the next round or fight. The
+ * side cursed, or -1. Read by strike_check_regs (other.c). */
+int  port_noob_fx_cursed(void);
+void port_noob_fx_uncurse(void);
+
+int port_noob_curse_side(void)
+{
+    static int32_t last[2] = { -1, -1 };
+    int32_t h0 = *(const int32_t *)(G_BYTES + 0x368);
+    int32_t h1 = *(const int32_t *)(G_BYTES + 0x36c);
+    int c = port_noob_fx_cursed();
+
+    if (c == 0 || c == 1) {
+        int32_t hc = c ? h1 : h0;
+
+        if (h0 <= 0 || h1 <= 0 || (last[c] >= 0 && hc > last[c])) {
+            port_noob_fx_uncurse();
+            c = -1;
+        }
+    }
+    last[0] = h0;
+    last[1] = h1;
+    return c;
 }
 
 void port_noob_install(void)
