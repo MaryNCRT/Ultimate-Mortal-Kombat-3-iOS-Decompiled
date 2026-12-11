@@ -151,6 +151,12 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | Teleport Slam 1630..1643 | his own, `t_do_noob_tele` (D,U): 1630's rise, 1631's return from under the floor 60 behind, the catch and both dropped (1640..1643) state by state; damage 27 (160 of 1000); the victim `t_r_noob_tele`, held the grab's reach ahead. Rise and catch on nine poses fitted to Trilogy HD's sprites (24-4500..4505, 57-4501..4503; frames 341..346, 187, 267, 268, HD timing) with a black trail on his pose of the moment (`t_noob_ghost_proc`). Blocked catch (1102) not done | done, seen |
 | finishers | — | to do |
 
+## Port status: FATALITY 1
+
+Teleport Slams (3000/3050..3057) are in logic/port_noob.c: D,D,U,RUN at
+60..320, six slams with flash and blood, then the burst. 3100 (storm cloud)
+and 3200 (clone kills) are still to do.
+
 ## Sources
 
 - MUGEN character files listed above (read locally).

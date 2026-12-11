@@ -5152,8 +5152,10 @@ long is_finish_him_allowed(MK3OBJ *obj)
     obj->field1c = a;
     obj->field20 = b;
 
-    if (a == 0x18 || b == 0x18 || a == 0x19 || b == 0x19 ||
-        a == 0x17 || b == 0x17)
+    /* Port, not in the binary: 0x17, Noob Saibot, is let through -- the
+     * binary refuses him as it has no finishers for him, and the port gives
+     * him his own (logic/port_noob.c). 0x18 and 0x19 stay refused. */
+    if (a == 0x18 || b == 0x18 || a == 0x19 || b == 0x19)
         allowed = 0;
     else if (*(const int16_t *)(G_BYTES + 0x45e) != 0 ||
              *(const int16_t *)(G_BYTES + 0x460) != 0)

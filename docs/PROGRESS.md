@@ -138,6 +138,20 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: FATALITY 1, the Teleport Slams (port code, draft)
+
+- MUGEN Finishers.st 3000/3050..3057: D,D,U + RUN at 60..320. `sm_noob_rc`
+  on `ochar_run_close[23]`, `t_noob_fatal_slams` on `ochar_fatalities1[23]`;
+  it runs the Teleport Slam with a `fatal` flag: six slams on the floor, each
+  one higher, with the binary's white flash (`MKEvent_Add(3, 6, 0, 0)`, as
+  `t_white_flash`) and `pounded_blood`; then the victim bursts (the
+  `t_r_ermac_fatal_slam` idiom) and `t_victory_animation`.
+- **Port change in other.c:** `is_finish_him_allowed` refused 0x17, so Noob
+  never got a FINISH HIM. 0x18 and 0x19 stay refused.
+- FATALITY TRAINER: `port_noob_ft_table` feeds `map_table`; seen with
+  `UMK3_FT=23,0,0,0` and `UMK3_FT_FIRE`. Moves list: `PortNoobFinishers`.
+- Not done: fatalities 2 (storm cloud) and 3 (clone kills).
+
 ### 2026-12-10 -- Noob Saibot: his own kombos, after MUGEN (port code, draft)
 
 - logic/port_noob.c `noob_kombos` builds his own kombo trees in place of
