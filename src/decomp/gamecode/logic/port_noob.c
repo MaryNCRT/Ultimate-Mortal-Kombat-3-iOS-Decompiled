@@ -1008,6 +1008,12 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         break;
     case 3054:
+        {   /* held together: Noob where the victim is (see 3055) */
+            int32_t hxa = (int32_t)his->field0c >> 16;
+
+            if (hxa != noob_tele[s].fx + noob_tele[s].reach)
+                noob_tele[s].fx = hxa - noob_tele[s].reach;
+        }
         x = noob_tele[s].fx;
         /* the fatality's slam on the floor (MUGEN 3054's sounds, Trilogy's
          * look): after the tenth he bursts (3056), else after 3 ticks both
@@ -1064,6 +1070,15 @@ static long t_do_noob_tele(MK3THREAD *thread)
         int32_t hi = lo + 0x18f;
         int32_t nx, vx;
 
+        /* where the victim really is: the engine stops a fighter at the
+         * stage's edge, and Noob went on hopping without him (Mary) -- so
+         * Noob follows the victim, never the other way round */
+        {
+            int32_t hxa = (int32_t)his->field0c >> 16;
+
+            if (hxa != noob_tele[s].fx + noob_tele[s].reach)
+                noob_tele[s].fx = hxa - noob_tele[s].reach;
+        }
         if (noob_tele[s].hopdir == 0)   /* the first hop: toward the victim */
             noob_tele[s].hopdir = noob_tele[s].reach >= 0 ? 1 : -1;
         nx = noob_tele[s].fx + noob_tele[s].hopdir * NOOB_HOP_DX;
