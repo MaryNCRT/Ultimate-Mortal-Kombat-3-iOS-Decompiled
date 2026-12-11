@@ -1671,7 +1671,9 @@ extern int *MileenaUnlockedPtr;         /* slot -> 0x000ff978 */
 extern int *JadeUnlockedPtr;            /* slot -> 0x000ff97c */
 extern int *SurvivalStagePtr;           /* slot -> 0x000ff980 */
 extern int  TreasureGained[10];        /* 0x00101164, the array itself (as FrontEnd.c) */
-extern long  EndingsGained[23];         /* 0x00101088, the array itself */
+extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
+void port_noob_ending_save(void);      /* logic/port_noob.c */
+void port_noob_ending_load(void);
 extern int  winStreak;                  /* 0x0014e1a8 */
 void Write_SaveData(void);
 
@@ -1720,6 +1722,7 @@ void Reset_SaveData(void)
         TreasureGained[i] = 0;
     for (i = 0; i < 0x5c / 4; i++)
         EndingsGained[i] = 0;
+    EndingsGained[23] = 0;              /* port: Noob Saibot's, beside the file */
 
     Write_SaveData();
 }
@@ -2926,6 +2929,7 @@ void Write_SaveData(void)
 
         SaveData[0xa8 / 4] = sum;               /* a plain sum, not a CRC */
         limeWriteFile("savedata", SaveData, SAVEDATA_SIZE, 0);
+        port_noob_ending_save();                /* port: slot 23, beside it */
     }
 
     if (GameMode == 4) {
@@ -2993,6 +2997,7 @@ void Load_SaveData(void)
     long *surv;
     long sum, i, v;
 
+    port_noob_ending_load();            /* port: slot 23, Noob Saibot's, its own file */
     if (save == 0)
         return;
 

@@ -6863,7 +6863,7 @@ void FE_Task_Achievements(void)
 
 extern long  StatsNames[];              /* 0x00100fdc */
 extern long  StatsPage;                 /* 0x00100fd8 */
-extern long  EndingsGained[23];         /* 0x00101088 */
+extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
 extern const char *CharacterNames[];    /* pointer slot -> 0x0014fe54 */
 extern BUTTONNEW BUTTON_NEXTSTATS;      /* 0x001007f8 */
 
@@ -11443,7 +11443,8 @@ void FE_Task_Play(void)
  * turned into 0x130 by `adds r2, #0xd4`.)
  */
 
-#define ENDINGS_PAGES        23
+/* port: 24, the binary's 23 and Noob Saibot's (slot 23) */
+#define ENDINGS_PAGES        24
 #define ENDINGS_SLIDE        256.0f
 #define ENDINGS_HALF_PI      3.1415f     /* not pi -- as everywhere in this file */
 #define ENDINGS_STEP         0.01f
@@ -22122,7 +22123,7 @@ static void palette_picker(void)
     drop_click = 0;
 }
 
-int port_noob_saibot;                   /* port: umk3.ini noob_saibot= */
+int port_noob_saibot;                   /* port: umk3.ini noob_saibot=, no longer read */
 /* port: umk3.ini human_smoke_cell= -- 1 Human Smoke has his own cell, 0 he
  * stays the original's secret: Smoke's cell held for three seconds */
 int port_human_smoke_cell = 1;
@@ -22171,12 +22172,13 @@ long drawCharacterSelection(long sel)
     SetupLockedCharacters();
     drop_catch();                       /* port: the OUTFIT and COLOR lists */
 
-    /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (umk3.ini
-     * noob_saibot=1; the launcher's PLAY page and the settings
-     * menu's GAME tab). SetupLockedCharacters already makes him available
-     * (23 = 2); the grid just has no cell for him. He takes the empty cell
-     * under Scorpion (Mary), never online (GameMode 1: both machines' grids
-     * must match) nor in the one-character mode 2.
+    /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER. SetupLockedCharacters
+     * already makes him available (23 = 2); the grid just has no cell for
+     * him. He takes the empty cell under Scorpion (Mary). Since 2026-12-11
+     * he is part of the game (Mary): always there, online too -- both
+     * machines run builds with him, the lobby's protocol 3 (mp_eos.h) keeps
+     * older ones apart -- and only the one-character mode 2 leaves him out.
+     * The old switch (umk3.ini noob_saibot=) is read and ignored.
      *
      * And HUMAN SMOKE in a cell of his own, under Kitana (Mary), where the
      * binary has him only as Smoke's cell held for three seconds
@@ -22185,7 +22187,7 @@ long drawCharacterSelection(long sel)
     {
         int extra = GameMode != 1 && GameMode != 2;
 
-        CS_Layout[1][6] = CS_Layout2[1][6] = extra && port_noob_saibot ? 23 : -1;
+        CS_Layout[1][6] = CS_Layout2[1][6] = GameMode != 2 ? 23 : -1;
         int cell = extra && port_human_smoke_cell;  /* port: or the secret (Mary) */
 
         CS_Layout[1][0] = CS_Layout2[1][0] = cell ? CS_SMOKE_GRANT : -1;

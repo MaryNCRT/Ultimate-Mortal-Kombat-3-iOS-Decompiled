@@ -53,7 +53,9 @@ int  mpeos_players(void);
  * owner. Protocol 2: the room and the line (protocol 1's "go" was
  * "<n>:<EOS user>", the owner always A). */
 
-#define MPLOBBY_PROTO       "2"
+/* Protocol 3 (2026-12-11): Noob Saibot on the roster online, so a build
+ * without him never meets one with him. */
+#define MPLOBBY_PROTO       "3"
 #define MPLOBBY_MAX_MEMBERS 8
 #define MPLOBBY_MAX_RESULTS 32
 #define MPLOBBY_KEY_MIN     4           /* a key the host types: 4..12 letters and digits */

@@ -138,6 +138,34 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot is part of the game: always on the roster, online too; his biography and ending (port code)
+
+- Mary's decision: from this update Noob Saibot is part of the game and the
+  ESSENTIALS mod is required. His cell under Scorpion is always there,
+  online too; only the one-character mode 2 leaves it out
+  (FrontEnd.c `drawCharacterSelection`). The switch is gone from the
+  settings menu and the launcher's PLAY page; umk3.ini `noob_saibot=` is
+  read and ignored. The lobby's protocol is now 3 (mp_eos.h `MPLOBBY_PROTO`),
+  so builds without him never meet builds with him. His fight logic was
+  already installed in every fight and his statics are in the decomp's
+  sections the rollback snapshots take. **Not played online yet.**
+- His BIOGRAPHY and ENDING pages, which the iOS game kept empty for slot
+  23: `BioText[23] = 0x7000`, `EndingsText[23] = 0x7001`
+  (gamecode_globals.c). text.c `GameText` hands those two ids to
+  `port_game_text`, which reads the player's `res/text/noob_bio.<LANG>.txt`
+  and `noob_ending.<LANG>.txt` (UTF-8; English when the language has none),
+  converts them to capitals because the game's font has only capitals,
+  and returns UTF-16 as the game's strings are. The texts are not in the
+  repository. Seen in captures: the biography in Spanish and English.
+- His ending is won like the others: the tower's first prize after an
+  arcade run with him sets `EndingsGained[23]`. The array is 26 in the port;
+  the save file holds 23, so his is kept in `save/noob_ending.txt`
+  (port_noob.c `port_noob_ending_save` / `_load`, called from
+  Write_SaveData / Load_SaveData and cleared by Reset_SaveData). The endings
+  gallery walks 24 pages. Seen in a capture: his page in the gallery.
+  **Its text is still missing**: `noob_ending.*.txt` is still to be
+  written.
+
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
 - **Gesture pose** (Players.c noob_arm_q): standing on straight legs set apart

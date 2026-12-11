@@ -1,3 +1,4 @@
+#include <stdio.h>
 /*
  * port_noob.c -- Port, not in the binary: Noob Saibot's special moves and
  * kombos.
@@ -1708,6 +1709,45 @@ static void noob_kombos(void)
     /* HK, then LK, LK, LK: Scorpion's knee2 on LK, into his knee3 / knee4 */
     noob_kombo(ct_noob_knee2, 0x8009, 0x1303, 0x304, 0x1302, 0x100,
                (uint32_t)(uintptr_t)ct_scorp_knee3);
+}
+
+/* Noob Saibot's biography and ending (Mary, 2026-12-11): pages the iOS game
+ * kept empty for slot 23, given the port's own strings (text.c,
+ * port_game_text: res/text/noob_bio.<LANG>.txt and noob_ending.<LANG>.txt,
+ * the player's files). The ending is won as the others are -- the tower's
+ * first prize after an arcade run with him -- into EndingsGained[23], which
+ * the save file has no room for: it is kept in save/noob_ending.txt. */
+/* (BioText[23] and EndingsText[23] point at them: gamecode_globals.c) */
+extern long EndingsGained[26];
+void port_save_path(char *out, size_t n, const char *file);
+
+void port_noob_ending_save(void)
+{
+    char path[1024];
+    FILE *f;
+
+    port_save_path(path, sizeof path, "noob_ending.txt");
+    f = fopen(path, "w");
+    if (f) {
+        fprintf(f, "%ld\n", EndingsGained[NOOB_SAIBOT] != 0 ? 1L : 0L);
+        fclose(f);
+    }
+}
+
+void port_noob_ending_load(void)
+{
+    char path[1024];
+    FILE *f;
+    long v = 0;
+
+    port_save_path(path, sizeof path, "noob_ending.txt");
+    f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%ld", &v) != 1)
+            v = 0;
+        fclose(f);
+    }
+    EndingsGained[NOOB_SAIBOT] = v != 0;
 }
 
 void port_noob_install(void)
