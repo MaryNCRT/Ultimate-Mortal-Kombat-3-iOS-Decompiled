@@ -138,6 +138,33 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: the remains stay on the floor, FATALITY 1 across the stage (port code, draft)
+
+Mary's notes on the build: the bones vanished after the burst; Noob blinked
+out for a second and his model bent at the start of FATALITY 1; he should
+raise his arm to the sky (her reference image) and drive the victim across the
+whole stage, as Trilogy's does.
+
+- **Remains stay.** A port flag, not in the binary: `port_noob_fx_hold`
+  (logic/port_noob.c) asks Blood.c's event 24 (GENERICBODYEXPLODE) to hold
+  its effect; `port_event_hold` (lime/Events.c) passes it to every event the
+  burst fires (BODYPARTS3, the BLOODSPLATs), which then stop on their next to
+  last frame instead of being killed. In lime/RenderScene.c,
+  `port_scene_keep_last` keeps a held piece at its last shown key when its
+  node is hidden and stops it at y 2 -- BODYPARTS3's bones fall on through
+  the floor to y -390 (logged), which is why they vanished. Ordinary effects
+  are untouched (the flag is 0).
+- **FATALITY 1 start.** No rise off screen: Noob stays on his feet, his arm
+  raised (the storm's gesture, frames 338, 93, 203, 329) for 30 ticks, then
+  is at once beside the victim. The Teleport Slam's jump animation no longer
+  runs under it (it bent the model).
+- **Across the stage.** Each hop moves 5 pixels a tick toward the victim's
+  side; at the screen's edge (the camera stops at the stage's end) the two
+  swap places and go back the other way.
+- Checked in trainer captures, muted: F1's pose, the hops crossing the stage
+  to the statue end and back, bones on the floor to the end; F2's bones on
+  the floor to FATALITY. Sounds still not heard (muted runs).
+
 ### 2026-12-11 -- Noob Saibot: both fatalities polished after Mortal Kombat Trilogy (port code, draft)
 
 Mary watched the fatalities and asked for Trilogy's look (the PS1 video

@@ -108,10 +108,13 @@ static void noob_sound_v(const char *name, int scale)
     limePlaySound(lime_port_sound(name), v > 1.0f ? 1.0f : v, 1.0f, 0);
 }
 
+extern int port_noob_fx_hold;
+
 /* the finishers' sounds loaded before they start (in the fatality's
  * pause), so that none is first read from the disk while it plays */
 static void noob_preload(const char *const *names)
 {
+    port_noob_fx_hold = 0;              /* none left over from before */
     for (; *names; names++)
         lime_port_sound(*names);
 }
@@ -583,6 +586,7 @@ long t_land_on_my_back(MK3THREAD *thread);
 void damage_to_me(MK3OBJ *obj);
 void shake_a11(MK3OBJ *obj);
 void set_inviso(MK3OBJ *obj);
+static int noob_gesture_frame(int gt);
 void clear_inviso(MK3OBJ *obj);
 void set_noedge(MK3OBJ *obj);
 void clear_noedge(MK3OBJ *obj);
@@ -597,6 +601,7 @@ void get_char_ani(MK3OBJ *obj);
 #define NOOB_TELE_REACH  40             /* his grab's reach, in pixels */
 #define NOOB_FATAL_SLAMS 10             /* Trilogy's hops, some 3 s of them */
 #define NOOB_HOP_V       (13 << 16)     /* up at 13 a tick ... */
+#define NOOB_HOP_DX      5              /* pixels a tick, across the stage */
 #define NOOB_HOP_G       0x18000        /* ... falling 1.5: 9 up, 9 down */
 
 static struct {
@@ -608,6 +613,7 @@ static struct {
     int     fatal, slams, burst;        /* the fatality's: see below */
     int     voice;                      /* the victim's grunt, asked for */
     int32_t fx;                         /* his place through the hops */
+    int hopdir;                         /* the fatality's hops: 1 / -1 */
 } noob_tele[2];
 static int noob_tele_fatal_req[2];      /* the next teleport is the fatality */
 
@@ -627,6 +633,8 @@ long t_wait_forever(MK3THREAD *thread);
  * projectile with his body (create_proj_proc, as the Shadow Throw's shadow),
  * on his frame of the moment, drawn black (GameCode.c, port_noob_ghosts),
  * gone after 12 ticks. */
+/* Noob's bursts asked to stay (Blood.c's event 24 takes one each) */
+int port_noob_fx_hold;
 int port_noob_ghosts[2];
 int port_noob_tele_frame[2];            /* his frame while rising, or 0 */
 static int noob_ghost_step[2];
@@ -752,6 +760,7 @@ static long t_r_noob_tele(MK3THREAD *thread)
             return noob_tele_park(thread, token + 1);
         set_inviso(obj);
         obj->field1c = 0x18;
+        port_noob_fx_hold++;            /* the remains stay on the floor */
         create_fx(obj);
         set_nocol(obj);
         death_scream(obj);              /* 3057's 4,1 */
@@ -823,10 +832,15 @@ static long t_do_noob_tele(MK3THREAD *thread)
          * port_noob_tele_poses) and the draw shows them (GameCode.c,
          * port_noob_tele_frame); no animation of his names them, so the
          * jump (0x16) runs underneath */
-        obj->field40 = 0x16;
-        get_char_ani(obj);
-        port_noob_tele_frame[s] = 341;
-        do_next_a9_frame(obj);
+        /* the fatality stands where he is (Trilogy's, his arm raised up);
+         * only the Teleport Slam jumps */
+        if (!noob_tele[s].fatal) {
+            obj->field40 = 0x16;
+            get_char_ani(obj);
+            port_noob_tele_frame[s] = 341;
+            do_next_a9_frame(obj);
+        } else
+            port_noob_tele_frame[s] = 338;
         noob_tele[s].y  = (int32_t)me->field10;
         noob_tele[s].vy = -16 << 16;
         noob_tele[s].phase = 1630;
@@ -842,29 +856,17 @@ static long t_do_noob_tele(MK3THREAD *thread)
     switch (noob_tele[s].phase) {
     case 1630:
         if (noob_tele[s].fatal) {
-            /* MUGEN 3050: still for 4 ticks, then up at 13.125 gaining
-             * 0.6875 a tick (veladd at animelem 3 and after it), 60 ticks in
-             * all; his AfterImage from animelem 2 for 20 ticks, an image
-             * every 2. Gone from sight over 240, as 1630 leaves for 1631. */
-            int mt = noob_tele[s].t - 1;            /* MUGEN's time */
+            int mt = noob_tele[s].t - 1;
 
-            if (mt == 0)
-                noob_tele[s].vy = 0;
-            if (mt == 4)
-                noob_tele[s].vy = -0xd2000;         /* -13.125 */
-            else if (mt > 4)
-                noob_tele[s].vy -= 0xb000;          /* -0.6875 */
-            noob_tele[s].y += noob_tele[s].vy;
-            k = (noob_tele[s].t + 1) / 2;
-            port_noob_tele_frame[s] = 341 + (k > 5 ? 5 : k);
+            /* Mortal Kombat Trilogy's: on his feet, looking up with his arm
+             * raised to the sky (the storm's gesture, noob_gesture_frame:
+             * 338, 93, 203, then 329 held), then at once beside the victim.
+             * Not MUGEN 3050's rise out of sight -- he was gone for some 15
+             * ticks, and the jump under the arm poses bent the model. */
+            noob_tele[s].y = g;
+            port_noob_tele_frame[s] = noob_gesture_frame(mt);
             noob_tele_place(me, x, noob_tele[s].y);
-            if (mt >= 2 && mt < 22 && (mt & 1) == 0)
-                noob_ghost(obj, s);
-            /* MUGEN holds him out of sight to its time 60 (some 40 ticks
-             * unseen); Mortal Kombat Trilogy's own (its D,D,U+RUN) brings
-             * him down at once -- gone for a few ticks only. So 1631 as soon
-             * as he is over 240, as the Teleport Slam does. */
-            if (noob_tele[s].y - g < -(240 << 16)) {
+            if (mt >= 30) {
                 noob_tele[s].phase = 1631;
                 noob_tele[s].t = -1;
             }
@@ -895,10 +897,13 @@ static long t_do_noob_tele(MK3THREAD *thread)
             x = hx + dir * 60;
             /* MUGEN 3051: from 120 under the floor at 13.125 (1631: 200,
              * then 80, at 16) */
-            noob_tele[s].y = g + ((noob_tele[s].fatal ? 120 : 200) << 16);
-            noob_tele[s].vy = noob_tele[s].fatal ? -0xd2000 : -16 << 16;
+            /* the fatality's: there at once, on the floor beside him
+             * (Trilogy's), not out of the floor */
+            noob_tele[s].y = noob_tele[s].fatal ? g : g + (200 << 16);
+            noob_tele[s].vy = noob_tele[s].fatal ? 0 : -16 << 16;
             noob_tele_place(me, x, noob_tele[s].y);
-            set_inviso(obj);
+            if (!noob_tele[s].fatal)
+                set_inviso(obj);
             noob_tele_face(s, me, his, x, hx);
             break;
         }
@@ -1049,9 +1054,30 @@ static long t_do_noob_tele(MK3THREAD *thread)
             noob_sound("noob_slam_up");             /* f5,15 */
         }
         break;
-    case 3055:
-        x = noob_tele[s].fx;
-        /* a short hop, some 18 ticks from floor to floor as Trilogy's */
+    case 3055: {
+        /* a short hop, some 18 ticks from floor to floor as Trilogy's,
+         * carrying him across the stage (Trilogy's, and MUGEN 3055's 1
+         * forward a tick): NOOB_HOP_DX a tick toward the victim's side;
+         * at the edge of the stage Noob turns and drives him back the
+         * other way, the victim always ahead of him */
+        int32_t lo = *(const int32_t *)(G_BYTES + 0x468);
+        int32_t hi = lo + 0x18f;
+        int32_t nx, vx;
+
+        if (noob_tele[s].hopdir == 0)   /* the first hop: toward the victim */
+            noob_tele[s].hopdir = noob_tele[s].reach >= 0 ? 1 : -1;
+        nx = noob_tele[s].fx + noob_tele[s].hopdir * NOOB_HOP_DX;
+        vx = nx + noob_tele[s].reach;
+
+        if ((noob_tele[s].hopdir < 0 && vx < lo + 30)
+            || (noob_tele[s].hopdir > 0 && vx > hi - 30)) {
+            noob_tele[s].hopdir = -noob_tele[s].hopdir;
+            noob_tele[s].reach = -noob_tele[s].reach;
+            nx = noob_tele[s].fx - noob_tele[s].reach;  /* swap sides */
+        }
+        noob_tele[s].fx = nx;
+        x = nx;
+        noob_tele_face(s, me, his, x, x + noob_tele[s].reach);
         noob_tele[s].vy += NOOB_HOP_G;
         noob_tele[s].y += noob_tele[s].vy;
         if (noob_tele[s].vy > 0 && noob_tele[s].y >= g) {
@@ -1062,6 +1088,7 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(me, x, noob_tele[s].y);
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         break;
+    }
     case 3056:
         /* the remains (3057): flashed white again 8 ticks on; he stands
          * at 30 (selfstate 0); FATALITY after the pause */
@@ -1209,6 +1236,7 @@ static long t_r_noob_fin(MK3THREAD *thread)
         noob_fin[s].burst_done++;
         me->field10 = (uint32_t)(g - (noob_fin[s].burst_h << 16));
         obj->field1c = 0x18;
+        port_noob_fx_hold++;            /* the remains stay on the floor */
         create_fx(obj);
         me->field10 = (uint32_t)g;
     }

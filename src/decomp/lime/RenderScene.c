@@ -867,6 +867,9 @@ void FlushTranspMeshList(TEXTURE *texture, const SKINMATRIX43 *matrix)
  *
  * A stream entry of 0xffff on frame `fb` makes `fb` equal `fa` from that
  * node on (0x5f934: the register is overwritten, not a copy). */
+/* port: set by LIME_RenderEvents around a held event (Events.c) */
+int port_scene_keep_last;
+
 void LIME_RenderScene(long arg1, SCENEINFO *scene,
                       long frameA, long frameB, float blend,
                       long arg6, long arg7,
@@ -903,6 +906,7 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
             MESHINFO     *mesh;
             const char   *name;
             int           mi;
+            int           kept = 0;     /* port */
 
             if (keys == NULL) {
                 LIME_printf((int)arg1, "", node);
@@ -910,10 +914,22 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
             }
             if (strm[fb] == SCENE_NODE_HIDDEN)
                 fb = fa;
-            if (strm[fa] == SCENE_NODE_HIDDEN)
-                goto restore;
+            if (strm[fa] == SCENE_NODE_HIDDEN) {
+                /* port: a held effect (lime/Events.c, port_event_hold)
+                 * keeps each piece where it was last seen -- Noob's
+                 * remains stay on the floor */
+                long k = fa;
 
-            ka = &keys[strm[fa]];
+                if (!port_scene_keep_last)
+                    goto restore;
+                while (k > 0 && strm[k] == SCENE_NODE_HIDDEN)
+                    k--;
+                if (strm[k] == SCENE_NODE_HIDDEN)
+                    goto restore;
+                ka = &keys[strm[k]];
+                kept = 1;
+            } else
+                ka = &keys[strm[fa]];
             mi = ka->meshIndex;
             mesh = set->meshes[mi];
             name = mesh->meshName;
@@ -923,7 +939,7 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 LIME_printf((int)arg1, "", node);
                 goto restore;
             }
-            kb = &keys[strm[fb]];
+            kb = kept ? ka : &keys[strm[fb]];
             LIME_printf((int)arg1, "", node, name, (double)ka->alpha);
 
             if (ka->alpha >= SCENE_OPAQUE_ALPHA && flush == 0) {
@@ -954,6 +970,11 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                     scene_attach_to_bone(flushMatrix, ka->field05);
                 }
 
+                /* port: a held effect's pieces come to rest on the floor
+                 * (y 0 at the effect's origin) instead of falling on
+                 * through it -- the bones of BODYPARTS3 drop to -390 */
+                if (port_scene_keep_last && m44[13] < 2.0f)
+                    m44[13] = 2.0f;
                 glTranslatef(m44[12], m44[13], m44[14]);
                 m44[12] = m44[13] = m44[14] = 0.0f;
                 glMultMatrixf(m44);

@@ -554,6 +554,15 @@ void LIME_TriggerEventsFromScene(SCENEINFO *scene, int frame,
  *     and count it down (-1 holds forever); else if +0x30 (repeat2) is set,
  *     wrap back one length and count it down (-1 loops forever); else kill
  *     the event (state -2, +0xa4 and +0xe4 to 100.0f). */
+/* Port, not in the binary: an effect asked to stay -- every event it fires,
+ * and every event those fire, held on its last frame for good (the engine's
+ * own repeat = -1) rather than killed. For Noob Saibot's fatalities, whose
+ * remains stay on the floor as Trilogy's do (Mary, 2026-12-11). Set around
+ * a spawn by Blood.c; each slot remembers it for the events it fires. */
+int port_event_hold;
+extern int port_scene_keep_last;         /* RenderScene.c, port */
+static unsigned char port_ev_hold[EVENT_SLOTS];
+
 void LIME_UpdateEvents(void)
 {
     int i;
@@ -578,14 +587,26 @@ void LIME_UpdateEvents(void)
 
         f = (long)ev->cursor;                       /* vcvt.s32.f32 */
         ev->frameA = (int)f;
-        if (f != ev->frameB)
+        if (f != ev->frameB) {
+            int held = port_event_hold;
+
+            port_event_hold = port_ev_hold[i];
             LIME_TriggerEventsFromScene(ev->scene, (int)f,
                                         (limeMATRIX44 *)ev->world,
                                         ev->field40, ev->offsetId2,
                                         ev->field48, ev->flushTexture,
                                         (TEXTURE *)(uintptr_t)ev->fieldEC);
+            port_event_hold = held;
+        }
         ev->frameB = ev->frameA;
         n = ev->scene->count2;
+        if (port_ev_hold[i] && n > 2 && ev->frameA >= n - 2) {
+            /* port: held where its pieces still show -- the scenes' last
+             * frame puts them away */
+            ev->cursor = (float)(n - 2);
+            ev->frameA = ev->frameB = (int)(n - 2);
+            continue;
+        }
 
         if (ev->frameA < n - 1) {
             ev->cursor += ev->step;
@@ -832,6 +853,9 @@ int LIME_TriggerEventFromSceneH(SCENEINFO *scene, SCENEEVENTTRACK *track,
     memcpy(&ev->step,    t + 0xc4, 4);
     ev->track   = track;
     memcpy(&ev->repeat,  t + 0x70, 4);
+    port_ev_hold[slot] = (unsigned char)(port_event_hold != 0);
+    if (port_event_hold && ev->repeat2 == 0)
+        ev->repeat = -1;                /* port: held on its last frame */
 
     limeMatrixMult(*m2, *m1, tmp);
     memcpy(ev->world, tmp, 64);
@@ -1250,6 +1274,7 @@ void LIME_RenderEvents(long group)
         glMultMatrixf(ev->world);
 
         memcpy(SceneTint, ev->color, 16);
+        port_scene_keep_last = port_ev_hold[i];     /* port */
         /* arg1 is the literal 26; the second pass (flush = 1) collects the
          * translucent meshes and flushes them. */
         LIME_RenderScene(26, ev->scene, ev->frameA, ev->frameA, 0.0f, 0, 0,
@@ -1259,6 +1284,7 @@ void LIME_RenderEvents(long group)
         SceneTint[0] = 1.0f;
         SceneTint[1] = 1.0f;
         SceneTint[2] = 1.0f;
+        port_scene_keep_last = 0;
 
         LIME_PopMatrix(1);
     }

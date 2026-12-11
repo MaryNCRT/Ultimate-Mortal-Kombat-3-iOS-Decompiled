@@ -185,3 +185,10 @@ gesture as five fitted poses in his unnamed frames 93, 173, 203, 329, 333.
 - Mortal Kombat Wiki (Fandom), Bi-Han / Noob Saibot:
   https://mortalkombat.fandom.com/wiki/Noob_Saibot
 - Sega Retro's MKT page refused automated reading.
+
+## 2026-12-11: remains and FATALITY 1's start
+
+Trilogy over MUGEN again: FATALITY 1 opens with Noob on his feet, arm raised
+to the sky, not MUGEN 3050's rise out of sight; the hops carry the victim
+across the stage; the bones of both fatalities stay on the floor (a port
+hold on the burst's effects -- PROGRESS.md, same date).
