@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""gold_skin.py -- a model ripped from MK Gold (one OBJ object per bone, a
+COLLADA .dae beside it with the skeleton) as an added skin for a fighter of
+the UMK3 PC port: its .skin, a .mats with its one sheet, the sheet's COLOR 2
+and frozen copies, and the mod.ini.
+
+Port tooling, not in the binary. Written for the three Noob Saibot models
+(Default, Alternate1, Alternate2); see docs/mods/MULTI-TEXTURE-SKINS.md.
+
+The rips come in two poses. NoobSaibot_*.obj is MK Gold's rest pose, every
+limb pointing up its bone (the knees above the hips); *_TPose_Manual.obj is the
+same mesh stood in a T-pose, its .dae carrying the joints. The launcher builds
+a T-pose for the game's fighter too (rig.js tPose), so the model is fitted
+there, bone to bone:
+
+  * the file's axes (Z up) are turned onto the game's (Y up, facing +Z); the
+    sides are checked from the joints, not assumed;
+  * one similarity transform G (scale, turn, offset) takes the model's joints
+    onto the fighter's, then every limb piece is turned about its own joint
+    to lie along the fighter's bone and stretched to its length (0.8..1.25);
+  * the .dae's weights are respected: each object is ONE bone with weight 1
+    (upper arm, forearm, hand, thigh, shin, head); the foot takes the
+    original's foot and toe weights, the game's foot bending at the toe. The game's torso is
+    five bones where MK Gold's is one, so the torso, the pelvis and the
+    loincloth take the weights of the fighter's own mesh where they lie,
+    limited to the bones of that part (obj_rigid_skin.SETS): a rigid torso on
+    one of the five would open at the waist when Noob bends.
+
+    python tools/mods/gold_skin.py rig.json "<mk gold dir>" MK4 <mod dir>
+
+rig.json is tools/mods/fighter_dump.mjs's dump (it carries vertsT, the
+fighter's mesh in the T-pose).
+"""
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from obj_rigid_skin import (SETS, read_obj, rot_between, similarity,  # noqa: E402
+                            write_skin, colour2, ice_picture)
+
+PRESETS = {
+    'MK4': {'dir': 'noob 1', 'stem': 'NoobSaibot_Default', 'model': 'NOOBSAIBOT_MK4'},
+    'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK'},
+    'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD'},
+}
+
+LIMBS = ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot')
+CHILD = {'upperarm': 'forearm', 'forearm': 'hand', 'thigh': 'shin', 'shin': 'foot'}
+# what the rip's objects that are not a limb or the head are
+ROLE = {'torso': 'torso', 'pelvis': 'hips', 'extra_pelvis': 'cloth'}
+NS = {'c': 'http://www.collada.org/2005/11/COLLADASchema'}
+
+
+def to_game(p):
+    """the file's Z-up axes onto the game's Y-up: (x, y, z) -> (x, z, -y), a
+    turn (no mirror). The rip then faces +Z like the game's fighter (its face
+    ahead of the head joint) with its _L on +X, the game's .L. (A first try
+    judged the front by the feet of the rest pose, where the legs point up,
+    and turned the model round: Mary saw it backwards, knees bent the wrong
+    way.)"""
+    p = np.asarray(p, float)
+    return np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)
+
+
+def dae_joints(path):
+    """the skeleton's joints, world positions in the game's axes"""
+    root = ET.parse(path).getroot()
+    out = {}
+
+    def walk(n, M):
+        for ch in n.findall('c:node', NS):
+            m = ch.find('c:matrix', NS)
+            L = np.array([float(x) for x in m.text.split()]).reshape(4, 4) if m is not None else np.eye(4)
+            W = M @ L
+            if ch.get('type') == 'JOINT':
+                out[ch.get('name')] = to_game(W[:3, 3])
+            walk(ch, W)
+    for vs in root.findall('.//c:visual_scene', NS):
+        walk(vs, np.eye(4))
+    return out
+
+
+class TRig:
+    """the fighter in the launcher's T-pose: bones' R, T and the mesh"""
+
+    def __init__(self, path):
+        d = json.load(open(path))
+        if not d.get('tpose') or not d.get('vertsT'):
+            raise SystemExit('the dump has no T-pose (fighter_dump.mjs, vertsT)')
+        self.names = d['names']
+        self.idx = {n: i for i, n in enumerate(self.names)}
+        self.parent = d['parent']
+        self.counted = d['counted']
+        self.nblocks = len(d['blocks'])
+        self.R = np.array([np.array(p['R']).reshape(3, 3) for p in d['tpose']])
+        self.T = np.array([p['T'] for p in d['tpose']])
+        self.verts = np.array(d['vertsT']).reshape(-1, 3)
+        self.infB, self.infW = d['infB'], d['infW']
+        self.strong = np.array(d['strongest'])
+
+    def J(self, name):
+        return self.T[self.idx[name]]
+
+    def centroid(self, bones):
+        m = np.isin(self.strong, [self.idx[b] for b in bones])
+        return self.verts[m].mean(0)
+
+    def to_local(self, b, p):
+        return (p - self.T[b]) @ self.R[b].T
+
+    def dir_local(self, b, n):
+        return n @ self.R[b].T
+
+
+def euler(ax, ay, az):
+    cx, sx, cy, sy, cz, sz = np.cos(ax), np.sin(ax), np.cos(ay), np.sin(ay), np.cos(az), np.sin(az)
+    X = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+    Y = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+    Z = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+    return Y @ Z @ X
+
+
+def seat_turn(P, B, piv, span=36, step=6):
+    """the turn about piv (within span degrees each way) that lays the
+    points P over B best: the mean nearest distance both ways, searched on a
+    grid and then on finer ones"""
+    def cost(Rm):
+        X = (P - piv) @ Rm.T + piv
+        d = np.linalg.norm(X[::2, None] - B[None], axis=2)
+        return d.min(1).mean() + d.min(0).mean()
+    best = (cost(np.eye(3)), (0.0, 0.0, 0.0))
+    before = best[0]
+    centre = np.zeros(3)
+    while step >= 0.5:
+        r = np.arange(-span, span + 1e-6, step)
+        for ax in r:
+            for ay in r:
+                for az in r:
+                    a = centre + np.radians([ax, ay, az])
+                    c = cost(euler(*a))
+                    if c < best[0]:
+                        best = (c, tuple(a))
+        centre = np.array(best[1])
+        span, step = step, step / 3
+    return euler(*best[1]), before, best[0]
+
+
+def split_name(o):
+    """'upperarm_L' -> ('upperarm', '_L'); 'extra_hand_R' -> ('hand', '_R')"""
+    base, sd = o, ''
+    if o[-2:] in ('_L', '_R'):
+        base, sd = o[:-2], o[-2:]
+    if base.startswith('extra_') and base[6:] in LIMBS:
+        base = base[6:]
+    return base, sd
+
+
+def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
+    pr = PRESETS[preset_name]
+    rig = TRig(rig_path)
+    base = os.path.join(src_dir, pr['dir'], pr['stem'] + '_TPose_Manual')
+    V, VT, VN, objs, mtl = read_obj(base + '.obj')
+    V = to_game(V)
+    J = dae_joints(base + '.dae')
+
+    # the rip's side names onto the game's: whichever of .L/.R its _L lies on
+    gl = rig.J('upperarm.L')[0] > rig.J('upperarm.R')[0]
+    ml = J['upperarm_L'][0] > J['upperarm_R'][0]
+    side = {'_L': '.L', '_R': '.R'} if gl == ml else {'_L': '.R', '_R': '.L'}
+    log('%s: the rip\'s _L is the game\'s %s' % (preset_name, side['_L']))
+
+    def gname(b, sd):
+        return b + (side[sd] if sd else '')
+
+    # --- G on the joints both skeletons have
+    pairs = [('head', 'head', 2.0)]
+    for sd in ('_L', '_R'):
+        for b, w in (('upperarm', 3), ('forearm', 1), ('hand', 0.5), ('thigh', 3), ('shin', 1), ('foot', 1)):
+            pairs.append((b + sd, gname(b, sd), w))
+    P = np.array([J[a] for a, _, _ in pairs])
+    Q = np.array([rig.J(g) for _, g, _ in pairs])
+    s, R, t = similarity(P, Q, np.array([w for _, _, w in pairs], float))
+    Gm = s * R
+    err = np.linalg.norm(P @ Gm.T + t - Q, axis=1)
+    log('  G: scale %.2f, joint misfits %s' % (s, ' '.join('%s=%.1f' % (a, e) for (a, _, _), e in zip(pairs, err))))
+
+    def G(p):
+        return p @ Gm.T + t
+
+    # --- the fighter's T-pose rebuilt on MK Gold's (Mary: the launcher's
+    # T-pose of the ninjas has the head, hands and feet badly set; MK Gold's
+    # is the reference). Each bone of the fighter is turned about its joint:
+    # the clavicles, arms and legs to run the way MK Gold's do, the head, the
+    # hands and the feet until the fighter's own piece covers MK Gold's.
+    # The game's vertices go with their strongest bone.
+    kids_of = {i: [] for i in range(len(rig.names))}
+    for i, pa in enumerate(rig.parent):
+        if pa >= 0:
+            kids_of[pa].append(i)
+
+    def subtree(i):
+        out = [i]
+        for c in kids_of[i]:
+            out += subtree(c)
+        return out
+    sb = np.maximum(rig.strong, 0)
+    loc = np.einsum('vj,vkj->vk', rig.verts - rig.T[sb], rig.R[sb])
+
+    def game_verts():
+        return np.einsum('vj,vjk->vk', loc, rig.R[sb]) + rig.T[sb]
+
+    def turn(bone, Rc):
+        """bone and all under it turned by Rc (column vectors) about its joint"""
+        i = rig.idx[bone]
+        piv = rig.T[i].copy()
+        for d in subtree(i):
+            rig.R[d] = rig.R[d] @ Rc.T
+            rig.T[d] = (rig.T[d] - piv) @ Rc.T + piv
+
+    def ang(Rc):
+        return np.degrees(np.arccos(np.clip((np.trace(Rc) - 1) / 2, -1, 1)))
+
+    def piece(oname):
+        ids = sorted({v for f, _ in objs[oname] for v, _, _ in f})
+        return V[ids]
+
+    fixes = []
+    for sd in ('_L', '_R'):
+        g = side[sd]
+        # the clavicle to MK Gold's shoulder, then each segment along MK's
+        d = G(J['upperarm' + sd]) - rig.J('clavicle' + g)
+        Rc = rot_between(rig.J('upperarm' + g) - rig.J('clavicle' + g), d)
+        turn('clavicle' + g, Rc)
+        fixes.append(('clavicle' + g, ang(Rc)))
+        for bb, ch in CHILD.items():
+            Rc = rot_between(rig.J(ch + g) - rig.J(bb + g), Gm @ (J[ch + sd] - J[bb + sd]))
+            turn(bb + g, Rc)
+            fixes.append((bb + g, ang(Rc)))
+    # the head, hands and feet: the fighter's piece onto MK Gold's, MK's put
+    # with its joint on the fighter's
+    # the head first by the neck: the game's head joint sits 11 units behind
+    # its neck, so turning the head alone left it too far back (Mary). The
+    # neck turns until the fighter's head covers MK Gold's where the model
+    # has it on its torso (G), then the head itself
+    neck = rig.names[rig.parent[rig.idx['head']]]
+    gv = game_verts()[rig.strong == rig.idx['head']]
+    Rc, before, after = seat_turn(gv, G(piece('head')), rig.J(neck), span=60, step=10)
+    turn(neck, Rc)
+    fixes.append(('%s (%.1f->%.1f)' % (neck, before, after), ang(Rc)))
+    # then where it sits over the shoulders as MK Gold's does: the head's
+    # middle at the same place from the shoulders' middle (Mary: still too
+    # far back)
+    gv = game_verts()[rig.strong == rig.idx['head']]
+    sh = (rig.J('upperarm.L') + rig.J('upperarm.R')) / 2
+    mk_sh = G((J['upperarm_L'] + J['upperarm_R']) / 2)
+    want = sh + (G(piece('head')).mean(0) - mk_sh)
+    Rc = rot_between(gv.mean(0) - rig.J(neck), want - rig.J(neck))
+    turn(neck, Rc)
+    fixes.append(('%s over the shoulders' % neck, ang(Rc)))
+    gv = game_verts()[rig.strong == rig.idx['head']]
+    Rc, before, after = seat_turn(gv, G(piece('head')) - G(piece('head')).mean(0) + gv.mean(0),
+                                  rig.J('head'), span=30, step=5)
+    turn('head', Rc)
+    fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
+    seats = []
+    for sd in ('_L', '_R'):
+        g = side[sd]
+        seats.append(('hand' + sd, 'hand' + g, ['hand' + g] + [n for n in rig.names if n.startswith('finger') and n.endswith(g)]))
+        seats.append(('foot' + sd, 'foot' + g, ['foot' + g, 'toe' + g]))
+    for oname, bone, gb in seats:
+        mk = piece(oname) @ Gm.T + (rig.J(bone) - Gm @ J[oname])
+        gv = game_verts()[np.isin(rig.strong, [rig.idx[x] for x in gb])]
+        Rc, before, after = seat_turn(gv, mk, rig.J(bone), span=60, step=10)
+        turn(bone, Rc)
+        fixes.append(('%s (%.1f->%.1f)' % (bone, before, after), ang(Rc)))
+    rig.verts = game_verts()
+    if os.environ.get('GOLD_TPOSE_OUT'):        # the fixed T-pose, to look at
+        json.dump([{'R': list(rig.R[i].ravel()), 'T': list(rig.T[i])} for i in range(len(rig.names))],
+                  open(os.environ['GOLD_TPOSE_OUT'], 'w'))
+    log('  T-pose fixed on MK Gold\'s, turns in degrees: ' + ' '.join('%s=%.0f' % kv for kv in fixes))
+
+    # --- each bone's placement M_b(v) = A_b v + c_b in the fixed T-pose: the
+    # model as it stands (G), each limb piece moved so its joint is on the
+    # fighter's and stretched along its bone to the fighter's length
+    place = {i: (Gm, t) for i in range(len(rig.names))}
+
+    def set_place(bone, A, c):
+        place[rig.idx[bone]] = (A, c)
+
+    stretches = {}
+    for sd in ('_L', '_R'):
+        g = side[sd]
+        # the torso's shoulder carried onto the fighter's, where the arm turns
+        set_place('clavicle' + g, Gm, t + rig.J('upperarm' + g) - G(J['upperarm' + sd]))
+        for bb, ch in CHILD.items():
+            a0, a1 = J[bb + sd], J[ch + sd]
+            g0, g1 = rig.J(bb + g), rig.J(ch + g)
+            d0 = Gm @ (a1 - a0)
+            k = min(1.25, max(0.8, np.linalg.norm(g1 - g0) / np.linalg.norm(d0)))
+            u = d0 / np.linalg.norm(d0)
+            A = (np.eye(3) + (k - 1) * np.outer(u, u)) @ Gm
+            set_place(bb + g, A, g0 - A @ a0)
+            stretches[bb + g] = k
+        for bb, kids in (('hand', [n for n in rig.names if n.startswith('finger') and n.endswith(g)]),
+                         ('foot', ['toe' + g])):
+            c = rig.J(bb + g) - Gm @ J[bb + sd]
+            for n in [bb + g] + kids:
+                set_place(n, Gm, c)
+    log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
+    # the head stays with the torso as the model has them (G)
+
+    def joint_set(bone):
+        """a limb bone with the bones it meets"""
+        g = bone[-2:] if bone[-2:] in ('.L', '.R') else ''
+        base = bone[:-2] if g else bone
+        near = {'upperarm': ['clavicle', 'forearm'], 'forearm': ['upperarm', 'hand'],
+                'hand': ['forearm'], 'thigh': ['shin'], 'shin': ['thigh', 'foot'],
+                'foot': ['shin', 'toe'], 'head': []}[base]
+        out = [bone] + [n + g for n in near]
+        if base == 'thigh':
+            out += ['hips', 'pelvis']
+        if base == 'upperarm':
+            out += ['chest', 'spine3']
+        if base == 'head':
+            out += [rig.names[rig.parent[rig.idx['head']]]]
+        return [n for n in out if n in rig.idx]
+    WELD = {'torso': SETS['torso'] + ['upperarm.L', 'upperarm.R'],
+            'hips': SETS['hips'] + ['thigh.L', 'thigh.R'],
+            'cloth': SETS['cloth'] + ['thigh.L', 'thigh.R']}
+
+    def weights_from_game(p, allowed):
+        ids = [rig.idx[b] for b in allowed]
+        d = np.linalg.norm(rig.verts - p, axis=1)
+        acc, got = {}, 0
+        for vi in np.argsort(d):
+            ws = {b: w for b, w in zip(rig.infB[vi], rig.infW[vi]) if b in ids}
+            if not ws:
+                continue
+            tot = sum(ws.values())
+            k = 1.0 / (d[vi] + 1.0)
+            for b, w in ws.items():
+                acc[b] = acc.get(b, 0) + k * w / tot
+            got += 1
+            if got >= 4:
+                break
+        if not acc:
+            return [(rig.idx[allowed[0]], 1.0)]
+        lst = sorted(acc.items(), key=lambda x: -x[1])[:4]
+        lst = [(b, w) for b, w in lst if w > 0.08 * lst[0][1]]
+        tot = sum(w for _, w in lst)
+        return [(b, w / tot) for b, w in lst]
+
+    # --- the vertices: welded by position within each object (the rip has
+    # three a triangle), smooth normals over the object
+    out_v, tris = [], []
+    ranges = {}                 # object -> its vertices [first, end)
+    tex = None
+    for oname, faces in objs.items():
+        b, sd = split_name(oname)
+        if b in LIMBS:
+            rigid = gname(b, sd)
+        elif b == 'head':
+            rigid = 'head'
+        elif b in ROLE:
+            rigid = None
+        else:
+            raise SystemExit('no role for object ' + oname)
+        key, nsum, pos = {}, {}, {}
+        for f, mat in faces:
+            tex = tex or mtl[mat]
+            a, bb, c = (V[x[0]] for x in f)
+            fn = np.cross(bb - a, c - a)
+            ln = np.linalg.norm(fn)
+            for v, _, _ in f:
+                k = tuple(np.round(V[v], 5))
+                key[v] = k
+                pos[k] = V[v]
+                if ln > 0:
+                    nsum[k] = nsum.get(k, 0) + fn / ln
+        vmap = {}
+        ranges[oname] = [len(out_v), len(out_v) + len(pos)]
+        for k, x in pos.items():
+            n = nsum.get(k, np.array([0, 1.0, 0]))
+            n = n / (np.linalg.norm(n) or 1)
+            if rigid:
+                # welded as the original is: the game's own weights where the
+                # vertex lies, limited to the bone and its neighbours at the
+                # joints (MK Gold's pieces only overlap; rigid, they part
+                # when a joint bends -- Mary: one model, no gaps)
+                A0, c0 = place[rig.idx[rigid]]
+                inf = weights_from_game(A0 @ x + c0, joint_set(rigid))
+            else:
+                inf = weights_from_game(G(x), WELD[ROLE[b]])
+            ent = []
+            for bi, w in inf:
+                A, c = place[bi]
+                ps = A @ x + c
+                ns = A @ n
+                ns /= np.linalg.norm(ns) or 1
+                ent.append((bi, rig.to_local(bi, ps), rig.dir_local(bi, ns), w))
+            vmap[k] = len(out_v)
+            out_v.append(ent)
+        for f, _ in faces:
+            ks = [key[v] for v, _, _ in f]
+            if len(set(ks)) < 3:
+                continue                        # a degenerate face
+            tri = [(vmap[key[v]], VT[vt][0], 1 - VT[vt][1]) for v, vt, _ in f]
+            tris.append(tri)
+
+    # the winding: the game draws front faces counter-clockwise; check it
+    # against the normals and turn the triangles if most face inwards
+    def facing(tri):
+        ids = [x[0] for x in tri]
+        pts = []
+        for i in ids:
+            bi, lp, ln_, w = max(out_v[i], key=lambda e: e[3])
+            pts.append(lp @ rig.R[bi] + rig.T[bi])
+        nrm = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+        bi, lp, ln_, w = max(out_v[ids[0]], key=lambda e: e[3])
+        return np.dot(nrm, ln_ @ rig.R[bi])
+    agree = sum(1 for tr in tris if facing(tr) > 0)
+    if agree < len(tris) / 2:
+        tris = [[tr[0], tr[2], tr[1]] for tr in tris]
+    log('  winding: %d of %d triangles agreed with the normals%s' % (
+        agree, len(tris), '' if agree >= len(tris) / 2 else ', turned'))
+
+    # --- the sheet, its COLOR 2 and frozen copies, the .mats, the mod.ini
+    model = pr['model']
+    os.makedirs(out_dir, exist_ok=True)
+    img = Image.open(os.path.join(src_dir, pr['dir'], tex)).convert('RGBA')
+    stem = model + '_M1'
+    img.save(os.path.join(out_dir, stem + '.png'))
+    colour2(img).save(os.path.join(out_dir, stem + '_C2.png'))
+    ice_picture(img).save(os.path.join(out_dir, stem + '_ICE.png'))
+    alpha = int(np.asarray(img)[..., 3].min() < 250)
+    mats = ['# block first count alpha texture texture2 (tools/mods/gold_skin.py)']
+    if smooth:
+        mats += ['# SMOOTH MODELS smooths it (runtime/skin_mats.c)', 'smooth']
+    mats.append('0 0 %d %d %s.png %s_C2.png' % (len(tris), alpha, stem, stem))
+    write_skin(os.path.join(out_dir, model + '.skin'), out_v, tris, rig)
+    if os.environ.get('GOLD_PARTS_OUT'):
+        json.dump(ranges, open(os.environ['GOLD_PARTS_OUT'], 'w'))
+    open(os.path.join(out_dir, model + '.skin.mats'), 'w', newline='\n').write('\n'.join(mats) + '\n')
+    log('  %d vertices, %d triangles, sheet %s %dx%d' % (len(out_v), len(tris), tex, *img.size))
+    title = preset_name.title().replace('Mk4', 'MK4')
+    ini = ['name=Noob Saibot %s' % title, 'type=skin', 'skin=%s' % preset_name,
+           'character=NOOBSAIBOT', 'model=%s.skin' % model, 'author=MaryNCRT', 'version=1.0',
+           'category=skin',
+           'description=Noob Saibot %s, from MK Gold: an outfit that adds beside the original, picked '
+           'with the SKIN box. COLOR 2 is made from Noob Saibot\'s own second colour. '
+           'Needs UMK3 PC 0.7.11 or newer.' % title]
+    open(os.path.join(out_dir, 'mod.ini'), 'w', newline='\n').write('\n'.join(ini) + '\n')
+    return {'verts': len(out_v), 'tris': len(tris)}
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if a != '--no-smooth']
+    if len(args) != 4:
+        print(__doc__)
+        sys.exit(1)
+    fit(args[2].upper(), args[0], args[1], args[3], smooth='--no-smooth' not in sys.argv)

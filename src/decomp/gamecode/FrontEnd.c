@@ -21606,7 +21606,10 @@ static int skins_of(long ch, int *ids)
 {
     if (ch < 0 || ch >= 26)
         return 0;
-    return mods_skin_list(PlayerDefs[ch == 0x17 ? 0 : ch].texBase, ids, SKINS_MAX);
+    /* Noob Saibot (0x17) by his own sheets' name: the rows around here read
+     * Kano's PlayerDefs for him, and his skins (type=skin, character=
+     * NOOBSAIBOT) were never offered */
+    return mods_skin_list(ch == 0x17 ? "NOOBSAIBOT" : PlayerDefs[ch].texBase, ids, SKINS_MAX);
 }
 
 /* the mods.c id of the skin `side` shows fighter `ch` in, 0 the game's */

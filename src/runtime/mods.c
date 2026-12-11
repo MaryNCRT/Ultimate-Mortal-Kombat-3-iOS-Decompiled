@@ -299,7 +299,9 @@ typedef struct Skin {
     char color[7][NAME_MAX_];       /* color1..6, ice: lower-case stems */
     int  colors;                    /* how many colours, 1..6 */
     long sig;                       /* the model's (else colour 1's) bytes */
+    int  part_colors;               /* its .mats parts have COLOR 2 sheets: 2 */
     Map files, tex;
+    Map parts;                      /* the sheets its .mats names (lower stems) */
 } Skin;
 
 static Skin *g_skins[SKIN_MAX];
@@ -311,6 +313,7 @@ static void skins_free(void)
     for (i = 0; i < g_nskins; i++) {
         map_free(&g_skins[i]->files);
         map_free(&g_skins[i]->tex);
+        map_free(&g_skins[i]->parts);
         free(g_skins[i]);
         g_skins[i] = NULL;
     }
@@ -359,6 +362,8 @@ static void skin_guess_colors(Skin *k)
             continue;
         if (strstr(s, "_lite") || strstr(s, "_low"))
             continue;
+        if (map_get(&k->parts, s))      /* a part's sheet, not an outfit's */
+            continue;
         w = strstr(s, "ice") ? SKIN_ICE
             : (l && s[l - 1] >= '2' && s[l - 1] <= '6') ? s[l - 1] - '1' : 0;
         if (!k->color[w][0] || strcmp(s, k->color[w]) < 0)
@@ -368,6 +373,53 @@ static void skin_guess_colors(Skin *k)
         printf("mods: skin %s, sheets by their names: %s, %s, ice %s\n", k->title,
                k->color[0], k->color[1][0] ? k->color[1] : "-",
                k->color[SKIN_ICE][0] ? k->color[SKIN_ICE] : "-");
+}
+
+/* The sheets the model's .mats gives its parts (runtime/skin_mats.c):
+ * kept apart from the outfit's colours, and a skin whose parts have COLOR 2
+ * sheets (texture2, else <texture>2) has two colours even with no outfit
+ * sheet of its own -- a model of several textures, every one its own (the
+ * Noob Saibot skins, tools/mods/obj_rigid_skin.py). */
+static void skin_parts(Skin *k)
+{
+    char key[NAME_MAX_ + 8], line[512];
+    const char *path;
+    FILE *f;
+
+    if (!k->model[0])
+        return;
+    snprintf(key, sizeof key, "%s.mats", k->model);
+    if (!(path = map_get(&k->files, key)) || !(f = fopen(path, "r")))
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char tex[2][NAME_MAX_], two[NAME_MAX_ + 2];
+        int b, a, n, i;
+        long first, count;
+        if (line[0] == '#')
+            continue;
+        tex[1][0] = 0;
+        n = sscanf(line, "%d %ld %ld %d %127s %127s", &b, &first, &count, &a, tex[0], tex[1]);
+        if (n < 5)
+            continue;
+        for (i = 0; i < 2 && i < n - 4; i++) {
+            char *dot;
+            if (strcmp(tex[i], "-") == 0)
+                continue;
+            lower(tex[i]);
+            if ((dot = strrchr(tex[i], '.')) != NULL)
+                *dot = 0;
+            map_put(&k->parts, tex[i], "");
+            if (i == 1 && map_get(&k->tex, tex[i]))
+                k->part_colors = 2;
+        }
+        if (n == 5 && strcmp(tex[0], "-") != 0) {
+            snprintf(two, sizeof two, "%s2", tex[0]);
+            map_put(&k->parts, two, "");
+            if (map_get(&k->tex, two))
+                k->part_colors = 2;
+        }
+    }
+    fclose(f);
 }
 
 /* 1 when the folder is a skin that adds (it is then taken here, not laid
@@ -459,6 +511,7 @@ static int skin_take(const char *dir, const char *folder)
         if (n > 1)
             k->model[0] = 0;        /* which one? the game's name decides */
     }
+    skin_parts(k);
     skin_guess_colors(k);
 
     /* the fighter: from the model's name, sonya_standard.skin -> sonya */
@@ -505,6 +558,8 @@ static int skin_take(const char *dir, const char *folder)
                 break;
             k->colors = c;
         }
+        if (k->colors < k->part_colors)
+            k->colors = k->part_colors;
     }
     g_skins[g_nskins++] = k;
     printf("mods: skin \"%s\" for %s (%s, model %s)\n", k->title,

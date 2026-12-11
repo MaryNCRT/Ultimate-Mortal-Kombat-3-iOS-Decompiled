@@ -29,8 +29,19 @@
  * Frozen, each part has its iced copy (`<texture>_ICE`, the launcher writes
  * it); babality and the shadow draw the whole block with the texture the
  * game passes, as before. A file whose parts all use the block's own
- * texture, opaque, is no parts at all. SMOOTH MODELS leaves a skin with
- * parts unsmoothed (its subdivided triangles do not keep the runs). */
+ * texture, opaque, is no parts at all.
+ *
+ * SMOOTH MODELS leaves a mod's model as it is made (REPLACE MODEL's are
+ * already dense) unless its .mats has a line
+ *
+ *      smooth
+ *
+ * -- a low-poly model meant to be smoothed (the Noob Saibot skins,
+ * tools/mods/obj_rigid_skin.py). Its parts then stay parts on the smoothed
+ * mesh: the subdivision keeps the input's face order and gives every face
+ * the same number of triangles, so a part's run of triangles is a run of
+ * subdivided ones (umk_subsurf_out_range), drawn with the part's texture
+ * (port_skin_mats_draw_runs). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +141,33 @@ static void custom_set(const void *skin, int on)
         }
 }
 
+/* the mod's models whose .mats asks for SMOOTH MODELS ("smooth") */
+static const void *g_smooth[CUSTOM_MAX];
+
+static void smooth_set(const void *skin, int on)
+{
+    int i;
+    if (!skin)
+        return;
+    for (i = 0; i < CUSTOM_MAX; i++)
+        if (g_smooth[i] == (on ? NULL : skin)) {
+            g_smooth[i] = on ? skin : NULL;
+            if (on)
+                return;
+        }
+}
+
+int port_skin_mats_smooth(const void *skin)
+{
+    int i;
+    if (!skin)
+        return 0;
+    for (i = 0; i < CUSTOM_MAX; i++)
+        if (g_smooth[i] == skin)
+            return 1;
+    return 0;
+}
+
 int port_skin_custom(const void *skin)
 {
     int i;
@@ -168,6 +206,13 @@ void port_skin_mats_loaded(const void *skin, const char *filename)
         int got;
         memset(&pt, 0, sizeof pt);
         tex2[0] = 0;
+        if (strncmp(line, "smooth", 6) == 0
+            && (line[6] == 0 || line[6] == ' ' || line[6] == '\r' || line[6] == '\n')) {
+            smooth_set(blk[0], 1);
+            smooth_set(blk[1], 1);
+            printf("skin_mats: %s asks for SMOOTH MODELS\n", rel);
+            continue;
+        }
         if (line[0] == '#'
             || (got = sscanf(line, "%d %ld %ld %d %95s %95s", &b, &pt.first,
                              &pt.count, &pt.alpha, tex, tex2)) < 5
@@ -204,8 +249,11 @@ void port_skin_mats_forget(const void *skin)
     if (!skin)
         return;
     custom_set(skin, 0);
-    if (*(void *const *)skin)
+    smooth_set(skin, 0);
+    if (*(void *const *)skin) {
         custom_set(*(void *const *)skin, 0);
+        smooth_set(*(void *const *)skin, 0);
+    }
     if ((m = find(skin)) != NULL)
         drop(m);
     if ((m = find(*(void *const *)skin)) != NULL)
@@ -236,10 +284,10 @@ static void iced(const char *name, char *out, size_t n)
     snprintf(out, n, "%.*s_ICE%s", stem, name, dot ? dot : "");
 }
 
-static void part(const Part *pt, const unsigned short *indices, long nfaces,
-                 unsigned tex_name)
+/* a run of triangles of `tris` (unsigned short or int indices, `type`) */
+static void part(const Part *pt, const void *tris, unsigned type, long first,
+                 long count, long nfaces, unsigned tex_name)
 {
-    long first = pt->first, count = pt->count;
     if (first >= nfaces)
         return;
     if (first + count > nfaces)
@@ -250,18 +298,15 @@ static void part(const Part *pt, const unsigned short *indices, long nfaces,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     } else
         glBindTexture(GL_TEXTURE_2D, tex_name);
-    glDrawElements(GL_TRIANGLES, (int)(count * 3), GL_UNSIGNED_SHORT,
-                   indices + first * 3);
+    glDrawElements(GL_TRIANGLES, (int)(count * 3), type,
+                   (const char *)tris
+                       + (size_t)first * 3 * (type == GL_UNSIGNED_INT ? 4 : 2));
 }
 
-int port_skin_mats_draw(const unsigned short *indices, umk3_long nfaces,
-                        unsigned tex_name)
+/* each part's textures, loaded on its first draw in that colour and look */
+static void load_parts(Mats *m)
 {
-    Mats *m = (Mats *)g_use;
-    int i, any = 0;
-
-    if (!m || !m->n)
-        return 0;
+    int i;
     for (i = 0; i < m->n; i++) {
         Part *pt = &m->p[i];
         if (pt->name[0] && !pt->tried[0][g_ice]) {
@@ -299,24 +344,51 @@ int port_skin_mats_draw(const unsigned short *indices, umk3_long nfaces,
             }
         }
     }
+}
+
+int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
+                             unsigned tex_name, port_mats_map map, void *ctx)
+{
+    Mats *m = (Mats *)g_use;
+    int i, pass, any = 0;
+
+    if (!m || !m->n)
+        return 0;
+    load_parts(m);
     /* the opaque parts, then the ones that see through */
-    for (i = 0; i < m->n; i++)
-        if (!m->p[i].alpha)
-            part(&m->p[i], indices, nfaces, tex_name);
-        else
-            any = 1;
+    for (pass = 0; pass < 2; pass++) {
+        if (pass == 1) {
+            if (!any)
+                break;
+            glEnable(GL_ALPHA_TEST);
+            glAlphaFunc(GL_GREATER, 0.1f);
+            limeEnableAlphaBlending_Basic();
+        }
+        for (i = 0; i < m->n; i++) {
+            const Part *pt = &m->p[i];
+            long first = pt->first, count = pt->count;
+            if (pt->alpha != pass) {
+                any |= pt->alpha;
+                continue;
+            }
+            if (map && !map(ctx, first, count, &first, &count))
+                continue;
+            part(pt, tris, type, first, count, (long)nfaces, tex_name);
+        }
+    }
     if (any) {
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.1f);
-        limeEnableAlphaBlending_Basic();
-        for (i = 0; i < m->n; i++)
-            if (m->p[i].alpha)
-                part(&m->p[i], indices, nfaces, tex_name);
         limeDisableAlphaBlending();
         glDisable(GL_ALPHA_TEST);
     }
     glBindTexture(GL_TEXTURE_2D, tex_name);
     return 1;
+}
+
+int port_skin_mats_draw(const unsigned short *indices, umk3_long nfaces,
+                        unsigned tex_name)
+{
+    return port_skin_mats_draw_runs(indices, GL_UNSIGNED_SHORT, nfaces, tex_name,
+                                    NULL, NULL);
 }
 
 

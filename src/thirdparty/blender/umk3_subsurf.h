@@ -112,6 +112,14 @@ const unsigned int *umk_subsurf_tris(const UmkSubsurf *s);   /* x 3 */
 /* How many vertices the weld merged, for the log. */
 int umk_subsurf_welded(const UmkSubsurf *s);
 
+/* Port: the subdivided triangles that come from input triangles first ..
+ * first + count - 1. The output is in input-face order and every face kept
+ * gives the same number of triangles, so a run of input triangles is a run
+ * of output ones (a skin's parts, runtime/skin_mats.c, each with its own
+ * texture). Returns 0 when none of them was kept. */
+int umk_subsurf_out_range(const UmkSubsurf *s, int first, int count,
+                          int *out_first, int *out_count);
+
 void umk_subsurf_free(UmkSubsurf *s);
 
 #ifdef __cplusplus

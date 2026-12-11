@@ -23,6 +23,16 @@ void port_skin_mats_use(const void *skin, int ice, const void *tex);
  * its own texture, and returns 1; 0 when the block has no parts */
 int  port_skin_mats_draw(const unsigned short *indices, umk3_long nfaces,
                          unsigned tex_name);
+/* the same for any triangle list: `type` GL_UNSIGNED_SHORT or
+ * GL_UNSIGNED_INT, and `map` (or NULL) turning a part's run of the skin's
+ * triangles into the list's -- SMOOTH MODELS' subdivided mesh. A map that
+ * returns 0 leaves the part out. */
+typedef int (*port_mats_map)(void *ctx, long first, long count, long *out_first,
+                             long *out_count);
+int  port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
+                              unsigned tex_name, port_mats_map map, void *ctx);
+/* the model's .mats has "smooth": SMOOTH MODELS smooths it, parts and all */
+int  port_skin_mats_smooth(const void *skin);
 
 /* The proportion trick (<skin>.bones): LoadAnimatedCharacter, after the
  * bones load, puts the model's offsets in them; the palette scales the

@@ -1,0 +1,165 @@
+# Added skins from outside models (Noob Saibot's three outfits)
+
+Port tooling and port code, not in the binary. How a model that was not made
+for this game becomes a `type=skin` mod: an outfit that adds beside the
+fighter's own and is picked with the SKIN box.
+
+## What a skin mod holds
+
+```
+mods/Noob Saibot MK4/
+  mod.ini                       type=skin, skin=MK4, character=NOOBSAIBOT,
+                                model=NOOBSAIBOT_MK4.skin
+  NOOBSAIBOT_MK4.skin           the mesh on the fighter's bones
+  NOOBSAIBOT_MK4.skin.mats      which triangles take which picture
+  NOOBSAIBOT_MK4_M1.png         colour 1
+  NOOBSAIBOT_MK4_M1_C2.png      colour 2
+  NOOBSAIBOT_MK4_M1_ICE.png     frozen
+```
+
+`mods.c` serves every file of the skin under the name `@S<n>@<NAME>`. The
+fighter's bones, frames and lighting stay the game's (Players.c,
+`LoadGameCharacter`).
+
+### The .skin
+
+The layout is in `docs/formats/SKIN-FORMAT.md`; the launcher's `fbxin.js`
+`writeSkin` and `tools/mods/obj_rigid_skin.py` `write_skin` write it. Each
+vertex has four bones, four weights (/65536), four weighted positions and four
+weighted normals, each in its own bone's space (world = local R + T, row
+vectors). A vertex placed at p in the pose (R_b, T_b) is stored as
+w (p - T_b) R_bᵀ.
+
+### The .mats: parts with their own pictures
+
+```
+# block first count alpha texture [texture2]
+smooth
+0 0 4344 0 NOOBSAIBOT_MK4_M1.png NOOBSAIBOT_MK4_M1_C2.png
+```
+
+- One line is one part: a run of triangles of a block and its picture.
+  COLOR 2 draws `texture2` (or `<texture>2.png`). Frozen draws
+  `<texture>_ICE.png`. The fighter's colours 3 to 6 are not offered for a
+  skin made only of parts.
+- `smooth` (port change, `skin_mats.c` `port_skin_mats_smooth`) lets SMOOTH
+  MODELS round the skin. A skin with parts is drawn unsmoothed otherwise,
+  because the subdivided mesh had no part runs. `smooth_models.c` now draws
+  the subdivided mesh part by part. `umk_subsurf_out_range` turns a part's
+  triangle run into the subdivided run: kept faces stay in order and each
+  makes the same number of triangles. Only skins that ask for it change;
+  every other mod draws as before.
+- `mods.c` `skin_parts` reads the .mats when the mods load. A skin whose parts
+  have a COLOR 2 picture offers two colours, even without a
+  `<CHAR>_DIFFUSE2` sheet. Part pictures are no longer taken for outfit
+  colours (`skin_guess_colors` read `..._M2.png` as colour 2).
+
+### The SKIN box for Noob Saibot
+
+Noob (fighter 0x17) borrows Kano's `PlayerDefs` row in the front end, so
+`skins_of` looked up Kano's skins for him. It now asks for `NOOBSAIBOT`
+(FrontEnd.c), and his skins are offered.
+
+## Fitting a model to the fighter
+
+The fighter's rig is dumped with the launcher's own readers:
+
+```
+node tools/mods/fighter_dump.mjs <Test>/res NOOBSAIBOT 216 rig.json
+```
+
+The dump has the bones, the bind pose, a frame's pose (216 is SCSTANCE1), the
+launcher's T-pose (`rig.js` `tPose`), the mesh in each of them and every
+vertex's weights.
+
+### MK Gold rips: `tools/mods/gold_skin.py` (the three skins in use)
+
+```
+python tools/mods/gold_skin.py rig.json "<Noob Saibot>/mk gold" MK4 <mod dir>
+```
+
+| Skin | Rip | Picture |
+|---|---|---|
+| MK4 | `noob 1/NoobSaibot_Default` | NNS_GEO.png |
+| LIGHT BLACK | `Noob 2/NoobSaibot_Alternate1` | NNS_A_GE.png |
+| WHITE HOOD | `Noob 3/NoobSaibot_Alternate2` | NNS_E_GE.png |
+
+Each rip has one OBJ object per bone and a COLLADA `.dae` with a 17-bone
+skeleton and rigid weights: each object weighs 1 on its own bone.
+
+- `NoobSaibot_*.obj` is MK Gold's rest pose, every limb pointing up its bone,
+  with the knees above the hips. `*_TPose_Manual.obj` is the same mesh in a
+  T-pose, and the fitter uses it against the launcher's T-pose of the fighter.
+- The file is Z-up. `to_game` turns it to the game's Y-up with no mirroring:
+  (x, y, z) -> (x, z, -y). The rip then faces +Z with its `_L` on +X, like
+  the game's fighter. A first try judged the front from the feet of the rest
+  pose, where the legs point up, and turned the model round. Mary saw it
+  backwards, with the knees bending the wrong way.
+- **The fighter's T-pose is rebuilt on MK Gold's.** The launcher's T-pose
+  (`rig.js` `tPose`) left the ninjas with the head and hands badly set and the
+  toes up. Mary named MK Gold's Noob (the MK4 skin) as the reference. Each
+  bone is turned about its joint:
+  - the clavicles, arms and legs to run the way MK Gold's segments do;
+  - the neck until the fighter's head sits over the shoulders where MK
+    Gold's does (the game's head joint is 11 units behind its neck);
+  - then the head, the hands and the feet until the fighter's own piece
+    covers MK Gold's.
+
+  The skin is built against that pose.
+- `rig.js` `tPose` itself now keeps the head and feet as they are in the rest
+  pose, points the feet ahead and lines the hands up with the forearms. That
+  pose is closer, but MK Gold's fit above is what the skins use.
+- Each limb piece's joint is put on the fighter's, and the piece is stretched
+  to the bone's length. MK Gold's knee is lower, so the thigh is stretched by
+  1.17 and the shin by 0.83.
+- **Welded as one model.** MK Gold's pieces overlap at the joints and share
+  no vertices. Rigid, as the `.dae` weights them, they parted when a joint
+  bent. Every vertex instead takes the original Noob's weights where it lies,
+  limited to its bone and the bones it meets at its joints. The torso and the
+  pelvis take the original's weights over their bones. The gaps found over
+  all the frames, at the 90th percentile of each joint's vertices:
+
+  | Joint | Rigid | Welded |
+  |---|---:|---:|
+  | Hip | 11 | 2 |
+  | Knee | 5.7 | 1.9 |
+  | Ankle | 4.7 | 0.9 |
+  | Elbow | 7 | 5.5 (right) |
+  | Shoulder | 7.6 | 7 (left, SCSWEEPUP5) |
+
+  The shoulder and the right elbow are still open.
+- The rip has three vertices per triangle. They are welded by position within
+  each object, which gives 2,100 to 2,300 vertices and 4,000 to 4,500
+  triangles.
+
+Before the welding, checked offline over all 347 frames (the largest change in an edge's length):
+about 23 units, on the torso at the shoulder during the knee combo and the
+uppercut.
+
+### Low-poly OBJs of rigid pieces: `tools/mods/obj_rigid_skin.py`
+
+This is the first approach, for the PS1-style models in `Noob Saibot/*.obj`
+(13, 10 and 9 pictures, about 400 vertices). Mary replaced them with the MK
+Gold rips, but the tool stays for models like them.
+
+- These models stand in a fighting stance, so the fitter matches them to
+  SCSTANCE1.
+- Pieces are found as connected meshes and given roles by height.
+- Joints are estimated where pieces meet.
+- Every picture becomes its own part.
+
+## Colour 2
+
+`obj_rigid_skin.colour2`: Noob's own `NOOBSAIBOT_DIFFUSE2` is his DIFFUSE with
+every grey 1.964 times as bright (fitted on the neutral pixels) and the red
+eyes unchanged. Each skin's picture gets the same treatment:
+
+- Greys, with a saturation below about 0.35, are brightened by
+  min(1.964 x, 255 (1 - (1 - x/255)^1.964)), so the whites are not burnt out.
+- Coloured pixels keep their colour.
+
+## Seen and not seen
+
+- Offline renders of the skins posed on the game's frames: idle, walk,
+  kicks, sweep.
+- In the game: see docs/PROGRESS.md for what has been captured.
