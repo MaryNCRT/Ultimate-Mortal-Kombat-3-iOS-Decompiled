@@ -973,8 +973,8 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 /* port: a held effect's pieces come to rest on the floor
                  * (y 0 at the effect's origin) instead of falling on
                  * through it -- the bones of BODYPARTS3 drop to -390 */
-                if (port_scene_keep_last && m44[13] < 2.0f)
-                    m44[13] = 2.0f;
+                if (port_scene_keep_last && (kept || m44[13] < 2.0f))
+                    m44[13] = 2.0f;     /* hidden in the air: down to it */
                 glTranslatef(m44[12], m44[13], m44[14]);
                 m44[12] = m44[13] = m44[14] = 0.0f;
                 glMultMatrixf(m44);

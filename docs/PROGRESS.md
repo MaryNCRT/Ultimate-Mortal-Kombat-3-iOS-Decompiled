@@ -138,6 +138,23 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: Trilogy's numbering, one burst, the other arm raised (port code, draft)
+
+- **Numbering swapped** to Mortal Kombat Trilogy's (Mary's move list):
+  FATALITY 1 is B,B,F,F + HK, the storm; FATALITY 2 is D,D,U + RUN, the
+  slams (logic/port_noob.c's install, GameCode.c's PortNoobFinishers).
+  Below this entry, "FATALITY 1" means the slams and "FATALITY 2" the storm.
+- **One burst** in the storm, as the binary's finishers make it (a single
+  create_fx 0x18), not MUGEN's seven -- too many bones.
+- **Pieces hidden in the air** are put down on the floor (RenderScene.c,
+  kept nodes at y 2): some floated where they were last shown.
+- **The gesture** (Players.c, noob_arm_q, frames 93/173/203/329/333) refitted
+  offline: the other arm raised (bones 10-11-12), the near one hanging, the
+  head tipped back 10..34 degrees, the raised hand open along the arm (the
+  idle's fist on it bent the fingers). The storm keeps the hand up (329) to
+  the end instead of pointing ahead (333, "that arm looks strange").
+- Checked in trainer captures, muted.
+
 ### 2026-12-11 -- Noob Saibot: the remains stay on the floor, FATALITY 1 across the stage (port code, draft)
 
 Mary's notes on the build: the bones vanished after the burst; Noob blinked

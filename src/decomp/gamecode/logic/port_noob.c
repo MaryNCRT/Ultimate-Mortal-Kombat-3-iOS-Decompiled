@@ -1168,7 +1168,7 @@ static void q_noob_slam_fatal(MK3OBJ *obj)
  * other facing), with D,D,U */
 static uint32_t sm_noob_rc[19] = {
     0x40000, 0x400000, 0x2, 0x0 /* q_noob_slam_fatal */,
-    0x0 /* t_do_fatality_1 */, 0x30,
+    0x0 /* t_do_fatality_2 */, 0x30,
     0x6, 0x7, 0x7, 0x0, 0x0, 0x0,
     0x6, 0x7, 0x7, 0x0, 0x0, 0x0,
     0x0,
@@ -1300,16 +1300,19 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
  * for 2 each, -4 held 30, -3, -2, -1 for 5 each, then 1100-0 to the end --
  * Players.c's port_noob_arm_poses, frames 93 (-1), 173 (-2), 203 (-3),
  * 329 (-4), 333 (-0) */
+/* Mary, 2026-12-11: the arm held straight ahead (333, MUGEN's 1100-0) looked
+ * wrong -- Trilogy's Noob keeps his hand raised to the sky while the storm
+ * works. So 329 is held to the end and the arm comes down (203, 173, 93)
+ * just before he stands at 321. */
 static int noob_gesture_frame(int gt)
 {
-    if (gt < 2)  return 338;
-    if (gt < 4)  return 93;
-    if (gt < 6)  return 203;
-    if (gt < 36) return 329;
-    if (gt < 41) return 203;
-    if (gt < 46) return 173;
-    if (gt < 51) return 93;
-    return 333;
+    if (gt < 2)   return 338;
+    if (gt < 4)   return 93;
+    if (gt < 6)   return 203;
+    if (gt < 306) return 329;
+    if (gt < 311) return 203;
+    if (gt < 316) return 173;
+    return 93;
 }
 
 #define NOOB_STORM_T0   0x1d00
@@ -1381,7 +1384,10 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     }
     /* MUGEN's EnvColor white at T 60, 120, 150, 178, 182 left out: the
      * screen does not flash (Mary, 2026-12-11) */
-    if (T >= 150 && T <= 180 && T % 5 == 0) {  /* the helpers' gametime%5 */
+    /* one burst, as the binary's finishers make it (a single create_fx
+     * 0x18): MUGEN's helpers threw bones every 5 ticks T 150..180, seven
+     * bursts' worth -- far too many (Mary, 2026-12-11) */
+    if (T == 150) {
         /* out of the cloud: 75 over his feet, risen 1 a tick from T 90 */
         noob_fin[s].burst_h = 75 + (T - 90);
         noob_fin[s].bursts++;
@@ -1406,7 +1412,7 @@ static void q_noob_storm_fatal(MK3OBJ *obj)
 
 static uint32_t sm_noob_hkc[19] = {
     0x40, 0x4000, 0x2, 0x0 /* q_noob_storm_fatal */,
-    0x0 /* t_do_fatality_2 */, 0x30,
+    0x0 /* t_do_fatality_1 */, 0x30,
     0x9, 0x9, 0x8, 0x8, 0x0, 0x0,       /* B,B,F,F, newest first */
     0x8, 0x8, 0x9, 0x9, 0x0, 0x0,
     0x0,
@@ -1710,13 +1716,15 @@ void port_noob_install(void)
     ochar_up[NOOB_SAIBOT]           = (uint32_t)(uintptr_t)noob_up;
     noob_kombos();
     sm_noob_rc[3] = (uint32_t)(uintptr_t)q_noob_slam_fatal;
-    sm_noob_rc[4] = (uint32_t)(uintptr_t)t_do_fatality_1;
+    /* Mortal Kombat Trilogy's numbering (Mary, 2026-12-11): FATALITY 1 is
+     * B,B,F,F + HK, the storm; FATALITY 2 is D,D,U + RUN, the slams */
+    sm_noob_rc[4] = (uint32_t)(uintptr_t)t_do_fatality_2;
     ochar_run_close[NOOB_SAIBOT]    = (uint32_t)(uintptr_t)noob_run_close;
-    ochar_fatalities1[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_slams;
+    ochar_fatalities2[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_slams;
     sm_noob_hkc[3] = (uint32_t)(uintptr_t)q_noob_storm_fatal;
-    sm_noob_hkc[4] = (uint32_t)(uintptr_t)t_do_fatality_2;
+    sm_noob_hkc[4] = (uint32_t)(uintptr_t)t_do_fatality_1;
     ochar_hk_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_hk_close;
-    ochar_fatalities2[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_storm;
+    ochar_fatalities1[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_storm;
     ochar_elbow_combos[NOOB_SAIBOT] = (uint32_t)(uintptr_t)ct_noob_elbow2;
     ochar_knee_combos[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)ct_noob_knee2;
 }
