@@ -163,8 +163,8 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   (port_noob.c `port_noob_ending_save` / `_load`, called from
   Write_SaveData / Load_SaveData and cleared by Reset_SaveData). The endings
   gallery walks 24 pages. Seen in a capture: his page in the gallery.
-  **Its text is still missing**: `noob_ending.*.txt` is still to be
-  written.
+  Its text (Spanish and English) is the port's own, written for it rather
+  than Trilogy's, in the player's `res/text/`; seen scrolling in a capture.
 
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
