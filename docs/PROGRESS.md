@@ -147,6 +147,10 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   some 72 high (Mary: higher, as Trilogy's). At the stage's end they no
   longer swap places (Noob seemed to let go): they stop there and hop in
   place, the victim held.
+  The engine also stops a fighter at the stage's edge on its own, and Noob
+  went on hopping without Kano: now, in 3054 and 3055, Noob is placed from
+  where the victim really is each tick (Noob follows him). Checked in a
+  capture to the burst at the statue end: together on every frame.
 - Mary reports Noob "disappears for a second": a capture of every tick from
   205 to 236 of FATALITY 2 shows him drawn on every one; the one jump is the
   camera cutting to the pair as he teleports (224 to 225). Not changed yet.
