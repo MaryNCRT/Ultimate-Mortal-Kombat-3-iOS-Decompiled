@@ -138,6 +138,22 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: the fatalities' last MUGEN pieces (port code, draft)
+
+- FATALITY 1: 3055's f5,15 on every bounce and 3057's f5,35 at the burst,
+  from MKP's common.snd (`res/audio/noob_slam_up.wav`, `noob_remains.wav`,
+  player's Test folder only).
+- FATALITY 2: Noob's own gesture, action 3120 -- 1100-1, -3, -4 held 30,
+  -3, -2, -1, then 1100-0 pointing ahead to 3150's 320. Five poses fitted
+  offline from the guard (the near arm at 35, 50, 62, 78 and 4 degrees over
+  the horizontal), written at load by Players.c `port_noob_arm_poses` into
+  frames his list never names (93, 173, 203, 329, 333 -- the unnamed ones
+  left besides 315..318, which carry a prop), drawn through
+  `port_noob_tele_frame` by port_noob.c `noob_gesture_frame`. The
+  Disabler's 338/339 no longer stand in.
+- Seen in the trainer's captures, not played by hand. The raised hand is
+  his idle's fist; MUGEN's sprite points with an open hand.
+
 ### 2026-12-11 -- Noob Saibot: both fatalities brought closer to MUGEN's code (port code, draft)
 
 - FATALITY 1 (Finishers.st 3050..3057), where it used to borrow the
