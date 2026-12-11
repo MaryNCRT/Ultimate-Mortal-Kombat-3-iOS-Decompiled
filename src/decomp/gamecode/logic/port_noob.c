@@ -20,7 +20,7 @@
  *                                  lacks: Players.c gives him his spear
  *                                  throw in their place (port_noob_frames)
  *      Teleport Slam   D, U        t_do_noob_tele (MUGEN's), on Kung Lao's D,U table
- *      Kombos                      Scorpion's elbow and knee trees
+ *      Kombos                      his own trees (MUGEN's), noob_kombos
  *
  *      Shadow Throw    F, F, HP    his shadow, a projectile drawn with his
  *                                  body, runs out and throws (below)
@@ -45,6 +45,8 @@ extern uint32_t ochar_elbow_combos[];      /* 0x001663fc, 24 entries */
 extern uint32_t ochar_knee_combos[];       /* 0x0016645c, 24 entries */
 extern uint32_t ct_scorp_elbow2[];         /* 0x00165814 */
 extern uint32_t ct_scorp_knee2[];          /* 0x00165874 */
+extern uint32_t ct_scorp_knee3[];          /* 0x0016588c: LK, then knee4 */
+extern uint32_t ct_scorp_rhouse[];         /* 0x0016585c: HK, the roundhouse */
 extern uint32_t scom_lao_teleport[];       /* 0x0016a588: D then U */
 
 long secret_move_search(MK3OBJ *obj, uint32_t arg, uint32_t *table);
@@ -1092,6 +1094,53 @@ int port_noob_curse_side(void)
     return c;
 }
 
+/* Noob's own kombos, after the MUGEN char's Kombos.st (its dial-a-combo
+ * sets 1 and 2, states 2003 / 2009 and 2101 / 2107):
+ *
+ *      HP, HP, LP, HK          2201, 2006, 2210 (the uppercut's sprites),
+ *                              2211 (the kick that knocks him off)
+ *      HP, HP, HK, HK, B+HK    2201, 2006, 2007, 2215, 2004 (the roundhouse)
+ *      HK, LK, LK, LK          2101, 2106, 2107, 2108
+ *
+ * in the engine's kombo-tree entries (combo_scan_a11 / t_comba, mkcombo.c;
+ * the layout is in GameCode.c above PortKombosRead): the window, the strike's
+ * animation and rate, the button with the frames to wait, the animation
+ * left on, the strike (combo_strike_table), the next list or the end. The
+ * values are the binary's own trees' for the same strikes -- Scorpion's
+ * elbow, high kick, knee and roundhouse entries, Ermac's uppercut entry
+ * (0xb01) -- only the buttons and their order are Noob's. The LP's uppercut
+ * strikes as a plain kombo hit (stk_combo1, not stk_combo_upcut), as MUGEN's
+ * 2210 does not launch: the HK after it must reach him. Filled in at install,
+ * as the pointers are only known then. */
+static uint32_t ct_noob_elbow2[6], ct_noob_elbow3[12], ct_noob_upkick[6],
+                ct_noob_hikick2[6], ct_noob_knee2[6];
+
+static void noob_kombo(uint32_t *e, uint32_t w0, uint32_t ani, uint32_t btn,
+                       uint32_t left, uint32_t stk, uint32_t next)
+{
+    e[0] = w0; e[1] = ani; e[2] = btn; e[3] = left; e[4] = stk; e[5] = next;
+}
+
+static void noob_kombos(void)
+{
+    /* HP (second): Scorpion's elbow2 */
+    noob_kombo(ct_noob_elbow2, 0x8009, 0x1003, 0x200, 0x1002, 0x100,
+               (uint32_t)(uintptr_t)ct_noob_elbow3);
+    /* then LP, the uppercut, or HK, the high kick */
+    noob_kombo(ct_noob_elbow3, 0x9, 0xb01, 0x201, 0x1002, 0x100,
+               (uint32_t)(uintptr_t)ct_noob_upkick);
+    noob_kombo(ct_noob_elbow3 + 6, 0x8009, 0x1101, 0x103, 0x1002, 0x100,
+               (uint32_t)(uintptr_t)ct_noob_hikick2);
+    /* after the uppercut, HK ends it: Scorpion's last hit, stk_combo2 */
+    noob_kombo(ct_noob_upkick, 0x8009, 0x1101, 0x103, 0x1102, 0x200, 0x10);
+    /* after the high kick, HK again (his knee kick), then the roundhouse */
+    noob_kombo(ct_noob_hikick2, 0x8009, 0x1304, 0x203, 0x1302, 0x100,
+               (uint32_t)(uintptr_t)ct_scorp_rhouse);
+    /* HK, then LK, LK, LK: Scorpion's knee2 on LK, into his knee3 / knee4 */
+    noob_kombo(ct_noob_knee2, 0x8009, 0x1303, 0x304, 0x1302, 0x100,
+               (uint32_t)(uintptr_t)ct_scorp_knee3);
+}
+
 void port_noob_install(void)
 {
     static int done;
@@ -1106,6 +1155,7 @@ void port_noob_install(void)
     ochar_lp_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_lp_close;
     ochar_hp_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_hp_close;
     ochar_up[NOOB_SAIBOT]           = (uint32_t)(uintptr_t)noob_up;
-    ochar_elbow_combos[NOOB_SAIBOT] = (uint32_t)(uintptr_t)ct_scorp_elbow2;
-    ochar_knee_combos[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)ct_scorp_knee2;
+    noob_kombos();
+    ochar_elbow_combos[NOOB_SAIBOT] = (uint32_t)(uintptr_t)ct_noob_elbow2;
+    ochar_knee_combos[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)ct_noob_knee2;
 }

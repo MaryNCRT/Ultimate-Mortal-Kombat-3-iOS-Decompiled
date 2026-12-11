@@ -138,6 +138,24 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: his own kombos, after MUGEN (port code, draft)
+
+- logic/port_noob.c `noob_kombos` builds his own kombo trees in place of
+  Scorpion's. They follow the MUGEN char's Kombos.st, its dial-a-combo sets 1
+  and 2 (states 2003 / 2009 and 2101 / 2107):
+  - HP, HP, LP, HK
+  - HP, HP, HK, HK, B+HK
+  - HK, LK, LK, LK
+- Each entry uses the binary's own values for the same strike: Scorpion's
+  elbow, high kick, knee and roundhouse, and Ermac's uppercut animation
+  (0xb01). Only the buttons and their order are Noob's. The LP's uppercut
+  strikes as a plain kombo hit (stk_combo1), so the HK after it still reaches
+  him; MUGEN's 2210 does not launch either.
+- Seen in training against Kano, with buttons=6 for the test (the Test
+  folder's 5-button setting ignores the hp/lp/hk/lk script keys). The game's
+  counter showed 4 hits for the first kombo, 5 hits and 28% for the second,
+  4 hits and 23% for the third. Mary has not played them yet.
+
 ### 2026-12-10 -- Noob Saibot: the Teleport Slam posed after Trilogy HD (port code, draft)
 
 - Nine new poses on his own skeleton, written at load into frames his list
