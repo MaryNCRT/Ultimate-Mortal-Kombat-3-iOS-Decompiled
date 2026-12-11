@@ -20859,6 +20859,9 @@ long tickerLoaded;  /* 0x001008a8 */
 float tickeroff;  /* 0x000ff8d4 */
 float timeInGame;  /* 0x0014e1e0 */
 long towerFinishedAndLogged;  /* 0x0010de60 */
+/* Port: "Noobwins" (Noob Saibot's "wins", the player's res/audio/Noobwins.wav)
+ * where the binary has "" after "Smokewins". No comments inside the rows: the
+ * 64-bit build's launcher/app/lib/extract/low32_static.js splits them. */
 SOUNDENTRY triple_sndtab[189] = {
     { "Floorbrk", 0xffffffff },
     { "Floorbrk", 0xffffffff },
@@ -20946,7 +20949,7 @@ SOUNDENTRY triple_sndtab[189] = {
     { "Ermacwins", 0xffffffff },
     { "Szwins", 0xffffffff },
     { "Smokewins", 0xffffffff },
-    { "", 0xffffffff },
+    { "Noobwins", 0xffffffff },
     { "Motarowins", 0xffffffff },
     { "Skiwin", 0xffffffff },
     { "", 0xffffffff },

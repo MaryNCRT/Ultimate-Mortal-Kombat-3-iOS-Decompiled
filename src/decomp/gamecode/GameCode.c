@@ -9990,6 +9990,17 @@ static int ft_row(long ch, int kind, const char **name, const int **seq)
 
     if (ch < 0 || ch >= 26)
         return 0;
+    /* port: Noob Saibot's finishers are the port's (PortNoobFinishers), not
+     * in the moves table; no name text -- the caller says the kind */
+    if (ch == 23) {
+        int r2 = kind == FT_FATALITY1 ? 0 : kind == FT_FATALITY2 ? 1 : -1;
+
+        if (r2 < 0)
+            return 0;
+        *name = NULL;
+        *seq = six ? PortNoobFinishers[r2].six : PortNoobFinishers[r2].five;
+        return 1;
+    }
     e = &MovesListTab[ch];
     table = six ? e->section[0].moves6 : e->section[0].moves5;
     base = e->section[0].rows;
@@ -10114,7 +10125,7 @@ void PortFTDraw(void)
          * first, the animality's once the mercy is given */
         int bk = L->after_mercy ? FT_MERCY : m->kind;
 
-        if (ft_row(PLAYER1MODEL, bk, &nm, &seq))
+        if (ft_row(PLAYER1MODEL, bk, &nm, &seq) && nm)
             ft_gtext_c(nm, cx, by + 1.0f * s, 0.4f, white);
         else
             ft_text_c(ft_kind_name(bk), cx, by + 1.0f * s, 0.4f, white);
