@@ -594,8 +594,9 @@ static long t_noob_ghost_proc(MK3THREAD *thread)
     int      k;
 
     if (token == 0) {
-        /* drawn on his last rising frame, 281 (GameCode.c), as MUGEN's
-         * trail is on 182-5; the jump only gives it something to play */
+        /* drawn on his frame of the moment (GameCode.c), as Trilogy HD's
+         * after_image copies his pose; the jump only gives it something to
+         * play */
         obj->field40 = 0x16;
         obj->field1c = NOOB_SAIBOT;
         borrow_char_ani(obj);
@@ -722,6 +723,7 @@ static long t_do_noob_tele(MK3THREAD *thread)
     int32_t  g     = (int32_t)(int16_t)obj->field00->field40 << 16;
     int32_t  x     = MK3_FIELD0E_S(me);
     int32_t  hx    = MK3_FIELD0E_S(his);
+    int      k;
 
     if (token == 0) {
         memset(&noob_tele[s], 0, sizeof noob_tele[s]);
@@ -729,14 +731,16 @@ static long t_do_noob_tele(MK3THREAD *thread)
         set_noedge(obj);
         obj->field1c = 0xc;
         ochar_sound(obj);
-        /* MUGEN's 1700 (sprites 182-0..5): stretched up, both arms over
-         * his head -- his SCVICTORY, frames 279..281 of his own skinanim.
-         * No animation of his plays them on their own (0xd, t_vic7's, is a
-         * script), so the jump (0x16) runs and the draw shows those frames
-         * (GameCode.c, port_noob_tele_frame) */
+        /* the look is Trilogy HD's: its 54120 rising (24-4500..4505 at 1,
+         * 2, 2, 2, 2 and 6 ticks), its 54121 / 54122 catching (24-4505 for
+         * 3, then 57-4500..4503 at 2 a frame, the last held). Those poses are
+         * his frames 341..346, 338 and 187, 267, 268 (Players.c,
+         * port_noob_tele_poses) and the draw shows them (GameCode.c,
+         * port_noob_tele_frame); no animation of his names them, so the
+         * jump (0x16) runs underneath */
         obj->field40 = 0x16;
         get_char_ani(obj);
-        port_noob_tele_frame[s] = 279;
+        port_noob_tele_frame[s] = 341;
         do_next_a9_frame(obj);
         noob_tele[s].y  = (int32_t)me->field10;
         noob_tele[s].vy = -16 << 16;
@@ -754,11 +758,8 @@ static long t_do_noob_tele(MK3THREAD *thread)
     case 1630:
         noob_tele[s].y += noob_tele[s].vy;
         noob_tele[s].vy -= 1 << 16;
-        if (noob_tele[s].t % 3 == 0 && noob_tele[s].step < 2) {
-            do_next_a9_frame(obj);
-            noob_tele[s].step++;
-            port_noob_tele_frame[s] = 279 + noob_tele[s].step;
-        }
+        k = (noob_tele[s].t + 1) / 2;   /* 1, 2, 2, 2, 2, then held */
+        port_noob_tele_frame[s] = 341 + (k > 5 ? 5 : k);
         noob_tele_place(me, x, noob_tele[s].y);
         if (noob_tele[s].t % 3 == 0 && noob_tele[s].t <= 12)
             noob_ghost(obj, s);
@@ -793,7 +794,7 @@ static long t_do_noob_tele(MK3THREAD *thread)
             obj->field40 = 0x23;
             get_char_ani(obj);
             do_next_a9_frame(obj);
-            port_noob_tele_frame[s] = 0;
+            port_noob_tele_frame[s] = 346;  /* 54121: 24-4505 for 3 */
         } else {
             noob_tele[s].y += noob_tele[s].vy;
             if (noob_tele[s].y < g)
@@ -806,6 +807,7 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(me, x, noob_tele[s].y);
         noob_tele_face(s, me, his, x, hx);
         if (noob_tele[s].t == 3) {
+            port_noob_tele_frame[s] = 338;  /* then 57-4500, the guard */
             /* caught: 1640 / 1641 */
             noob_tele[s].held = 1;
             /* held in his hands, ahead of him: MUGEN binds at 0,0 and its
@@ -824,10 +826,10 @@ static long t_do_noob_tele(MK3THREAD *thread)
         break;
     }
     case 1640:
-        /* Trilogy HD's 54122: the grab's next three frames, 2 ticks each,
-         * held on the last */
-        if (noob_tele[s].t % 2 == 0 && noob_tele[s].t <= 6)
-            do_next_a9_frame(obj);
+        /* Trilogy HD's 54122: 57-4501..4503, 2 ticks each, the last held
+         * through the drop */
+        k = (noob_tele[s].t - 1) / 2;   /* 1640's ticks count from 1 */
+        port_noob_tele_frame[s] = k <= 0 ? 187 : k == 1 ? 267 : 268;
         noob_tele[s].y += noob_tele[s].vy;
         if (noob_tele[s].t > 1)
             noob_tele[s].vy += 2 << 16;

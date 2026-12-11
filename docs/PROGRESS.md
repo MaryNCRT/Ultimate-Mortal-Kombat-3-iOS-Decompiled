@@ -138,6 +138,32 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: the Teleport Slam posed after Trilogy HD (port code, draft)
+
+- Nine new poses on his own skeleton, written at load into frames his list
+  never names (Players.c `port_noob_tele_poses`, tables `noob_tele_root` /
+  `noob_tele_q`, guarded like the Disabler's: NOOBSAIBOTFRAMES, 976-byte
+  frames, more than 346 of them). 341..346 are Trilogy HD's rise, sprites
+  24-4500..4505, facing the camera: elbows out with hands up, arms straight
+  out, arms down, hands at the chest, hands by the head, arms straight up on
+  his toes. They were fitted from his SCVICTORY frame 281: back and head
+  straightened, each arm aimed at the sprite's upper-arm and forearm angles,
+  feet apart. 187, 267 and 268 are the catch, 57-4501..4503 in profile: the
+  lunge, the crouch and the squat with the near arm straight out. They were
+  fitted from the Disabler's lunge (339), with his idle's fists. 315..317
+  were tried first, but they also drew a glowing prop, so they are not used.
+- The timing is HD's: the rise steps 341..346 at 1, 2, 2, 2, 2 ticks and then
+  holds. On the emergence it holds 346 for 3 ticks (54121), then shows 338,
+  the guard (57-4500). The catch runs 187, 267, 268 at 2 ticks each and
+  holds the last through the drop. The trail copies his pose of the moment,
+  as HD's after_image does, where it used to show 281 alone.
+- Fixed: the lag in the Test build. A debug trace I had left in the draw was
+  printing every frame. With it gone the game runs at 16.8 ms a frame.
+- Seen: the poses were checked against the HD sprites in offline renders, and
+  the whole sequence was captured in training against Kano (rise, catch
+  crouched, drop). The rise is dark and partly off screen in the captures, so
+  in game it has only been checked roughly. Mary has not played it yet.
+
 ### 2026-12-10 -- Noob Saibot: his own Teleport Slam, after MUGEN (port code, draft)
 
 - D, U no longer runs Scorpion's teleport (the binary has none of Noob's):

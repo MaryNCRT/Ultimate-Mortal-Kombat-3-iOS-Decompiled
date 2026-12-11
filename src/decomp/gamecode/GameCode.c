@@ -13918,12 +13918,15 @@ void RenderLevelPlayers(void)
                             || port_noob_ghosts[side & 1])) {
                         /* his Shadow Throw's shadow and his Teleport Slam's
                          * trail (port_noob.c): his body, black; the trail on
-                         * his last rising frame (281, SCVICTORY's), as
-                         * MUGEN's explod 1703 is on 182-5 */
+                         * his pose of the moment, as Trilogy HD's after_image
+                         * copies it (346, his last rising one, once he is
+                         * past it) */
                         pf[0x5d4 / 4] = 0.0f;
                         if (port_noob_ghosts[side & 1]
                             && !port_noob_shadow_out[side & 1])
-                            w[0x14 / 4] = 281;
+                            w[0x14 / 4] = port_noob_tele_frame[side & 1]
+                                          ? port_noob_tele_frame[side & 1]
+                                          : 346;
                     } else if (slot > 1 && chr == 0x17) {
                         port_noob_fx_cloud(&pf[0x5c8 / 4],
                                            (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
