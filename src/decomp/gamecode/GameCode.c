@@ -1671,7 +1671,9 @@ extern int *MileenaUnlockedPtr;         /* slot -> 0x000ff978 */
 extern int *JadeUnlockedPtr;            /* slot -> 0x000ff97c */
 extern int *SurvivalStagePtr;           /* slot -> 0x000ff980 */
 extern int  TreasureGained[10];        /* 0x00101164, the array itself (as FrontEnd.c) */
-extern long  EndingsGained[23];         /* 0x00101088, the array itself */
+extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
+void port_noob_ending_save(void);      /* logic/port_noob.c */
+void port_noob_ending_load(void);
 extern int  winStreak;                  /* 0x0014e1a8 */
 void Write_SaveData(void);
 
@@ -1720,6 +1722,7 @@ void Reset_SaveData(void)
         TreasureGained[i] = 0;
     for (i = 0; i < 0x5c / 4; i++)
         EndingsGained[i] = 0;
+    EndingsGained[23] = 0;              /* port: Noob Saibot's, beside the file */
 
     Write_SaveData();
 }
@@ -2926,6 +2929,7 @@ void Write_SaveData(void)
 
         SaveData[0xa8 / 4] = sum;               /* a plain sum, not a CRC */
         limeWriteFile("savedata", SaveData, SAVEDATA_SIZE, 0);
+        port_noob_ending_save();                /* port: slot 23, beside it */
     }
 
     if (GameMode == 4) {
@@ -2993,6 +2997,7 @@ void Load_SaveData(void)
     long *surv;
     long sum, i, v;
 
+    port_noob_ending_load();            /* port: slot 23, Noob Saibot's, its own file */
     if (save == 0)
         return;
 
@@ -9985,6 +9990,17 @@ static int ft_row(long ch, int kind, const char **name, const int **seq)
 
     if (ch < 0 || ch >= 26)
         return 0;
+    /* port: Noob Saibot's finishers are the port's (PortNoobFinishers), not
+     * in the moves table; no name text -- the caller says the kind */
+    if (ch == 23) {
+        int r2 = kind == FT_FATALITY1 ? 0 : kind == FT_FATALITY2 ? 1 : -1;
+
+        if (r2 < 0)
+            return 0;
+        *name = NULL;
+        *seq = six ? PortNoobFinishers[r2].six : PortNoobFinishers[r2].five;
+        return 1;
+    }
     e = &MovesListTab[ch];
     table = six ? e->section[0].moves6 : e->section[0].moves5;
     base = e->section[0].rows;
@@ -10109,7 +10125,7 @@ void PortFTDraw(void)
          * first, the animality's once the mercy is given */
         int bk = L->after_mercy ? FT_MERCY : m->kind;
 
-        if (ft_row(PLAYER1MODEL, bk, &nm, &seq))
+        if (ft_row(PLAYER1MODEL, bk, &nm, &seq) && nm)
             ft_gtext_c(nm, cx, by + 1.0f * s, 0.4f, white);
         else
             ft_text_c(ft_kind_name(bk), cx, by + 1.0f * s, 0.4f, white);

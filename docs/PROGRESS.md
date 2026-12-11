@@ -138,6 +138,72 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- How a fighter is added: docs/research/ADDING-A-CHARACTER.md and the add-character skill
+
+- Everything learnt restoring Noob Saibot is in one place for the next fighter:
+  [research/ADDING-A-CHARACTER.md](research/ADDING-A-CHARACTER.md) (why each
+  step) and `.claude/skills/add-character/SKILL.md` (the checklist), with
+  Noob's open items: the moment he goes invisible at a round's end, the
+  teleport's unseen ticks, the storm's visuals not yet captured, no animality.
+- The storm fatality (port_noob.c, Particles.c): the loop sound is stopped at
+  T 180 as MUGEN's 3153 does, the crackle plays once per 7 ticks, the
+  column's end (20015,6..11) plays out to T 192. The sound log confirms it;
+  the picture has not been captured.
+
+### 2026-12-11 -- Noob Saibot is part of the game: always on the roster, online too; his biography and ending (port code)
+
+- Mary's decision: from this update Noob Saibot is part of the game and the
+  ESSENTIALS mod is required. His cell under Scorpion is always there,
+  online too; only the one-character mode 2 leaves it out
+  (FrontEnd.c `drawCharacterSelection`). The switch is gone from the
+  settings menu and the launcher's PLAY page; umk3.ini `noob_saibot=` is
+  read and ignored. The lobby's protocol is now 3 (mp_eos.h `MPLOBBY_PROTO`),
+  so builds without him never meet builds with him. His fight logic was
+  already installed in every fight and his statics are in the decomp's
+  sections the rollback snapshots take. **Not played online yet.**
+- His BIOGRAPHY and ENDING pages, which the iOS game kept empty for slot
+  23: `BioText[23] = 0x7000`, `EndingsText[23] = 0x7001`
+  (gamecode_globals.c). text.c `GameText` hands those two ids to
+  `port_game_text`, which reads the player's `res/text/noob_bio.<LANG>.txt`
+  and `noob_ending.<LANG>.txt` (UTF-8; English when the language has none),
+  converts them to capitals because the game's font has only capitals,
+  and returns UTF-16 as the game's strings are. The texts are not in the
+  repository. Seen in captures: the biography in Spanish and English.
+- His ending is won like the others: the tower's first prize after an
+  arcade run with him sets `EndingsGained[23]`. The array is 26 in the port;
+  the save file holds 23, so his is kept in `save/noob_ending.txt`
+  (port_noob.c `port_noob_ending_save` / `_load`, called from
+  Write_SaveData / Load_SaveData and cleared by Reset_SaveData). The endings
+  gallery walks 24 pages. Seen in a capture: his page in the gallery.
+  Its text (Spanish and English) is the port's own, written for it rather
+  than Trilogy's, in the player's `res/text/`; seen scrolling in a capture.
+- The announcer says his name: on the select screen when his cell is
+  picked (FrontEnd.c `drawCharacterSelection`, c == 23; the binary's
+  `SFXHandle[4] + c` would play another sound) and on the VS screen
+  (`vs_announce`). The voice is the player's `res/audio/Sknoob.wav`, MKP's
+  Noob sound 6,1 (the one its mugenhook announcer uses), not in the repo;
+  silent without it. Compiled; **not heard or linked yet** -- the game was
+  open when the build linked.
+- Later the same day: the name clip must be 8-bit mono (the game's loader
+  refuses 16-bit; converted to 16 kHz) -- then heard in the log as played.
+  His "wins": triple_sndtab's empty slot after Smokewins is "Noobwins"
+  -- `res/audio/Noobwins.wav` is `Sknoob.wav` followed by the game's own
+  `Skwins1.wav`, byte for byte, as Kanowins/Sonyawins/Jaxwins are built
+  (checked). MKP 6,2, used first, says "shows mercy". Mary confirmed the
+  voice is right.
+  The FATALITY TRAINER's band shows his inputs (ft_row reads
+  PortNoobFinishers); seen in a capture.
+- The storm, after MUGEN 3150..3153: its 30,26 loop is now cut at T 180
+  (3153's stopsnd) instead of playing on; the crackle (30,27) once every
+  7 ticks, not two at once; the column's end (3119, 6 frames x 2) now plays
+  to T 192 -- it was cut at T 182 after two ticks, the cloud still gone at
+  182. Compiled, **not seen** (the game was open at link time).
+- Still open: Mary sees Noob invisible for a moment at a round's end; not
+  found yet (the scripted trainer resets at FINISH HIM, so no round end was
+  captured). The Teleport Slam's rise leaves the top of the screen for a
+  few ticks and he comes back from under the floor -- by MUGEN's design, a
+  candidate for "invisible".
+
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
 - **Gesture pose** (Players.c noob_arm_q): standing on straight legs set apart

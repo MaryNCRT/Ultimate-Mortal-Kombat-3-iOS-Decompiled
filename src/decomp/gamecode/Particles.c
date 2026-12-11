@@ -901,7 +901,7 @@ static void pn_storm(float px)
     float h, clock, at[3], base[3];
     int i;
 
-    if (t < 0 || (v != 0 && v != 1) || T >= 182 || pn_draws - pn_storm_draw > 2)
+    if (t < 0 || (v != 0 && v != 1) || T >= 192 || pn_draws - pn_storm_draw > 2)
         return;
     h = 200.0f - 2.0f * (float)t;
     if (h < 75.0f)
@@ -917,9 +917,11 @@ static void pn_storm(float px)
     at[1] = base[1] = pn_fighter[v][1];
     base[2] = pn_fighter[v][2];
     at[2] = base[2] + h * px;
-    pn_sprite("s", f_cs[pn_frame(&cs, clock)], at, px, 0);
-    pn_sprite("a", f_ca[pn_frame(&ca, clock)], at, px, 0);
-    for (i = 0; i < 2; i++) {           /* the curses, under and over */
+    if (T < 182) {                      /* the cloud's helpers, gone at 182 */
+        pn_sprite("s", f_cs[pn_frame(&cs, clock)], at, px, 0);
+        pn_sprite("a", f_ca[pn_frame(&ca, clock)], at, px, 0);
+    }
+    for (i = 0; i < 2 && T < 182; i++) {    /* the curses, under and over */
         int from = i ? 6 : 12;
         float c[3];
 
