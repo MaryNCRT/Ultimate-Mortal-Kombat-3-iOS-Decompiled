@@ -172,6 +172,22 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   Noob sound 6,1 (the one its mugenhook announcer uses), not in the repo;
   silent without it. Compiled; **not heard or linked yet** -- the game was
   open when the build linked.
+- Later the same day: the name clip must be 8-bit mono (the game's loader
+  refuses 16-bit; converted to 16 kHz) -- then heard in the log as played.
+  His "wins": triple_sndtab's empty slot after Smokewins is "Noobwins"
+  (MKP 6,2); Mary heard it, with other sounds under it -- **not solved**.
+  The FATALITY TRAINER's band shows his inputs (ft_row reads
+  PortNoobFinishers); seen in a capture.
+- The storm, after MUGEN 3150..3153: its 30,26 loop is now cut at T 180
+  (3153's stopsnd) instead of playing on; the crackle (30,27) once every
+  7 ticks, not two at once; the column's end (3119, 6 frames x 2) now plays
+  to T 192 -- it was cut at T 182 after two ticks, the cloud still gone at
+  182. Compiled, **not seen** (the game was open at link time).
+- Still open: Mary sees Noob invisible for a moment at a round's end; not
+  found yet (the scripted trainer resets at FINISH HIM, so no round end was
+  captured). The Teleport Slam's rise leaves the top of the screen for a
+  few ticks and he comes back from under the floor -- by MUGEN's design, a
+  candidate for "invisible".
 
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
