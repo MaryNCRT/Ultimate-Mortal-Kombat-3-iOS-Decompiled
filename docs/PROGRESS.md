@@ -138,6 +138,40 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: both fatalities polished after Mortal Kombat Trilogy (port code, draft)
+
+Mary watched the fatalities and asked for Trilogy's look (the PS1 video
+youtube.com/watch?v=uO7LxL-7zcI from 0:31; N64/arcade youtube.com/watch?v=gO2NxUpa2Jg)
+where MUGEN's differs, every MUGEN number checked again (MKP: `mugen/` is the
+MK Project itself, its common states in `data/MKP`). logic/port_noob.c only.
+
+- **Screen shake length fixed:** the binary's shake (Blood.c, event 13) counts
+  flips of 3 ticks, not ticks, so every Noob shake lasted three times MUGEN's
+  (the slams ran into one long tremor). Counts are now ticks / 3, the Teleport
+  Slam's too (`0x60005`). One left: line ~1542 `0x60010` (not a fatality).
+- **FATALITY 1:** Noob is unseen a few ticks, not ~40 (1630 leaves for 1631
+  over 240, as Trilogy's teleport); after the catch he keeps the victim in his
+  hands and they hop on the floor ten times (`NOOB_FATAL_SLAMS`, up at 13,
+  falling 1.5, ~21 ticks a hop, Trilogy's ~0.35 s), always in sight -- no
+  drop from over the screen, no white flash, no shake; his x pinned
+  (`noob_tele.fx`), as the fighters' push walked him back and let the victim
+  go. Then the burst (bones thrown, left on the floor) and his crouch.
+- **FATALITY 2:** the victim's shake down into the floor (3154's +4), from
+  t 37; standing at 3150's Time > 320; bones and meat out of the cloud every
+  5 ticks T 150..180 (the helpers' gametime%5), the end at T 181; MUGEN's
+  white flashes left out (no flicker, Mary); shake lengths fixed.
+- **Sounds (MKP's own, in the player's `res/audio`, not in the repo):** 3050's
+  20,35 (`noob_teleport`), the catch's hitsound 5,141 (`noob_catch`, MKP
+  common.snd -- a HitDef's sound is the common file's without `S`), each slam's
+  f5,0 at 80 (`noob_slam_hit`) and 30,12 a tick later at 200, f5,15 per hop,
+  f5,35 three times at the burst; the victim's grunt (1641's 3,0/3,2, the
+  binary's `rsnd_react_voice`) at each hop, none at the catch; the storm's
+  volumescales (20,34 and 30,15 at 200, 30,26 at 80, 30,27 from both helpers).
+  `noob_sound_v` scales; `noob_preload` loads them all in the fatality's pause
+  so none is first read from the disk mid-fatality.
+- Seen in the trainer's captures (both, muted); sounds not heard -- with the
+  volume at 0 the port's sounds do not play. Next, by Mary: the sounds.
+
 ### 2026-12-11 -- Noob Saibot: the fatalities' last MUGEN pieces (port code, draft)
 
 - FATALITY 1: 3055's f5,15 on every bounce and 3057's f5,35 at the burst,
