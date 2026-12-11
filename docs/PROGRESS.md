@@ -138,6 +138,23 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: FATALITY 2, the Storm Cloud (port code, draft)
+
+- MUGEN Finishers.st 3100/3150..3155: B,B,F,F + HK at 100..320.
+  `sm_noob_hkc` on `ochar_hk_close[23]` (the binary's slot was empty),
+  `t_noob_fatal_storm` on `ochar_fatalities2[23]`. Noob holds the
+  Disabler's 338/339; the victim (`t_r_noob_fin`) shakes as 3154 does, and
+  bursts at T 150 (create_fx 0x18). Flashes, shakes and sounds on 3153's ticks.
+- Particles.c `port_noob_fx_storm`: the cloud is the curse's sprites
+  (10009-6..12 / 19..25, actions 3116/3117) coming down 200 -> 75 over his
+  feet; the lightning column 3118/3119 is 20015-0..11, padded to 320-square
+  `lN.png` in the player's `aditional textures/noob_disabler/`. Sounds
+  30,26/27/28/15 as `res/audio/noob_storm_*.wav` (8-bit 16 kHz). Neither is in
+  the repo.
+- Noob has two fatalities (Mary): the stage fatality is the stage's own,
+  already in the game. A third (MUGEN's clone kills) was tried and taken out.
+- Moves list: `PortNoobFinishers` row FATALITY 2 (B,B,F,F,HK).
+
 ### 2026-12-10 -- Noob Saibot: FATALITY 1, the Teleport Slams (port code, draft)
 
 - MUGEN Finishers.st 3000/3050..3057: D,D,U + RUN at 60..320. `sm_noob_rc`

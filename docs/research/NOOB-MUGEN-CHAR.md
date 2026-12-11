@@ -154,8 +154,11 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 ## Port status: FATALITY 1
 
 Teleport Slams (3000/3050..3057) are in logic/port_noob.c: D,D,U,RUN at
-60..320, six slams with flash and blood, then the burst. 3100 (storm cloud)
-and 3200 (clone kills) are still to do.
+60..320, six slams with flash and blood, then the burst. FATALITY 2, the
+Storm Cloud (3100/3150..3155): B,B,F,F,HK at 100..320, the cloud and the
+lightning column drawn by Particles.c `port_noob_fx_storm`. 3200 (clone
+kills) is not used: Noob has two fatalities, and his stage fatality is the
+stage's own, already in the game.
 
 ## Sources
 
