@@ -9257,13 +9257,15 @@ static long PortKombosRead(long character, int six)
 /* Port, not in the binary: Noob Saibot (23) has no row of his own in
  * MovesListTab -- the binary's table stops at Human Smoke -- and his special
  * moves are the port's (logic/port_noob.c), typed as in the arcade. Their
- * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 7 LP, 14 P. */
+ * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 6 HP, 7 LP,
+ * 14 P. */
 static const struct {
     const char *es, *en;
     int six[6], five[6];
 } PortNoobSpecials[] = {
     { "INHABILITADOR", "DISABLER", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
-    { "TELETRANSPORTE", "TELEPORT", { 3, 2, -1 }, { 3, 2, -1 } },
+    { "LANZAMIENTO SOMBRA", "SHADOW THROW", { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
+    { "TELETRANSPORTE", "TELEPORT SLAM", { 3, 2, -1 }, { 3, 2, -1 } },
 };
 
 static void PortMvAllPage(long character, int p2)
@@ -13899,13 +13901,33 @@ void RenderLevelPlayers(void)
                  * (logic/port_noob.c). Its projectile is Ermac's, whose
                  * frames on Noob's rig are his own body: not drawn -- the
                  * MUGEN character's cloud is, at its place (Particles.c).
+                 * The Shadow Throw's shadow (port_noob_shadow_out) is drawn,
+                 * black.
                  * And where each fighter is, for the curse it leaves. */
                 {
                     void port_noob_fx_cloud(const float pos[3], int mirror,
                                             float unit, int side);
                     void port_noob_fx_fighter(int slot, const float pos[3]);
 
-                    if (slot > 1 && chr == 0x17) {
+                    extern int port_noob_shadow_out[2];
+                    extern int port_noob_ghosts[2];
+                    extern int port_noob_tele_frame[2];
+
+                    if (slot > 1 && chr == 0x17
+                        && (port_noob_shadow_out[side & 1]
+                            || port_noob_ghosts[side & 1])) {
+                        /* his Shadow Throw's shadow and his Teleport Slam's
+                         * trail (port_noob.c): his body, black; the trail on
+                         * his pose of the moment, as Trilogy HD's after_image
+                         * copies it (346, his last rising one, once he is
+                         * past it) */
+                        pf[0x5d4 / 4] = 0.0f;
+                        if (port_noob_ghosts[side & 1]
+                            && !port_noob_shadow_out[side & 1])
+                            w[0x14 / 4] = port_noob_tele_frame[side & 1]
+                                          ? port_noob_tele_frame[side & 1]
+                                          : 346;
+                    } else if (slot > 1 && chr == 0x17) {
                         port_noob_fx_cloud(&pf[0x5c8 / 4],
                                            (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
                                            RLP_DEF(chr)->scale * PlayerSize,
@@ -13913,6 +13935,10 @@ void RenderLevelPlayers(void)
                         w[0x14 / 4] = -1;
                     } else if (slot <= 1) {
                         port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                        /* his Teleport Slam's rise: stretched up, arms over
+                         * his head (MUGEN's 1700), his SCVICTORY frames */
+                        if (chr == 0x17 && port_noob_tele_frame[slot & 1])
+                            w[0x14 / 4] = port_noob_tele_frame[slot & 1];
                     }
                 }
 

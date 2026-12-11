@@ -138,6 +138,123 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: the Teleport Slam posed after Trilogy HD (port code, draft)
+
+- Nine new poses on his own skeleton, written at load into frames his list
+  never names (Players.c `port_noob_tele_poses`, tables `noob_tele_root` /
+  `noob_tele_q`, guarded like the Disabler's: NOOBSAIBOTFRAMES, 976-byte
+  frames, more than 346 of them). 341..346 are Trilogy HD's rise, sprites
+  24-4500..4505, facing the camera: elbows out with hands up, arms straight
+  out, arms down, hands at the chest, hands by the head, arms straight up on
+  his toes. They were fitted from his SCVICTORY frame 281: back and head
+  straightened, each arm aimed at the sprite's upper-arm and forearm angles,
+  feet apart. 187, 267 and 268 are the catch, 57-4501..4503 in profile: the
+  lunge, the crouch and the squat with the near arm straight out. They were
+  fitted from the Disabler's lunge (339), with his idle's fists. 315..317
+  were tried first, but they also drew a glowing prop, so they are not used.
+- The timing is HD's: the rise steps 341..346 at 1, 2, 2, 2, 2 ticks and then
+  holds. On the emergence it holds 346 for 3 ticks (54121), then shows 338,
+  the guard (57-4500). The catch runs 187, 267, 268 at 2 ticks each and
+  holds the last through the drop. The trail copies his pose of the moment,
+  as HD's after_image does, where it used to show 281 alone.
+- Fixed: the lag in the Test build. A debug trace I had left in the draw was
+  printing every frame. With it gone the game runs at 16.8 ms a frame.
+- Seen: the poses were checked against the HD sprites in offline renders, and
+  the whole sequence was captured in training against Kano (rise, catch
+  crouched, drop). The rise is dark and partly off screen in the captures, so
+  in game it has only been checked roughly. Mary has not played it yet.
+
+### 2026-12-10 -- Noob Saibot: his own Teleport Slam, after MUGEN (port code, draft)
+
+- D, U no longer runs Scorpion's teleport (the binary has none of Noob's):
+  logic/port_noob.c `t_do_noob_tele` is MUGEN's Sp.st 1630..1643 (var(57)
+  there is the floor), 1:1 in pixels and ticks. Up at -16 a tick, faster by 1,
+  until 240 above the floor; back from under the floor 60 behind the opponent
+  (in front of him at a wall), up at 16 with 0.9375 gravity; at tick 3 the
+  catch: both 30 up, -4 then +2 a tick, down through the floor to 80 under it,
+  put 240 higher, falling +4 a tick; on the floor 160 of 1000 (27 of 166),
+  `damage_to_me`, the screen shaken 6 for 16 ticks, the victim knocked off
+  -3, -10 (Trilogy HD 12546) onto `t_land_on_my_back`. The victim is taken
+  over (take3) by `t_r_noob_tele` and held in Noob's hands, the grab's reach
+  (40) ahead and 15 lower (HD 12545).
+- The look, after MUGEN's sprites (182-0..5, 1,0, 1,3; read from 1.sff) and
+  Trilogy HD's (poderes.cns 12540..12546, animations 54120..54122): rising
+  stretched up with both arms over his head -- his own SCVICTORY frames 279..
+  281, set at draw time (GameCode.c, `port_noob_tele_frame`), as no animation
+  of his plays them alone (0xd, the victory, is a script) -- with a trail of
+  black copies every 3 ticks for 12, each gone after 12 (MUGEN's explod 1703,
+  HD's after_image helper; here projectiles with his body, `t_noob_ghost_proc`,
+  drawn on frame 281, `port_noob_ghosts`); coming up and holding on his grab
+  (0x23); the victim on the ninja throw's victim pose, frozen (HD 201).
+  Facing set from the parts' flip bits (face_opponent did not turn him here).
+- Seen in screenshots, training mode (UMK3_KEYS D,U every 100 ticks): the
+  rise and its trail, the catch with Kano in his hands, the drop, the bounce.
+  Mary, before the look was reworked: "funciona bien".
+- Not done: a blocked catch (MUGEN 1102, Noob bounced off) -- it always
+  catches; the trail is solid black, not fading; no teleport sound of
+  MUGEN's (20,35), the binary's ninja teleport sound plays.
+- Fixed on the way: the trail first crashed (adjust_xy_a5 on a null slave:
+  the projectile is made first, then placed, as tl_do_robo_net does).
+
+### 2026-12-10 -- Noob Saibot: Shadow Throw, Teleport Slam, the kneel again (port code, draft)
+
+- **Disabler kneel:** the hips levelled (the pelvis rolled 24 degrees; the
+  front hip sat 10 units above the back one), so the legs take the HD's
+  angles (front thigh level, back thigh -112, back shin -164) with the front
+  foot and the back knee on the floor, though this model's thigh is longer
+  than its shin. The arms keep their pose. A second collarbone relax (up to
+  35 degrees an axis, stretch 26 -> 21) broke the back arm's shoulder in the
+  game (Mary: "los brazos se bugean") and was taken out: the arms are again
+  exactly those in main before (checked bone by bone against the spine).
+- **Shadow Throw (F, F, HP)**, logic/port_noob.c: Noob pushes forward (338,
+  339) and his shadow runs out -- a projectile (create_proj_proc,
+  tl_projectile_flight) playing his run (0x46) at MUGEN's 10 px a tick,
+  drawn with his body, black (GameCode.c, brightness 0; the flat PortKD
+  silhouette was tried and drew it white). Its strike is asked by an index
+  no row has (NOOB_CLONE_STK, other.c `get_char_stk` ->
+  `port_noob_strike_index`): the ninja zap strike, reach 0x30, reaction 0x32
+  (held), no damage.
+  **Reworked after watching MK Trilogy HD's** (the user's Ikemen GO copy,
+  training mode): the shadow grabs, rolls back and kicks the victim over its
+  head; the victim flies high over Noob and lands behind him. That is Noob's
+  own throw, the ninja's (t_noob_slam = body_slam_init under Scorpion's
+  number, then t_njsl3), so on the hit `t_noob_clone_proc` walks t_njsl3's
+  states itself with the same calls and rates: the grab (0x23, through
+  borrow_char_ani -- t_grab_animation reads the part's character, and the
+  shadow's part is not Noob's), park 3, the double step, `xfer_to_thrown`,
+  park 8, getting up, then it runs on at 12 px and is deleted. Three things
+  the binary's routines get wrong on a shadow, found by tracing:
+  - do_ani_offset_xy places the victim from HIS proc's `him`, which is
+    Noob: Kano was pinned beside Noob. `noob_double_step` makes it the
+    shadow's part for each step.
+  - t_flipped_pause waits on Noob's action: the victim is held by
+    `t_noob_held` instead (90 ticks at most, then let go).
+  - Noob's move ending (t_local_reaction_exit, called from +0x147, named
+    with launcher/app/lib/crashmap.js) restarts the shadow's thread on
+    t_self_terminate: the throw stopped half way with Kano held in the air.
+    It was back_to_normal's delete_slave: create_proj_proc leaves the
+    projectile as his slave (proc 0x64 / 0x68). `tl_do_noob_shadow` now
+    lets go of it as soon as it is made, so Noob is free at 24 ticks while
+    his shadow throws (checked: three throws in a row, Noob jumping and
+    punching between them; grab, throw and landing sounds in the log).
+  The victim then flies on `t_noob_thrown` (4.5 toward Noob, 10 up, 0.375
+  gravity: Trilogy HD 11547's arc) and takes the binary's slam damage
+  (t_slam_damage, Noob's ochar_slam_damage). The draw tells the shadow from
+  the Disabler's cloud by `port_noob_shadow_out` (both are Noob projectiles
+  and the grab plays 338..340, the cloud's frames). Traced end to end
+  (grab, 7 double steps, thrown, landed) and seen in screenshots, training
+  mode. The game was laggy while the trace printfs were in; they are out.
+- **Teleport Slam (D, U):** still Scorpion's teleport; for Noob its strike
+  (ninja row 0x17) has reaction 0x1f, `t_r_noob_slam` -- lifted 8 up at 0.75
+  and dropped, shaken on landing -- and MUGEN's damage, 30. Seen in game.
+- Moves list and training window: LANZAMIENTO SOMBRA / SHADOW THROW (F F HP),
+  TELETRANSPORTE / TELEPORT SLAM.
+- Sounds: res/audio/noob_shadow.wav from the MUGEN character's 20,36
+  (8-bit 16 kHz), in the test folder only, like the Disabler's.
+- Not done: the shadow's run off after the throw is not checked; a blocked
+  Shadow Throw has no spark; Noob does not rise with the slammed victim;
+  finishers.
+
 ### 2026-12-10 -- Noob Saibot: Disabler polish, idle, hands, shoulders (port code, draft)
 
 All port code, not in the binary, built and seen in game (shots only, no

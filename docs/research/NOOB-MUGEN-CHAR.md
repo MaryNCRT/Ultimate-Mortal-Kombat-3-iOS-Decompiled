@@ -138,10 +138,15 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | cloud at 63,-77 from Noob | drawn 63 px toward the opponent from Noob at launch, the offset kept for the flight | done, seen |
 | idle loop | the seam frame (216) blended between 224 and 217: its jump was 12.6 units against under 7.8 | done (measured) |
 | palfx white pulse 210 ticks | the game's white tint (_WhiteTexture) two ticks in three, period 12, for 210 ticks (Particles.c `port_noob_fx_white`) | done, seen |
-| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 2, `_t_r_hi_punch`, instead of 0x77 `_t_r_ermac_zap`: pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`). The hi-punch reaction spits blood; MUGEN's has none | done, seen |
-| 1991: Noob unhittable by the victim, his attacks unblockable | — | to do |
-| second cloud flies back and curses Noob | — | to do |
-| Shadow Throw, Teleport Slam, finishers | — | to do |
+| 21238 stagger, 28 ticks | Noob's own copy of the ninjas' zap strike (0x169c94) with reaction 0x18, `t_r_noob_disabler` (`_t_r_hi_punch` without its blood): pushed back standing, no knockdown (other.c `get_char_stk` -> `port_noob_strike`, `react_xfer_him` -> `port_noob_reaction`) | done, seen |
+| 1991: Noob unhittable by the victim, his attacks unblockable; a second cloud curses Noob | other.c `strike_check_regs`, Particles.c | done (log) |
+| 1200's rise, 4+4 ticks | `t_backwards_ani2` on the throw, 56 ticks in all | done, seen |
+| Shadow Throw 1610: anim 1000, clone made at tick 6, Noob free at 21 | `tl_do_noob_shadow`: 338, 339 at 3 ticks, the shadow made, 12 held, back at 3 a frame (24) | done, seen |
+| clone 1611: run at 10 px/tick, drawn dark | `t_noob_clone_proc`: a projectile (create_proj_proc, tl_projectile_flight) playing Noob's run (0x46) at 0xa0000, drawn with his body, black (GameCode.c, brightness 0, `port_noob_shadow_out`) | done, seen |
+| 1612 throw (anim 25, Noob's throw), 1620/1621 thrown; Trilogy HD 11544/11547 | the shadow walks t_njsl3's states (grab 0x23, double step with the victim placed from the shadow, xfer_to_thrown); victim held by `t_noob_held`, flies on `t_noob_thrown` (4.5 toward Noob, -10, 0.375), t_slam_damage; the shadow let go of as Noob's slave, so Noob is free at 24 | done, seen |
+| Shadow Throw blocked (explod 1006, pushback) | the binary's block of the strike; no explod | partly |
+| Teleport Slam 1630..1643 | his own, `t_do_noob_tele` (D,U): 1630's rise, 1631's return from under the floor 60 behind, the catch and both dropped (1640..1643) state by state; damage 27 (160 of 1000); the victim `t_r_noob_tele`, held the grab's reach ahead. Rise and catch on nine poses fitted to Trilogy HD's sprites (24-4500..4505, 57-4501..4503; frames 341..346, 187, 267, 268, HD timing) with a black trail on his pose of the moment (`t_noob_ghost_proc`). Blocked catch (1102) not done | done, seen |
+| finishers | — | to do |
 
 ## Sources
 

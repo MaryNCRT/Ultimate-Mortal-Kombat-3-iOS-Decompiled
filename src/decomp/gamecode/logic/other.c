@@ -3057,6 +3057,15 @@ void get_char_stk(MK3OBJ *obj)
     obj->field20 = chr;
     row = strike_tables[chr];
     obj->field20 = (uint32_t)(uintptr_t)row;
+    {   /* Port, not in the binary: Noob Saibot's Shadow Throw (port_noob.c) */
+        uint32_t port_noob_strike_index(uint32_t chr, uint32_t idx);
+        uint32_t stk = port_noob_strike_index(chr, obj->field1c);
+
+        if (stk != 0) {
+            obj->field1c = stk;
+            return;
+        }
+    }
     /* Port: Motaro's row holds 7 strikes and Shao Kahn's 6, against 22 to
      * 27; played from the debug menu they ask for the others, which would
      * read the next table. None: no strike (strike_check_a0_core). */
