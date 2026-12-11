@@ -138,6 +138,18 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- How a fighter is added: docs/research/ADDING-A-CHARACTER.md and the add-character skill
+
+- Everything learnt restoring Noob Saibot is in one place for the next fighter:
+  [research/ADDING-A-CHARACTER.md](research/ADDING-A-CHARACTER.md) (why each
+  step) and `.claude/skills/add-character/SKILL.md` (the checklist), with
+  Noob's open items: the moment he goes invisible at a round's end, the
+  teleport's unseen ticks, the storm's visuals not yet captured, no animality.
+- The storm fatality (port_noob.c, Particles.c): the loop sound is stopped at
+  T 180 as MUGEN's 3153 does, the crackle plays once per 7 ticks, the
+  column's end (20015,6..11) plays out to T 192. The sound log confirms it;
+  the picture has not been captured.
+
 ### 2026-12-11 -- Noob Saibot is part of the game: always on the roster, online too; his biography and ending (port code)
 
 - Mary's decision: from this update Noob Saibot is part of the game and the
@@ -175,7 +187,10 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 - Later the same day: the name clip must be 8-bit mono (the game's loader
   refuses 16-bit; converted to 16 kHz) -- then heard in the log as played.
   His "wins": triple_sndtab's empty slot after Smokewins is "Noobwins"
-  (MKP 6,2); Mary heard it, with other sounds under it -- **not solved**.
+  -- `res/audio/Noobwins.wav` is `Sknoob.wav` followed by the game's own
+  `Skwins1.wav`, byte for byte, as Kanowins/Sonyawins/Jaxwins are built
+  (checked). MKP 6,2, used first, says "shows mercy". Mary confirmed the
+  voice is right.
   The FATALITY TRAINER's band shows his inputs (ft_row reads
   PortNoobFinishers); seen in a capture.
 - The storm, after MUGEN 3150..3153: its 30,26 loop is now cut at T 180
