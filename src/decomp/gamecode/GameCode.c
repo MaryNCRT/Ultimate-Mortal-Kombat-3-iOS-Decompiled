@@ -13910,12 +13910,20 @@ void RenderLevelPlayers(void)
                     void port_noob_fx_fighter(int slot, const float pos[3]);
 
                     extern int port_noob_shadow_out[2];
+                    extern int port_noob_ghosts[2];
+                    extern int port_noob_tele_frame[2];
 
                     if (slot > 1 && chr == 0x17
-                        && port_noob_shadow_out[side & 1]) {
-                        /* his Shadow Throw's shadow (port_noob.c): his
-                         * run and grab, his body, black */
+                        && (port_noob_shadow_out[side & 1]
+                            || port_noob_ghosts[side & 1])) {
+                        /* his Shadow Throw's shadow and his Teleport Slam's
+                         * trail (port_noob.c): his body, black; the trail on
+                         * his last rising frame (281, SCVICTORY's), as
+                         * MUGEN's explod 1703 is on 182-5 */
                         pf[0x5d4 / 4] = 0.0f;
+                        if (port_noob_ghosts[side & 1]
+                            && !port_noob_shadow_out[side & 1])
+                            w[0x14 / 4] = 281;
                     } else if (slot > 1 && chr == 0x17) {
                         port_noob_fx_cloud(&pf[0x5c8 / 4],
                                            (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
@@ -13924,6 +13932,10 @@ void RenderLevelPlayers(void)
                         w[0x14 / 4] = -1;
                     } else if (slot <= 1) {
                         port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                        /* his Teleport Slam's rise: stretched up, arms over
+                         * his head (MUGEN's 1700), his SCVICTORY frames */
+                        if (chr == 0x17 && port_noob_tele_frame[slot & 1])
+                            w[0x14 / 4] = port_noob_tele_frame[slot & 1];
                     }
                 }
 

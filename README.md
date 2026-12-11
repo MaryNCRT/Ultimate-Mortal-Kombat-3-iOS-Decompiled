@@ -98,7 +98,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **Outfits and colours:** colours 3 to 6 for 23 fighters, and mods that add outfits beside the original, picked on the select screen.
 - **Dynamic stage music:** FINISH HIM jumps the tune to a critical stretch, the winner gets an ending, and an uppercut to another stage switches to its tune.
 - **Debug menu** (`F2`): any fighter including the bosses, stage, round, hitboxes, save states.
-- **Noob Saibot** (**in progress**, port code), after the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up). All on his moves page and in the training window.
+- **Noob Saibot** (**in progress**, port code), after the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up) -- his own, after MUGEN: up with a trail of shadows, back from under the floor behind the opponent, caught, dropped from above. All on his moves page and in the training window.
 
 **Online** ([ONLINE.md](docs/ONLINE.md))
 - LAN (and virtual LANs such as Radmin VPN) and the internet through Epic Online Services: no Epic account and no ports to open.
@@ -158,7 +158,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - PHOTO MODE's saved presets, HEIGHT and the fighters' depth order are new in 0.7.0 and not yet played by the tester.
 - On Linux the stage's music is still decoded on the game's thread (Windows decodes it on a thread of its own).
 - MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
-- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam lifts only the victim (Noob stays down). His finishers are still to come.
+- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam's trail of shadows is solid black, not fading; a blocked Teleport Slam still catches. His finishers are still to come.
 - Noob Saibot's SHADOW THROW: the shadow's run off after the throw is not checked yet.
 
 ## Roadmap

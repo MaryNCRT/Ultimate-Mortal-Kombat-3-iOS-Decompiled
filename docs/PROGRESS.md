@@ -138,6 +138,38 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-10 -- Noob Saibot: his own Teleport Slam, after MUGEN (port code, draft)
+
+- D, U no longer runs Scorpion's teleport (the binary has none of Noob's):
+  logic/port_noob.c `t_do_noob_tele` is MUGEN's Sp.st 1630..1643 (var(57)
+  there is the floor), 1:1 in pixels and ticks. Up at -16 a tick, faster by 1,
+  until 240 above the floor; back from under the floor 60 behind the opponent
+  (in front of him at a wall), up at 16 with 0.9375 gravity; at tick 3 the
+  catch: both 30 up, -4 then +2 a tick, down through the floor to 80 under it,
+  put 240 higher, falling +4 a tick; on the floor 160 of 1000 (27 of 166),
+  `damage_to_me`, the screen shaken 6 for 16 ticks, the victim knocked off
+  -3, -10 (Trilogy HD 12546) onto `t_land_on_my_back`. The victim is taken
+  over (take3) by `t_r_noob_tele` and held in Noob's hands, the grab's reach
+  (40) ahead and 15 lower (HD 12545).
+- The look, after MUGEN's sprites (182-0..5, 1,0, 1,3; read from 1.sff) and
+  Trilogy HD's (poderes.cns 12540..12546, animations 54120..54122): rising
+  stretched up with both arms over his head -- his own SCVICTORY frames 279..
+  281, set at draw time (GameCode.c, `port_noob_tele_frame`), as no animation
+  of his plays them alone (0xd, the victory, is a script) -- with a trail of
+  black copies every 3 ticks for 12, each gone after 12 (MUGEN's explod 1703,
+  HD's after_image helper; here projectiles with his body, `t_noob_ghost_proc`,
+  drawn on frame 281, `port_noob_ghosts`); coming up and holding on his grab
+  (0x23); the victim on the ninja throw's victim pose, frozen (HD 201).
+  Facing set from the parts' flip bits (face_opponent did not turn him here).
+- Seen in screenshots, training mode (UMK3_KEYS D,U every 100 ticks): the
+  rise and its trail, the catch with Kano in his hands, the drop, the bounce.
+  Mary, before the look was reworked: "funciona bien".
+- Not done: a blocked catch (MUGEN 1102, Noob bounced off) -- it always
+  catches; the trail is solid black, not fading; no teleport sound of
+  MUGEN's (20,35), the binary's ninja teleport sound plays.
+- Fixed on the way: the trail first crashed (adjust_xy_a5 on a null slave:
+  the projectile is made first, then placed, as tl_do_robo_net does).
+
 ### 2026-12-10 -- Noob Saibot: Shadow Throw, Teleport Slam, the kneel again (port code, draft)
 
 - **Disabler kneel:** the hips levelled (the pelvis rolled 24 degrees; the

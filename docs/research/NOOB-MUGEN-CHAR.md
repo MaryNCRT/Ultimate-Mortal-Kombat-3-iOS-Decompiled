@@ -145,7 +145,7 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | clone 1611: run at 10 px/tick, drawn dark | `t_noob_clone_proc`: a projectile (create_proj_proc, tl_projectile_flight) playing Noob's run (0x46) at 0xa0000, drawn with his body, black (GameCode.c, brightness 0, `port_noob_shadow_out`) | done, seen |
 | 1612 throw (anim 25, Noob's throw), 1620/1621 thrown; Trilogy HD 11544/11547 | the shadow walks t_njsl3's states (grab 0x23, double step with the victim placed from the shadow, xfer_to_thrown); victim held by `t_noob_held`, flies on `t_noob_thrown` (4.5 toward Noob, -10, 0.375), t_slam_damage; the shadow let go of as Noob's slave, so Noob is free at 24 | done, seen |
 | Shadow Throw blocked (explod 1006, pushback) | the binary's block of the strike; no explod | partly |
-| Teleport Slam 1630..1643 | Scorpion's teleport (`t_do_scorp_tele`, D,U) brings him in behind; its strike (row 0x17) for Noob has reaction 0x1f, `t_r_noob_slam` (the victim lifted 8 up at 0.75 and dropped, shaken on landing), damage 30 (MUGEN's 20 + 160 of 1000). Noob does not rise with him | done, seen |
+| Teleport Slam 1630..1643 | his own, `t_do_noob_tele` (D,U): 1630's rise, 1631's return from under the floor 60 behind, the catch and both dropped (1640..1643) state by state; damage 27 (160 of 1000); the victim `t_r_noob_tele`, held the grab's reach ahead. Rise on his SCVICTORY frames with a black trail (`t_noob_ghost_proc`). Blocked catch (1102) not done | done, seen |
 | finishers | — | to do |
 
 ## Sources
