@@ -9267,6 +9267,13 @@ static const struct {
     { "LANZAMIENTO SOMBRA", "SHADOW THROW", { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
     { "TELETRANSPORTE", "TELEPORT SLAM", { 3, 2, -1 }, { 3, 2, -1 } },
 };
+static const struct {
+    const char *es, *en;
+    int six[6], five[6];
+} PortNoobFinishers[] = {
+    { "FATALITY 1", "FATALITY 1", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+    { "FATALITY 2", "FATALITY 2", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
+};
 
 static void PortMvAllPage(long character, int p2)
 {
@@ -9320,11 +9327,19 @@ static void PortMvAllPage(long character, int p2)
                             six ? PortNoobSpecials[r].six
                                 : PortNoobSpecials[r].five, 0, vs);
         }
-        {                               /* no finishers yet: a dash */
-            char dash[8];
-            asciiToUnicode("-", dash, sizeof dash);
-            limeDrawFONT(&GameFont, dash, w * 1.5f, 60.0f * FE_HeightScale, 1,
-                         0.6f * FE_WidthScale, fontcol);
+        /* his finishers (port_noob.c), as he types them: D, D, U, RUN
+         * (11, the run button in both layouts) */
+        n = (long)(sizeof PortNoobFinishers / sizeof PortNoobFinishers[0]);
+        vs = PortMvSpacing(n, 0);
+        y = 52.0f * FE_HeightScale;
+        for (r = 0; r < n; r++) {
+            char ucs[96];
+            asciiToUnicode(PortMvTx(PortNoobFinishers[r].es,
+                                    PortNoobFinishers[r].en), ucs, sizeof ucs);
+            usprintf(name, UC("%s"), ucs);
+            y = PortMvEntry(w * 1.5f, y, limeUC(name),
+                            six ? PortNoobFinishers[r].six
+                                : PortNoobFinishers[r].five, 0, vs);
         }
     }
     vs = PortMvSpacing(e->rows3, 0);
@@ -13935,6 +13950,10 @@ void RenderLevelPlayers(void)
                         w[0x14 / 4] = -1;
                     } else if (slot <= 1) {
                         port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                        if (chr == 0x17) {  /* his model's scale, for the storm */
+                            void port_noob_fx_unit(float unit);
+                            port_noob_fx_unit(RLP_DEF(chr)->scale * PlayerSize);
+                        }
                         /* his Teleport Slam's rise: stretched up, arms over
                          * his head (MUGEN's 1700), his SCVICTORY frames */
                         if (chr == 0x17 && port_noob_tele_frame[slot & 1])

@@ -793,9 +793,9 @@ typedef struct { const char *kind; int first, n, loop; const int *ticks; } PNACT
 
 static TEXTURE *pn_tex(const char *kind, int n)
 {
-    static TEXTURE *cache[2][32];
-    static unsigned char tried[2][32];
-    int k = kind[0] == 's';
+    static TEXTURE *cache[3][32];
+    static unsigned char tried[3][32];
+    int k = kind[0] == 's' ? 1 : kind[0] == 'l' ? 2 : 0;
     char f[64];
 
     if (n < 0 || n >= 32)
@@ -830,11 +830,11 @@ static int pn_frame(const PNACT *a, float t)
     return a->first + a->n - 1;
 }
 
-static void pn_sprite(const char *kind, int n, const float *at, float px,
-                      int mirror)
+static void pn_sprite_c(const char *kind, int n, const float *at, float px,
+                        int mirror, float canvas)
 {
     TEXTURE *tex = pn_tex(kind, n);
-    float size = 160.0f * px;           /* the canvas, in world units */
+    float size = canvas * px;           /* the canvas, in world units */
 
     if (tex == NULL)
         return;
@@ -847,6 +847,104 @@ static void pn_sprite(const char *kind, int n, const float *at, float px,
                          mirror ? 1.0f : 0.0f, 0.0f,
                          mirror ? -1.0f : 1.0f, 1.0f,
                          size, 1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+static void pn_sprite(const char *kind, int n, const float *at, float px,
+                      int mirror)
+{
+    pn_sprite_c(kind, n, at, px, mirror, 160.0f);
+}
+
+/* FATALITY 2, the storm cloud (Finishers.st 3150..3153), as its two helpers
+ * draw it. t counts from the helpers' birth, 2 px a tick down from 200 over
+ * the victim's feet to 75 (3152), then T = t - 62 in 3153: the cloud is
+ * actions 3116 (A: 10009-12,11,10, loop 9,8,7,6,10,11,12) and 3117 (S:
+ * 10009-25..19, 23, 24, 25), quicker as T goes on; two curses (1253 over
+ * 1254) at 20 under and 20 over it from T 12 and 6 for 160; the lightning
+ * column 3118 (20015-0..5, 4 ticks, looped) from T 60, 75 under the cloud,
+ * bound to it; the cloud rises 1 a tick from T 90 to 180; at T 180 the
+ * column's end 3119 (20015-6..11, 2 ticks) rising 1 a tick; gone at 182.
+ * The column's sprites are lN.png on a 320 canvas, the axis at the centre.
+ * Set each tick by logic/port_noob.c; t < 0 is none. */
+static int pn_storm_victim = -1, pn_storm_tick = -1;
+static float pn_noob_unit = 1.0f;       /* Noob's model scale (GameCode.c) */
+
+void port_noob_fx_unit(float unit)
+{
+    pn_noob_unit = unit;
+}
+static long pn_storm_draw;
+
+void port_noob_fx_storm(int victim, int t)
+{
+    pn_storm_victim = victim;
+    pn_storm_tick = t;
+    pn_storm_draw = pn_draws;
+}
+
+static void pn_storm(float px)
+{
+    static const int t_ca[] = { 6, 6, 6, 6, 6, 6, 6, 5, 5, 5 };
+    static const int t_cs[] = { 6, 6, 6, 6, 6, 6, 6, 5, 5, 5 };
+    static const int f_ca[] = { 12, 11, 10, 9, 8, 7, 6, 10, 11, 12 };
+    static const int f_cs[] = { 25, 24, 23, 22, 21, 20, 19, 23, 24, 25 };
+    static const int t_curse[] = { 5, 5, 5, 5 };
+    static const int t_col[] = { 4, 4, 4, 4, 4, 4 };
+    static const int t_end[] = { 2, 2, 2, 2, 2, 2 };
+    static const PNACT ca = { "a", 0, 10, 3, t_ca };
+    static const PNACT cs = { "s", 0, 10, 0, t_cs };
+    static const PNACT curse_a = { "a", 6, 4, 0, t_curse };
+    static const PNACT curse_s = { "s", 19, 4, 0, t_curse };
+    static const PNACT col = { "l", 0, 6, 0, t_col };
+    static const PNACT colend = { "l", 6, 6, -1, t_end };
+    int t = pn_storm_tick, T = t - 62, v = pn_storm_victim;
+    float h, clock, at[3], base[3];
+    int i;
+
+    if (t < 0 || (v != 0 && v != 1) || T >= 182 || pn_draws - pn_storm_draw > 2)
+        return;
+    h = 200.0f - 2.0f * (float)t;
+    if (h < 75.0f)
+        h = 75.0f;
+    if (T > 90)
+        h = 75.0f + (float)((T < 180 ? T : 180) - 90);
+    /* the cloud's animation, sped up as 3153 skips frames */
+    clock = (float)t;
+    if (T > 30)  clock += (float)((T < 90 ? T : 90) - 30) * 0.5f;
+    if (T > 90)  clock += (float)((T < 150 ? T : 150) - 90) * 1.5f;
+    if (T > 150) clock += (float)(T - 150) * 3.0f;
+    at[0] = base[0] = pn_fighter[v][0];
+    at[1] = base[1] = pn_fighter[v][1];
+    base[2] = pn_fighter[v][2];
+    at[2] = base[2] + h * px;
+    pn_sprite("s", f_cs[pn_frame(&cs, clock)], at, px, 0);
+    pn_sprite("a", f_ca[pn_frame(&ca, clock)], at, px, 0);
+    for (i = 0; i < 2; i++) {           /* the curses, under and over */
+        int from = i ? 6 : 12;
+        float c[3];
+
+        if (T < from || T >= from + 160)
+            continue;
+        c[0] = at[0]; c[1] = at[1];
+        c[2] = at[2] + (i ? 20.0f : -20.0f) * px;
+        pn_sprite("s", pn_frame(&curse_s, (float)(T - from)), c, px, 1);
+        pn_sprite("a", pn_frame(&curse_a, (float)(T - from)), c, px, 1);
+    }
+    if (T >= 60) {                      /* the column, 75 under the cloud */
+        float c[3];
+        int f;
+
+        c[0] = at[0]; c[1] = at[1];
+        c[2] = at[2] - 75.0f * px;
+        if (T < 180)
+            f = pn_frame(&col, (float)(T - 60));
+        else {
+            c[2] += (float)(T - 180) * px;
+            f = pn_frame(&colend, (float)(T - 180));
+        }
+        if (f >= 0)
+            pn_sprite_c("l", f, c, px, 0, 320.0f);
+    }
 }
 
 void port_noob_fx_draw(void)
@@ -866,6 +964,7 @@ void port_noob_fx_draw(void)
     int f;
 
     pn_draws++;
+    pn_storm(pn_noob_unit * PN_PX_SCALE);
     if (pn_draws - pn_cloud_draw <= 1) {
         float at[3];
 

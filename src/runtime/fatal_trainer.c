@@ -91,6 +91,11 @@ int ft_kind_of(uint32_t h)
     return -1;
 }
 
+/* Noob Saibot's routines are the port's (logic/port_noob.c), not in the
+ * generated map: port_noob.c says which table each reaches */
+void port_noob_install(void);
+const uint32_t *port_noob_ft_table(uint32_t fn);
+
 static const uint32_t *map_table(uint32_t fn, int k)
 {
     size_t i;
@@ -98,7 +103,7 @@ static const uint32_t *map_table(uint32_t fn, int k)
     for (i = 0; i < sizeof ft_map / sizeof ft_map[0]; i++)
         if ((uint32_t)(uintptr_t)ft_map[i].fn == fn)
             return k < FT_MAP_TABLES ? ft_map[i].tab[k] : NULL;
-    return NULL;
+    return k == 0 ? port_noob_ft_table(fn) : NULL;
 }
 
 static FT_MOVE g_mercy[26];             /* each fighter's MERCY entry */
@@ -121,6 +126,7 @@ int ft_scan(int ch, FT_MOVE *out, int max)
 
     if (ch < 0 || ch >= 26)
         return 0;
+    port_noob_install();                /* his tables, before a fight's */
     for (b = 0; b < (int)(sizeof ft_buttons / sizeof ft_buttons[0]); b++) {
         uint32_t fn;
 
