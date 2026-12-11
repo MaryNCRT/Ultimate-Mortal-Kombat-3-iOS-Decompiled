@@ -166,6 +166,8 @@ forward), 3054's 30,12, 3056's crouch, 3057's second flash and scream;
 3150's 30-tick gesture, 3154's shake from 21 and scream at 30, 3155's
 vanishing at T 50, 6907..6909 out of the cloud at T 150..180. Not matched:
 the common fight.snd sounds f5,15 and f5,35, and the 1100 arm-up gesture.
+Both matched since (same day): the two sounds from MKP's common.snd, and the
+gesture as five fitted poses in his unnamed frames 93, 173, 203, 329, 333.
 
 ## Sources
 

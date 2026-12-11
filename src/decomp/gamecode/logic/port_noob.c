@@ -716,6 +716,7 @@ static long t_r_noob_tele(MK3THREAD *thread)
         create_fx(obj);
         set_nocol(obj);
         death_scream(obj);              /* 3057's 4,1 */
+        noob_sound("noob_remains");     /* and its f5,35 */
         *mk3_frame(thread, thread->frame + 1) = 0xf98;
         thread->fieldfc = 3;
         return 3;
@@ -981,6 +982,7 @@ static long t_do_noob_tele(MK3THREAD *thread)
             noob_tele[s].t = 0;
             noob_tele[s].y = g;
             noob_tele[s].vy = -12 << 16;
+            noob_sound("noob_slam_up");             /* f5,15 */
         }
         break;
     case 3055:
@@ -1185,8 +1187,8 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
 }
 
 /* FATALITY 2, "Storm Cloud" (Finishers.st 3100, 3150..3155; B,B,F,F,HK at
- * 100..320): Noob throws his hand out (the Disabler's 338, 339, held -- his
- * action 3120's 1100-4 held 30 ticks, then 1100-0, pointing, to the end), and
+ * 100..320): Noob raises his arm to the sky -- his action 3120, 1100-4 held
+ * 30 ticks -- then points it ahead (1100-0) to the end (noob_gesture_frame), and
  * a storm cloud comes down over the victim -- 200 over his feet to 75, 2 a
  * tick -- that sits on him and strikes with a lightning column (drawn by
  * Particles.c, port_noob_fx_storm, from MUGEN's sprites). 3150 counts from
@@ -1202,6 +1204,22 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
  *   bones and meat (6907..6909) thrown out of the cloud T 150..180 -- here
  *   the binary's burst there, at T 150, 160 and 170;
  *   the cloud gone at T 182; FATALITY after the binary's pause. */
+/* 3150's action 3120, by its time: 200-12 for 2 (the guard, 338), 1100-1, -3
+ * for 2 each, -4 held 30, -3, -2, -1 for 5 each, then 1100-0 to the end --
+ * Players.c's port_noob_arm_poses, frames 93 (-1), 173 (-2), 203 (-3),
+ * 329 (-4), 333 (-0) */
+static int noob_gesture_frame(int gt)
+{
+    if (gt < 2)  return 338;
+    if (gt < 4)  return 93;
+    if (gt < 6)  return 203;
+    if (gt < 36) return 329;
+    if (gt < 41) return 203;
+    if (gt < 46) return 173;
+    if (gt < 51) return 93;
+    return 333;
+}
+
 #define NOOB_STORM_T0   0x1d00
 #define NOOB_STORM_HOLD 0x1c00
 static long t_noob_fatal_storm(MK3THREAD *thread)
@@ -1215,21 +1233,17 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
         return noob_push(thread, 0xdbf, (MK3THREADFUNC)t_fatality_start_pause);
     if (token == 0xdbf) {
         memset(&noob_fin[s], 0, sizeof noob_fin[s]);
-        obj->field40 = 0x11;
-        get_char_ani2(obj);
-        obj->field1c = 0x00020003;      /* 338, 339 at 3 ticks */
-        return noob_push(thread, 0xdbe, (MK3THREADFUNC)t_animate_a0_frames);
-    }
-    if (token == 0xdbe)                 /* 3150's 6: the hand held 30 */
         token = NOOB_STORM_HOLD;
-    if (token >= NOOB_STORM_HOLD && token < NOOB_STORM_HOLD + 30) {
-        if (token == NOOB_STORM_HOLD + 20)
+    }
+    if (token >= NOOB_STORM_HOLD && token < NOOB_STORM_HOLD + 36) {
+        port_noob_tele_frame[s] = noob_gesture_frame((int)(token - NOOB_STORM_HOLD));
+        if (token == NOOB_STORM_HOLD + 26)
             noob_sound("noob_disabler");            /* 20,34 at 26 */
         *mk3_frame(thread, thread->frame + 1) = token + 1;
         thread->fieldfc = 1;
         return 1;
     }
-    if (token == NOOB_STORM_HOLD + 30) {
+    if (token == NOOB_STORM_HOLD + 36) {
         obj->field38 = (uint32_t)(uintptr_t)t_r_noob_fin;
         takeover_him(obj);
         token = NOOB_STORM_T0;
@@ -1238,6 +1252,8 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
         return -3;
     t = (int)(token - NOOB_STORM_T0);
     T = t - 62;
+    if (t < 320 - 36)
+        port_noob_tele_frame[s] = noob_gesture_frame(t + 36);
     port_noob_fx_storm(s ^ 1, T < 182 ? t : -1);
     if (t == 36)
         noob_fin[s].shake = 1;
@@ -1277,6 +1293,7 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     if (T == 172)
         noob_fin[s].burst = 1;          /* then the victim waits, unseen */
     if (t == 320 - 36) {                /* 3150's 320: standing */
+        port_noob_tele_frame[s] = 0;
         obj->field40 = 0;
         get_char_ani(obj);
         do_next_a9_frame(obj);
