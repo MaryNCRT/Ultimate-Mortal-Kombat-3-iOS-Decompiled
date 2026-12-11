@@ -4887,6 +4887,9 @@ extern long  NextTask;                  /* pointer slot -> 0x0015058c */
 
 void FreeFrontEndCharacters(void);
 void limeDeleteSound(long handle);
+/* port: Noob Saibot's name on the select screen (drawCharacterSelection) */
+long PortNoobVoice = -2;
+int  lime_port_tune_exists(const char *name);   /* runtime/lime_menu.c */
 void limeDeleteTexture(void *tex);
 
 int  stage_menu_keeps_tune(void);      /* runtime/debug_menu.c, port */
@@ -4910,6 +4913,9 @@ void Task_FEDestroy(void)
     limeDeleteSound(SFXHandle[0]);
     for (i = 4; i <= 25; i++)
         limeDeleteSound(SFXHandle[i]);
+    if (PortNoobVoice >= 0)             /* port: Noob Saibot's name */
+        limeDeleteSound(PortNoobVoice);
+    PortNoobVoice = -2;
 
     limeDeleteTexture(CharacterVSTexture[0]);
     limeDeleteTexture(CharacterVSTexture2[0]);
@@ -11981,8 +11987,8 @@ static void vs_announce(long ch)
         "Skkano", "Sksonya", "Skjax", "Sknitwlf", "Sksubz", "Skstrkr2", "Sksindel",
         "Sksector", "Skcyrax", "Skknglao", "Skcabal", "Sksheeva", "Skshang", "Skliukng",
         "Sksmoke", "Kitana", "Jade", "Malena", "Scorpion", "Reptile", "Skermac",
-        "Sksubz", "Sksmoke", NULL, "Skmotaro", NULL,
-    };
+        "Sksubz", "Sksmoke", "Sknoob", "Skmotaro", NULL,
+    };                                  /* Sknoob: port, the player's file */
     long h;
 
     if (Settings[3] == 0 || (ch >= -1 && (ch < 0 || ch >= 26 || !name[ch])) || ch < -3)
@@ -22349,7 +22355,18 @@ long drawCharacterSelection(long sel)
             if (Settings[3] == 0 || c == -1)
                 continue;
 
-            if (c == 0x18)
+            if (c == 23) {
+                /* port: Noob Saibot's name, which the binary has no voice
+                 * for -- SFXHandle[4] + 23 is another sound. The player's
+                 * res/audio/Sknoob.wav (MKP's Noob, sound 6,1), loaded at
+                 * the first pick and let go with the select screen's
+                 * voices; silent when it is not there. */
+                if (PortNoobVoice == -2)
+                    PortNoobVoice = lime_port_tune_exists("Sknoob.wav")
+                                  ? limeLoadSound("Sknoob") : -1;
+                if (PortNoobVoice >= 0)
+                    limePlaySound(PortNoobVoice, MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
+            } else if (c == 0x18)
                 limePlaySound(SFXHandle[0x64 / 4],
                               MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
             else if (c == 0x16)

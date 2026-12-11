@@ -165,6 +165,13 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   gallery walks 24 pages. Seen in a capture: his page in the gallery.
   Its text (Spanish and English) is the port's own, written for it rather
   than Trilogy's, in the player's `res/text/`; seen scrolling in a capture.
+- The announcer says his name: on the select screen when his cell is
+  picked (FrontEnd.c `drawCharacterSelection`, c == 23; the binary's
+  `SFXHandle[4] + c` would play another sound) and on the VS screen
+  (`vs_announce`). The voice is the player's `res/audio/Sknoob.wav`, MKP's
+  Noob sound 6,1 (the one its mugenhook announcer uses), not in the repo;
+  silent without it. Compiled; **not heard or linked yet** -- the game was
+  open when the build linked.
 
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
