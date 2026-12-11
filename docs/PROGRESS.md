@@ -138,6 +138,86 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: Trilogy's numbering, one burst, the other arm raised (port code, draft)
+
+- **Numbering swapped** to Mortal Kombat Trilogy's (Mary's move list):
+  FATALITY 1 is B,B,F,F + HK, the storm; FATALITY 2 is D,D,U + RUN, the
+  slams (logic/port_noob.c's install, GameCode.c's PortNoobFinishers).
+  Below this entry, "FATALITY 1" means the slams and "FATALITY 2" the storm.
+- **One burst** in the storm, as the binary's finishers make it (a single
+  create_fx 0x18), not MUGEN's seven -- too many bones.
+- **Pieces hidden in the air** are put down on the floor (RenderScene.c,
+  kept nodes at y 2): some floated where they were last shown.
+- **The gesture** (Players.c, noob_arm_q, frames 93/173/203/329/333) refitted
+  offline: the other arm raised (bones 10-11-12), the near one hanging, the
+  head pitched back 10..34 degrees about the shoulders' axis (neck and head
+  half each -- aiming the head bone turned it, "cabeza mal volteada"), the
+  raised hand open along the arm with its finger tips straight (the idle's
+  fist, then the guard's claw, bent them). The storm keeps the hand up (329) to
+  the end instead of pointing ahead (333, "that arm looks strange").
+- Checked in trainer captures, muted.
+
+### 2026-12-11 -- Noob Saibot: the remains stay on the floor, FATALITY 1 across the stage (port code, draft)
+
+Mary's notes on the build: the bones vanished after the burst; Noob blinked
+out for a second and his model bent at the start of FATALITY 1; he should
+raise his arm to the sky (her reference image) and drive the victim across the
+whole stage, as Trilogy's does.
+
+- **Remains stay.** A port flag, not in the binary: `port_noob_fx_hold`
+  (logic/port_noob.c) asks Blood.c's event 24 (GENERICBODYEXPLODE) to hold
+  its effect; `port_event_hold` (lime/Events.c) passes it to every event the
+  burst fires (BODYPARTS3, the BLOODSPLATs), which then stop on their next to
+  last frame instead of being killed. In lime/RenderScene.c,
+  `port_scene_keep_last` keeps a held piece at its last shown key when its
+  node is hidden and stops it at y 2 -- BODYPARTS3's bones fall on through
+  the floor to y -390 (logged), which is why they vanished. Ordinary effects
+  are untouched (the flag is 0).
+- **FATALITY 1 start.** No rise off screen: Noob stays on his feet, his arm
+  raised (the storm's gesture, frames 338, 93, 203, 329) for 30 ticks, then
+  is at once beside the victim. The Teleport Slam's jump animation no longer
+  runs under it (it bent the model).
+- **Across the stage.** Each hop moves 5 pixels a tick toward the victim's
+  side; at the screen's edge (the camera stops at the stage's end) the two
+  swap places and go back the other way.
+- Checked in trainer captures, muted: F1's pose, the hops crossing the stage
+  to the statue end and back, bones on the floor to the end; F2's bones on
+  the floor to FATALITY. Sounds still not heard (muted runs).
+
+### 2026-12-11 -- Noob Saibot: both fatalities polished after Mortal Kombat Trilogy (port code, draft)
+
+Mary watched the fatalities and asked for Trilogy's look (the PS1 video
+youtube.com/watch?v=uO7LxL-7zcI from 0:31; N64/arcade youtube.com/watch?v=gO2NxUpa2Jg)
+where MUGEN's differs, every MUGEN number checked again (MKP: `mugen/` is the
+MK Project itself, its common states in `data/MKP`). logic/port_noob.c only.
+
+- **Screen shake length fixed:** the binary's shake (Blood.c, event 13) counts
+  flips of 3 ticks, not ticks, so every Noob shake lasted three times MUGEN's
+  (the slams ran into one long tremor). Counts are now ticks / 3, the Teleport
+  Slam's too (`0x60005`). One left: line ~1542 `0x60010` (not a fatality).
+- **FATALITY 1:** Noob is unseen a few ticks, not ~40 (1630 leaves for 1631
+  over 240, as Trilogy's teleport); after the catch he keeps the victim in his
+  hands and they hop on the floor ten times (`NOOB_FATAL_SLAMS`, up at 13,
+  falling 1.5, ~21 ticks a hop, Trilogy's ~0.35 s), always in sight -- no
+  drop from over the screen, no white flash, no shake; his x pinned
+  (`noob_tele.fx`), as the fighters' push walked him back and let the victim
+  go. Then the burst (bones thrown, left on the floor) and his crouch.
+- **FATALITY 2:** the victim's shake down into the floor (3154's +4), from
+  t 37; standing at 3150's Time > 320; bones and meat out of the cloud every
+  5 ticks T 150..180 (the helpers' gametime%5), the end at T 181; MUGEN's
+  white flashes left out (no flicker, Mary); shake lengths fixed.
+- **Sounds (MKP's own, in the player's `res/audio`, not in the repo):** 3050's
+  20,35 (`noob_teleport`), the catch's hitsound 5,141 (`noob_catch`, MKP
+  common.snd -- a HitDef's sound is the common file's without `S`), each slam's
+  f5,0 at 80 (`noob_slam_hit`) and 30,12 a tick later at 200, f5,15 per hop,
+  f5,35 three times at the burst; the victim's grunt (1641's 3,0/3,2, the
+  binary's `rsnd_react_voice`) at each hop, none at the catch; the storm's
+  volumescales (20,34 and 30,15 at 200, 30,26 at 80, 30,27 from both helpers).
+  `noob_sound_v` scales; `noob_preload` loads them all in the fatality's pause
+  so none is first read from the disk mid-fatality.
+- Seen in the trainer's captures (both, muted); sounds not heard -- with the
+  volume at 0 the port's sounds do not play. Next, by Mary: the sounds.
+
 ### 2026-12-11 -- Noob Saibot: the fatalities' last MUGEN pieces (port code, draft)
 
 - FATALITY 1: 3055's f5,15 on every bounce and 3057's f5,35 at the burst,

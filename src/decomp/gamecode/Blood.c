@@ -633,6 +633,8 @@ void  limeMatrixCopy(const float *src, float *dst);
 void  limeScaleMatrix(float *mtx, float s);
 void  RotMatrixX(float *mtx, float angle);
 void  LIME_PlayFBXAtPos(float *mtx, long a, void *scene, long b);
+extern int port_event_hold;              /* lime/Events.c, port */
+extern int port_noob_fx_hold;            /* logic/port_noob.c, port */
 void  LIME_TriggerEventsFromScene(void *scene, int frame, const float *mtx,
                                   long flags, long a, long b, long c, long d);
 long  isParent(void);
@@ -1016,7 +1018,14 @@ void AddNewGameEvents(void)
                 m[M_Z] = ShadowOffset;
                 m[M_Y] = 0.0f;
                 m[M_X] = (float)(arg >> 16) / WorldScaleAdjust;
+                /* port: Noob's bursts leave their remains on the floor
+                 * (lime/Events.c port_event_hold) */
+                if (port_noob_fx_hold > 0) {
+                    port_noob_fx_hold--;
+                    port_event_hold = 1;
+                }
                 LIME_PlayFBXAtPos(m, 0, PitDeathScene, 1);
+                port_event_hold = 0;
                 break;
 
             case 27:

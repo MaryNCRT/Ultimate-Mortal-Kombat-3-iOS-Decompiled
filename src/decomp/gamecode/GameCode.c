@@ -9271,8 +9271,8 @@ static const struct {
     const char *es, *en;
     int six[6], five[6];
 } PortNoobFinishers[] = {
-    { "FATALITY 1", "FATALITY 1", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
-    { "FATALITY 2", "FATALITY 2", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
+    { "FATALITY 1", "FATALITY 1", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
+    { "FATALITY 2", "FATALITY 2", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
 };
 
 static void PortMvAllPage(long character, int p2)

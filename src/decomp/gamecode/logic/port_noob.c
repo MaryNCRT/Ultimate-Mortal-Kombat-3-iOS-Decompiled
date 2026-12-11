@@ -98,11 +98,40 @@ extern float MusicVol[];
  * throw's frames, 338..340, the cloud's own. */
 int port_noob_shadow_out[2];
 
+static void noob_sound_v(const char *name, int scale)
+{
+    float v;
+
+    if (Settings[3] == 0)
+        return;
+    v = MusicVol[Settings[3]] / 100.0f * (float)scale / 100.0f;
+    limePlaySound(lime_port_sound(name), v > 1.0f ? 1.0f : v, 1.0f, 0);
+}
+
+extern int port_noob_fx_hold;
+
+/* the finishers' sounds loaded before they start (in the fatality's
+ * pause), so that none is first read from the disk while it plays */
+static void noob_preload(const char *const *names)
+{
+    port_noob_fx_hold = 0;              /* none left over from before */
+    for (; *names; names++)
+        lime_port_sound(*names);
+}
+
+static const char *const noob_slam_sounds[] = {
+    "noob_teleport", "noob_catch", "noob_slam_hit", "noob_slam",
+    "noob_slam_up", "noob_remains", NULL
+};
+static const char *const noob_storm_sounds[] = {
+    "noob_disabler", "noob_storm_loop", "noob_storm_thunder",
+    "noob_storm_strike", "noob_storm_crackle", NULL
+};
+
+/* a MUGEN playsnd: volumescale 100 unless said */
 static void noob_sound(const char *name)
 {
-    if (Settings[3] != 0)
-        limePlaySound(lime_port_sound(name), MusicVol[Settings[3]] / 100.0f,
-                      1.0f, 0);
+    noob_sound_v(name, 100);
 }
 
 static long t_noob_zap_proc(MK3THREAD *thread)
@@ -557,6 +586,7 @@ long t_land_on_my_back(MK3THREAD *thread);
 void damage_to_me(MK3OBJ *obj);
 void shake_a11(MK3OBJ *obj);
 void set_inviso(MK3OBJ *obj);
+static int noob_gesture_frame(int gt);
 void clear_inviso(MK3OBJ *obj);
 void set_noedge(MK3OBJ *obj);
 void clear_noedge(MK3OBJ *obj);
@@ -569,6 +599,10 @@ void get_char_ani(MK3OBJ *obj);
 
 #define NOOB_TELE_DAMAGE 27             /* 160 of 1000, of a life of 166 */
 #define NOOB_TELE_REACH  40             /* his grab's reach, in pixels */
+#define NOOB_FATAL_SLAMS 10             /* Trilogy's hops, some 3 s of them */
+#define NOOB_HOP_V       (13 << 16)     /* up at 13 a tick ... */
+#define NOOB_HOP_DX      5              /* pixels a tick, across the stage */
+#define NOOB_HOP_G       0x18000        /* ... falling 1.5: 9 up, 9 down */
 
 static struct {
     int32_t y, vy;                      /* 16.16, y down */
@@ -577,6 +611,9 @@ static struct {
     int     right0;                     /* he was right of Noob */
     int32_t reach;                      /* where the victim is held */
     int     fatal, slams, burst;        /* the fatality's: see below */
+    int     voice;                      /* the victim's grunt, asked for */
+    int32_t fx;                         /* his place through the hops */
+    int hopdir;                         /* the fatality's hops: 1 / -1 */
 } noob_tele[2];
 static int noob_tele_fatal_req[2];      /* the next teleport is the fatality */
 
@@ -596,6 +633,8 @@ long t_wait_forever(MK3THREAD *thread);
  * projectile with his body (create_proj_proc, as the Shadow Throw's shadow),
  * on his frame of the moment, drawn black (GameCode.c, port_noob_ghosts),
  * gone after 12 ticks. */
+/* Noob's bursts asked to stay (Blood.c's event 24 takes one each) */
+int port_noob_fx_hold;
 int port_noob_ghosts[2];
 int port_noob_tele_frame[2];            /* his frame while rising, or 0 */
 static int noob_ghost_step[2];
@@ -688,7 +727,11 @@ static long t_r_noob_tele(MK3THREAD *thread)
     int      s     = (obj->field00->field08 & 1) ^ 1;   /* Noob's side */
 
     if (token == 0) {
-        rsnd_react_voice(obj);
+        /* MUGEN 1641's 3,0 / 3,2 is only on coming back into it (the
+         * fatality's bounces, below); the Teleport Slam's catch keeps the
+         * binary's voice */
+        if (!noob_tele[s].fatal)
+            rsnd_react_voice(obj);
         /* held: the ninja throw's victim pose (ochar_slammed_anis, Scorpion's
          * entry, as t_noob_slam borrows it), frozen on its first frame --
          * Trilogy HD's 201 (AnimFreeze), MUGEN's 26 */
@@ -705,6 +748,10 @@ static long t_r_noob_tele(MK3THREAD *thread)
     }
     if (token < 0xea0 || token > 0xea0 + 1200)
         return -3;
+    if (noob_tele[s].voice) {           /* 3055's targetstate 1641 again */
+        noob_tele[s].voice = 0;
+        rsnd_react_voice(obj);
+    }
     if (noob_tele[s].fatal) {
         /* MUGEN 3056: on the sixth slam he bursts -- here the binary's own
          * burst, t_r_ermac_fatal_slam's end (inviso, fx 0x18, no collision,
@@ -713,10 +760,14 @@ static long t_r_noob_tele(MK3THREAD *thread)
             return noob_tele_park(thread, token + 1);
         set_inviso(obj);
         obj->field1c = 0x18;
+        port_noob_fx_hold++;            /* the remains stay on the floor */
         create_fx(obj);
         set_nocol(obj);
         death_scream(obj);              /* 3057's 4,1 */
-        noob_sound("noob_remains");     /* and its f5,35 */
+        /* and its f5,35, played on each of its first 3 ticks: three at once */
+        noob_sound("noob_remains");
+        noob_sound("noob_remains");
+        noob_sound("noob_remains");
         *mk3_frame(thread, thread->frame + 1) = 0xf98;
         thread->fieldfc = 3;
         return 3;
@@ -729,7 +780,7 @@ static long t_r_noob_tele(MK3THREAD *thread)
     obj->field1c = NOOB_TELE_DAMAGE;
     obj->a10     = NOOB_TELE_DAMAGE;
     damage_to_me(obj);
-    obj->field48 = 0x60010;             /* 6 for 16 ticks */
+    obj->field48 = 0x60005;             /* 6 for 16 ticks: 5 flips of 3 */
     shake_a11(obj);
     rsnd_func(obj, 0xa);
     /* knocked off the floor and away (Trilogy HD 12546: -3, -10, then
@@ -770,7 +821,10 @@ static long t_do_noob_tele(MK3THREAD *thread)
         air_init_special(obj);
         set_noedge(obj);
         obj->field1c = 0xc;
-        ochar_sound(obj);
+        if (noob_tele[s].fatal)
+            noob_sound("noob_teleport");    /* MUGEN 3050's 20,35 */
+        else
+            ochar_sound(obj);
         /* the look is Trilogy HD's: its 54120 rising (24-4500..4505 at 1,
          * 2, 2, 2, 2 and 6 ticks), its 54121 / 54122 catching (24-4505 for
          * 3, then 57-4500..4503 at 2 a frame, the last held). Those poses are
@@ -778,10 +832,15 @@ static long t_do_noob_tele(MK3THREAD *thread)
          * port_noob_tele_poses) and the draw shows them (GameCode.c,
          * port_noob_tele_frame); no animation of his names them, so the
          * jump (0x16) runs underneath */
-        obj->field40 = 0x16;
-        get_char_ani(obj);
-        port_noob_tele_frame[s] = 341;
-        do_next_a9_frame(obj);
+        /* the fatality stands where he is (Trilogy's, his arm raised up);
+         * only the Teleport Slam jumps */
+        if (!noob_tele[s].fatal) {
+            obj->field40 = 0x16;
+            get_char_ani(obj);
+            port_noob_tele_frame[s] = 341;
+            do_next_a9_frame(obj);
+        } else
+            port_noob_tele_frame[s] = 338;
         noob_tele[s].y  = (int32_t)me->field10;
         noob_tele[s].vy = -16 << 16;
         noob_tele[s].phase = 1630;
@@ -797,29 +856,17 @@ static long t_do_noob_tele(MK3THREAD *thread)
     switch (noob_tele[s].phase) {
     case 1630:
         if (noob_tele[s].fatal) {
-            /* MUGEN 3050: still for 4 ticks, then up at 13.125 gaining
-             * 0.6875 a tick (veladd at animelem 3 and after it), 60 ticks in
-             * all; his AfterImage from animelem 2 for 20 ticks, an image
-             * every 2. Gone from sight over 240, as 1630 leaves for 1631. */
-            int mt = noob_tele[s].t - 1;            /* MUGEN's time */
+            int mt = noob_tele[s].t - 1;
 
-            if (mt == 0)
-                noob_tele[s].vy = 0;
-            if (mt == 4)
-                noob_tele[s].vy = -0xd2000;         /* -13.125 */
-            else if (mt > 4)
-                noob_tele[s].vy -= 0xb000;          /* -0.6875 */
-            noob_tele[s].y += noob_tele[s].vy;
-            k = (noob_tele[s].t + 1) / 2;
-            port_noob_tele_frame[s] = 341 + (k > 5 ? 5 : k);
-            if (noob_tele[s].y - g < -(240 << 16)) {
-                set_inviso(obj);
-                noob_tele[s].y = g - (240 << 16);
-            }
+            /* Mortal Kombat Trilogy's: on his feet, looking up with his arm
+             * raised to the sky (the storm's gesture, noob_gesture_frame:
+             * 338, 93, 203, then 329 held), then at once beside the victim.
+             * Not MUGEN 3050's rise out of sight -- he was gone for some 15
+             * ticks, and the jump under the arm poses bent the model. */
+            noob_tele[s].y = g;
+            port_noob_tele_frame[s] = noob_gesture_frame(mt);
             noob_tele_place(me, x, noob_tele[s].y);
-            if (mt >= 2 && mt < 22 && (mt & 1) == 0)
-                noob_ghost(obj, s);
-            if (mt >= 59) {
+            if (mt >= 30) {
                 noob_tele[s].phase = 1631;
                 noob_tele[s].t = -1;
             }
@@ -850,10 +897,13 @@ static long t_do_noob_tele(MK3THREAD *thread)
             x = hx + dir * 60;
             /* MUGEN 3051: from 120 under the floor at 13.125 (1631: 200,
              * then 80, at 16) */
-            noob_tele[s].y = g + ((noob_tele[s].fatal ? 120 : 200) << 16);
-            noob_tele[s].vy = noob_tele[s].fatal ? -0xd2000 : -16 << 16;
+            /* the fatality's: there at once, on the floor beside him
+             * (Trilogy's), not out of the floor */
+            noob_tele[s].y = noob_tele[s].fatal ? g : g + (200 << 16);
+            noob_tele[s].vy = noob_tele[s].fatal ? 0 : -16 << 16;
             noob_tele_place(me, x, noob_tele[s].y);
-            set_inviso(obj);
+            if (!noob_tele[s].fatal)
+                set_inviso(obj);
             noob_tele_face(s, me, his, x, hx);
             break;
         }
@@ -884,6 +934,8 @@ static long t_do_noob_tele(MK3THREAD *thread)
             port_noob_tele_frame[s] = 338;  /* then 57-4500, the guard */
             /* caught: 1640 / 1641 */
             noob_tele[s].held = 1;
+            if (noob_tele[s].fatal)
+                noob_sound("noob_catch");   /* 3051's hitsound, MKP 5,141 */
             /* held in his hands, ahead of him: MUGEN binds at 0,0 and its
              * sprites' axes put the victim in them; these models stand on
              * their feet, so the victim is set the grab's reach ahead */
@@ -911,11 +963,25 @@ static long t_do_noob_tele(MK3THREAD *thread)
             noob_tele[s].vy += (noob_tele[s].fatal ? 3 : 2) << 16;
         if (noob_tele[s].fatal)
             x += noob_tele[s].reach > 0 ? 1 : -1;
+        if (noob_tele[s].fatal && noob_tele[s].vy > 0 && noob_tele[s].y >= g) {
+            /* Mortal Kombat Trilogy's: he keeps him in his hands and they
+             * hop on the floor, slammed each time -- always in sight, no
+             * drop from over the screen */
+            noob_tele[s].y = g;
+            noob_tele[s].fx = x;        /* kept: the push between the two
+                                         * fighters would walk him back */
+            noob_tele_place(me, x, g);
+            noob_tele_place(his, x + noob_tele[s].reach, g);
+            noob_tele[s].phase = 3054;
+            noob_tele[s].t = 0;
+            break;
+        }
         noob_tele_place(me, x, noob_tele[s].y);
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         if (noob_tele[s].vy > 0 && noob_tele[s].y >= g + (80 << 16)) {
-            /* 1642: both 240 higher, falling */
-            rsnd_func(obj, 0xa);
+            /* 1642: both 240 higher, falling (3053: 320, silent) */
+            if (!noob_tele[s].fatal)
+                rsnd_func(obj, 0xa);
             noob_tele[s].y -= (noob_tele[s].fatal ? 320 : 240) << 16;
             noob_tele[s].vy = 0;
             noob_tele[s].phase = 1642;
@@ -942,21 +1008,22 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         break;
     case 3054:
-        /* the fatality's slam on the floor (MUGEN 3054): the screen shaken
-         * 6 + n for 16 ticks, n the slams so far; after the sixth he bursts
-         * (3056), else after 3 ticks both bounce up again (3055) */
+        x = noob_tele[s].fx;
+        /* the fatality's slam on the floor (MUGEN 3054's sounds, Trilogy's
+         * look): after the tenth he bursts (3056), else after 3 ticks both
+         * hop up again (3055) */
+        /* t 1 is 3054's time 0 */
         if (noob_tele[s].t == 1) {
             noob_tele[s].slams++;
-            obj->field48 = ((uint32_t)(6 + noob_tele[s].slams) << 16) | 0x10;
-            shake_a11(obj);
-            rsnd_func(obj, 0xa);        /* f5,0 */
-            noob_sound("noob_slam");    /* 30,12, its own crash */
-            /* MUGEN 3054's EnvColor 255,255,255 for 2: the binary's white
-             * flash (t_white_flash's event 3, 6), and blood off him as each
-             * slam lands (pounded_blood, blood type 1) */
-            MKEvent_Add(3, 6, 0, 0);
+            /* Trilogy's slams: blood off him as each lands (pounded_blood,
+             * blood type 1); no white flash and no screen shake, which
+             * MUGEN's 3054 has and Trilogy does not */
+            noob_sound_v("noob_slam_hit", 80);  /* f5,0, volumescale 80 */
             pounded_blood(vic);
-            if (noob_tele[s].slams > 5) {
+        }
+        if (noob_tele[s].t == 2) {
+            noob_sound_v("noob_slam", 200);     /* 30,12 at time 1, 200 */
+            if (noob_tele[s].slams >= NOOB_FATAL_SLAMS) {
                 noob_tele[s].burst = 1;
                 noob_tele[s].held = 0;
                 noob_tele[s].phase = 3056;
@@ -976,20 +1043,43 @@ static long t_do_noob_tele(MK3THREAD *thread)
         }
         noob_tele_place(me, x, g);
         noob_tele_place(his, x + noob_tele[s].reach, g);
-        if (noob_tele[s].t >= 3) {
-            /* MUGEN 3055: up at -12, 1 forward a tick, gravity 0.5 n */
+        if (noob_tele[s].t >= 4) {      /* selfstate 3055 at time 3 */
+            /* MUGEN 3055: up at -12, 1 forward a tick, gravity 0.5 n; the
+             * victim put in 1641 again, his grunt (3,0 or 3,2) */
             noob_tele[s].phase = 3055;
             noob_tele[s].t = 0;
             noob_tele[s].y = g;
-            noob_tele[s].vy = -12 << 16;
+            noob_tele[s].vy = -NOOB_HOP_V;
+            noob_tele[s].voice = 1;
             noob_sound("noob_slam_up");             /* f5,15 */
         }
         break;
-    case 3055:
+    case 3055: {
+        /* a short hop, some 18 ticks from floor to floor as Trilogy's,
+         * carrying him across the stage (Trilogy's, and MUGEN 3055's 1
+         * forward a tick): NOOB_HOP_DX a tick toward the victim's side;
+         * at the edge of the stage Noob turns and drives him back the
+         * other way, the victim always ahead of him */
+        int32_t lo = *(const int32_t *)(G_BYTES + 0x468);
+        int32_t hi = lo + 0x18f;
+        int32_t nx, vx;
+
+        if (noob_tele[s].hopdir == 0)   /* the first hop: toward the victim */
+            noob_tele[s].hopdir = noob_tele[s].reach >= 0 ? 1 : -1;
+        nx = noob_tele[s].fx + noob_tele[s].hopdir * NOOB_HOP_DX;
+        vx = nx + noob_tele[s].reach;
+
+        if ((noob_tele[s].hopdir < 0 && vx < lo + 30)
+            || (noob_tele[s].hopdir > 0 && vx > hi - 30)) {
+            noob_tele[s].hopdir = -noob_tele[s].hopdir;
+            noob_tele[s].reach = -noob_tele[s].reach;
+            nx = noob_tele[s].fx - noob_tele[s].reach;  /* swap sides */
+        }
+        noob_tele[s].fx = nx;
+        x = nx;
+        noob_tele_face(s, me, his, x, x + noob_tele[s].reach);
+        noob_tele[s].vy += NOOB_HOP_G;
         noob_tele[s].y += noob_tele[s].vy;
-        if (noob_tele[s].t > 3)
-            noob_tele[s].vy += noob_tele[s].slams << 15;
-        x += noob_tele[s].reach > 0 ? 1 : -1;
         if (noob_tele[s].vy > 0 && noob_tele[s].y >= g) {
             noob_tele[s].y = g;
             noob_tele[s].phase = 3054;
@@ -998,12 +1088,12 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(me, x, noob_tele[s].y);
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         break;
+    }
     case 3056:
         /* the remains (3057): flashed white again 8 ticks on; he stands
          * at 30 (selfstate 0); FATALITY after the pause */
-        if (noob_tele[s].t == 8)
-            MKEvent_Add(3, 6, 0, 0);
-        if (noob_tele[s].t == 30) {
+        /* t 1 is 3056's time 0; stands at 30 */
+        if (noob_tele[s].t == 31) {
             obj->field40 = 0;
             get_char_ani(obj);
             do_next_a9_frame(obj);
@@ -1058,6 +1148,7 @@ static long t_noob_fatal_slams(MK3THREAD *thread)
     }
     if (token != 0)
         return -3;
+    noob_preload(noob_slam_sounds);
     *mk3_frame(thread, thread->frame + 1) = 0xd80;
     thread->frame = thread->frame + 1;           /* push a level */
     mk3_frame(thread, thread->frame)[1] =
@@ -1077,7 +1168,7 @@ static void q_noob_slam_fatal(MK3OBJ *obj)
  * other facing), with D,D,U */
 static uint32_t sm_noob_rc[19] = {
     0x40000, 0x400000, 0x2, 0x0 /* q_noob_slam_fatal */,
-    0x0 /* t_do_fatality_1 */, 0x30,
+    0x0 /* t_do_fatality_2 */, 0x30,
     0x6, 0x7, 0x7, 0x0, 0x0, 0x0,
     0x6, 0x7, 0x7, 0x0, 0x0, 0x0,
     0x0,
@@ -1145,6 +1236,7 @@ static long t_r_noob_fin(MK3THREAD *thread)
         noob_fin[s].burst_done++;
         me->field10 = (uint32_t)(g - (noob_fin[s].burst_h << 16));
         obj->field1c = 0x18;
+        port_noob_fx_hold++;            /* the remains stay on the floor */
         create_fx(obj);
         me->field10 = (uint32_t)g;
     }
@@ -1161,8 +1253,8 @@ static long t_r_noob_fin(MK3THREAD *thread)
     }
     if (noob_fin[s].held)
         noob_tele_place(me, noob_fin[s].vx, g);
-    if (noob_fin[s].shake)
-        me->field10 = (uint32_t)(g - ((n % 4) < 2 ? (4 << 16) : 0));
+    if (noob_fin[s].shake)              /* 3154: down 4 and back, by 2s */
+        me->field10 = (uint32_t)(g + ((n % 4) < 2 ? (4 << 16) : 0));
     if (n == 45)
         death_scream(obj);
     if (n >= 1500)
@@ -1198,7 +1290,7 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
  *   the victim shaking from t 36 (3154's time 21), screaming at t 45, gone
  *   at T 50 (3154 at its 97 to 3155, anim 888, life to nothing);
  *   the screen shaken 3 at T 10 for 80, 6 at T 90 for 90, 12 at T 180;
- *   the white flash at T 60, 120, 150, 178, 182 (EnvColor 255 for 2);
+ *   MUGEN's white flash at T 60, 120, 150, 178, 182 -- not here;
  *   sounds: 30,26 looped to T 180, 20,34 at T 160, 30,15 at T 30 and 60,
  *   the column's 30,28 at T 60, 30,27 every 7 ticks T 140..180;
  *   bones and meat (6907..6909) thrown out of the cloud T 150..180 -- here
@@ -1208,16 +1300,19 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
  * for 2 each, -4 held 30, -3, -2, -1 for 5 each, then 1100-0 to the end --
  * Players.c's port_noob_arm_poses, frames 93 (-1), 173 (-2), 203 (-3),
  * 329 (-4), 333 (-0) */
+/* Mary, 2026-12-11: the arm held straight ahead (333, MUGEN's 1100-0) looked
+ * wrong -- Trilogy's Noob keeps his hand raised to the sky while the storm
+ * works. So 329 is held to the end and the arm comes down (203, 173, 93)
+ * just before he stands at 321. */
 static int noob_gesture_frame(int gt)
 {
-    if (gt < 2)  return 338;
-    if (gt < 4)  return 93;
-    if (gt < 6)  return 203;
-    if (gt < 36) return 329;
-    if (gt < 41) return 203;
-    if (gt < 46) return 173;
-    if (gt < 51) return 93;
-    return 333;
+    if (gt < 2)   return 338;
+    if (gt < 4)   return 93;
+    if (gt < 6)   return 203;
+    if (gt < 306) return 329;
+    if (gt < 311) return 203;
+    if (gt < 316) return 173;
+    return 93;
 }
 
 #define NOOB_STORM_T0   0x1d00
@@ -1229,8 +1324,10 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     int      s     = obj->field00->field08 & 1;
     int      t, T;
 
-    if (token == 0)
+    if (token == 0) {
+        noob_preload(noob_storm_sounds);
         return noob_push(thread, 0xdbf, (MK3THREADFUNC)t_fatality_start_pause);
+    }
     if (token == 0xdbf) {
         memset(&noob_fin[s], 0, sizeof noob_fin[s]);
         token = NOOB_STORM_HOLD;
@@ -1238,7 +1335,7 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     if (token >= NOOB_STORM_HOLD && token < NOOB_STORM_HOLD + 36) {
         port_noob_tele_frame[s] = noob_gesture_frame((int)(token - NOOB_STORM_HOLD));
         if (token == NOOB_STORM_HOLD + 26)
-            noob_sound("noob_disabler");            /* 20,34 at 26 */
+            noob_sound_v("noob_disabler", 200);     /* 20,34 at 26, 200 */
         *mk3_frame(thread, thread->frame + 1) = token + 1;
         thread->fieldfc = 1;
         return 1;
@@ -1252,47 +1349,52 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
         return -3;
     t = (int)(token - NOOB_STORM_T0);
     T = t - 62;
-    if (t < 320 - 36)
+    if (t < 321 - 36)
         port_noob_tele_frame[s] = noob_gesture_frame(t + 36);
     port_noob_fx_storm(s ^ 1, T < 182 ? t : -1);
-    if (t == 36)
+    if (t == 37)                        /* 3154's time 22, hit at t 15 */
         noob_fin[s].shake = 1;
     if (T == 50) {
         noob_fin[s].shake = 0;
         noob_fin[s].gone = 1;
     }
     if (T < 180 && t % 40 == 0)
-        noob_sound("noob_storm_loop");
+        noob_sound_v("noob_storm_loop", 80);     /* 30,26 at 80 */
     if (T == 160)
         noob_sound("noob_disabler");
     if (T == 30 || T == 60)
-        noob_sound("noob_storm_thunder");
+        noob_sound_v("noob_storm_thunder", 200);    /* 30,15 at 200 */
     if (T == 60)
         noob_sound("noob_storm_strike");
-    if (T >= 140 && T <= 180 && T % 7 == 0)
+    if (T >= 140 && T <= 180 && T % 7 == 0) {   /* 30,27 from both helpers */
         noob_sound("noob_storm_crackle");
+        noob_sound("noob_storm_crackle");
+    }
     if (T == 10) {
-        obj->field48 = (3u << 16) | 80;
+        obj->field48 = (3u << 16) | 27;     /* 80 ticks, flips of 3 */
         shake_a11(obj);
     }
     if (T == 90) {
-        obj->field48 = (6u << 16) | 90;
+        obj->field48 = (6u << 16) | 30;     /* 90 ticks */
         shake_a11(obj);
     }
     if (T == 180) {
-        obj->field48 = (12u << 16) | 60;
+        obj->field48 = (12u << 16) | 20;    /* 60 ticks */
         shake_a11(obj);
     }
-    if (T == 60 || T == 120 || T == 150 || T == 178 || T == 182)
-        MKEvent_Add(3, 6, 0, 0);
-    if (T == 150 || T == 160 || T == 170) {
+    /* MUGEN's EnvColor white at T 60, 120, 150, 178, 182 left out: the
+     * screen does not flash (Mary, 2026-12-11) */
+    /* one burst, as the binary's finishers make it (a single create_fx
+     * 0x18): MUGEN's helpers threw bones every 5 ticks T 150..180, seven
+     * bursts' worth -- far too many (Mary, 2026-12-11) */
+    if (T == 150) {
         /* out of the cloud: 75 over his feet, risen 1 a tick from T 90 */
         noob_fin[s].burst_h = 75 + (T - 90);
         noob_fin[s].bursts++;
     }
-    if (T == 172)
+    if (T == 181)
         noob_fin[s].burst = 1;          /* then the victim waits, unseen */
-    if (t == 320 - 36) {                /* 3150's 320: standing */
+    if (t == 321 - 36) {                /* 3150's Time > 320: standing */
         port_noob_tele_frame[s] = 0;
         obj->field40 = 0;
         get_char_ani(obj);
@@ -1310,7 +1412,7 @@ static void q_noob_storm_fatal(MK3OBJ *obj)
 
 static uint32_t sm_noob_hkc[19] = {
     0x40, 0x4000, 0x2, 0x0 /* q_noob_storm_fatal */,
-    0x0 /* t_do_fatality_2 */, 0x30,
+    0x0 /* t_do_fatality_1 */, 0x30,
     0x9, 0x9, 0x8, 0x8, 0x0, 0x0,       /* B,B,F,F, newest first */
     0x8, 0x8, 0x9, 0x9, 0x0, 0x0,
     0x0,
@@ -1614,13 +1716,15 @@ void port_noob_install(void)
     ochar_up[NOOB_SAIBOT]           = (uint32_t)(uintptr_t)noob_up;
     noob_kombos();
     sm_noob_rc[3] = (uint32_t)(uintptr_t)q_noob_slam_fatal;
-    sm_noob_rc[4] = (uint32_t)(uintptr_t)t_do_fatality_1;
+    /* Mortal Kombat Trilogy's numbering (Mary, 2026-12-11): FATALITY 1 is
+     * B,B,F,F + HK, the storm; FATALITY 2 is D,D,U + RUN, the slams */
+    sm_noob_rc[4] = (uint32_t)(uintptr_t)t_do_fatality_2;
     ochar_run_close[NOOB_SAIBOT]    = (uint32_t)(uintptr_t)noob_run_close;
-    ochar_fatalities1[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_slams;
+    ochar_fatalities2[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_slams;
     sm_noob_hkc[3] = (uint32_t)(uintptr_t)q_noob_storm_fatal;
-    sm_noob_hkc[4] = (uint32_t)(uintptr_t)t_do_fatality_2;
+    sm_noob_hkc[4] = (uint32_t)(uintptr_t)t_do_fatality_1;
     ochar_hk_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_hk_close;
-    ochar_fatalities2[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_storm;
+    ochar_fatalities1[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_storm;
     ochar_elbow_combos[NOOB_SAIBOT] = (uint32_t)(uintptr_t)ct_noob_elbow2;
     ochar_knee_combos[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)ct_noob_knee2;
 }

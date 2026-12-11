@@ -160,6 +160,12 @@ lightning column drawn by Particles.c `port_noob_fx_storm`. 3200 (clone
 kills) is not used: Noob has two fatalities, and his stage fatality is the
 stage's own, already in the game.
 
+Where Mortal Kombat Trilogy's look differs, Mary chose Trilogy's (2026-12-11):
+FATALITY 1's slams are ten short hops on the floor with the victim held
+(Trilogy's D,D,U+RUN), not MUGEN's drops from 320 over the screen; no white
+flashes in either fatality. The rest -- timings, sounds, the storm -- stays
+MUGEN's (Finishers.st, Sp.st 1641, MKP's data/MKP common files).
+
 Both follow Finishers.st state by state (2026-12-11): 3050's 60-tick rise,
 3051's return from 120 under the floor, 3052's catch (6 up, 3 down, 1
 forward), 3054's 30,12, 3056's crouch, 3057's second flash and scream;
@@ -179,3 +185,10 @@ gesture as five fitted poses in his unnamed frames 93, 173, 203, 329, 333.
 - Mortal Kombat Wiki (Fandom), Bi-Han / Noob Saibot:
   https://mortalkombat.fandom.com/wiki/Noob_Saibot
 - Sega Retro's MKT page refused automated reading.
+
+## 2026-12-11: remains and FATALITY 1's start
+
+Trilogy over MUGEN again: FATALITY 1 opens with Noob on his feet, arm raised
+to the sky, not MUGEN 3050's rise out of sight; the hops carry the victim
+across the stage; the bones of both fatalities stay on the floor (a port
+hold on the burst's effects -- PROGRESS.md, same date).
