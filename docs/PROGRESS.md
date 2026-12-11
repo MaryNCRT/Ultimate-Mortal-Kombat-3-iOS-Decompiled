@@ -150,8 +150,10 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   kept nodes at y 2): some floated where they were last shown.
 - **The gesture** (Players.c, noob_arm_q, frames 93/173/203/329/333) refitted
   offline: the other arm raised (bones 10-11-12), the near one hanging, the
-  head tipped back 10..34 degrees, the raised hand open along the arm (the
-  idle's fist on it bent the fingers). The storm keeps the hand up (329) to
+  head pitched back 10..34 degrees about the shoulders' axis (neck and head
+  half each -- aiming the head bone turned it, "cabeza mal volteada"), the
+  raised hand open along the arm with its finger tips straight (the idle's
+  fist, then the guard's claw, bent them). The storm keeps the hand up (329) to
   the end instead of pointing ahead (333, "that arm looks strange").
 - Checked in trainer captures, muted.
 
