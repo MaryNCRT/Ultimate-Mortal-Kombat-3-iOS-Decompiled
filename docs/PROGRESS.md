@@ -138,6 +138,25 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
+
+- **Gesture pose** (Players.c noob_arm_q): standing on straight legs set apart
+  (it kept the guard's stance), the body turned -45/-70/-90 degrees to face
+  the camera -- Mary picked the offline front render as "la pose ideal".
+- **FATALITY 2 hops** 16 up with gravity 16/9: still 9 ticks up and 9 down,
+  some 72 high (Mary: higher, as Trilogy's). At the stage's end they no
+  longer swap places (Noob seemed to let go): they stop there and hop in
+  place, the victim held.
+  The engine also stops a fighter at the stage's edge on its own, and Noob
+  went on hopping without Kano: now, in 3054 and 3055, Noob is placed from
+  where the victim really is each tick (Noob follows him). Checked in a
+  capture to the burst at the statue end: together on every frame.
+- Mary reports Noob "disappears for a second": a capture of every tick from
+  205 to 236 of FATALITY 2 shows him drawn on every one; the one jump is the
+  camera cutting to the pair as he teleports (224 to 225). Not changed yet.
+- All of Noob's sound files are present in the test build's res/audio and
+  the storm's are logged as played (muted run, so not heard).
+
 ### 2026-12-11 -- Noob Saibot: Trilogy's numbering, one burst, the other arm raised (port code, draft)
 
 - **Numbering swapped** to Mortal Kombat Trilogy's (Mary's move list):
