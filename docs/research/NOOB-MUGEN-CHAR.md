@@ -142,8 +142,8 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | 1991: Noob unhittable by the victim, his attacks unblockable; a second cloud curses Noob | other.c `strike_check_regs`, Particles.c | done (log) |
 | 1200's rise, 4+4 ticks | `t_backwards_ani2` on the throw, 56 ticks in all | done, seen |
 | Shadow Throw 1610: anim 1000, clone made at tick 6, Noob free at 21 | `tl_do_noob_shadow`: 338, 339 at 3 ticks, the shadow made, 12 held, back at 3 a frame (24) | done, seen |
-| clone 1611: run at 10 px/tick, drawn dark | `t_noob_clone_proc`: a projectile (create_proj_proc, tl_projectile_flight) playing Noob's run (0x46) at 0xa0000, drawn with his body at brightness 0.18 (GameCode.c: a Noob projectile whose poses are not 338..340) | done, seen |
-| 1612 throw, 1620/1621 thrown 4,-9.5, gravity 0.5, fall damage 90 | the shadow's strike, NOOB_CLONE_STK (the ninja zap strike, reach 0x30, reaction 0x19, damage 15); the shadow takes the grab (0x23) and goes; `t_r_noob_shadow`: t_reaction_start, t_flight on the knockdown (0x1e) at -4, -9.5, 0.5 toward Noob, `t_land_on_my_back`. No blood | done, seen |
+| clone 1611: run at 10 px/tick, drawn dark | `t_noob_clone_proc`: a projectile (create_proj_proc, tl_projectile_flight) playing Noob's run (0x46) at 0xa0000, drawn with his body, black (GameCode.c, brightness 0, `port_noob_shadow_out`) | done, seen |
+| 1612 throw (anim 25, Noob's throw), 1620/1621 thrown; Trilogy HD 11544/11547 | the shadow walks t_njsl3's states (grab 0x23, double step with the victim placed from the shadow, xfer_to_thrown); victim held by `t_noob_held`, flies on `t_noob_thrown` (4.5 toward Noob, -10, 0.375), t_slam_damage; Noob waits while his shadow throws | done, seen |
 | Shadow Throw blocked (explod 1006, pushback) | the binary's block of the strike; no explod | partly |
 | Teleport Slam 1630..1643 | Scorpion's teleport (`t_do_scorp_tele`, D,U) brings him in behind; its strike (row 0x17) for Noob has reaction 0x1f, `t_r_noob_slam` (the victim lifted 8 up at 0.75 and dropped, shaken on landing), damage 30 (MUGEN's 20 + 160 of 1000). Noob does not rise with him | done, seen |
 | finishers | — | to do |

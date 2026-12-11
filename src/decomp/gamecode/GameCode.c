@@ -13900,20 +13900,22 @@ void RenderLevelPlayers(void)
                 /* Port, not in the binary: Noob Saibot's Disabler
                  * (logic/port_noob.c). Its projectile is Ermac's, whose
                  * frames on Noob's rig are his own body: not drawn -- the
-                 * MUGEN character's cloud is, at its place (Particles.c): his projectile
-                 * whose frames are the throw's (338..340). Any other -- the
-                 * Shadow Throw's shadow -- is drawn, dark.
+                 * MUGEN character's cloud is, at its place (Particles.c).
+                 * The Shadow Throw's shadow (port_noob_shadow_out) is drawn,
+                 * black.
                  * And where each fighter is, for the curse it leaves. */
                 {
                     void port_noob_fx_cloud(const float pos[3], int mirror,
                                             float unit, int side);
                     void port_noob_fx_fighter(int slot, const float pos[3]);
 
+                    extern int port_noob_shadow_out[2];
+
                     if (slot > 1 && chr == 0x17
-                        && (w[0x14 / 4] < 338 || w[0x14 / 4] > 340)) {
+                        && port_noob_shadow_out[side & 1]) {
                         /* his Shadow Throw's shadow (port_noob.c): his
-                         * run and grab, his body, in the dark */
-                        pf[0x5d4 / 4] = 0.18f;
+                         * run and grab, his body, black */
+                        pf[0x5d4 / 4] = 0.0f;
                     } else if (slot > 1 && chr == 0x17) {
                         port_noob_fx_cloud(&pf[0x5c8 / 4],
                                            (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,

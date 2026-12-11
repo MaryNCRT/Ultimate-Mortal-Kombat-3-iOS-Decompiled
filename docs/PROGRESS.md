@@ -151,15 +151,38 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 - **Shadow Throw (F, F, HP)**, logic/port_noob.c: Noob pushes forward (338,
   339) and his shadow runs out -- a projectile (create_proj_proc,
   tl_projectile_flight) playing his run (0x46) at MUGEN's 10 px a tick,
-  drawn with his body, dark (GameCode.c: a Noob projectile whose poses are
-  not the Disabler's 338..340; brightness 0.18). Its strike is asked by an
-  index no row has (NOOB_CLONE_STK, other.c `get_char_stk` ->
-  `port_noob_strike_index`): the ninja zap strike with a short reach (0x30),
-  reaction 0x19 and damage 15. On the hit the shadow takes the grab (0x23)
-  and goes; the victim (`t_r_noob_shadow`) is thrown over it toward Noob on
-  the knockdown pose, MUGEN's -4, -9.5, 0.5, and lands on his back. Animation
-  0x42 (tl_do_swat_zoom's thrown pose) was tried first and moved the victim
-  behind Noob in one tick: it carries the thrower's offsets. Seen in game.
+  drawn with his body, black (GameCode.c, brightness 0; the flat PortKD
+  silhouette was tried and drew it white). Its strike is asked by an index
+  no row has (NOOB_CLONE_STK, other.c `get_char_stk` ->
+  `port_noob_strike_index`): the ninja zap strike, reach 0x30, reaction 0x32
+  (held), no damage.
+  **Reworked after watching MK Trilogy HD's** (the user's Ikemen GO copy,
+  training mode): the shadow grabs, rolls back and kicks the victim over its
+  head; the victim flies high over Noob and lands behind him. That is Noob's
+  own throw, the ninja's (t_noob_slam = body_slam_init under Scorpion's
+  number, then t_njsl3), so on the hit `t_noob_clone_proc` walks t_njsl3's
+  states itself with the same calls and rates: the grab (0x23, through
+  borrow_char_ani -- t_grab_animation reads the part's character, and the
+  shadow's part is not Noob's), park 3, the double step, `xfer_to_thrown`,
+  park 8, getting up, then it runs on at 12 px and is deleted. Three things
+  the binary's routines get wrong on a shadow, found by tracing:
+  - do_ani_offset_xy places the victim from HIS proc's `him`, which is
+    Noob: Kano was pinned beside Noob. `noob_double_step` makes it the
+    shadow's part for each step.
+  - t_flipped_pause waits on Noob's action: the victim is held by
+    `t_noob_held` instead (90 ticks at most, then let go).
+  - Noob's move ending (t_local_reaction_exit, called from +0x147, named
+    with launcher/app/lib/crashmap.js) restarts the shadow's thread on
+    t_self_terminate: the throw stopped half way with Kano held in the air.
+    Noob now waits in his last pose while his shadow throws
+    (`port_noob_shadow_busy`, 120 ticks at most).
+  The victim then flies on `t_noob_thrown` (4.5 toward Noob, 10 up, 0.375
+  gravity: Trilogy HD 11547's arc) and takes the binary's slam damage
+  (t_slam_damage, Noob's ochar_slam_damage). The draw tells the shadow from
+  the Disabler's cloud by `port_noob_shadow_out` (both are Noob projectiles
+  and the grab plays 338..340, the cloud's frames). Traced end to end
+  (grab, 7 double steps, thrown, landed) and seen in screenshots, training
+  mode. The game was laggy while the trace printfs were in; they are out.
 - **Teleport Slam (D, U):** still Scorpion's teleport; for Noob its strike
   (ninja row 0x17) has reaction 0x1f, `t_r_noob_slam` -- lifted 8 up at 0.75
   and dropped, shaken on landing -- and MUGEN's damage, 30. Seen in game.
@@ -167,9 +190,10 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   TELETRANSPORTE / TELEPORT SLAM.
 - Sounds: res/audio/noob_shadow.wav from the MUGEN character's 20,36
   (8-bit 16 kHz), in the test folder only, like the Disabler's.
-- Not done: the shadow is as dark as Noob himself (no translucency); a
-  blocked Shadow Throw has no spark; Noob does not rise with the slammed
-  victim; finishers.
+- Not done: Noob is held until his shadow is up (MUGEN frees him at 21
+  ticks); the shadow's run off after the throw is not checked; a blocked
+  Shadow Throw has no spark; Noob does not rise with the slammed victim;
+  finishers.
 
 ### 2026-12-10 -- Noob Saibot: Disabler polish, idle, hands, shoulders (port code, draft)
 

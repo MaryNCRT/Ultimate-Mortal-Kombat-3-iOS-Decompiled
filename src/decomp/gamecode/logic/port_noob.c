@@ -35,7 +35,6 @@
 #include "mk3logic.h"
 
 #define NOOB_REACTION 0x18   /* the Disabler's reaction slot, see t_r_noob_disabler */
-#define NOOB_SHADOW_REACTION 0x19   /* the Shadow Throw's, see t_r_noob_shadow */
 #define NOOB_SLAM_REACTION 0x1f     /* the Teleport Slam's, see t_r_noob_slam */
 #define NOOB_CLONE_STK 0xc0  /* the clone's strike: an index past every row (get_char_stk) */
 
@@ -90,6 +89,13 @@ long lime_port_sound(const char *name);
 void limePlaySound(long h, float v, float p, long f);
 extern int   Settings[10];
 extern float MusicVol[];
+
+/* Which of a side's Noob projectiles is out: his shadow (1) or the
+ * Disabler's cloud (0). The draw (GameCode.c) shows the one and hides the
+ * other, and frames do not tell them apart: the shadow's grab plays his
+ * throw's frames, 338..340, the cloud's own. */
+int port_noob_shadow_out[2];
+static int port_noob_shadow_busy[2];    /* his shadow throwing: Noob waits */
 
 static void noob_sound(const char *name)
 {
@@ -192,6 +198,7 @@ static long tl_do_noob_zap(MK3THREAD *thread)
     adjust_xy_a5(obj);
 
     obj->field38 = (uint32_t)(uintptr_t)t_noob_zap_proc;
+    port_noob_shadow_out[obj->field00->field08 & 1] = 0;   /* the cloud's */
     create_proj_proc(obj);
 
     /* the kneel held, then the rise: MUGEN's action 1200 is 3+3+42+4+4 =
@@ -230,25 +237,142 @@ static long noob_lp_close(MK3OBJ *obj, uint32_t arg)
     return secret_move_search(obj, arg, sm_noob_lpc);
 }
 
-/* The Shadow Throw (F, F, HP; MUGEN Sp.st 1610..1621). Noob pushes his
- * hands forward -- the Disabler's first two frames, standing (338, 339) --
- * and his shadow runs out of him at MUGEN's 10 px a tick: a projectile drawn
- * with his own body (the draw takes a Noob projectile's frames on his rig,
- * GameCode.c), dark, playing his run (0x46, run_setup's). It is the binary's
- * own projectile machinery -- create_proj_proc, tl_projectile_flight, the
- * strike and onscreen checks -- as the Disabler's is. On a hit it takes the
- * grab pose (0x23, body_slam_init's) and is gone; the victim is thrown over
- * it (t_r_noob_shadow). Noob is back in control after 6 + 12 + 6 ticks,
- * MUGEN's 21, while his shadow still runs. */
+/* The Shadow Throw (F, F, HP; MUGEN Sp.st 1610..1621, MK Trilogy HD's
+ * poderes.cns 11540..11547). Noob pushes his hands forward -- the
+ * Disabler's first two frames, standing (338, 339) -- and his shadow runs
+ * out of him at MUGEN's 10 px a tick: a projectile drawn with his own body,
+ * all black (GameCode.c), playing his run (0x46, run_setup's). It is the
+ * binary's own projectile machinery -- create_proj_proc,
+ * tl_projectile_flight, the strike and onscreen checks -- as the Disabler's
+ * is. Noob is back in control after 6 + 12 + 6 ticks, MUGEN's 21, while his
+ * shadow still runs.
+ *
+ * On a hit the shadow throws the victim with Noob's own throw, the ninja's
+ * (t_noob_slam: body_slam_init under Scorpion's number, then t_njsl3) --
+ * grab, roll back, the victim kicked over its head -- as both references
+ * do it (MUGEN Sp.st 1612 plays anim 25, Noob's throw; Trilogy HD 11544
+ * binds the victim from in front of the shadow, over it, to behind it).
+ * The binary's routines cannot run on the shadow as they stand:
+ *   - t_grab_animation looks the grab up by the PART's character, and the
+ *     shadow's part is not Noob's -- borrow_char_ani, as the run is;
+ *   - do_ani_offset_xy places the victim from his own PROC's `him`, which
+ *     is Noob -- so for each double step his `him` is the shadow's part;
+ *   - t_flipped_pause waits on Noob's action, not the shadow's -- the
+ *     victim is held by t_noob_held instead.
+ * So the shadow walks t_njsl3's states itself, with the same calls in the
+ * same order and the same rates (3; park 3; 3; park 8; 3). The victim then
+ * flies back over the shadow and over Noob (Trilogy HD 11547: 2.5 forward,
+ * 10 up, 0.375 gravity at its scale), lands behind him and takes the
+ * binary's slam damage, Noob's (t_slam_damage). The shadow gets up and runs
+ * on at 12 px (11545) until it is gone. */
 void stop_a8(MK3OBJ *obj);
-long do_next_a9_frame(MK3OBJ *obj);
 long tl_projectile_flight(MK3THREAD *thread);
+long t_mframew(MK3THREAD *thread);
+long t_flight(MK3THREAD *thread);
+long t_slam_damage(MK3THREAD *thread);
+long double_next_a9(MK3OBJ *obj);
+long do_next_a9_frame(MK3OBJ *obj);
+void get_his_char_ani(MK3OBJ *obj);
+void takeover_him_sr(MK3OBJ *obj);
+void xfer_to_thrown(MK3OBJ *obj);
+void lights_on_slam(MK3OBJ *obj);
+void ground_player(MK3OBJ *obj);
+void grab_voice(MK3OBJ *obj);
+void throw_voice(MK3OBJ *obj);
+extern uint8_t ochar_slammed_anis[];       /* 0x0016726a */
+
+#define NOOB_HELD_T0   0x5a0       /* t_noob_held's tokens: 0x5a0 + ticks */
+#define NOOB_HELD_MAX  90
+#define NOOB_RUN_T0    0x6a0       /* the shadow's run off: 0x6a0 + ticks */
+#define NOOB_RUN_MAX   45
+
+/* The victim, held while the shadow throws him: the binary's
+ * t_flipped_pause, waiting not on an action but until the shadow hands him
+ * to his flight (xfer_to_thrown takes his thread over). If it never does
+ * -- the shadow gone -- he is let go after 90 ticks, as t_flipped_pause
+ * lets go: grounded, back to fighting. */
+static long t_noob_held(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0) {
+        lights_on_slam(obj);
+        token = NOOB_HELD_T0;
+    } else if (token < NOOB_HELD_T0 || token > NOOB_HELD_T0 + NOOB_HELD_MAX)
+        return -3;
+
+    if (token < NOOB_HELD_T0 + NOOB_HELD_MAX) {
+        *mk3_frame(thread, thread->frame + 1) = token + 1;
+        thread->fieldfc = 1;
+        return 1;
+    }
+    ground_player(obj);
+    return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
+}
+
+/* The victim's flight: t_thrown_by_nj's four numbers and t_flight, on the
+ * animation the throw left him in (xfer_to_thrown put it in 0x40), aimed
+ * back toward Noob -- 0x1c goes to away_x_vel, so negative is toward him --
+ * and high (Trilogy HD 11547), then t_slam_damage, which hands him to
+ * t_land_on_my_back. */
+static long t_noob_thrown(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0) {
+        obj->field1c = (uint32_t)-0x48000;     /* 4.5 px toward Noob */
+        obj->field20 = (uint32_t)-0xa0000;     /* 10 up */
+        obj->field24 = 0x6000;                 /* 0.375 */
+        obj->field28 = 6;
+
+        *mk3_frame(thread, thread->frame + 1) = 0x5f0;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_flight;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+    if (token != 0x5f0)
+        return -3;
+    return mk3_install(thread, (MK3THREADFUNC)t_slam_damage);
+}
+
+/* double_next_a9 with the victim placed from the shadow: his PROC's `him`
+ * is the shadow's part for the one call (do_ani_offset_xy), then Noob's
+ * again. Answers as double_next_a9 does -- 0 when his animation is done. */
+static long noob_double_step(MK3OBJ *obj)
+{
+    MK3OBJPROC *his = obj->field00->field00->field00;
+    uint32_t    saved = his->him;
+    long        r;
+
+    his->him = (uint32_t)(uintptr_t)obj->field08;
+    r = double_next_a9(obj);
+    his->him = saved;
+    return r;
+}
+
+static long noob_push(MK3THREAD *thread, uint32_t back, MK3THREADFUNC f)
+{
+    *mk3_frame(thread, thread->frame + 1) = back;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)f;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+static long noob_park(MK3THREAD *thread, uint32_t back, uint32_t n)
+{
+    *mk3_frame(thread, thread->frame + 1) = back;
+    thread->fieldfc = n;
+    return (long)n;
+}
 
 static long t_noob_clone_proc(MK3THREAD *thread)
 {
     MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
-    uint32_t frame = thread->frame;
-    uint32_t token = *mk3_frame(thread, frame + 1);
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
 
     if (token == 0) {
         obj->field40 = 0x46;
@@ -260,35 +384,75 @@ static long t_noob_clone_proc(MK3THREAD *thread)
         set_proj_vel(obj);
 
         obj->field48 = NOOB_CLONE_STK;
-
-        *mk3_frame(thread, frame + 1) = 0xd1;
-        thread->frame = thread->frame + 1;
-        mk3_frame(thread, thread->frame)[1] =
-            (uint32_t)(uintptr_t)tl_projectile_flight;
-        *mk3_frame(thread, thread->frame + 1) = 0;
-        return 0;
+        return noob_push(thread, 0xd1, (MK3THREADFUNC)tl_projectile_flight);
     }
 
-    if (token == 0xd1) {            /* the hit: the grab, held */
+    if (token == 0xd1) {
+        /* the hit: body_slam_init's work, for the shadow. The victim's
+         * slammed animation (Scorpion's entry, as t_noob_slam borrows it)
+         * into 0x48, him in 0xa10, the grab for the shadow, and the victim
+         * taken over and held. */
         stop_a8(obj->field08);
+        grab_voice(obj);
+
+        /* Noob waits in his move until his shadow is up again
+         * (tl_do_noob_shadow, 0xd7): his move's end, t_local_reaction_exit,
+         * restarts the shadow's thread on t_self_terminate, and the
+         * throw would stop half way with the victim held in the air. */
+        port_noob_shadow_busy[obj->field00->field08 & 1] = 1;
+
+        obj->field40 = ochar_slammed_anis[0x12];
+        get_his_char_ani(obj);
+        obj->field48 = obj->field40;
+        obj->a10 = obj->field00->him;
+
         obj->field40 = 0x23;
         obj->field1c = NOOB_SAIBOT;
         borrow_char_ani(obj);
-        do_next_a9_frame(obj);
-        *mk3_frame(thread, frame + 1) = 0xd2;
-        thread->fieldfc = 8;
-        return 8;
-    }
-    if (token == 0xd2) {
-        do_next_a9_frame(obj);
-        *mk3_frame(thread, frame + 1) = 0xd3;
-        thread->fieldfc = 10;
-        return 10;
-    }
-    if (token != 0xd3)
-        return -3;
 
-    return mk3_install(thread, (MK3THREADFUNC)tl_delete_proj_and_die);
+        obj->field38 = (uint32_t)(uintptr_t)t_noob_held;
+        takeover_him_sr(obj);
+
+        obj->field1c = 3;                       /* t_njsl3: the grab */
+        return noob_push(thread, 0xd2, (MK3THREADFUNC)t_mframew);
+    }
+    if (token == 0xd2)
+        return noob_park(thread, 0xd3, 3);
+    if (token == 0xd3)
+        throw_voice(obj);
+    if (token == 0xd3 || token == 0xd4) {
+        /* t_double_mframew, the victim placed from the shadow */
+        if (noob_double_step(obj) != 0)
+            return noob_park(thread, 0xd4, 3);
+
+        obj->field38 = (uint32_t)(uintptr_t)t_noob_thrown;
+        xfer_to_thrown(obj);
+            return noob_park(thread, 0xd5, 8);
+    }
+    if (token == 0xd5) {
+        obj->field1c = 3;                       /* up again */
+        return noob_push(thread, 0xd6, (MK3THREADFUNC)t_mframew);
+    }
+    if (token == 0xd6) {
+        port_noob_shadow_busy[obj->field00->field08 & 1] = 0;
+        /* and away, running on (Trilogy HD 11545) */
+        obj->field40 = 0x46;
+        obj->field1c = NOOB_SAIBOT;
+        borrow_char_ani(obj);
+        obj->field1c = 0xc0000;
+        obj->field20 = 3;
+        set_proj_vel(obj);
+        token = NOOB_RUN_T0;
+    }
+    if (token >= NOOB_RUN_T0 && token < NOOB_RUN_T0 + NOOB_RUN_MAX) {
+        do_next_a9_frame(obj);
+        return noob_park(thread, token + 3, 3);
+    }
+    if (token >= NOOB_RUN_T0 + NOOB_RUN_MAX && token < NOOB_RUN_T0 + NOOB_RUN_MAX + 3) {
+        port_noob_shadow_out[obj->field00->field08 & 1] = 0;
+        return mk3_install(thread, (MK3THREADFUNC)tl_delete_proj_and_die);
+    }
+    return -3;
 }
 
 static long tl_do_noob_shadow(MK3THREAD *thread)
@@ -323,6 +487,7 @@ static long tl_do_noob_shadow(MK3THREAD *thread)
         adjust_xy_a5(obj);
 
         obj->field38 = (uint32_t)(uintptr_t)t_noob_clone_proc;
+        port_noob_shadow_out[obj->field00->field08 & 1] = 1;
         create_proj_proc(obj);
 
         *mk3_frame(thread, frame + 1) = 0xd6;
@@ -341,8 +506,19 @@ static long tl_do_noob_shadow(MK3THREAD *thread)
         return 0;
     }
 
-    if (token != 0xd7)
+    /* held in his last pose while his shadow throws (see
+     * t_noob_clone_proc), 120 ticks at most */
+    if (token == 0xd7 && port_noob_shadow_busy[obj->field00->field08 & 1])
+        token = 0xd8;
+    if (token >= 0xd8 && token < 0xd8 + 120
+        && port_noob_shadow_busy[obj->field00->field08 & 1]) {
+        *mk3_frame(thread, frame + 1) = token + 1;
+        thread->fieldfc = 1;
+        return 1;
+    }
+    if (token != 0xd7 && (token < 0xd8 || token > 0xd8 + 120))
         return -3;
+    port_noob_shadow_busy[obj->field00->field08 & 1] = 0;
     return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
 }
 
@@ -393,9 +569,10 @@ static uint32_t noob_clone_stk[7];
 static uint32_t noob_slam_stk[7];
 
 /* The shadow's strike: the same ninja strike (box and block reaction) with
- * MUGEN's throw -- reaction NOOB_SHADOW_REACTION, and its damage: 90 of a
- * life of 1000 on the landing (Sp.st 1621), 15 of 166 here. Asked for by the
- * index NOOB_CLONE_STK, which no row has; 0 for anything else. */
+ * reaction 0x32, _t_r_zoom -- the victim held, waiting, as Stryker's charge
+ * holds him for its throw (tl_do_swat_zoom) -- and no damage: the throw's
+ * slam does it (t_slam_damage, ochar_slam_damage[Noob] = 37). Asked for by
+ * the index NOOB_CLONE_STK, which no row has; 0 for anything else. */
 extern uint32_t *P32 strike_tables[];       /* 0x00169fbc */
 
 uint32_t port_noob_strike_index(uint32_t chr, uint32_t idx)
@@ -406,8 +583,8 @@ uint32_t port_noob_strike_index(uint32_t chr, uint32_t idx)
         return 0;
     e = (const uint32_t *)(uintptr_t)strike_tables[chr][0x19];
     memcpy(noob_clone_stk, e, sizeof noob_clone_stk);
-    noob_clone_stk[4] = (e[4] & ~0xff00u) | (NOOB_SHADOW_REACTION << 8);
-    noob_clone_stk[5] = 0x0f00u;
+    noob_clone_stk[4] = (e[4] & ~0xff00u) | (0x32u << 8);
+    noob_clone_stk[5] = 0;
     /* the box's reach: the zap's 0x6d px ahead of a projectile drawn as a
      * cloud there; the shadow is drawn where it is, so it must touch */
     noob_clone_stk[0] = 0x30u;
@@ -500,49 +677,8 @@ static long t_r_noob_disabler(MK3THREAD *thread)
     return 0;
 }
 
-/* Port, not in the binary: the Shadow Throw's victim, thrown over the
- * shadow toward Noob. The binary's own throw flight: t_r_zoom's start
- * (field34 1, the one direction bit left), t_r_zoom_flipped's flight and
- * landing (t_flight, t_land_on_my_back), on t_airborn_hit_no_sound's
- * knockdown (0x1e, rate 5; tl_do_swat_zoom's 0x42 carries the thrower's
- * offsets and jumped the victim behind Noob in one tick) -- with MUGEN's numbers
- * (Sp.st 1621: thrown 4 across and 9.5 up, 0.5 of gravity). away_x_vel
- * reads 0x1c as away from Noob, so -4 is toward him. No blood. */
 long t_flight(MK3THREAD *thread);
 long t_land_on_my_back(MK3THREAD *thread);
-
-static long t_r_noob_shadow(MK3THREAD *thread)
-{
-    MK3OBJ *obj = (MK3OBJ *)thread->proc;
-    uint32_t token = *mk3_frame(thread, thread->frame + 1);
-
-    if (token == 0xe80) {
-        rsnd_react_voice(obj);
-        rsnd_func(obj, 0xa);
-        obj->field40 = 0x1e;            /* SCKNOCKDOWN */
-        obj->field1c = 0xfffc0000u;     /* -4.0 */
-        obj->field20 = 0xfff68000u;     /* -9.5 */
-        obj->field24 = 0x8000u;         /* 0.5 */
-        obj->field28 = 5;
-        *mk3_frame(thread, thread->frame + 1) = 0xe82;
-        thread->frame = thread->frame + 1;
-        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_flight;
-        *mk3_frame(thread, thread->frame + 1) = 0;
-        return 0;
-    }
-    if (token == 0xe82)
-        return mk3_install(thread, (MK3THREADFUNC)t_land_on_my_back);
-    if (token != 0)
-        return -3;
-    obj->field30 = 0;
-    obj->field34 = 1;
-    obj->field38 = 0;
-    *mk3_frame(thread, thread->frame + 1) = 0xe80;
-    thread->frame = thread->frame + 1;
-    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_reaction_start;
-    *mk3_frame(thread, thread->frame + 1) = 0;
-    return 0;
-}
 
 /* Port, not in the binary: the Teleport Slam's victim. Scorpion's teleport
  * strike (t_sctele_calla_2) carries Noob in; MUGEN's catch (Sp.st 1640..1643)
@@ -598,8 +734,6 @@ uint32_t port_noob_reaction(uint32_t idx, uint32_t fn)
         return (uint32_t)(uintptr_t)t_r_noob_slam;
     if (idx == NOOB_REACTION)
         return (uint32_t)(uintptr_t)t_r_noob_disabler;
-    if (idx == NOOB_SHADOW_REACTION)
-        return (uint32_t)(uintptr_t)t_r_noob_shadow;
     return fn;
 }
 
