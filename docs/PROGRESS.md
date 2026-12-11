@@ -138,6 +138,30 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-11 -- Noob Saibot: both fatalities brought closer to MUGEN's code (port code, draft)
+
+- FATALITY 1 (Finishers.st 3050..3057), where it used to borrow the
+  ordinary Teleport Slam's numbers: the rise is 3050's -- still 4 ticks,
+  then up at 13.125 gaining 0.6875 a tick, 60 ticks in all, an
+  after-image every 2 ticks from 2 to 22; he comes back from 120 under the
+  floor at 13.125 (3051); the catch goes up at 6, falls 3 a tick and moves
+  1 forward a tick (3052). Each slam plays 30,12 (`res/audio/noob_slam.wav`,
+  player's Test folder only) besides the hit sound; the burst flashes white
+  again 8 ticks on and the victim screams (3057's 4,1); Noob crouches over
+  the remains for 30 ticks, then stands (3056, action 11 = the duck as
+  `t_joy_duck_entry` takes it).
+- FATALITY 2 (3150..3155): Noob holds his hand out 30 ticks before the cloud
+  (3120's 1100-4), 20,34 at the gesture's 26; the victim shakes from the
+  cloud's t 36 (3154's time 21), screams at 45, and is gone at T 50
+  (3155's anim 888), before the column strikes at T 60; the bones and meat
+  (6907..6909 thrown out of the cloud T 150..180) are the binary's burst
+  (`create_fx` 0x18) made at the cloud's height at T 150, 160 and 170; Noob
+  stands again at 3150's 320.
+- Seen in the trainer's captures (UMK3_FT="23,0,0,0" and "23,0,0,1"), not
+  played by hand. Still not as MUGEN: 3055's f5,15 and 3057's f5,35 (common
+  fight.snd sounds), and Noob's 1100 arm-up gesture (the Disabler's 338, 339
+  stand in for it).
+
 ### 2026-12-11 -- Noob Saibot: FATALITY 2, the Storm Cloud (port code, draft)
 
 - MUGEN Finishers.st 3100/3150..3155: B,B,F,F + HK at 100..320.

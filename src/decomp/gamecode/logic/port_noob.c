@@ -585,6 +585,7 @@ void create_fx(MK3OBJ *obj);
 void pounded_blood(MK3OBJ *obj);
 void MKEvent_Add(long a, long b, long c, long d);
 void death_blow_complete(MK3OBJ *obj);
+void death_scream(MK3OBJ *obj);
 long t_fatality_start_pause(MK3THREAD *thread);
 long t_victory_animation(MK3THREAD *thread);
 long t_wait_forever(MK3THREAD *thread);
@@ -714,6 +715,7 @@ static long t_r_noob_tele(MK3THREAD *thread)
         obj->field1c = 0x18;
         create_fx(obj);
         set_nocol(obj);
+        death_scream(obj);              /* 3057's 4,1 */
         *mk3_frame(thread, thread->frame + 1) = 0xf98;
         thread->fieldfc = 3;
         return 3;
@@ -793,6 +795,35 @@ static long t_do_noob_tele(MK3THREAD *thread)
 
     switch (noob_tele[s].phase) {
     case 1630:
+        if (noob_tele[s].fatal) {
+            /* MUGEN 3050: still for 4 ticks, then up at 13.125 gaining
+             * 0.6875 a tick (veladd at animelem 3 and after it), 60 ticks in
+             * all; his AfterImage from animelem 2 for 20 ticks, an image
+             * every 2. Gone from sight over 240, as 1630 leaves for 1631. */
+            int mt = noob_tele[s].t - 1;            /* MUGEN's time */
+
+            if (mt == 0)
+                noob_tele[s].vy = 0;
+            if (mt == 4)
+                noob_tele[s].vy = -0xd2000;         /* -13.125 */
+            else if (mt > 4)
+                noob_tele[s].vy -= 0xb000;          /* -0.6875 */
+            noob_tele[s].y += noob_tele[s].vy;
+            k = (noob_tele[s].t + 1) / 2;
+            port_noob_tele_frame[s] = 341 + (k > 5 ? 5 : k);
+            if (noob_tele[s].y - g < -(240 << 16)) {
+                set_inviso(obj);
+                noob_tele[s].y = g - (240 << 16);
+            }
+            noob_tele_place(me, x, noob_tele[s].y);
+            if (mt >= 2 && mt < 22 && (mt & 1) == 0)
+                noob_ghost(obj, s);
+            if (mt >= 59) {
+                noob_tele[s].phase = 1631;
+                noob_tele[s].t = -1;
+            }
+            break;
+        }
         noob_tele[s].y += noob_tele[s].vy;
         noob_tele[s].vy -= 1 << 16;
         k = (noob_tele[s].t + 1) / 2;   /* 1, 2, 2, 2, 2, then held */
@@ -816,15 +847,20 @@ static long t_do_noob_tele(MK3THREAD *thread)
             if (hx + dir * 60 < lo + 20 || hx + dir * 60 > hi - 20)
                 dir = -dir;
             x = hx + dir * 60;
-            noob_tele[s].y = g + (200 << 16);
-            noob_tele[s].vy = -16 << 16;
+            /* MUGEN 3051: from 120 under the floor at 13.125 (1631: 200,
+             * then 80, at 16) */
+            noob_tele[s].y = g + ((noob_tele[s].fatal ? 120 : 200) << 16);
+            noob_tele[s].vy = noob_tele[s].fatal ? -0xd2000 : -16 << 16;
             noob_tele_place(me, x, noob_tele[s].y);
             set_inviso(obj);
             noob_tele_face(s, me, his, x, hx);
             break;
         }
         if (noob_tele[s].t == 1) {
-            noob_tele[s].y = g + (80 << 16);
+            if (noob_tele[s].fatal)
+                noob_tele[s].y += noob_tele[s].vy;
+            else
+                noob_tele[s].y = g + (80 << 16);
             clear_inviso(obj);
             /* MUGEN's 1701 / Trilogy HD's 54121: reaching up, the grab's
              * first frame (0x23, his throw) */
@@ -854,7 +890,9 @@ static long t_do_noob_tele(MK3THREAD *thread)
             obj->field38 = (uint32_t)(uintptr_t)t_r_noob_tele;
             take3(obj);
             noob_tele[s].y  = g - (30 << 16);
-            noob_tele[s].vy = -4 << 16;
+            /* MUGEN 3052, the fatality's catch: up at 6, 1 forward a
+             * tick, falling 3 a tick (1640: 4 and 2) */
+            noob_tele[s].vy = (noob_tele[s].fatal ? -6 : -4) << 16;
             noob_tele[s].phase = 1640;
             noob_tele[s].t = 0;
             noob_tele_place(me, x, noob_tele[s].y);
@@ -869,7 +907,9 @@ static long t_do_noob_tele(MK3THREAD *thread)
         port_noob_tele_frame[s] = k <= 0 ? 187 : k == 1 ? 267 : 268;
         noob_tele[s].y += noob_tele[s].vy;
         if (noob_tele[s].t > 1)
-            noob_tele[s].vy += 2 << 16;
+            noob_tele[s].vy += (noob_tele[s].fatal ? 3 : 2) << 16;
+        if (noob_tele[s].fatal)
+            x += noob_tele[s].reach > 0 ? 1 : -1;
         noob_tele_place(me, x, noob_tele[s].y);
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         if (noob_tele[s].vy > 0 && noob_tele[s].y >= g + (80 << 16)) {
@@ -908,7 +948,8 @@ static long t_do_noob_tele(MK3THREAD *thread)
             noob_tele[s].slams++;
             obj->field48 = ((uint32_t)(6 + noob_tele[s].slams) << 16) | 0x10;
             shake_a11(obj);
-            rsnd_func(obj, 0xa);
+            rsnd_func(obj, 0xa);        /* f5,0 */
+            noob_sound("noob_slam");    /* 30,12, its own crash */
             /* MUGEN 3054's EnvColor 255,255,255 for 2: the binary's white
              * flash (t_white_flash's event 3, 6), and blood off him as each
              * slam lands (pounded_blood, blood type 1) */
@@ -922,8 +963,12 @@ static long t_do_noob_tele(MK3THREAD *thread)
                 port_noob_tele_frame[s] = 0;
                 clear_noedge(obj);
                 ground_player(obj);
-                obj->field40 = 0;       /* standing */
+                /* 3056: crouched over the remains (his action 11) for 30
+                 * ticks -- the duck, as t_joy_duck_entry takes it, two
+                 * frames in */
+                obj->field40 = 4;
                 get_char_ani(obj);
+                obj->field40 = obj->field40 + 8;
                 do_next_a9_frame(obj);
                 break;
             }
@@ -952,7 +997,15 @@ static long t_do_noob_tele(MK3THREAD *thread)
         noob_tele_place(his, x + noob_tele[s].reach, noob_tele[s].y + (15 << 16));
         break;
     case 3056:
-        /* he stands over the remains; FATALITY after the pause */
+        /* the remains (3057): flashed white again 8 ticks on; he stands
+         * at 30 (selfstate 0); FATALITY after the pause */
+        if (noob_tele[s].t == 8)
+            MKEvent_Add(3, 6, 0, 0);
+        if (noob_tele[s].t == 30) {
+            obj->field40 = 0;
+            get_char_ani(obj);
+            do_next_a9_frame(obj);
+        }
         if (noob_tele[s].t >= 0x50) {
             noob_tele[s].phase = 0;
             *mk3_frame(thread, thread->frame + 1) = 0xd90;
@@ -1051,10 +1104,16 @@ static struct {
     int held;                           /* the victim is placed by Noob */
     int32_t vx;                         /* where (whole pixels) */
     int shake;                          /* the victim's own shake, on */
+    int gone;                           /* the victim unseen (3155's 888) */
+    int bursts, burst_done;             /* bursts asked for, and made */
+    int burst_h;                        /* at this height (pixels) */
 } noob_fin[2];
 
 /* the victim of both: parked, shaking when asked (MUGEN 3154's posadd, -4
- * and back every 2 ticks), bursting as FATALITY 1's does */
+ * and back every 2 ticks), screaming 45 ticks in (3154's 4,1 at its 30, the
+ * hit 15 after the cloud's birth), unseen when asked (3155), and bursting
+ * as FATALITY 1's does -- or, the storm's, as often as asked and at the
+ * cloud's height: 6907..6909 thrown up out of the cloud */
 #define NOOB_FIN_V0 0x2100
 static long t_r_noob_fin(MK3THREAD *thread)
 {
@@ -1074,10 +1133,25 @@ static long t_r_noob_fin(MK3THREAD *thread)
     if (token < NOOB_FIN_V0 || token > NOOB_FIN_V0 + 1500)
         return -3;
     n = (int)(token - NOOB_FIN_V0);
-    if (noob_fin[s].burst) {
+    if (noob_fin[s].gone == 1) {
+        noob_fin[s].gone = 2;
+        me->field10 = (uint32_t)g;
         set_inviso(obj);
+        set_nocol(obj);
+    }
+    if (noob_fin[s].bursts > noob_fin[s].burst_done) {
+        noob_fin[s].burst_done++;
+        me->field10 = (uint32_t)(g - (noob_fin[s].burst_h << 16));
         obj->field1c = 0x18;
         create_fx(obj);
+        me->field10 = (uint32_t)g;
+    }
+    if (noob_fin[s].burst) {
+        set_inviso(obj);
+        if (noob_fin[s].bursts == 0) {  /* the storm's are made */
+            obj->field1c = 0x18;
+            create_fx(obj);
+        }
         set_nocol(obj);
         *mk3_frame(thread, thread->frame + 1) = 0xf99;
         thread->fieldfc = 3;
@@ -1087,7 +1161,7 @@ static long t_r_noob_fin(MK3THREAD *thread)
         noob_tele_place(me, noob_fin[s].vx, g);
     if (noob_fin[s].shake)
         me->field10 = (uint32_t)(g - ((n % 4) < 2 ? (4 << 16) : 0));
-    if (n == 30)
+    if (n == 45)
         death_scream(obj);
     if (n >= 1500)
         n = 1499;
@@ -1111,19 +1185,25 @@ static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int la
 }
 
 /* FATALITY 2, "Storm Cloud" (Finishers.st 3100, 3150..3155; B,B,F,F,HK at
- * 100..320): Noob throws his hands out (the Disabler's 338, 339, held), and a
- * storm cloud comes down over the victim -- 200 over his feet to 75, 2 a
- * tick -- that sits on him and strikes him with a lightning column (drawn by
- * Particles.c, port_noob_fx_storm, from MUGEN's sprites). Times from the
+ * 100..320): Noob throws his hand out (the Disabler's 338, 339, held -- his
+ * action 3120's 1100-4 held 30 ticks, then 1100-0, pointing, to the end), and
+ * a storm cloud comes down over the victim -- 200 over his feet to 75, 2 a
+ * tick -- that sits on him and strikes with a lightning column (drawn by
+ * Particles.c, port_noob_fx_storm, from MUGEN's sprites). 3150 counts from
+ * the gesture: 20,34 at 26, the cloud born at 36 (animelem 5), the hit at 51
+ * (the Clsn1 of animelem 8), him standing again at 320. Times below from the
  * cloud's birth t; T = t - 62 once it is down, as 3153 counts:
- *   victim shaking from t 15 (the hit, 3154), screaming at its 30;
+ *   the victim shaking from t 36 (3154's time 21), screaming at t 45, gone
+ *   at T 50 (3154 at its 97 to 3155, anim 888, life to nothing);
  *   the screen shaken 3 at T 10 for 80, 6 at T 90 for 90, 12 at T 180;
  *   the white flash at T 60, 120, 150, 178, 182 (EnvColor 255 for 2);
- *   sounds: 30,26 looped to T 180, 20,34 at t 20 and T 160, 30,15 at T 30
- *   and 60, the column's 30,28 at T 60, 30,27 every 7 ticks T 140..180;
- *   the victim bursts at T 150 (the bones and meat, 6907..6909);
+ *   sounds: 30,26 looped to T 180, 20,34 at T 160, 30,15 at T 30 and 60,
+ *   the column's 30,28 at T 60, 30,27 every 7 ticks T 140..180;
+ *   bones and meat (6907..6909) thrown out of the cloud T 150..180 -- here
+ *   the binary's burst there, at T 150, 160 and 170;
  *   the cloud gone at T 182; FATALITY after the binary's pause. */
-#define NOOB_STORM_T0 0x1d00
+#define NOOB_STORM_T0   0x1d00
+#define NOOB_STORM_HOLD 0x1c00
 static long t_noob_fatal_storm(MK3THREAD *thread)
 {
     MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
@@ -1140,7 +1220,16 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
         obj->field1c = 0x00020003;      /* 338, 339 at 3 ticks */
         return noob_push(thread, 0xdbe, (MK3THREADFUNC)t_animate_a0_frames);
     }
-    if (token == 0xdbe) {
+    if (token == 0xdbe)                 /* 3150's 6: the hand held 30 */
+        token = NOOB_STORM_HOLD;
+    if (token >= NOOB_STORM_HOLD && token < NOOB_STORM_HOLD + 30) {
+        if (token == NOOB_STORM_HOLD + 20)
+            noob_sound("noob_disabler");            /* 20,34 at 26 */
+        *mk3_frame(thread, thread->frame + 1) = token + 1;
+        thread->fieldfc = 1;
+        return 1;
+    }
+    if (token == NOOB_STORM_HOLD + 30) {
         obj->field38 = (uint32_t)(uintptr_t)t_r_noob_fin;
         takeover_him(obj);
         token = NOOB_STORM_T0;
@@ -1150,11 +1239,15 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     t = (int)(token - NOOB_STORM_T0);
     T = t - 62;
     port_noob_fx_storm(s ^ 1, T < 182 ? t : -1);
-    if (t == 15)
+    if (t == 36)
         noob_fin[s].shake = 1;
+    if (T == 50) {
+        noob_fin[s].shake = 0;
+        noob_fin[s].gone = 1;
+    }
     if (T < 180 && t % 40 == 0)
         noob_sound("noob_storm_loop");
-    if (t == 20 || T == 160)
+    if (T == 160)
         noob_sound("noob_disabler");
     if (T == 30 || T == 60)
         noob_sound("noob_storm_thunder");
@@ -1176,11 +1269,14 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     }
     if (T == 60 || T == 120 || T == 150 || T == 178 || T == 182)
         MKEvent_Add(3, 6, 0, 0);
-    if (T == 150) {
-        noob_fin[s].shake = 0;
-        noob_fin[s].burst = 1;
+    if (T == 150 || T == 160 || T == 170) {
+        /* out of the cloud: 75 over his feet, risen 1 a tick from T 90 */
+        noob_fin[s].burst_h = 75 + (T - 90);
+        noob_fin[s].bursts++;
     }
-    if (T == 190) {                     /* his hands down */
+    if (T == 172)
+        noob_fin[s].burst = 1;          /* then the victim waits, unseen */
+    if (t == 320 - 36) {                /* 3150's 320: standing */
         obj->field40 = 0;
         get_char_ani(obj);
         do_next_a9_frame(obj);
