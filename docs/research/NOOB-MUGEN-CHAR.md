@@ -29,6 +29,9 @@ Buttons in this character: **a = LP, b = LK, x = HP, y = HK, c = Run, z = Block*
 | Shadow Throw | F,F,HP | F,F,HP | F,F,HP ("Shadow Toss") | 1610 |
 | Teleport Slam | D,U | D,U | D,U | 1630 |
 | Chain combos | generic MKP chains (HP starter 2003, kick starter 2101) | LK,LK,LK,LK; HP,HP,LP,HK | those two and HP,HP,D+LP,LK | 2003, 2101, 2009, 2107 |
+
+In the port (`noob_kombos`, logic/port_noob.c), from Kombos.st: HP,HP,LP,HK (2201, 2006, 2210, 2211), HP,HP,HK,HK,B+HK (2201, 2006, 2007, 2215, 2004), HK,LK,LK,LK (2101, 2106..2108). The engine starts a kombo only on a landed HP or HK, so MUGEN's LK opener becomes HK. Seen in training (4, 5 and 4 hits).
+
 | Fatality "Teleport Slams" | D,D,U,Run or D x5 | D,D,U,Run | hold Block, D,U,Run (close) | 3000 |
 | Fatality "Shadow Spin" (storm cloud) | B,B,F,F,HK or B x4 | B,B,F,F,HK (sweep) | B,B,F,F,HK (sweep) | 3100 |
 | Fatality "clone kills" | B,F,B,D,LK or F x4 | — | — | 3200 (the character's own) |
