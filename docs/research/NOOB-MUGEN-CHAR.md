@@ -160,6 +160,13 @@ lightning column drawn by Particles.c `port_noob_fx_storm`. 3200 (clone
 kills) is not used: Noob has two fatalities, and his stage fatality is the
 stage's own, already in the game.
 
+Both follow Finishers.st state by state (2026-12-11): 3050's 60-tick rise,
+3051's return from 120 under the floor, 3052's catch (6 up, 3 down, 1
+forward), 3054's 30,12, 3056's crouch, 3057's second flash and scream;
+3150's 30-tick gesture, 3154's shake from 21 and scream at 30, 3155's
+vanishing at T 50, 6907..6909 out of the cloud at T 150..180. Not matched:
+the common fight.snd sounds f5,15 and f5,35, and the 1100 arm-up gesture.
+
 ## Sources
 
 - MUGEN character files listed above (read locally).
