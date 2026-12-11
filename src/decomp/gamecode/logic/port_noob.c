@@ -95,7 +95,6 @@ extern float MusicVol[];
  * other, and frames do not tell them apart: the shadow's grab plays his
  * throw's frames, 338..340, the cloud's own. */
 int port_noob_shadow_out[2];
-static int port_noob_shadow_busy[2];    /* his shadow throwing: Noob waits */
 
 static void noob_sound(const char *name)
 {
@@ -264,7 +263,8 @@ static long noob_lp_close(MK3OBJ *obj, uint32_t arg)
  * flies back over the shadow and over Noob (Trilogy HD 11547: 2.5 forward,
  * 10 up, 0.375 gravity at its scale), lands behind him and takes the
  * binary's slam damage, Noob's (t_slam_damage). The shadow gets up and runs
- * on at 12 px (11545) until it is gone. */
+ * on at 12 px (11545) until it is gone. Noob is free meanwhile: his shadow
+ * is not his slave (tl_do_noob_shadow lets go of it). */
 void stop_a8(MK3OBJ *obj);
 long tl_projectile_flight(MK3THREAD *thread);
 long t_mframew(MK3THREAD *thread);
@@ -395,11 +395,6 @@ static long t_noob_clone_proc(MK3THREAD *thread)
         stop_a8(obj->field08);
         grab_voice(obj);
 
-        /* Noob waits in his move until his shadow is up again
-         * (tl_do_noob_shadow, 0xd7): his move's end, t_local_reaction_exit,
-         * restarts the shadow's thread on t_self_terminate, and the
-         * throw would stop half way with the victim held in the air. */
-        port_noob_shadow_busy[obj->field00->field08 & 1] = 1;
 
         obj->field40 = ochar_slammed_anis[0x12];
         get_his_char_ani(obj);
@@ -434,7 +429,6 @@ static long t_noob_clone_proc(MK3THREAD *thread)
         return noob_push(thread, 0xd6, (MK3THREADFUNC)t_mframew);
     }
     if (token == 0xd6) {
-        port_noob_shadow_busy[obj->field00->field08 & 1] = 0;
         /* and away, running on (Trilogy HD 11545) */
         obj->field40 = 0x46;
         obj->field1c = NOOB_SAIBOT;
@@ -490,6 +484,14 @@ static long tl_do_noob_shadow(MK3THREAD *thread)
         port_noob_shadow_out[obj->field00->field08 & 1] = 1;
         create_proj_proc(obj);
 
+        /* and let go of: create_proj_proc leaves it as Noob's slave
+         * (proc 0x64 / 0x68), and his move's end -- t_local_reaction_exit's
+         * back_to_normal, delete_slave -- restarts his slave's thread on
+         * t_self_terminate. The shadow lives on its own until
+         * tl_delete_proj_and_die, and his next projectile is a fresh one. */
+        obj->field00->field64 = 0;
+        obj->field00->slave   = 0;
+
         *mk3_frame(thread, frame + 1) = 0xd6;
         thread->fieldfc = 12;
         return 12;
@@ -506,19 +508,8 @@ static long tl_do_noob_shadow(MK3THREAD *thread)
         return 0;
     }
 
-    /* held in his last pose while his shadow throws (see
-     * t_noob_clone_proc), 120 ticks at most */
-    if (token == 0xd7 && port_noob_shadow_busy[obj->field00->field08 & 1])
-        token = 0xd8;
-    if (token >= 0xd8 && token < 0xd8 + 120
-        && port_noob_shadow_busy[obj->field00->field08 & 1]) {
-        *mk3_frame(thread, frame + 1) = token + 1;
-        thread->fieldfc = 1;
-        return 1;
-    }
-    if (token != 0xd7 && (token < 0xd8 || token > 0xd8 + 120))
+    if (token != 0xd7)
         return -3;
-    port_noob_shadow_busy[obj->field00->field08 & 1] = 0;
     return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
 }
 

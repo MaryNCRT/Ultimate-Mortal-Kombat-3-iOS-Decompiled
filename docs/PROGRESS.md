@@ -174,8 +174,11 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   - Noob's move ending (t_local_reaction_exit, called from +0x147, named
     with launcher/app/lib/crashmap.js) restarts the shadow's thread on
     t_self_terminate: the throw stopped half way with Kano held in the air.
-    Noob now waits in his last pose while his shadow throws
-    (`port_noob_shadow_busy`, 120 ticks at most).
+    It was back_to_normal's delete_slave: create_proj_proc leaves the
+    projectile as his slave (proc 0x64 / 0x68). `tl_do_noob_shadow` now
+    lets go of it as soon as it is made, so Noob is free at 24 ticks while
+    his shadow throws (checked: three throws in a row, Noob jumping and
+    punching between them; grab, throw and landing sounds in the log).
   The victim then flies on `t_noob_thrown` (4.5 toward Noob, 10 up, 0.375
   gravity: Trilogy HD 11547's arc) and takes the binary's slam damage
   (t_slam_damage, Noob's ochar_slam_damage). The draw tells the shadow from
@@ -190,8 +193,7 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   TELETRANSPORTE / TELEPORT SLAM.
 - Sounds: res/audio/noob_shadow.wav from the MUGEN character's 20,36
   (8-bit 16 kHz), in the test folder only, like the Disabler's.
-- Not done: Noob is held until his shadow is up (MUGEN frees him at 21
-  ticks); the shadow's run off after the throw is not checked; a blocked
+- Not done: the shadow's run off after the throw is not checked; a blocked
   Shadow Throw has no spark; Noob does not rise with the slammed victim;
   finishers.
 
