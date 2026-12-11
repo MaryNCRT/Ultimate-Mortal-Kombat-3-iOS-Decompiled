@@ -600,9 +600,9 @@ void get_char_ani(MK3OBJ *obj);
 #define NOOB_TELE_DAMAGE 27             /* 160 of 1000, of a life of 166 */
 #define NOOB_TELE_REACH  40             /* his grab's reach, in pixels */
 #define NOOB_FATAL_SLAMS 10             /* Trilogy's hops, some 3 s of them */
-#define NOOB_HOP_V       (13 << 16)     /* up at 13 a tick ... */
+#define NOOB_HOP_V       (16 << 16)     /* up at 16 a tick (Mary: higher, as Trilogy's) ... */
 #define NOOB_HOP_DX      5              /* pixels a tick, across the stage */
-#define NOOB_HOP_G       0x18000        /* ... falling 1.5: 9 up, 9 down */
+#define NOOB_HOP_G       0x1c71c        /* ... falling 16/9: still 9 up, 9 down, some 72 high */
 
 static struct {
     int32_t y, vy;                      /* 16.16, y down */
@@ -1057,9 +1057,9 @@ static long t_do_noob_tele(MK3THREAD *thread)
     case 3055: {
         /* a short hop, some 18 ticks from floor to floor as Trilogy's,
          * carrying him across the stage (Trilogy's, and MUGEN 3055's 1
-         * forward a tick): NOOB_HOP_DX a tick toward the victim's side;
-         * at the edge of the stage Noob turns and drives him back the
-         * other way, the victim always ahead of him */
+         * forward a tick): NOOB_HOP_DX a tick toward the victim's side, and
+         * no further than the stage's end -- there they hop in place, the
+         * victim still in his hands (Mary: he let go when they turned) */
         int32_t lo = *(const int32_t *)(G_BYTES + 0x468);
         int32_t hi = lo + 0x18f;
         int32_t nx, vx;
@@ -1068,16 +1068,11 @@ static long t_do_noob_tele(MK3THREAD *thread)
             noob_tele[s].hopdir = noob_tele[s].reach >= 0 ? 1 : -1;
         nx = noob_tele[s].fx + noob_tele[s].hopdir * NOOB_HOP_DX;
         vx = nx + noob_tele[s].reach;
-
-        if ((noob_tele[s].hopdir < 0 && vx < lo + 30)
-            || (noob_tele[s].hopdir > 0 && vx > hi - 30)) {
-            noob_tele[s].hopdir = -noob_tele[s].hopdir;
-            noob_tele[s].reach = -noob_tele[s].reach;
-            nx = noob_tele[s].fx - noob_tele[s].reach;  /* swap sides */
-        }
+        if ((noob_tele[s].hopdir < 0 && vx < lo + 40)
+            || (noob_tele[s].hopdir > 0 && vx > hi - 40))
+            nx = noob_tele[s].fx;
         noob_tele[s].fx = nx;
         x = nx;
-        noob_tele_face(s, me, his, x, x + noob_tele[s].reach);
         noob_tele[s].vy += NOOB_HOP_G;
         noob_tele[s].y += noob_tele[s].vy;
         if (noob_tele[s].vy > 0 && noob_tele[s].y >= g) {
