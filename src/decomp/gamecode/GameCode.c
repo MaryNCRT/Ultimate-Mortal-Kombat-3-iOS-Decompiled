@@ -9272,6 +9272,7 @@ static const struct {
     int six[6], five[6];
 } PortNoobFinishers[] = {
     { "FATALITY 1", "FATALITY 1", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+    { "FATALITY 2", "FATALITY 2", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
 };
 
 static void PortMvAllPage(long character, int p2)
@@ -13949,6 +13950,10 @@ void RenderLevelPlayers(void)
                         w[0x14 / 4] = -1;
                     } else if (slot <= 1) {
                         port_noob_fx_fighter((int)slot, &pf[0x5c8 / 4]);
+                        if (chr == 0x17) {  /* his model's scale, for the storm */
+                            void port_noob_fx_unit(float unit);
+                            port_noob_fx_unit(RLP_DEF(chr)->scale * PlayerSize);
+                        }
                         /* his Teleport Slam's rise: stretched up, arms over
                          * his head (MUGEN's 1700), his SCVICTORY frames */
                         if (chr == 0x17 && port_noob_tele_frame[slot & 1])

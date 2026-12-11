@@ -1033,6 +1033,181 @@ static long noob_run_close(MK3OBJ *obj, uint32_t arg)
     return secret_move_search(obj, arg, sm_noob_rc);
 }
 
+/* ------------------------------------------------------------ FATALITY 2
+ *
+ * Port, not in the binary, after the MUGEN character's Finishers.st as the
+ * other finishers are; the binary's pieces where it has them (the fatality
+ * pause, takeover_him, the white flash, shake_a11, create_fx's burst,
+ * t_post_sliced_up's halves, death_blow_complete, t_victory_animation). */
+void takeover_him(MK3OBJ *obj);
+void death_scream(MK3OBJ *obj);
+void port_noob_fx_storm(int victim, int t);
+extern uint32_t ochar_hk_close[];
+extern uint32_t ochar_fatalities2[];        /* 0x00166ed0, 26 entries */
+long t_do_fatality_2(MK3THREAD *thread);
+
+static struct {
+    int burst;                          /* the victim bursts now */
+    int held;                           /* the victim is placed by Noob */
+    int32_t vx;                         /* where (whole pixels) */
+    int shake;                          /* the victim's own shake, on */
+} noob_fin[2];
+
+/* the victim of both: parked, shaking when asked (MUGEN 3154's posadd, -4
+ * and back every 2 ticks), bursting as FATALITY 1's does */
+#define NOOB_FIN_V0 0x2100
+static long t_r_noob_fin(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    MK3OBJ  *me    = obj->field08;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    int      s     = (obj->field00->field08 & 1) ^ 1;   /* Noob's side */
+    int32_t  g     = (int32_t)(int16_t)obj->field00->field40 << 16;
+    int      n;
+
+    if (token == 0xf99) {
+        ground_player(obj);
+        return mk3_install(thread, (MK3THREADFUNC)t_wait_forever);
+    }
+    if (token == 0)
+        token = NOOB_FIN_V0;
+    if (token < NOOB_FIN_V0 || token > NOOB_FIN_V0 + 1500)
+        return -3;
+    n = (int)(token - NOOB_FIN_V0);
+    if (noob_fin[s].burst) {
+        set_inviso(obj);
+        obj->field1c = 0x18;
+        create_fx(obj);
+        set_nocol(obj);
+        *mk3_frame(thread, thread->frame + 1) = 0xf99;
+        thread->fieldfc = 3;
+        return 3;
+    }
+    if (noob_fin[s].held)
+        noob_tele_place(me, noob_fin[s].vx, g);
+    if (noob_fin[s].shake)
+        me->field10 = (uint32_t)(g - ((n % 4) < 2 ? (4 << 16) : 0));
+    if (n == 30)
+        death_scream(obj);
+    if (n >= 1500)
+        n = 1499;
+    *mk3_frame(thread, thread->frame + 1) = NOOB_FIN_V0 + n + 1;
+    thread->fieldfc = 1;
+    return 1;
+}
+
+static long noob_fin_end(MK3THREAD *thread, int s, uint32_t token, int t, int last)
+{
+    MK3OBJ *obj = (MK3OBJ *)thread->proc;
+
+    if (t >= last) {
+        death_blow_complete(obj);
+        return mk3_install(thread, (MK3THREADFUNC)t_victory_animation);
+    }
+    (void)s;
+    *mk3_frame(thread, thread->frame + 1) = token + 1;
+    thread->fieldfc = 1;
+    return 1;
+}
+
+/* FATALITY 2, "Storm Cloud" (Finishers.st 3100, 3150..3155; B,B,F,F,HK at
+ * 100..320): Noob throws his hands out (the Disabler's 338, 339, held), and a
+ * storm cloud comes down over the victim -- 200 over his feet to 75, 2 a
+ * tick -- that sits on him and strikes him with a lightning column (drawn by
+ * Particles.c, port_noob_fx_storm, from MUGEN's sprites). Times from the
+ * cloud's birth t; T = t - 62 once it is down, as 3153 counts:
+ *   victim shaking from t 15 (the hit, 3154), screaming at its 30;
+ *   the screen shaken 3 at T 10 for 80, 6 at T 90 for 90, 12 at T 180;
+ *   the white flash at T 60, 120, 150, 178, 182 (EnvColor 255 for 2);
+ *   sounds: 30,26 looped to T 180, 20,34 at t 20 and T 160, 30,15 at T 30
+ *   and 60, the column's 30,28 at T 60, 30,27 every 7 ticks T 140..180;
+ *   the victim bursts at T 150 (the bones and meat, 6907..6909);
+ *   the cloud gone at T 182; FATALITY after the binary's pause. */
+#define NOOB_STORM_T0 0x1d00
+static long t_noob_fatal_storm(MK3THREAD *thread)
+{
+    MK3OBJ  *obj   = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+    int      s     = obj->field00->field08 & 1;
+    int      t, T;
+
+    if (token == 0)
+        return noob_push(thread, 0xdbf, (MK3THREADFUNC)t_fatality_start_pause);
+    if (token == 0xdbf) {
+        memset(&noob_fin[s], 0, sizeof noob_fin[s]);
+        obj->field40 = 0x11;
+        get_char_ani2(obj);
+        obj->field1c = 0x00020003;      /* 338, 339 at 3 ticks */
+        return noob_push(thread, 0xdbe, (MK3THREADFUNC)t_animate_a0_frames);
+    }
+    if (token == 0xdbe) {
+        obj->field38 = (uint32_t)(uintptr_t)t_r_noob_fin;
+        takeover_him(obj);
+        token = NOOB_STORM_T0;
+    }
+    if (token < NOOB_STORM_T0 || token > NOOB_STORM_T0 + 600)
+        return -3;
+    t = (int)(token - NOOB_STORM_T0);
+    T = t - 62;
+    port_noob_fx_storm(s ^ 1, T < 182 ? t : -1);
+    if (t == 15)
+        noob_fin[s].shake = 1;
+    if (T < 180 && t % 40 == 0)
+        noob_sound("noob_storm_loop");
+    if (t == 20 || T == 160)
+        noob_sound("noob_disabler");
+    if (T == 30 || T == 60)
+        noob_sound("noob_storm_thunder");
+    if (T == 60)
+        noob_sound("noob_storm_strike");
+    if (T >= 140 && T <= 180 && T % 7 == 0)
+        noob_sound("noob_storm_crackle");
+    if (T == 10) {
+        obj->field48 = (3u << 16) | 80;
+        shake_a11(obj);
+    }
+    if (T == 90) {
+        obj->field48 = (6u << 16) | 90;
+        shake_a11(obj);
+    }
+    if (T == 180) {
+        obj->field48 = (12u << 16) | 60;
+        shake_a11(obj);
+    }
+    if (T == 60 || T == 120 || T == 150 || T == 178 || T == 182)
+        MKEvent_Add(3, 6, 0, 0);
+    if (T == 150) {
+        noob_fin[s].shake = 0;
+        noob_fin[s].burst = 1;
+    }
+    if (T == 190) {                     /* his hands down */
+        obj->field40 = 0;
+        get_char_ani(obj);
+        do_next_a9_frame(obj);
+    }
+    return noob_fin_end(thread, s, token, t, 62 + 190 + 0x50);
+}
+
+static void q_noob_storm_fatal(MK3OBJ *obj)
+{
+    obj->field30 = 100;
+    obj->field34 = 320;
+    q_fatal_dist(obj);
+}
+
+static uint32_t sm_noob_hkc[19] = {
+    0x40, 0x4000, 0x2, 0x0 /* q_noob_storm_fatal */,
+    0x0 /* t_do_fatality_2 */, 0x30,
+    0x9, 0x9, 0x8, 0x8, 0x0, 0x0,       /* B,B,F,F, newest first */
+    0x8, 0x8, 0x9, 0x9, 0x0, 0x0,
+    0x0,
+};
+
+static long noob_hk_close(MK3OBJ *obj, uint32_t arg)
+{
+    return secret_move_search(obj, arg, sm_noob_hkc);
+}
+
 /* For the FATALITY TRAINER (runtime/fatal_trainer.c): the secret-move table
  * each of his button routines hands to secret_move_search, as
  * fatal_trainer_map.h says for the binary's own. */
@@ -1042,6 +1217,8 @@ const uint32_t *port_noob_ft_table(uint32_t fn)
         return sm_noob_rc;
     if (fn == (uint32_t)(uintptr_t)noob_lp_close)
         return sm_noob_lpc;
+    if (fn == (uint32_t)(uintptr_t)noob_hk_close)
+        return sm_noob_hkc;
     return NULL;
 }
 
@@ -1327,6 +1504,10 @@ void port_noob_install(void)
     sm_noob_rc[4] = (uint32_t)(uintptr_t)t_do_fatality_1;
     ochar_run_close[NOOB_SAIBOT]    = (uint32_t)(uintptr_t)noob_run_close;
     ochar_fatalities1[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_slams;
+    sm_noob_hkc[3] = (uint32_t)(uintptr_t)q_noob_storm_fatal;
+    sm_noob_hkc[4] = (uint32_t)(uintptr_t)t_do_fatality_2;
+    ochar_hk_close[NOOB_SAIBOT]     = (uint32_t)(uintptr_t)noob_hk_close;
+    ochar_fatalities2[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)t_noob_fatal_storm;
     ochar_elbow_combos[NOOB_SAIBOT] = (uint32_t)(uintptr_t)ct_noob_elbow2;
     ochar_knee_combos[NOOB_SAIBOT]  = (uint32_t)(uintptr_t)ct_noob_knee2;
 }
