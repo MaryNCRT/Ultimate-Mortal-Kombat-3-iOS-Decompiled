@@ -45,7 +45,10 @@ from obj_rigid_skin import (SETS, read_obj, rot_between, similarity,  # noqa: E4
 
 PRESETS = {
     'MK4': {'dir': 'noob 1', 'stem': 'NoobSaibot_Default', 'model': 'NOOBSAIBOT_MK4'},
-    'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK'},
+    # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
+    # stance hunches them (Mary): its torso takes half their weight
+    'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
+                    'clavicle': 0.5},
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD'},
 }
 
@@ -459,10 +462,12 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 # a fist must not bend either (Mary: hands deformed): rigid,
                 # only behind the wrist joint blending into the forearm
                 A0, c0 = place[rig.idx[rigid]]
-                fa = 'forearm' + rigid[-2:]
+                sd2 = rigid[-2:]
+                fa = 'forearm' + sd2
                 ax = rig.J(rigid) - rig.J(fa)
                 ax /= np.linalg.norm(ax)
-                behind = -np.dot(A0 @ x + c0 - rig.J(rigid), ax)
+                p0 = A0 @ x + c0
+                behind = -np.dot(p0 - rig.J(rigid), ax)
                 wf = 0.5 * np.clip(behind / 4.0, 0, 1)
                 inf = [(rig.idx[rigid], 1 - wf)] + ([(rig.idx[fa], wf)] if wf > 1e-3 else [])
             elif rigid and rigid.startswith('foot'):
@@ -557,6 +562,13 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                         inf = sorted(mix.items(), key=lambda e: -e[1])[:4]
             else:
                 inf = weights_from_game(G(x), WELD[ROLE[b]])
+                cf = pr.get('clavicle', 1.0)
+                if ROLE[b] == 'torso' and cf != 1.0:
+                    cl = {rig.idx[nm] for nm in ('clavicle.L', 'clavicle.R') if nm in rig.idx}
+                    give = sum(w * (1 - cf) for bi, w in inf if bi in cl)
+                    if give > 0:
+                        sp = rig.idx[rig.names[rig.parent[rig.idx['clavicle.L']]]]
+                        inf = [(bi, w * cf if bi in cl else w) for bi, w in inf] + [(sp, give)]
                 if ROLE[b] == 'torso':
                     # the collar above the neck joint follows the head, so
                     # the rigid head stays in it (Mary: the head must not
@@ -566,12 +578,27 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                     wh = 0.6 * np.clip(up / 6.0, 0, 1)
                     if wh > 1e-3:
                         inf = [(bi, w * (1 - wh)) for bi, w in inf] + [(rig.idx['head'], wh)]
+            # one rest place for the vertex, its own piece's, whatever bones
+            # it blends between: placed by each bone's own placement, a
+            # blended vertex was pulled between two places and the joints
+            # thinned (Mary: the ankle thin and deformed)
+            if rigid:
+                A, c = place[rig.idx[rigid]]
+            else:
+                A, c = Gm, t
+            ps = A @ x + c
+            if rigid and rigid.startswith('foot'):
+                # above the ankle the boot keeps the shin's line: only what is
+                # under the ankle turns onto the fighter's foot
+                Au = Gm
+                cu = rig.J(rigid) - Gm @ J[oname]
+                pu = Au @ x + cu
+                k_up = np.clip((pu[1] - rig.J(rigid)[1] + 1.0) / 6.0, 0, 1)
+                ps = ps * (1 - k_up) + pu * k_up
+            ns = A @ n
+            ns /= np.linalg.norm(ns) or 1
             ent = []
             for bi, w in inf:
-                A, c = place[bi]
-                ps = A @ x + c
-                ns = A @ n
-                ns /= np.linalg.norm(ns) or 1
                 ent.append((bi, rig.to_local(bi, ps), rig.dir_local(bi, ns), w))
             vmap[k] = len(out_v)
             out_v.append(ent)
@@ -603,6 +630,10 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     model = pr['model']
     os.makedirs(out_dir, exist_ok=True)
     img = Image.open(os.path.join(src_dir, pr['dir'], tex)).convert('RGBA')
+    # opaque: no triangle samples the sheet's empty (alpha 0) areas, but
+    # filtered at the seams they let the background through -- the waist of
+    # LIGHT BLACK showed it (Mary)
+    img.putalpha(255)
     stem = model + '_M1'
     img.save(os.path.join(out_dir, stem + '.png'))
     colour2(img).save(os.path.join(out_dir, stem + '_C2.png'))

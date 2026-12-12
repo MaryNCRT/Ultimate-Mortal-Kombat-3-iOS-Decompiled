@@ -150,6 +150,23 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   turn instead, onto the fighter's own, and the foot is moved so its sole is
   where the fighter's is: the lowest point now matches the original's within
   a unit in the stance, the crouch and the knee combo.
+- Every vertex has one rest place, its own piece's, whatever bones it
+  blends between. Placed by each bone's own placement, a blended vertex was
+  pulled between two places, and the ankles thinned. Above the ankle a boot
+  keeps the shin's line: only what is under the ankle turns onto the
+  fighter's foot.
+- The hands stay rigid. MK Gold's fingers with the fighter's finger weights
+  broke into spikes: the two hands do not overlap closely enough.
+- LIGHT BLACK only: its torso takes half the clavicles' weight (the rest to
+  their parent), so the bare shoulders do not rise as the stance hunches.
+- The sheets are written opaque. No triangle samples their empty (alpha 0)
+  areas, but filtered at the seams those let the background through (LIGHT
+  BLACK's waist).
+- Crouched, Noob floated, the original too: his crouch frames are
+  Scorpion's, root height and all, and on his skeleton the bent legs end
+  short of the floor. Players.c `port_noob_duck_ground` sets each SCDUCK
+  frame's root height so his lowest point is where it is in SCSTANCE1
+  (heights measured offline from his own skin and frames, up to 12 units).
 - The SKIN box previews Noob's skins on his own definition. The front end
   draws Noob with character 0's (Kano's) geometry, as the binary does, and
   his skins on Kano's bones drew nothing.
