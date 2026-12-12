@@ -226,7 +226,8 @@ The whole process, with every problem met and its fix, is in
   ticks, the column's end played out) are in the code. The sound log
   confirms them. The visuals have not been seen in a capture.
 - **Animality, friendship, babality and brutality**: not started.
-- **Skins**: three are released in 0.8.0 (ESSENTIALS 1.3). LIGHT BLACK still
-  has pieces that part in motion and a bad front foot (Mary, 2026-12-12).
+- **Skins**: three are released in 0.8.0 (ESSENTIALS 1.3). LIGHT BLACK's
+  parting shoulders and wedge boots were fixed in 0.8.1 (ESSENTIALS 1.3.1),
+  not yet seen by Mary.
 - **The win pose** (fixed in 0.8.0): he vanished as a round was won, on
   Scorpion's SCVICTORY2..4; held on his own 279.

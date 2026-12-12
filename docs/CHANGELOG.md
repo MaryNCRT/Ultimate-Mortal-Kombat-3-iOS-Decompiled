@@ -10,6 +10,24 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.1 beta (2026-12-12)
+
+- **ESSENTIALS updates itself** (Mary): the launcher, at every start once the
+  game is compiled and ESSENTIAL MODS is on, brings each essential mod of the
+  MOD HUB up to its version (main.js `autoEssentials`, hub.js `essentials`).
+  The first start after an update is one of them, so a new game version gets
+  the ESSENTIALS it needs without a COMPILE.
+- **The patrons list** (Mary: bigger and visible, covering nothing): a tall
+  column down the menu's free left side, larger names, a long name on two
+  lines instead of cut (components/PatronsCorner.svelte). Seen in a launcher
+  capture at 1920x1080.
+- **Noob Saibot LIGHT BLACK** (ESSENTIALS 1.3.1, Mary: pieces parting, an
+  awful front foot): the arms' tops go further with the torso and the
+  shoulder and hip seams meet half-way in weights; the boots take MK4's shape
+  (the same mesh) under LIGHT BLACK's own picture (tools/mods/gold_skin.py
+  `top_blend`, `seam_weld`, `mesh_like`). Checked offline and in a muted
+  fight; Mary has not seen it yet.
+
 ## 0.8.0 beta (2026-12-12)
 
 A large update: **Noob Saibot**, the port's first added fighter, is part of
