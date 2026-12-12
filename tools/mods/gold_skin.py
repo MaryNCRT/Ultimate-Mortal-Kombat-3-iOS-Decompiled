@@ -51,7 +51,8 @@ PRESETS = {
     # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
-                    'clavicle': 0.5, 'foot_like': 'MK4', 'neck_follows_head': True},
+                    'clavicle': 0.5, 'foot_like': 'MK4', 'neck_follows_head': True,
+                    'head_pitch': 22.0},
     # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
     # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
