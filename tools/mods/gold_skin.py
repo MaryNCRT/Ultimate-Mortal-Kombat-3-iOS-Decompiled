@@ -44,7 +44,10 @@ from obj_rigid_skin import (SETS, read_obj, rot_between, similarity,  # noqa: E4
                             write_skin, colour2, ice_picture)
 
 PRESETS = {
-    'MK4': {'dir': 'noob 1', 'stem': 'NoobSaibot_Default', 'model': 'NOOBSAIBOT_MK4'},
+    # MK4's head looked up and squashed seen from below, and its neck was
+    # narrow (Mary): leaned 12 deg forward, the neck widened by a quarter
+    'MK4': {'dir': 'noob 1', 'stem': 'NoobSaibot_Default', 'model': 'NOOBSAIBOT_MK4',
+            'head_pitch': 12.0, 'neck_widen': 1.25, 'flat': ('extra_pelvis',)},
     # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
@@ -432,6 +435,11 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     ml1 = (ml - cl) @ Q1.T + cl
     Q2 = rot_between(cf_local(ml1), cf_local(gl))
     Q = Q2 @ Q1
+    # per skin: a further lean back (+) or forward about the head's own
+    # left-right axis, degrees, and a stretch along its up line
+    hp = np.radians(float(os.environ.get('GOLD_HEAD_PITCH', pr.get('head_pitch', 0.0))))
+    Qp = np.array([[np.cos(hp), -np.sin(hp), 0], [np.sin(hp), np.cos(hp), 0], [0, 0, 1.0]])
+    Q = Qp @ Q
     ml2 = (ml - cl) @ Q.T + cl
     dz = (gl[:, 2].min() + gl[:, 2].max()) / 2 - (ml2[:, 2].min() + ml2[:, 2].max()) / 2
     Rh = Rb.T @ Q @ Rb
@@ -649,8 +657,22 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                     # deform, and nothing may part)
                     nk = rig.names[rig.parent[rig.idx['head']]]
                     up = G(x)[1] - (rig.J(nk)[1] - 2.0)
-                    wh = 0.6 * np.clip(up / 6.0, 0, 1)
                     neck_turn = np.clip(up / 6.0, 0, 1)
+                    # the neck on the neck bone, as the original's is (its
+                    # neck is neck and chest only): the clavicles and spine3
+                    # mixed in stretched and narrowed it (Mary: the heads'
+                    # weights); only the top edge, inside the head, follows
+                    # the head
+                    fn = np.clip((up + 2.0) / 4.0, 0, 1)
+                    if fn > 1e-3:
+                        own = weights_from_game(G(x), [nk, 'chest'])
+                        mix = {}
+                        for bi, w in inf:
+                            mix[bi] = mix.get(bi, 0) + w * (1 - fn)
+                        for bi, w in own:
+                            mix[bi] = mix.get(bi, 0) + w * fn
+                        inf = sorted(mix.items(), key=lambda e: -e[1])[:4]
+                    wh = 0.5 * np.clip((up - 3.0) / 3.0, 0, 1)
                     if wh > 1e-3:
                         inf = [(bi, w * (1 - wh)) for bi, w in inf] + [(rig.idx['head'], wh)]
             # one rest place for the vertex, its own piece's, whatever bones
@@ -662,6 +684,16 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             else:
                 A, c = Gm, t
             ps = A @ x + c
+            nw = float(os.environ.get('GOLD_NECK_WIDEN', pr.get('neck_widen', 1.0)))
+            if not rigid and ROLE[b] == 'torso' and nw != 1.0:
+                # the neck's girth, per skin: across, about the neck's line,
+                # most at the neck's middle, none on the shoulders
+                nk_ = rig.names[rig.parent[rig.idx['head']]]
+                up_ = ps[1] - (rig.J(nk_)[1] - 2.0)
+                fw_ = np.clip((up_ + 4.0) / 4.0, 0, 1)
+                cxz = (rig.J(nk_) + rig.J('head')) / 2
+                k_ = 1 + (nw - 1) * fw_
+                ps = np.array([cxz[0] + (ps[0] - cxz[0]) * k_, ps[1], cxz[2] + (ps[2] - cxz[2]) * k_])
             if not rigid and ROLE[b] == 'torso' and neck_turn > 0:
                 # the neck's top turned with the head, a little more the
                 # higher, so the head sits in its collar as MK Gold has it
@@ -740,6 +772,36 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             if len(set(ks)) < 3:
                 continue                        # a degenerate face
             tri = [(vmap[key[v]], VT[vt][0], 1 - VT[vt][1]) for v, vt, _ in f]
+            if oname in pr.get('flat', ()):
+                # left unsmoothed (Mary: MK4's front flap smoothed into a
+                # blob): SMOOTH MODELS welds two corners only when their
+                # weights match too (smooth_models.c weld_keys), and holds
+                # every open edge as made -- so each triangle gets corners
+                # of its own, their weights a few 1/65536 apart from its
+                # neighbours', and is drawn flat
+                units = len(tris) % 61 + 1
+                d = units / 65536.0
+                wp = []
+                for vi, _, _ in tri:
+                    bi, lp, _, _ = max(out_v[vi], key=lambda e: e[3])
+                    wp.append(lp @ rig.R[bi] + rig.T[bi])
+                fnw = np.cross(wp[1] - wp[0], wp[2] - wp[0])
+                fnw = fnw / (np.linalg.norm(fnw) or 1)
+                nt = []
+                for vi, u_, v_ in tri:
+                    ent = [list(e) for e in out_v[vi]]
+                    sg = 1.0 if np.dot(fnw, max(out_v[vi], key=lambda e: e[3])[2] @ rig.R[max(out_v[vi], key=lambda e: e[3])[0]]) >= 0 else -1.0
+                    for e in ent:
+                        e[2] = rig.dir_local(e[0], fnw * sg)
+                    ent.sort(key=lambda e: -e[3])
+                    if len(ent) < 4:
+                        ent.append([ent[0][0], ent[0][1], ent[0][2], d])
+                    else:
+                        ent[1][3] += d
+                    ent[0][3] -= d
+                    nt.append((len(out_v), u_, v_))
+                    out_v.append([tuple(e) for e in ent])
+                tri = nt
             tris.append(tri)
 
     # the winding: the game draws front faces counter-clockwise; check it

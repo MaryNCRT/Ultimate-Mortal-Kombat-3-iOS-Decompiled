@@ -173,6 +173,15 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   from the base-to-crown line. It turns about its own base and stays where
   MK Gold has it, and the collar above the neck turns with it, more the
   higher, so the head stays in its neck.
+- The neck is weighted as the original's: the neck bone and the chest
+  only (the clavicles and spine3 mixed in had stretched and narrowed it);
+  just its top edge, inside the head, follows the head.
+- Per skin (PRESETS): MK4 `head_pitch` 12 (its head looked up, squashed
+  seen from below), `neck_widen` 1.25, and `flat` for its front flap.
+  SMOOTH MODELS smooths a whole model, but it welds two corners only when
+  their weights match too (smooth_models.c `weld_keys`) and holds open
+  edges as made: each triangle of a `flat` part gets corners of its own,
+  weights a few 1/65536 apart and the face's normal, and stays as made.
 - Crouched, Noob floated, the original too: his crouch frames are
   Scorpion's, root height and all, and on his skeleton the bent legs end
   short of the floor. Players.c `port_noob_duck_ground` sets each SCDUCK
