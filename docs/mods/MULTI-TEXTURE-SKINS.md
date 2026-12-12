@@ -130,10 +130,13 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   rose over the shoulder pad. The arm is turned and stretched to reach the
   fighter's elbow.
 - The top of the upper arm and of the thigh, where they tuck into the torso
-  and the pelvis, takes some of the body's own weights there: 30% (arm) and
-  40% (thigh) at the joint, fading over the first fifth or quarter of the
-  bone. More than that stretched the arm across the chest and creased the
-  hip when they bent.
+  and the pelvis, takes some of the body's own weights there: 60% (arm) and
+  40% (thigh) at the joint, fading over the first quarter of the bone.
+- The upper arm otherwise takes only its own and the forearm's weights.
+  With the body's bones it meets in the original (spine3, the clavicle),
+  half of the arm went with the chest and was dragged across it. The
+  shoulder therefore parts up to about 6 units in the most extreme frames
+  (SCSUMMON8, SCFLIPKICK1): a gap rather than a deformed arm.
 - The head is held as the fighter's own head is. MK Gold's head is tilted
   back 8 to 11° from it, measured from the crown to the face, and is turned
   that much where it sits. Each foot blends into the toe bone ahead of

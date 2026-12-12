@@ -357,20 +357,22 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
     log('  head held as the fighter does: %.0f deg' % np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))))
 
-    TOP_BLEND = {'upperarm': (0.3, 0.2), 'thigh': (0.4, 0.25)}
+    TOP_BLEND = {'upperarm': (0.6, 0.25), 'thigh': (0.4, 0.25)}
 
     def joint_set(bone):
         """a limb bone with the bones it meets"""
         g = bone[-2:] if bone[-2:] in ('.L', '.R') else ''
         base = bone[:-2] if g else bone
-        near = {'upperarm': ['clavicle', 'forearm'], 'forearm': ['upperarm', 'hand'],
+        # the upper arm only with the forearm: the
+        # body's bones they met there took half the arm (spine3, clavicle)
+        # and dragged it across the chest (Mary); the body comes in only at
+        # the joint, by TOP_BLEND
+        near = {'upperarm': ['forearm'], 'forearm': ['upperarm', 'hand'],
                 'hand': ['forearm'], 'thigh': ['shin'], 'shin': ['thigh', 'foot'],
                 'foot': ['shin', 'toe'], 'head': []}[base]
         out = [bone] + [n + g for n in near]
         if base == 'thigh':
-            out += ['hips', 'pelvis']
-        if base == 'upperarm':
-            out += ['chest', 'spine3']
+            out += ['hips', 'pelvis']           # the hip stays closed with them
         if base == 'head':
             out += [rig.names[rig.parent[rig.idx['head']]]]
         return [n for n in out if n in rig.idx]
