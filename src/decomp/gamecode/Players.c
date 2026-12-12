@@ -1220,7 +1220,11 @@ void *PortFESkinAnim(long slot, int id)
         k = FESKIN_MAX - 1;
         g_feskin[k].c = NULL;
     }
-    who = (slot == 0x17) ? 0 : slot;
+    /* Noob Saibot's own definition, not character 0's that the front end
+     * shows him in (LoadFrontEndCharacters): his skins are made on his
+     * bones, and on Kano's they drew nothing (Mary: the other skins are not
+     * shown in the menu) */
+    who = slot;
     def = &PlayerDefs[who];
     PortSkinLoad = id;
     c = LoadAnimatedCharacter((char *)def->scene, (char *)def->skin,
