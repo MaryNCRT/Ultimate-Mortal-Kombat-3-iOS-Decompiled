@@ -472,8 +472,31 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 # when a joint bends -- Mary: one model, no gaps)
                 A0, c0 = place[rig.idx[rigid]]
                 p0 = A0 @ x + c0
-                inf = weights_from_game(p0, joint_set(rigid))
                 base_b = rigid[:-2]
+                if base_b in ('upperarm', 'forearm'):
+                    # the elbow as a hinge (Mary: the elbow): each piece on
+                    # its own bone, blending half into the other only within
+                    # 5 units past the elbow joint; the game's weights there
+                    # folded the elbow in when the arm bent far
+                    sd2 = rigid[-2:]
+                    ua, fa, hd = rig.J('upperarm' + sd2), rig.J('forearm' + sd2), rig.J('hand' + sd2)
+                    if base_b == 'upperarm':
+                        ax = (fa - ua) / np.linalg.norm(fa - ua)
+                        past = np.dot(p0 - fa, ax)
+                        wo = 0.5 * np.clip((past + 2.0) / 5.0, 0, 1)
+                        inf = [(rig.idx[rigid], 1 - wo), (rig.idx['forearm' + sd2], wo)]
+                    else:
+                        ax = (hd - fa) / np.linalg.norm(hd - fa)
+                        behind = -np.dot(p0 - fa, ax)
+                        wo = 0.5 * np.clip((behind + 2.0) / 5.0, 0, 1)
+                        # and at the wrist into the hand, as the hand does
+                        # into it
+                        wh = 0.5 * np.clip((np.dot(p0 - hd, ax) + 2.0) / 4.0, 0, 1)
+                        inf = [(rig.idx[rigid], 1 - wo - wh), (rig.idx['upperarm' + sd2], wo),
+                               (rig.idx['hand' + sd2], wh)]
+                    inf = [(bi, w) for bi, w in inf if w > 1e-3]
+                else:
+                    inf = weights_from_game(p0, joint_set(rigid))
                 if base_b in TOP_BLEND:
                     # the top of the upper arm and of the thigh goes with the
                     # body it tucks into (the clavicle, the hips), more the

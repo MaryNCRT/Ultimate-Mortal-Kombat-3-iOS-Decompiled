@@ -132,7 +132,13 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
 - The top of the upper arm and of the thigh, where they tuck into the torso
   and the pelvis, takes some of the body's own weights there: 60% (arm) and
   40% (thigh) at the joint, fading over the first quarter of the bone.
-- The upper arm otherwise takes only its own and the forearm's weights.
+- The elbow is a hinge: the upper arm and the forearm are each on their own
+  bone, and blend half into the other only within a few units of the elbow
+  joint. The forearm blends into the hand the same way at the wrist. With
+  the original's weights there, the elbow folded in when the arm bent far.
+  The elbow parts up to about 4 units, the wrist up to about 2, in the most
+  extreme frames.
+- The upper arm takes no other weights.
   With the body's bones it meets in the original (spine3, the clavicle),
   half of the arm went with the chest and was dragged across it. The
   shoulder therefore parts up to about 6 units in the most extreme frames
