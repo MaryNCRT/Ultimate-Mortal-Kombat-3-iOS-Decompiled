@@ -305,8 +305,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     stretches = {}
     for sd in ('_L', '_R'):
         g = side[sd]
-        # the torso's shoulder carried onto the fighter's, where the arm turns
-        set_place('clavicle' + g, Gm, t + rig.J('upperarm' + g) - G(J['upperarm' + sd]))
+        # (the clavicle stays on G: the T-pose is fixed on MK Gold's, and
+        # moving it to meet the arm raised the shoulder -- Mary)
         for bb, ch in CHILD.items():
             a0, a1 = J[bb + sd], J[ch + sd]
             g0, g1 = rig.J(bb + g), rig.J(ch + g)
@@ -339,9 +339,11 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         if base == 'head':
             out += [rig.names[rig.parent[rig.idx['head']]]]
         return [n for n in out if n in rig.idx]
-    WELD = {'torso': [b for b in SETS['torso'] if b != 'head'] + ['upperarm.L', 'upperarm.R'],
-            'hips': SETS['hips'] + ['thigh.L', 'thigh.R'],
-            'cloth': SETS['cloth'] + ['thigh.L', 'thigh.R']}
+    # the torso without the head's bone and the arms' (with them the face and
+    # the shoulder pads rose -- Mary); the pelvis without the thighs (the
+    # crotch stretched in the stance): the limbs blend into them instead
+    WELD = {'torso': [b for b in SETS['torso'] if b != 'head'],
+            'hips': SETS['hips'], 'cloth': SETS['cloth']}
 
     def weights_from_game(p, allowed):
         ids = [rig.idx[b] for b in allowed]
@@ -406,6 +408,31 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 wn = 0.5 * np.clip(below / 6.0, 0, 1)
                 nk = rig.names[rig.parent[rig.idx['head']]]
                 inf = [(rig.idx['head'], 1 - wn)] + ([(rig.idx[nk], wn)] if wn > 1e-3 else [])
+            elif rigid and rigid.startswith('hand'):
+                # a fist must not bend either (Mary: hands deformed): rigid,
+                # only behind the wrist joint blending into the forearm
+                A0, c0 = place[rig.idx[rigid]]
+                fa = 'forearm' + rigid[-2:]
+                ax = rig.J(rigid) - rig.J(fa)
+                ax /= np.linalg.norm(ax)
+                behind = -np.dot(A0 @ x + c0 - rig.J(rigid), ax)
+                wf = 0.5 * np.clip(behind / 4.0, 0, 1)
+                inf = [(rig.idx[rigid], 1 - wf)] + ([(rig.idx[fa], wf)] if wf > 1e-3 else [])
+            elif rigid and rigid.startswith('foot'):
+                # the foot rigid as well (Mary: strange feet): the toe bone
+                # ahead of its joint, the shin above the ankle, each blended
+                # over a few units
+                A0, c0 = place[rig.idx[rigid]]
+                p0 = A0 @ x + c0
+                sd2 = rigid[-2:]
+                toe, sh = 'toe' + sd2, 'shin' + sd2
+                fw = rig.J(toe) - rig.J(rigid)
+                fw[1] = 0
+                fw /= np.linalg.norm(fw)
+                wt = np.clip(0.5 + np.dot(p0 - rig.J(toe), fw) / 8.0, 0, 1)
+                ws = 0.5 * np.clip((p0[1] - rig.J(rigid)[1]) / 5.0, 0, 1)
+                wf = max(0.0, 1 - wt - ws)
+                inf = [(bi, w) for bi, w in ((rig.idx[rigid], wf), (rig.idx[toe], wt), (rig.idx[sh], ws)) if w > 1e-3]
             elif rigid:
                 # welded as the original is: the game's own weights where the
                 # vertex lies, limited to the bone and its neighbours at the

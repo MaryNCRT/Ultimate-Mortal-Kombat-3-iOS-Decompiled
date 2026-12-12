@@ -121,24 +121,28 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   lies, limited to its bone and the bones it meets at its joints. The torso
   (not the head's bone) and the pelvis take the original's weights over their
   bones.
-- The head is rigid: a face must not bend. Only the neck under the head
-  joint blends half into the neck.
+- The head, the hands and the feet are rigid: a face or a fist must not
+  bend. Only the neck under the head joint and the wrist behind the hand
+  blend half into the next bone. Each foot blends into the toe bone ahead of
+  its joint and into the shin above the ankle.
+- The torso does not take the arms' or the head's weights: with them the
+  shoulder pads rose. The pelvis does not take the thighs': with them the
+  crotch stretched in the stance. The clavicle is not moved to meet the arm.
 - Gaps found over all the frames, at the 90th percentile of the vertices at
   each joint, in units (Noob is about 190 tall), for MK4, LIGHT BLACK and
   WHITE HOOD:
 
-  | Joint | Rigid (MK4) | Welded |
+  | Joint | Rigid (MK4) | Now (MK4) |
   |---|---:|---:|
-  | Hip | 11 | 2 to 2.7 |
-  | Knee | 5.7 | 0.9 to 1.9 |
-  | Ankle | 4.7 | 0 to 1.6 |
-  | Wrist | 2 | 0 to 0.6 |
-  | Right elbow | 7 | 5.5 to 6.4 (SCDUCKHIKICK1) |
-  | Left shoulder | 7.6 | 7 to 10 (SCSWEEPUP5, SCGETUP2, victory) |
-  | Neck | 1.2 | 10 to 11 (SCKNEECOMBO7, SCFLIPKICK1) |
+  | Hip | 11 | 8.4 (SCJUMPFLIP6) |
+  | Knee | 5.7 | 1.9 |
+  | Ankle | 4.7 | 0.3 |
+  | Wrist | 2 | 0.5 |
+  | Right elbow | 7 | 5.5 (SCDUCKHIKICK1) |
+  | Left shoulder | 7.6 | 12 (SCSWEEPUP5) |
+  | Neck | 1.2 | 11 (SCKNEECOMBO7, the head's lower edge) |
 
-  In the knee combo the neck number is the lower edge of the head, which
-  stays rigid. In the renders the head stays on the collar.
+  Open: the hip and the left shoulder in their most extreme frames.
 - Edge stretch over all the frames, after welding: at most 19 to 27 units,
   on the torso during the uppercut and the sweeps.
 - The rip has three vertices per triangle. They are welded by position within
