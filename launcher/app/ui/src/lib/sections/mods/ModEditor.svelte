@@ -405,11 +405,14 @@
         {:else if ms.edPage === 'kombos'}
             <div class="scroll">
                 <p class="note">{tx('edKomboNote')}</p>
-                {#if !kombos.length && port && port.kombos.length}
+                {#if port && port.kombos.length}
+                    <!-- the port replaces his kombo pointers at start
+                         (port_noob.c port_noob_install): the binary's lists
+                         for him are not the ones he plays -->
                     <ul class="chips">{#each port.kombos as k, n}<li>{n + 1} · {k}</li>{/each}</ul>
                     <p class="note">{tx('edPortMoves')}</p>
                 {:else if !kombos.length}<p class="note bad">{tx('edNoKombos')}</p>{/if}
-                {#each kombos as hits, n}
+                {#each port && port.kombos.length ? [] : kombos as hits, n}
                     <h4>{n + 1} · {hits.map(hitName).join(', ')}</h4>
                     <table class="grid">
                         <thead><tr><th>#</th><th>{tx('edKomboButton')}</th><th>{tx('edKomboStrike')}</th><th>{tx('edDamage')}</th><th></th></tr></thead>
