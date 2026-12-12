@@ -112,29 +112,39 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
 - Each limb piece's joint is put on the fighter's, and the piece is stretched
   to the bone's length. MK Gold's knee is lower, so the thigh is stretched by
   1.17 and the shin by 0.83.
+- The T-pose is always fixed with the MK4 rip's pieces. The three rips share
+  one skeleton, and WHITE HOOD's hood is not the shape of a head: seated on
+  the game's head, it came out turned 90°.
 - **Welded as one model.** MK Gold's pieces overlap at the joints and share
   no vertices. Rigid, as the `.dae` weights them, they parted when a joint
-  bent. Every vertex instead takes the original Noob's weights where it lies,
-  limited to its bone and the bones it meets at its joints. The torso and the
-  pelvis take the original's weights over their bones. The gaps found over
-  all the frames, at the 90th percentile of each joint's vertices:
+  bent. Every limb vertex instead takes the original Noob's weights where it
+  lies, limited to its bone and the bones it meets at its joints. The torso
+  (not the head's bone) and the pelvis take the original's weights over their
+  bones.
+- The head is rigid: a face must not bend. Only the neck under the head
+  joint blends half into the neck.
+- Gaps found over all the frames, at the 90th percentile of the vertices at
+  each joint, in units (Noob is about 190 tall), for MK4, LIGHT BLACK and
+  WHITE HOOD:
 
-  | Joint | Rigid | Welded |
+  | Joint | Rigid (MK4) | Welded |
   |---|---:|---:|
-  | Hip | 11 | 2 |
-  | Knee | 5.7 | 1.9 |
-  | Ankle | 4.7 | 0.9 |
-  | Elbow | 7 | 5.5 (right) |
-  | Shoulder | 7.6 | 7 (left, SCSWEEPUP5) |
+  | Hip | 11 | 2 to 2.7 |
+  | Knee | 5.7 | 0.9 to 1.9 |
+  | Ankle | 4.7 | 0 to 1.6 |
+  | Wrist | 2 | 0 to 0.6 |
+  | Right elbow | 7 | 5.5 to 6.4 (SCDUCKHIKICK1) |
+  | Left shoulder | 7.6 | 7 to 10 (SCSWEEPUP5, SCGETUP2, victory) |
+  | Neck | 1.2 | 10 to 11 (SCKNEECOMBO7, SCFLIPKICK1) |
 
-  The shoulder and the right elbow are still open.
+  In the knee combo the neck number is the lower edge of the head, which
+  stays rigid. In the renders the head stays on the collar.
+- Edge stretch over all the frames, after welding: at most 19 to 27 units,
+  on the torso during the uppercut and the sweeps.
 - The rip has three vertices per triangle. They are welded by position within
   each object, which gives 2,100 to 2,300 vertices and 4,000 to 4,500
   triangles.
 
-Before the welding, checked offline over all 347 frames (the largest change in an edge's length):
-about 23 units, on the torso at the shoulder during the knee combo and the
-uppercut.
 
 ### Low-poly OBJs of rigid pieces: `tools/mods/obj_rigid_skin.py`
 

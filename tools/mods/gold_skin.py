@@ -225,9 +225,19 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     def ang(Rc):
         return np.degrees(np.arccos(np.clip((np.trace(Rc) - 1) / 2, -1, 1)))
 
+    # the reference for the fix is always MK Gold's Noob of the MK4 skin
+    # (Mary): the three rips share one skeleton, and the hood of WHITE HOOD
+    # is not a head's shape -- seated on the game's head it turned 90 deg
+    rbase = os.path.join(src_dir, PRESETS['MK4']['dir'], PRESETS['MK4']['stem'] + '_TPose_Manual')
+    if rbase == base:
+        RV, robjs = V, objs
+    else:
+        RV, _, _, robjs, _ = read_obj(rbase + '.obj')
+        RV = to_game(RV)
+
     def piece(oname):
-        ids = sorted({v for f, _ in objs[oname] for v, _, _ in f})
-        return V[ids]
+        ids = sorted({v for f, _ in robjs[oname] for v, _, _ in f})
+        return RV[ids]
 
     fixes = []
     for sd in ('_L', '_R'):
@@ -329,7 +339,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         if base == 'head':
             out += [rig.names[rig.parent[rig.idx['head']]]]
         return [n for n in out if n in rig.idx]
-    WELD = {'torso': SETS['torso'] + ['upperarm.L', 'upperarm.R'],
+    WELD = {'torso': [b for b in SETS['torso'] if b != 'head'] + ['upperarm.L', 'upperarm.R'],
             'hips': SETS['hips'] + ['thigh.L', 'thigh.R'],
             'cloth': SETS['cloth'] + ['thigh.L', 'thigh.R']}
 
@@ -387,7 +397,16 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         for k, x in pos.items():
             n = nsum.get(k, np.array([0, 1.0, 0]))
             n = n / (np.linalg.norm(n) or 1)
-            if rigid:
+            if rigid == 'head':
+                # a face must not bend (Mary): rigid on the head, only the
+                # neck under the head joint blends into the neck, so the head
+                # stays on the collar
+                A0, c0 = place[rig.idx['head']]
+                below = rig.J('head')[1] - (A0 @ x + c0)[1]
+                wn = 0.5 * np.clip(below / 6.0, 0, 1)
+                nk = rig.names[rig.parent[rig.idx['head']]]
+                inf = [(rig.idx['head'], 1 - wn)] + ([(rig.idx[nk], wn)] if wn > 1e-3 else [])
+            elif rigid:
                 # welded as the original is: the game's own weights where the
                 # vertex lies, limited to the bone and its neighbours at the
                 # joints (MK Gold's pieces only overlap; rigid, they part
