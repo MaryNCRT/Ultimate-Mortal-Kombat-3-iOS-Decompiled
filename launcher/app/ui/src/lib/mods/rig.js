@@ -424,6 +424,16 @@ export function tPose(rig, rest) {
     turn(pose, bones, bones.root, axisAngle([0, 1, 0], -Math.atan2(-across[2], across[0])));
     if (forwardZ(pose, legs) < 0) turn(pose, bones, bones.root, axisAngle([0, 1, 0], Math.PI));
 
+    /* the head and the feet keep the turn they have standing in the rest
+     * pose (the head level, the soles on the floor) rather than the one the
+     * straightened spine and legs would give them: the ninjas' T-pose had
+     * the chin on the chest and the toes up, where MK Gold's Noob Saibot,
+     * Mary's reference, stands upright and flat-footed */
+    const neck0 = neckOf(bones, pose, chest, arms);
+    const keep = new Map();
+    if (neck0 >= 0) keep.set(neck0, pose[neck0].R.slice());
+    for (const l of legs) if (l.length > 2) keep.set(l[2], pose[l[2]].R.slice());
+
     /* the spine straight up from the hips */
     let prev = hips;
     for (const s of spine) { aim(pose, bones, prev, s, [0, 1, 0]); prev = s; }
@@ -435,6 +445,24 @@ export function tPose(rig, rest) {
     for (const a of arms) {
         const side = Math.sign(pose[a[a.length - 1]].T[0] - pose[chest].T[0]) || 1;
         for (let k = a.length - 3; k < a.length - 1; k++) aim(pose, bones, a[k], a[k + 1], [side, 0, 0]);
+    }
+    /* back to the rest pose's turn: R becomes R Q, so Q = R^T R_rest */
+    for (const [i, R0] of keep) turn(pose, bones, i, mul3(tr3(pose[i].R), R0));
+    /* each foot pointed ahead: its toe along +Z seen from above */
+    for (const l of legs) {
+        if (l.length < 4) continue;
+        const d = sub(pose[l[3]].T, pose[l[2]].T);
+        if (Math.hypot(d[0], d[2]) > 1e-3) turn(pose, bones, l[2], rotBetween([d[0], 0, d[2]], [0, 0, 1]));
+    }
+    /* the hands straight on the forearms (they were bent up at the wrist):
+     * from the wrist to where the fingers start, out along the arm */
+    for (const a of arms) {
+        const h = a[a.length - 1], ch = bones.children[h];
+        if (!ch.length) continue;
+        const side = Math.sign(pose[h].T[0] - pose[chest].T[0]) || 1;
+        const tip = ch.reduce((acc, c) => add(acc, pose[c].T), [0, 0, 0]).map(x => x / ch.length);
+        const d = sub(tip, pose[h].T);
+        if (Math.hypot(...d) > 1e-3) turn(pose, bones, h, rotBetween(d, [side, 0, 0]));
     }
     /* the head facing ahead: fighting stances turn it to the opponent */
     faceAhead(rig, pose, chest, arms);

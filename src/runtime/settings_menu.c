@@ -935,8 +935,8 @@ static void build(void)
         /* what changes the game: offline only, an online fight keeps the
          * game as it ships whatever is set here */
         head(tx("JUEGO", "GAME"));
-        add(R_NOOB, 0, tx("NOOB SAIBOT EN EL ROSTER", "NOOB SAIBOT ON THE ROSTER"), "< %s >",
-            port_noob_saibot ? tx("ACTIVADO", "ON") : tx("DESACTIVADO", "OFF"));
+        /* NOOB SAIBOT ON THE ROSTER is gone: he is part of the game
+         * (FrontEnd.c drawCharacterSelection) */
         add(R_HSMOKE, 0, tx("HUMAN SMOKE", "HUMAN SMOKE"), "< %s >",
             port_human_smoke_cell ? tx("CASILLA PROPIA", "OWN CELL")
                                   : tx("SECRETO (MANTENER SMOKE)", "SECRET (HOLD SMOKE)"));

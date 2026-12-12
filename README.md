@@ -34,7 +34,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.7.10 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.8.0 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -98,7 +98,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **Outfits and colours:** colours 3 to 6 for 23 fighters, and mods that add outfits beside the original, picked on the select screen.
 - **Dynamic stage music:** FINISH HIM jumps the tune to a critical stretch, the winner gets an ending, and an uppercut to another stage switches to its tune.
 - **Debug menu** (`F2`): any fighter including the bosses, stage, round, hitboxes, save states.
-- **Noob Saibot** (**in progress**, port code), after the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up) -- his own, after MUGEN: up with a trail of shadows, back from under the floor behind the opponent, caught, dropped from above. All on his moves page and in the training window.
+- **Noob Saibot** (**in progress**, port code), part of the game since 2026-12-11: always on the roster, online too (the ESSENTIALS mod is required), with his biography and ending pages (texts from the player's `res/text/`). After the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up) -- his own, after MUGEN: up with a trail of shadows, back from under the floor behind the opponent, caught, dropped from above. All on his moves page and in the training window.
 
 **Online** ([ONLINE.md](docs/ONLINE.md))
 - LAN (and virtual LANs such as Radmin VPN) and the internet through Epic Online Services: no Epic account and no ports to open.
@@ -121,8 +121,14 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.7.10 beta)
+## Known problems (0.8.0 beta)
 
+- **Noob Saibot's LIGHT BLACK outfit** (Mary, 2026-12-12): some pieces part
+  when he moves and its front foot looks bad; fixes come after 0.8.0.
+- **ESSENTIALS in the MOD MANAGER:** Noob's three MK Gold outfits live inside
+  the ESSENTIALS mod; the game's SKIN box has them, the launcher's MOD
+  MANAGER does not list them as skins.
+- **Noob Saibot online** is not yet played between two PCs.
 - **Patrons:** listed by hand in SPONSORS.md (MaryNCRT/.github) by Mary's
   decision (2026-12-10: no Patreon token on the server). Now: CryoSting520,
   Javlonbeck Rustamoff.
@@ -158,8 +164,9 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - PHOTO MODE's saved presets, HEIGHT and the fighters' depth order are new in 0.7.0 and not yet played by the tester.
 - On Linux the stage's music is still decoded on the game's thread (Windows decodes it on a thread of its own).
 - MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
-- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam's trail of shadows is solid black, not fading; a blocked Teleport Slam still catches. The Teleport Slam's HD poses have been seen only in rough captures, not played. His kombos (MUGEN's three) have been checked only in scripted training runs. His finishers are still to come.
+- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam's trail of shadows is solid black, not fading; a blocked Teleport Slam still catches. The Teleport Slam's HD poses have been seen only in rough captures, not played. His kombos (MUGEN's three) have been checked only in scripted training runs. His two fatalities are in (Trilogy's numbering); his animality and the rest are still to come. Mary sees him unseen for a moment at a round's end (not found yet). How he was added, for the next fighter: [docs/research/ADDING-A-CHARACTER.md](docs/research/ADDING-A-CHARACTER.md).
 - Noob Saibot's SHADOW THROW: the shadow's run off after the throw is not checked yet.
+- Noob Saibot's added skins (MK Gold models, a mod in the Test folder, not in the repo): the joints part at most about 3 units (the neck up to 5 in White Hood) in the most extreme frames. The last fixes to the head, hands, shoulders, hip and feet have not been seen in the game yet.
 
 ## Roadmap
 

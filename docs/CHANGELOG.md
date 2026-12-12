@@ -10,6 +10,32 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.0 beta (2026-12-12)
+
+A large update: **Noob Saibot**, the port's first added fighter, is part of
+the game. Mary has played his moves, fatalities and skins in her test build
+as they were made; this package itself has not been played yet.
+
+- **Noob Saibot on the roster**, always, online too (lobby protocol 3, so
+  builds without him never meet builds with him); the switch is gone from
+  the settings and the launcher's PLAY page.
+- **His own moves**, after the MUGEN character and Mortal Kombat Trilogy
+  HD: DISABLER, SHADOW THROW, TELEPORT SLAM; his kombos; FATALITY 1 (the
+  Teleport Slams) and FATALITY 2 (the Storm Cloud). The trainer and the
+  launcher's CHARACTER EDITOR list them.
+- **His biography and ending**, the announcer saying his name and his
+  "wins", colours 3 to 6, his idle, and his crouch on the floor (he floated:
+  Scorpion's crouch frames on his skeleton).
+- **Three MK Gold outfits** in the SKIN box: MK4, LIGHT BLACK and WHITE
+  HOOD (tools/mods/gold_skin.py, docs/mods/MULTI-TEXTURE-SKINS.md).
+- **ESSENTIALS 1.3 is required**: Noob's sounds, texts, colours, the
+  Disabler's sprites and the three outfits are in it, not in res/. Mods can
+  now hold skins in sub-folders, essential mods' sounds and texts are used
+  online, and pictures under "aditional textures" can come from a mod.
+- Known: the launcher's MOD MANAGER shows ESSENTIALS as one mod; the three
+  outfits inside it are not listed as skins there (the game's SKIN box has
+  them). Noob online is not yet played between two PCs.
+
 ## 0.7.10 beta (2026-12-10)
 
 - **The patrons showed "be the first patron"** although SPONSORS.md lists

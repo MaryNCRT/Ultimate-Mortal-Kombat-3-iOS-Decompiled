@@ -1816,6 +1816,35 @@ int umk_subsurf_num_tris(const UmkSubsurf *s) { return s->out_ntris; }
 const unsigned int *umk_subsurf_tris(const UmkSubsurf *s) { return s->out_tri; }
 int umk_subsurf_welded(const UmkSubsurf *s) { return s->merged; }
 
+int umk_subsurf_out_range(const UmkSubsurf *s, int first, int count,
+                          int *out_first, int *out_count)
+{
+	int lo = 0, hi, a, b, per;
+
+	if (!s || s->nfaces <= 0 || count <= 0)
+		return 0;
+	per = s->out_ntris / s->nfaces;
+	/* face_src ascends: the first kept face at or past `first`, then past
+	 * the run's end */
+	hi = s->nfaces;
+	while (lo < hi) {
+		int m = (lo + hi) / 2;
+		if (s->face_src[m] < first) lo = m + 1; else hi = m;
+	}
+	a = lo;
+	hi = s->nfaces;
+	while (lo < hi) {
+		int m = (lo + hi) / 2;
+		if (s->face_src[m] < first + count) lo = m + 1; else hi = m;
+	}
+	b = lo;
+	if (b <= a)
+		return 0;
+	*out_first = a * per;
+	*out_count = (b - a) * per;
+	return 1;
+}
+
 void umk_subsurf_free(UmkSubsurf *s)
 {
 	if (!s)

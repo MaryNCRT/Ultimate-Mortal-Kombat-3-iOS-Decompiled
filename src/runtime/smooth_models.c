@@ -707,6 +707,17 @@ static int pose_restore_or_eval(smooth_entry *e)
     return 1;
 }
 
+/* a part's run of the skin's triangles as the subdivided ones */
+static int part_run(void *ctx, long first, long count, long *out_first, long *out_count)
+{
+    int a, n;
+    if (!umk_subsurf_out_range((const UmkSubsurf *)ctx, (int)first, (int)count, &a, &n))
+        return 0;
+    *out_first = a;
+    *out_count = n;
+    return 1;
+}
+
 /* LIME_RenderMeshSingleIndexed's state calls, around the smoothed arrays. */
 static void draw(smooth_entry *e, TEXTURE *tex, float alpha, const limeVECTOR3 *fade,
                  const uint16_t *idx)
@@ -765,7 +776,11 @@ static void draw(smooth_entry *e, TEXTURE *tex, float alpha, const limeVECTOR3 *
             glVertexPointer(3, GL_FLOAT, 0, umk_subsurf_pos(s));
             rgl_shadow_proxy(2);
         }
-        if (!rb_nodraw())
+        /* a skin in parts (skin_mats.c, "smooth" in its .mats): each part's
+         * subdivided triangles with its own texture */
+        if (!rb_nodraw()
+            && !(tex && port_skin_mats_draw_runs(umk_subsurf_tris(s), GL_UNSIGNED_INT,
+                                                 ntris, tex->name, part_run, (void *)s)))
             glDrawElements(GL_TRIANGLES, ntris * 3, GL_UNSIGNED_INT, umk_subsurf_tris(s));
         if (proxy)
             rgl_shadow_proxy(0);
@@ -806,8 +821,8 @@ static int smooth_draw(const void *skin, const void *rec, long second,
 
     if (skin == NULL || rec == NULL || second == 2)
         return 0;                       /* the shadow is not smoothed */
-    if (port_skin_custom(skin))         /* a mod's model: drawn as made */
-        return 0;
+    if (port_skin_custom(skin) && !port_skin_mats_smooth(skin))
+        return 0;                       /* a mod's model: drawn as made */
     if (!second)
         cover_repose(skin);             /* the hat where it is this frame */
     if (!port_smooth_models) {
@@ -815,8 +830,8 @@ static int smooth_draw(const void *skin, const void *rec, long second,
             tuck(skin, (int)*(const umk3_long *)r);
         return 0;
     }
-    if (port_skin_mats_has(skin))       /* parts with their own textures */
-        return 0;
+    if (port_skin_mats_has(skin) && !port_skin_mats_smooth(skin))
+        return 0;                       /* parts with their own textures */
     lime_port_skin_freed = port_smooth_forget;
 
     /* A frame's smoothed triangles have a budget: a fatality that draws the

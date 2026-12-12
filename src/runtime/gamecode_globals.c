@@ -220,7 +220,7 @@ extern int DrawRandomKode;
 extern long DrawSpear[2];
 extern EDITVAR EditVars[85];
 extern long EndingWrapDone;
-extern long EndingsGained[23];
+extern long EndingsGained[26];
 extern long EndingsPage;
 extern char EndingsSplitText[16384 / sizeof(char)];
 extern long EnduranceChange;
@@ -3699,9 +3699,10 @@ char BioSplitText[16384 / sizeof(char)];  /* 0x00185d58, 256 bytes a line */
 long BioText[BIOS_PAGES] = {
     20, 21, 22, 23, 24, 25, 26, 27,
     28, 29, 30, 31, 32, 33, 34, 35,
-    36, -1, 38, 39, -1, -1, -1, -1,
+    36, -1, 38, 39, -1, -1, -1, 0x7000,
     -1, -1,
-};  /* 0x00101014, -1 means no page */
+};  /* 0x00101014, -1 means no page. Port: slot 23 (Noob Saibot) is 0x7000,
+     * the port's own string (text.c port_game_text); the binary has -1 */
 float BlendMode = 0.5f;
 float BloodGravity = 0.00499999989f;  /* 0x0016f74c */
 float BloodSize = 5.5f;  /* 0x0016f744 */
@@ -4087,7 +4088,10 @@ int DrawRandomKode;  /* 0x001f44cc */
 long DrawSpear[2];  /* 0x0010deec */
 EDITVAR EditVars[85];  /* 0x00297970 */
 long EndingWrapDone;  /* 0x00101158 */
-long EndingsGained[23];  /* 0x00101088 */
+/* Port: 26, not the binary's 23 -- slot 23 is Noob Saibot's ending, and
+ * the endings gallery's page walk reads 26. Only 23 are in the save file;
+ * Noob's is kept beside it (port_noob.c, port_noob_ending_save). */
+long EndingsGained[26];  /* 0x00101088 */
 long EndingsPage;  /* 0x0010114c */
 char EndingsSplitText[16384 / sizeof(char)];  /* 0x00189d58, 256 bytes a line */
 long EnduranceChange;  /* pointer slot -> 0x0010df14 */
@@ -20855,6 +20859,9 @@ long tickerLoaded;  /* 0x001008a8 */
 float tickeroff;  /* 0x000ff8d4 */
 float timeInGame;  /* 0x0014e1e0 */
 long towerFinishedAndLogged;  /* 0x0010de60 */
+/* Port: "Noobwins" (Noob Saibot's "wins", the player's res/audio/Noobwins.wav)
+ * where the binary has "" after "Smokewins". No comments inside the rows: the
+ * 64-bit build's launcher/app/lib/extract/low32_static.js splits them. */
 SOUNDENTRY triple_sndtab[189] = {
     { "Floorbrk", 0xffffffff },
     { "Floorbrk", 0xffffffff },
@@ -20942,7 +20949,7 @@ SOUNDENTRY triple_sndtab[189] = {
     { "Ermacwins", 0xffffffff },
     { "Szwins", 0xffffffff },
     { "Smokewins", 0xffffffff },
-    { "", 0xffffffff },
+    { "Noobwins", 0xffffffff },
     { "Motarowins", 0xffffffff },
     { "Skiwin", 0xffffffff },
     { "", 0xffffffff },
@@ -21075,9 +21082,10 @@ int *DoIntroPtr = (int *)(void *)&DoIntro;  /* the slot holding &DoIntro */
 static long EndingsText__store[26] = {
     46, 47, 48, 49, 50, 51, 52, 53,
     54, 55, 56, 57, 58, 59, 60, 61,
-    62, 63, 64, 65, 66, 67, 68, -1,
+    62, 63, 64, 65, 66, 67, 68, 0x7001,
     -1, -1,
-};
+};  /* port: slot 23 (Noob Saibot) is 0x7001, text.c's port_game_text; -1 in
+     * the binary */
 long *EndingsText = EndingsText__store;
 int *ErmacUnlockedPtr = (int *)(void *)&ErmacUnlocked;  /* the slot holding &ErmacUnlocked */
 static void *FBIconTexture__store[1];

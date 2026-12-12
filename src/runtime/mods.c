@@ -167,6 +167,13 @@ static void add_file(const char *dir, const char *name, int top)
     }
 }
 
+/* A sub-folder of a mod with a mod.ini that says type=skin is a skin of
+ * its own (skin_take), not files of the mod: ESSENTIALS carries Noob
+ * Saibot's three MK Gold outfits that way (Mary). Only while a mod itself
+ * is walked, not a skin's files (skin_take walks those). */
+static int skin_take(const char *dir, const char *folder);
+static int g_walk_skins;
+
 static void walk(const char *dir, int top, int depth)
 {
     char sub[PATH_MAX_];
@@ -185,6 +192,8 @@ static void walk(const char *dir, int top, int depth)
                 continue;
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 snprintf(sub, sizeof(sub), "%s/%s", dir, fd.cFileName);
+                if (g_walk_skins && skin_take(sub, fd.cFileName))
+                    continue;
                 walk(sub, 0, depth + 1);
             } else
                 add_file(dir, fd.cFileName, top);
@@ -204,8 +213,11 @@ static void walk(const char *dir, int top, int depth)
             snprintf(sub, sizeof(sub), "%s/%s", dir, e->d_name);
             if (stat(sub, &st) != 0)
                 continue;
-            if (S_ISDIR(st.st_mode))
+            if (S_ISDIR(st.st_mode)) {
+                if (g_walk_skins && skin_take(sub, e->d_name))
+                    continue;
                 walk(sub, 0, depth + 1);
+            }
             else
                 add_file(dir, e->d_name, top);
         }
@@ -299,7 +311,9 @@ typedef struct Skin {
     char color[7][NAME_MAX_];       /* color1..6, ice: lower-case stems */
     int  colors;                    /* how many colours, 1..6 */
     long sig;                       /* the model's (else colour 1's) bytes */
+    int  part_colors;               /* its .mats parts have COLOR 2 sheets: 2 */
     Map files, tex;
+    Map parts;                      /* the sheets its .mats names (lower stems) */
 } Skin;
 
 static Skin *g_skins[SKIN_MAX];
@@ -311,6 +325,7 @@ static void skins_free(void)
     for (i = 0; i < g_nskins; i++) {
         map_free(&g_skins[i]->files);
         map_free(&g_skins[i]->tex);
+        map_free(&g_skins[i]->parts);
         free(g_skins[i]);
         g_skins[i] = NULL;
     }
@@ -359,6 +374,8 @@ static void skin_guess_colors(Skin *k)
             continue;
         if (strstr(s, "_lite") || strstr(s, "_low"))
             continue;
+        if (map_get(&k->parts, s))      /* a part's sheet, not an outfit's */
+            continue;
         w = strstr(s, "ice") ? SKIN_ICE
             : (l && s[l - 1] >= '2' && s[l - 1] <= '6') ? s[l - 1] - '1' : 0;
         if (!k->color[w][0] || strcmp(s, k->color[w]) < 0)
@@ -368,6 +385,53 @@ static void skin_guess_colors(Skin *k)
         printf("mods: skin %s, sheets by their names: %s, %s, ice %s\n", k->title,
                k->color[0], k->color[1][0] ? k->color[1] : "-",
                k->color[SKIN_ICE][0] ? k->color[SKIN_ICE] : "-");
+}
+
+/* The sheets the model's .mats gives its parts (runtime/skin_mats.c):
+ * kept apart from the outfit's colours, and a skin whose parts have COLOR 2
+ * sheets (texture2, else <texture>2) has two colours even with no outfit
+ * sheet of its own -- a model of several textures, every one its own (the
+ * Noob Saibot skins, tools/mods/obj_rigid_skin.py). */
+static void skin_parts(Skin *k)
+{
+    char key[NAME_MAX_ + 8], line[512];
+    const char *path;
+    FILE *f;
+
+    if (!k->model[0])
+        return;
+    snprintf(key, sizeof key, "%s.mats", k->model);
+    if (!(path = map_get(&k->files, key)) || !(f = fopen(path, "r")))
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char tex[2][NAME_MAX_], two[NAME_MAX_ + 2];
+        int b, a, n, i;
+        long first, count;
+        if (line[0] == '#')
+            continue;
+        tex[1][0] = 0;
+        n = sscanf(line, "%d %ld %ld %d %127s %127s", &b, &first, &count, &a, tex[0], tex[1]);
+        if (n < 5)
+            continue;
+        for (i = 0; i < 2 && i < n - 4; i++) {
+            char *dot;
+            if (strcmp(tex[i], "-") == 0)
+                continue;
+            lower(tex[i]);
+            if ((dot = strrchr(tex[i], '.')) != NULL)
+                *dot = 0;
+            map_put(&k->parts, tex[i], "");
+            if (i == 1 && map_get(&k->tex, tex[i]))
+                k->part_colors = 2;
+        }
+        if (n == 5 && strcmp(tex[0], "-") != 0) {
+            snprintf(two, sizeof two, "%s2", tex[0]);
+            map_put(&k->parts, two, "");
+            if (map_get(&k->tex, two))
+                k->part_colors = 2;
+        }
+    }
+    fclose(f);
 }
 
 /* 1 when the folder is a skin that adds (it is then taken here, not laid
@@ -442,7 +506,12 @@ static int skin_take(const char *dir, const char *folder)
 
     g_into_files = &k->files;
     g_into_tex = &k->tex;
-    walk(dir, 1, 0);
+    {
+        int was = g_walk_skins;     /* a skin's own files, all of them */
+        g_walk_skins = 0;
+        walk(dir, 1, 0);
+        g_walk_skins = was;
+    }
     g_into_files = &g_files;
     g_into_tex = &g_tex;
 
@@ -459,6 +528,7 @@ static int skin_take(const char *dir, const char *folder)
         if (n > 1)
             k->model[0] = 0;        /* which one? the game's name decides */
     }
+    skin_parts(k);
     skin_guess_colors(k);
 
     /* the fighter: from the model's name, sonya_standard.skin -> sonya */
@@ -505,6 +575,8 @@ static int skin_take(const char *dir, const char *folder)
                 break;
             k->colors = c;
         }
+        if (k->colors < k->part_colors)
+            k->colors = k->part_colors;
     }
     g_skins[g_nskins++] = k;
     printf("mods: skin \"%s\" for %s (%s, model %s)\n", k->title,
@@ -982,7 +1054,9 @@ void mods_init(const char *res_root)
             continue;                   /* a skin that adds, not replaces */
         if (mod_is_dlss5(path))
             continue;                   /* the DLSS 5 layer: no game files (neural_mod.c) */
+        g_walk_skins = 1;
         walk(path, 1, 0);
+        g_walk_skins = 0;
         snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
     }
     /* folders the file does not name: on, after the named ones */
@@ -998,7 +1072,9 @@ void mods_init(const char *res_root)
             continue;
         if (mod_is_dlss5(path))
             continue;
+        g_walk_skins = 1;
         walk(path, 1, 0);
+        g_walk_skins = 0;
         if (g_mods_on < MOD_MAX)
             snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
     }
@@ -1018,6 +1094,31 @@ static int online_file(const char *key)
                    || strcmp(dot, ".mats") == 0 || is_picture(key));
 }
 
+/* Online, an ESSENTIAL mod's sounds and texts too: everyone who compiles
+ * with ESSENTIAL MODS has them, and neither changes the fight -- Noob
+ * Saibot's moves were silent online once his sounds left res/ for
+ * ESSENTIALS (Mary) */
+static int online_essential(const char *key, const char *hit)
+{
+    const char *dot = strrchr(key, '.');
+    size_t lr = strlen(g_root);
+    char folder[NAME_MAX_];
+    const char *a, *b;
+
+    if (!dot || (strcmp(dot, ".wav") != 0 && strcmp(dot, ".mp3") != 0 && strcmp(dot, ".txt") != 0))
+        return 0;
+    if (!lr || strncmp(hit, g_root, lr) != 0 || (hit[lr] != '/' && hit[lr] != '\\'))
+        return 0;
+    a = hit + lr + 1;
+    for (b = a; *b && *b != '/' && *b != '\\'; b++)
+        ;
+    if (!*b || (size_t)(b - a) >= sizeof folder)
+        return 0;
+    memcpy(folder, a, (size_t)(b - a));
+    folder[b - a] = 0;
+    return mod_essential(g_root, folder);
+}
+
 int mods_find(const char *rel, char *out, size_t n)
 {
     char key[NAME_MAX_];
@@ -1034,10 +1135,10 @@ int mods_find(const char *rel, char *out, size_t n)
         return 0;
     strcpy(key, base);
     lower(key);
-    if (g_online && !online_file(key))
-        return 0;
     hit = map_get(&g_files, key);
     if (!hit)
+        return 0;
+    if (g_online && !online_file(key) && !online_essential(key, hit))
         return 0;
     snprintf(out, n, "%s", hit);
     return 1;

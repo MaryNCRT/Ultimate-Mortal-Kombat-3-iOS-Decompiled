@@ -1220,7 +1220,11 @@ void *PortFESkinAnim(long slot, int id)
         k = FESKIN_MAX - 1;
         g_feskin[k].c = NULL;
     }
-    who = (slot == 0x17) ? 0 : slot;
+    /* Noob Saibot's own definition, not character 0's that the front end
+     * shows him in (LoadFrontEndCharacters): his skins are made on his
+     * bones, and on Kano's they drew nothing (Mary: the other skins are not
+     * shown in the menu) */
+    who = slot;
     def = &PlayerDefs[who];
     PortSkinLoad = id;
     c = LoadAnimatedCharacter((char *)def->scene, (char *)def->skin,
@@ -3204,6 +3208,11 @@ static void port_noob_frames(const char *name, EPLAYER who, const short *list)
          * lunge, the kneel held, then back up through the lunge */
         { "SKPRO", 12, { "#338", "#339", "#340", "#340", "#340", "#340",
                          "#340", "#340", "#340", "#339", "#338", "#338" } },
+        /* the win pose: Scorpion's victory starts on SCVICTORY2..4, which his
+         * list has not (it has 5..7 = his 279..281), so he vanished for
+         * ~14 ticks as a round was won (Mary, 2026-12-11); held on 279, the
+         * first of his own */
+        { "SCVICTORY", 4, { "#279", "#279", "#279", "#279" } },
     };
     long i;
     size_t k;
@@ -3734,6 +3743,51 @@ static const float noob_idle_q[9][48][4] = {
     },
 };
 
+/* Port, not in the binary: Noob Saibot crouched with his feet in the air
+ * (Mary). His crouch frames are Scorpion's, root height and all, but on his
+ * skeleton the bent legs end short of the floor: his lowest point stood up
+ * to 12 units over the stance's in SCDUCK3, and a few frames sank instead.
+ * Each crouch frame's root height is set so that his lowest point (his
+ * skin's, posed offline from his own files) is where it is in SCSTANCE1.
+ * Absolute heights, so loading the frames twice changes nothing. */
+static void port_noob_duck_ground(const char *name, char *frames, int32_t fsz,
+                                  const short *list)
+{
+    static const struct { const char *frame; float y; } duck[] = {
+        { "SCDUCK1", 71.28f },
+        { "SCDUCK2", 53.54f },
+        { "SCDUCK3", 37.74f },
+        { "SCDUCKBLOCK1", 37.64f },
+        { "SCDUCKBLOCK2", 54.30f },
+        { "SCDUCKBLOCK3", 47.58f },
+        { "SCDUCKHIKICK1", 50.39f },
+        { "SCDUCKHIKICK2", 77.93f },
+        { "SCDUCKHIKICK3", 72.36f },
+        { "SCDUCKHIKICK4", 73.95f },
+        { "SCDUCKHIT1", 38.27f },
+        { "SCDUCKHIT2", 41.73f },
+        { "SCDUCKHIT3", 38.71f },
+        { "SCDUCKLOKICK1", 35.86f },
+        { "SCDUCKLOKICK2", 68.75f },
+        { "SCDUCKLOKICK3", 60.45f },
+        { "SCDUCKPUNCH1", 45.84f },
+        { "SCDUCKPUNCH2", 42.61f },
+        { "SCDUCKPUNCH3", 45.60f },
+        { "SCDUCKTURN1", 32.95f },
+        { "SCDUCKTURN2", 35.38f },
+    };
+    size_t k;
+
+    if (strcmp(name, "NOOBSAIBOTFRAMES") != 0 || fsz != 16 + 48 * 20)
+        return;
+    for (k = 0; k < sizeof duck / sizeof duck[0]; k++) {
+        long f = port_frame_find(duck[k].frame, list);
+
+        if (f >= 0)
+            memcpy(frames + (size_t)f * fsz + 8, &duck[k].y, sizeof(float));
+    }
+}
+
 /* Port, not in the binary: Noob Saibot's idle. His SCSTANCE is Scorpion's --
  * the lead fist up by the head -- where the arcade's ninja stands hunched
  * with both hands low in front (the MUGEN reference, action 0). Reptile's
@@ -4006,6 +4060,8 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         c->meshCount = meshCount;
         port_noob_stance(name, (char *)(uintptr_t)(hdr + 2),
                          (int32_t)hdr[1], list);    /* port: see above */
+        port_noob_duck_ground(name, (char *)(uintptr_t)(hdr + 2),
+                              (int32_t)hdr[1], list);   /* port */
         port_noob_lunge(name, (char *)(uintptr_t)(hdr + 2),
                         (int32_t)hdr[1], (int32_t)hdr[0]);
         port_noob_tele_poses(name, (char *)(uintptr_t)(hdr + 2),
