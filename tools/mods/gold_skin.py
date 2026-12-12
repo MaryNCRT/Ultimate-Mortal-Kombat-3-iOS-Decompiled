@@ -52,7 +52,9 @@ PRESETS = {
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
                     'clavicle': 0.5},
-    'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD'},
+    # WHITE HOOD keeps its head as first fitted (Mary)
+    'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
+                   'head_world': True},
 }
 
 LIMBS = ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot')
@@ -448,8 +450,14 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     # and the neck stretched (Mary: the head's place was right, keep it)
     bl = ml[ml[:, 0] < np.percentile(ml[:, 0], 15)].mean(0)
     ch_ = bl @ Rb + rig.T[hb]
+    if pr.get('head_world'):
+        # WHITE HOOD only: its head as it was first fitted, held by world
+        # axes about its middle (Mary preferred it on this skin)
+        Rh = rot_between(crown_face(mkh), crown_face(rig.verts[rig.strong == hb]))
+        ch_ = mkh.mean(0)
+        log('  head kept as first fitted (world axes): %.0f deg' % ang(Rh))
     set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
-    head_turn = (Rh, ch_)
+    head_turn = (Rh, ch_) if not pr.get('head_world') else (np.eye(3), ch_)
     ang = lambda M: np.degrees(np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1)))
     log('  head: left-right %.0f deg, crown-face %.0f deg' % (ang(Q1), ang(Q2)))
     log('  head across: fighter z %.1f..%.1f, MK Gold %.1f..%.1f (not moved)' % (
