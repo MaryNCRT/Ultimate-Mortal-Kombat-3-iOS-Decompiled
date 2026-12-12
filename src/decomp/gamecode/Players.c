@@ -3208,6 +3208,11 @@ static void port_noob_frames(const char *name, EPLAYER who, const short *list)
          * lunge, the kneel held, then back up through the lunge */
         { "SKPRO", 12, { "#338", "#339", "#340", "#340", "#340", "#340",
                          "#340", "#340", "#340", "#339", "#338", "#338" } },
+        /* the win pose: Scorpion's victory starts on SCVICTORY2..4, which his
+         * list has not (it has 5..7 = his 279..281), so he vanished for
+         * ~14 ticks as a round was won (Mary, 2026-12-11); held on 279, the
+         * first of his own */
+        { "SCVICTORY", 4, { "#279", "#279", "#279", "#279" } },
     };
     long i;
     size_t k;

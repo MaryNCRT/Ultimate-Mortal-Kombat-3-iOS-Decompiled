@@ -860,15 +860,17 @@ static long t_do_noob_tele(MK3THREAD *thread)
         if (noob_tele[s].fatal) {
             int mt = noob_tele[s].t - 1;
 
-            /* Mortal Kombat Trilogy's: on his feet, looking up with his arm
-             * raised to the sky (the storm's gesture, noob_gesture_frame:
-             * 338, 93, 203, then 329 held), then at once beside the victim.
-             * Not MUGEN 3050's rise out of sight -- he was gone for some 15
-             * ticks, and the jump under the arm poses bent the model. */
+            /* on his feet, his own teleport's start (the rise poses 341..346,
+             * 1, 2, 2, 2, 2 ticks, then 346 held), then at once beside the
+             * victim. The arm raised to the sky is the storm's gesture only
+             * (Mary, 2026-12-11), and MUGEN 3050's rise out of sight had him
+             * gone for some 15 ticks. */
+            int k2 = (mt + 1) / 2;
+
             noob_tele[s].y = g;
-            port_noob_tele_frame[s] = noob_gesture_frame(mt);
+            port_noob_tele_frame[s] = 341 + (k2 > 5 ? 5 : k2);
             noob_tele_place(me, x, noob_tele[s].y);
-            if (mt >= 30) {
+            if (mt >= 16) {
                 noob_tele[s].phase = 1631;
                 noob_tele[s].t = -1;
             }
