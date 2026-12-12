@@ -144,6 +144,12 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   other only near the knee (the shin thinned under the knee in the
   uppercut). Above the ankle a boot is the shin's, all of it (LIGHT BLACK's
   boot sheared).
+- The hands and the feet: the fighter's bones are not turned. Whatever turn
+  the T-pose gives a bone, the fighter's frames carry it into every pose,
+  and the feet stood tilted 22 to 45° off the floor. MK Gold's hand and foot
+  turn instead, onto the fighter's own, and the foot is moved so its sole is
+  where the fighter's is: the lowest point now matches the original's within
+  a unit in the stance, the crouch and the knee combo.
 - The SKIN box previews Noob's skins on his own definition. The front end
   draws Noob with character 0's (Kano's) geometry, as the binary does, and
   his skins on Kano's bones drew nothing.
@@ -153,7 +159,8 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
 `tools/mods/noob_colors.py NOOBSAIBOT_DIFFUSE.png SCORPION_DIFFUSE3.png <dir>`
 writes `NOOBSAIBOT_DIFFUSE3..6.png`: Noob's own sheet for the suit, and bare
 skin (arms, hands, the face round the eyes) taken from Scorpion's sheet,
-which has the same layout, tinted to each colour's tone. Colours by eye from
+which has the same layout, tinted to each colour's tone. The eyes (the two
+largest holes the skin closes round in the face) are Scorpion's as they are. Colours by eye from
 Mary's pictures: black with dark brown skin, black with brown skin, slate
 blue with tan skin, black with light tan skin. The game takes the files as
 they are (palettes.c). They go in the test folder's `res/Textures`, never in

@@ -278,6 +278,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     turn('head', Rc)
     fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
     seats = []
+    piece_turn = {}
     for sd in ('_L', '_R'):
         g = side[sd]
         seats.append(('hand' + sd, 'hand' + g, ['hand' + g] + [n for n in rig.names if n.startswith('finger') and n.endswith(g)]))
@@ -286,8 +287,12 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         mk = piece(oname) @ Gm.T + (rig.J(bone) - Gm @ J[oname])
         gv = game_verts()[np.isin(rig.strong, [rig.idx[x] for x in gb])]
         Rc, before, after = seat_turn(gv, mk, rig.J(bone), span=60, step=10)
-        turn(bone, Rc)
-        fixes.append(('%s (%.1f->%.1f)' % (bone, before, after), ang(Rc)))
+        # the bone is not turned: whatever turn the T-pose gives it, the
+        # fighter's frames carry it into every pose, and the feet stood
+        # tilted 22-29 deg off the floor (Mary: strange feet on the ground).
+        # MK Gold's piece turns instead, onto the fighter's own (below)
+        piece_turn[bone] = Rc
+        fixes.append(('%s piece (%.1f->%.1f)' % (bone, before, after), ang(Rc)))
     rig.verts = game_verts()
     if os.environ.get('GOLD_HEAD_OUT'):
         np.savez(os.environ['GOLD_HEAD_OUT'], game=rig.verts[rig.strong == rig.idx['head']],
@@ -334,9 +339,19 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             stretches[bb + g] = k
         for bb, kids in (('hand', [n for n in rig.names if n.startswith('finger') and n.endswith(g)]),
                          ('foot', ['toe' + g])):
-            c = rig.J(bb + g) - Gm @ J[bb + sd]
+            A = piece_turn.get(bb + g, np.eye(3)).T @ Gm
+            c = rig.J(bb + g) - A @ J[bb + sd]
+            if bb == 'foot':
+                # the sole where the fighter's is: MK Gold's sat higher under
+                # the ankle and the feet floated, crouched most (Mary)
+                ids = sorted({v for f, _ in objs['foot' + sd] for v, _, _ in f})
+                mk_low = np.percentile((V[ids] @ A.T + c)[:, 1], 2)
+                gv = rig.verts[np.isin(rig.strong, [rig.idx['foot' + g], rig.idx['toe' + g]])]
+                dy = np.percentile(gv[:, 1], 2) - mk_low
+                c = c + np.array([0.0, dy, 0.0])
+                log('  %s: sole moved %.1f to the fighter sole' % (bb + g, dy))
             for n in [bb + g] + kids:
-                set_place(n, Gm, c)
+                set_place(n, A, c)
     log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
     if os.environ.get('GOLD_DEBUG'):
         for sd, g in side.items():
