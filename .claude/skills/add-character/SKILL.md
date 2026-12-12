@@ -68,6 +68,11 @@ Let `N` be the character index (Noob = 23).
     - `UMK3_SCREEN=bios|endings|character_select`.
 
     Read Mary's `Test\logs\umk3-*.log` for the sounds she heard.
+12b. **Assets in ESSENTIALS.** The fighter's sounds, texts, colours, effect
+    sprites and outfits go in the ESSENTIALS mod (`<Fighter>/audio`, `text`,
+    `Textures`, `<effect>/`, `skins/<outfit>/`), not res/. Raise its version
+    and publish it to the MOD HUB. Recipes for moves and outfits:
+    docs/research/SKINS-AND-MOVES-GUIDE.md.
 13. **Docs and commit.** Add a PROGRESS.md entry and update README's status
     and HANDOFF. Commit as MaryNCRT with
     `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Open a PR whose
@@ -81,3 +86,5 @@ Let `N` be the character index (Noob = 23).
 - Building while the game runs fails at link time. Don't kill Mary's game.
   Wait for her to close it.
 - Captures taken while a replay is seeking are not reliable.
+- A frame the fighter asks for and lacks draws him invisible (0.8.0's win
+  pose): check `UMK3_LOG_NOOB=1` after every move.
