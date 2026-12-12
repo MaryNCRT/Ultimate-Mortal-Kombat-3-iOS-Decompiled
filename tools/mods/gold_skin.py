@@ -52,9 +52,10 @@ PRESETS = {
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
                     'clavicle': 0.5},
-    # WHITE HOOD keeps its head as first fitted (Mary)
+    # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
+    # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
-                   'head_world': True},
+                   'head_world': True, 'head_pitch': 24.0},
 }
 
 LIMBS = ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot')
@@ -454,6 +455,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         # WHITE HOOD only: its head as it was first fitted, held by world
         # axes about its middle (Mary preferred it on this skin)
         Rh = rot_between(crown_face(mkh), crown_face(rig.verts[rig.strong == hb]))
+        # its lean, about the head's own left-right axis, as in MK Gold's
+        # stance (Mary's picture): the hood bowed forward
+        Rh = (Rb.T @ Qp @ Rb) @ Rh
         ch_ = mkh.mean(0)
         log('  head kept as first fitted (world axes): %.0f deg' % ang(Rh))
     set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
