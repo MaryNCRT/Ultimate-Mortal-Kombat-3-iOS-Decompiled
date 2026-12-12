@@ -138,6 +138,32 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-12 -- Release 0.8.0 beta: Noob Saibot in the game, ESSENTIALS 1.3; the skins and moves guide
+
+- **Released** v0.8.0-beta (GitHub pre-release, Windows zip and Linux
+  tar.gz), with PR #310 (Noob part of the game) and #311 (his MK Gold skins)
+  merged into main. Not played by Mary as a package yet. Her Test build was
+  at the merged state except for the win-pose fix in Players.c: her game was
+  open, so Test was not rebuilt after it.
+- **ESSENTIALS 1.3** on the MOD HUB (MaryNCRT/UMK3-IOS-Mod-Hub,
+  `essentials-v1.3`): Noob's sounds, bio and ending texts, colours 3..6, the
+  Disabler's sprites, and his three outfits in `Noob Saibot/skins/`. The
+  res/ originals in Test were left in place.
+- **Engine, for content inside a mod** (mods.c, draw_gl.c): nested
+  `type=skin` folders (`walk` hands them to `skin_take`; the log says
+  `mods: 4 added skins` with Sonya's MKX); online, `online_essential` lets an
+  essential mod's .wav/.mp3/.txt through; `load_picture` finds
+  `aditional textures/<dir>/<file>` in mods as `<dir>_<file>`. Seen in a
+  muted fight: the three skins listed from ESSENTIALS, LIGHT BLACK drawn,
+  `Noobwins` loaded.
+- **LIGHT BLACK**: its neck as the original's, the top following the head
+  (`neck_follows_head`), skull bowed 22 deg after Mary's MK Gold picture.
+  Still open (Mary): pieces part in motion and the front foot looks bad.
+- **Docs**: docs/research/SKINS-AND-MOVES-GUIDE.md -- how Noob was made, the
+  process for an attack, the process for an outfit with every problem met,
+  and shipping through ESSENTIALS. The offline previewers are now in
+  tools/mods/preview/ (closeup.py, skinview.py, objview.py, idle_poses.py).
+
 ### 2026-12-12 -- Launcher: the character editor lists Noob Saibot's moves
 
 Mary saw the launcher's CHARACTER EDITOR still say Noob Saibot (0x17) had no

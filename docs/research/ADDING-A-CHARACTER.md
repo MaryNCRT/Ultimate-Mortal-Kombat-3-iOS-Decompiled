@@ -5,7 +5,9 @@ binary leaves empty to a playable fighter. It covers the roster, moves,
 fatalities, text, voices, the save file and online play. The next fighter
 (Rain, Shao Kahn, Motaro, ...) can follow the same path. The step-by-step
 checklist is the `add-character` skill (`.claude/skills/add-character/SKILL.md`).
-This file explains why each step exists.
+This file explains why each step exists. The process for attacks and skins,
+and the story of how Noob was made, are in
+[SKINS-AND-MOVES-GUIDE.md](SKINS-AND-MOVES-GUIDE.md).
 
 Details, dates and captures for each piece are in docs/PROGRESS.md, in the
 "Noob Saibot" entries from 2026-10-30 (0.1.18) to 2026-12-11. The research
@@ -72,8 +74,9 @@ checkbox) existed until 0.4.x. Mary made Noob part of the game on
 
 - The lobby protocol was bumped: `MPLOBBY_PROTO "3"` in `src/runtime/mp_eos.h`.
   Builds with and without the new fighter cannot meet in a lobby.
-- `mods_online(1)` serves models and textures only, so a mod's data.ini
-  changes never reach a netplay match. The fighter's behaviour must be port
+- `mods_online(1)` serves models and textures only, plus (0.8.0) the
+  sounds and texts of an essential mod, which every player has. A mod's
+  data.ini changes never reach a netplay match. The fighter's behaviour must be port
   code, not a mod.
 - All port state that affects play lives in a logic state file
   (`logic/port_noob.c`), so rollback and save states carry it. No static
@@ -178,14 +181,16 @@ Install from `fight_runtime_init` (logic/port_noob.c):
 
 ## 11. Skins
 
-Alternative models, for example Noob's MK4, Light Black and White Hood, are
-mods in `Test\mods`:
+Alternative models, for example Noob's MK4, LIGHT BLACK and WHITE HOOD from
+MK Gold, are `type=skin` mods built with `tools/mods/gold_skin.py`:
 
-- fitted to his skeleton, with no rig, weight or deformation errors;
-- several textures per model;
-- a generated colour 2 from his palette 2.
+- fitted to his skeleton, with per-skin fixes in its `PRESETS`;
+- checked offline with `tools/mods/preview/` before the game;
+- since 0.8.0, carried inside ESSENTIALS (`Noob Saibot/skins/`), which mods.c
+  reads as nested skins.
 
-This was done in its own session on branch `claude/sleepy-bhabha-5bad7e`.
+The whole process, with every problem met and its fix, is in
+[SKINS-AND-MOVES-GUIDE.md](SKINS-AND-MOVES-GUIDE.md) Part 3.
 
 ## 12. Testing recipes
 
@@ -221,5 +226,7 @@ This was done in its own session on branch `claude/sleepy-bhabha-5bad7e`.
   ticks, the column's end played out) are in the code. The sound log
   confirms them. The visuals have not been seen in a capture.
 - **Animality, friendship, babality and brutality**: not started.
-- **Skins**: three are packaged; their PR, testing and docs are pending in
-  their own session.
+- **Skins**: three are released in 0.8.0 (ESSENTIALS 1.3). LIGHT BLACK still
+  has pieces that part in motion and a bad front foot (Mary, 2026-12-12).
+- **The win pose** (fixed in 0.8.0): he vanished as a round was won, on
+  Scorpion's SCVICTORY2..4; held on his own 279.
