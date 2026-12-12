@@ -139,6 +139,25 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   The elbow parts up to about 4 units, the wrist up to about 2, in the most
   extreme frames.
 - The upper arm takes no other weights.
+- The knee is a hinge as well: the thigh keeps the hip's weights but never
+  the shin's, the shin is on its own bone, and each blends half into the
+  other only near the knee (the shin thinned under the knee in the
+  uppercut). Above the ankle a boot is the shin's, all of it (LIGHT BLACK's
+  boot sheared).
+- The SKIN box previews Noob's skins on his own definition. The front end
+  draws Noob with character 0's (Kano's) geometry, as the binary does, and
+  his skins on Kano's bones drew nothing.
+
+## Noob Saibot's colours 3 to 6
+
+`tools/mods/noob_colors.py NOOBSAIBOT_DIFFUSE.png SCORPION_DIFFUSE3.png <dir>`
+writes `NOOBSAIBOT_DIFFUSE3..6.png`: Noob's own sheet for the suit, and bare
+skin (arms, hands, the face round the eyes) taken from Scorpion's sheet,
+which has the same layout, tinted to each colour's tone. Colours by eye from
+Mary's pictures: black with dark brown skin, black with brown skin, slate
+blue with tan skin, black with light tan skin. The game takes the files as
+they are (palettes.c). They go in the test folder's `res/Textures`, never in
+the repo. The added skins keep two colours for now (Mary).
   With the body's bones it meets in the original (spine3, the clavicle),
   half of the arm went with the chest and was dragged across it. The
   shoulder therefore parts up to about 6 units in the most extreme frames

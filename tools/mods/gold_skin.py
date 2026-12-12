@@ -462,7 +462,10 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 fw[1] = 0
                 fw /= np.linalg.norm(fw)
                 wt = np.clip(0.5 + np.dot(p0 - rig.J(toe), fw) / 8.0, 0, 1)
-                ws = 0.5 * np.clip((p0[1] - rig.J(rigid)[1]) / 5.0, 0, 1)
+                # above the ankle the boot is the shin's, all of it (LIGHT
+                # BLACK's boot rises up the shin and sheared -- Mary)
+                ws = np.clip((p0[1] - rig.J(rigid)[1] + 1.0) / 7.0, 0, 1)
+                wt *= 1 - ws
                 wf = max(0.0, 1 - wt - ws)
                 inf = [(bi, w) for bi, w in ((rig.idx[rigid], wf), (rig.idx[toe], wt), (rig.idx[sh], ws)) if w > 1e-3]
             elif rigid:
@@ -494,6 +497,24 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                         wh = 0.5 * np.clip((np.dot(p0 - hd, ax) + 2.0) / 4.0, 0, 1)
                         inf = [(rig.idx[rigid], 1 - wo - wh), (rig.idx['upperarm' + sd2], wo),
                                (rig.idx['hand' + sd2], wh)]
+                    inf = [(bi, w) for bi, w in inf if w > 1e-3]
+                elif base_b in ('thigh', 'shin'):
+                    # the knee as a hinge too (Mary: the uppercut's knee): the
+                    # thigh keeps the hip's weights, never the shin's, and
+                    # each blends half into the other only near the knee
+                    sd2 = rigid[-2:]
+                    th, sh, ft = rig.J('thigh' + sd2), rig.J('shin' + sd2), rig.J('foot' + sd2)
+                    if base_b == 'thigh':
+                        ax = (sh - th) / np.linalg.norm(sh - th)
+                        wo = 0.5 * np.clip((np.dot(p0 - sh, ax) + 2.0) / 5.0, 0, 1)
+                        inf = weights_from_game(p0, [rigid, 'hips', 'pelvis'])
+                        inf = [(bi, w * (1 - wo)) for bi, w in inf] + [(rig.idx['shin' + sd2], wo)]
+                    else:
+                        ax = (ft - sh) / np.linalg.norm(ft - sh)
+                        wo = 0.5 * np.clip((-np.dot(p0 - sh, ax) + 2.0) / 5.0, 0, 1)
+                        wf = 0.5 * np.clip((np.dot(p0 - ft, ax) + 2.0) / 4.0, 0, 1)
+                        inf = [(rig.idx[rigid], 1 - wo - wf), (rig.idx['thigh' + sd2], wo),
+                               (rig.idx['foot' + sd2], wf)]
                     inf = [(bi, w) for bi, w in inf if w > 1e-3]
                 else:
                     inf = weights_from_game(p0, joint_set(rigid))
