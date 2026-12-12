@@ -162,6 +162,17 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
 - The sheets are written opaque. No triangle samples their empty (alpha 0)
   areas, but filtered at the seams those let the background through (LIGHT
   BLACK's waist).
+- The ankles as thick as the fighter's: MK Gold's are 65 to 80% of the
+  width. The foot widens to the fighter's at the ankle line and at the sole,
+  and the shin's bottom rounds out with it, fading over 12 units; only the
+  ankle's own column deepens, not the toe that lies at the same height. Seen
+  in his own idle (Players.c's noob_idle_q), not the file's SCSTANCE.
+- The head is turned in the head bone's frame, where the fighter's head is
+  even left to right: in his T-pose the head is turned, and world-axis
+  measures leaned MK Gold's heads 24 to 33 degrees. Its forward lean comes
+  from the base-to-crown line. It turns about its own base and stays where
+  MK Gold has it, and the collar above the neck turns with it, more the
+  higher, so the head stays in its neck.
 - Crouched, Noob floated, the original too: his crouch frames are
   Scorpion's, root height and all, and on his skeleton the bent legs end
   short of the floor. Players.c `port_noob_duck_ground` sets each SCDUCK

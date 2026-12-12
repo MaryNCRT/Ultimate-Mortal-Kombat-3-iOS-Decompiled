@@ -282,6 +282,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
     seats = []
     piece_turn = {}
+    sole_dy = {}
+    ankle_fix = {}
     for sd in ('_L', '_R'):
         g = side[sd]
         seats.append(('hand' + sd, 'hand' + g, ['hand' + g] + [n for n in rig.names if n.startswith('finger') and n.endswith(g)]))
@@ -352,6 +354,39 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 gv = rig.verts[np.isin(rig.strong, [rig.idx['foot' + g], rig.idx['toe' + g]])]
                 dy = np.percentile(gv[:, 1], 2) - mk_low
                 c = c + np.array([0.0, dy, 0.0])
+                sole_dy[bb + g] = dy
+                # the ankle as thick as the fighter's: MK Gold's is 65 to 80%
+                # of its width (Mary: thin ankles, LIGHT BLACK most)
+                mkp_ = V[ids] @ A.T + c
+                fwv = rig.J('toe' + g) - rig.J(bb + g)
+                fwv[1] = 0
+                fwv /= np.linalg.norm(fwv)
+                sdv = np.cross([0, 1.0, 0], fwv)
+
+                def width_at(P_, lo, hi):
+                    hy = P_[:, 1] - rig.J(bb + g)[1]
+                    m_ = (hy > lo) & (hy < hi)
+                    if m_.sum() < 4:
+                        return None
+                    w_ = P_[m_] @ sdv
+                    return w_.max() - w_.min()
+                wg, wm = width_at(gv, -2, 2), width_at(mkp_, -2, 2)
+                wg2, wm2 = width_at(gv, -8, -4), width_at(mkp_, -8, -4)
+                s0 = min(1.6, max(1.0, wg / wm)) if wg and wm else 1.0
+                s1 = min(1.4, max(1.0, wg2 / wm2)) if wg2 and wm2 else 1.0
+                ankle_fix[g] = (s0, s1, sdv)
+                log('  %s: ankle widened x%.2f, sole x%.2f' % (bb + g, s0, s1))
+                if os.environ.get('GOLD_DEBUG'):
+                    mkp = V[ids] @ A.T + c
+                    fw_ = rig.J('toe' + g) - rig.J(bb + g); fw_[1] = 0; fw_ /= np.linalg.norm(fw_)
+                    sd_ = np.cross([0, 1.0, 0], fw_)
+                    for nm_, P_ in (('game', gv), ('mk', mkp)):
+                        hy = P_[:, 1] - rig.J(bb + g)[1]
+                        for lo, hi in ((-2, 2), (-8, -4), (-14, -10)):
+                            m_ = (hy > lo) & (hy < hi)
+                            if m_.sum() > 3:
+                                w_ = P_[m_] @ sd_; l_ = P_[m_] @ fw_
+                                log('    %s %s y %+d..%+d: width %.1f length %.1f' % (bb + g, nm_, lo, hi, w_.max() - w_.min(), l_.max() - l_.min()))
                 log('  %s: sole moved %.1f to the fighter sole' % (bb + g, dy))
             for n in [bb + g] + kids:
                 set_place(n, A, c)
@@ -370,9 +405,47 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         fr = P[P[:, 2] > np.percentile(P[:, 2], 95)].mean(0)
         return fr - top
     mkh = G(piece('head'))
-    Rh = rot_between(crown_face(mkh), crown_face(rig.verts[rig.strong == rig.idx['head']]))
-    ch_ = mkh.mean(0)
+    # all of it in the head bone's own frame, where the fighter's head is
+    # mirror-even across local z (its T-pose head is turned in the world, so
+    # world-axis measures leaned MK Gold's head sideways: Mary, the head's
+    # turn and the neck). First MK Gold's own left-right axis onto local z,
+    # then the crown-to-face line turned onto the fighter's about it, then the
+    # two heads' middles in line across.
+    hb = rig.idx['head']
+    Rb = rig.R[hb]
+    gl = rig.to_local(hb, rig.verts[rig.strong == hb])
+    ml = rig.to_local(hb, mkh)
+    lat_m = rig.dir_local(hb, Gm @ np.array([1.0, 0, 0]))
+    lat_m /= np.linalg.norm(lat_m)
+    ez = np.array([0, 0, 1.0]) * (1 if lat_m[2] >= 0 else -1)
+    Q1 = rot_between(lat_m, ez)
+
+    def cf_local(P):
+        # the head's own up line, base to crown: the face's front lands on
+        # a jaw, a mask or a hood's brim and tipped the skull down
+        top = P[P[:, 0] > np.percentile(P[:, 0], 90)].mean(0)
+        bot = P[P[:, 0] < np.percentile(P[:, 0], 15)].mean(0)
+        v = top - bot
+        v[2] = 0
+        return v
+    cl = ml.mean(0)
+    ml1 = (ml - cl) @ Q1.T + cl
+    Q2 = rot_between(cf_local(ml1), cf_local(gl))
+    Q = Q2 @ Q1
+    ml2 = (ml - cl) @ Q.T + cl
+    dz = (gl[:, 2].min() + gl[:, 2].max()) / 2 - (ml2[:, 2].min() + ml2[:, 2].max()) / 2
+    Rh = Rb.T @ Q @ Rb
+    # turned about its base, where it meets the neck, and left where MK
+    # Gold has it: turned about its middle, the base swung off the collar
+    # and the neck stretched (Mary: the head's place was right, keep it)
+    bl = ml[ml[:, 0] < np.percentile(ml[:, 0], 15)].mean(0)
+    ch_ = bl @ Rb + rig.T[hb]
     set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
+    head_turn = (Rh, ch_)
+    ang = lambda M: np.degrees(np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1)))
+    log('  head: left-right %.0f deg, crown-face %.0f deg' % (ang(Q1), ang(Q2)))
+    log('  head across: fighter z %.1f..%.1f, MK Gold %.1f..%.1f (not moved)' % (
+        gl[:, 2].min(), gl[:, 2].max(), ml2[:, 2].min(), ml2[:, 2].max()))
     log('  head held as the fighter does: %.0f deg' % np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))))
 
     TOP_BLEND = {'upperarm': (0.6, 0.25), 'thigh': (0.4, 0.25)}
@@ -561,6 +634,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                             mix[bi] = mix.get(bi, 0) + w * wp
                         inf = sorted(mix.items(), key=lambda e: -e[1])[:4]
             else:
+                neck_turn = 0.0
                 inf = weights_from_game(G(x), WELD[ROLE[b]])
                 cf = pr.get('clavicle', 1.0)
                 if ROLE[b] == 'torso' and cf != 1.0:
@@ -576,6 +650,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                     nk = rig.names[rig.parent[rig.idx['head']]]
                     up = G(x)[1] - (rig.J(nk)[1] - 2.0)
                     wh = 0.6 * np.clip(up / 6.0, 0, 1)
+                    neck_turn = np.clip(up / 6.0, 0, 1)
                     if wh > 1e-3:
                         inf = [(bi, w * (1 - wh)) for bi, w in inf] + [(rig.idx['head'], wh)]
             # one rest place for the vertex, its own piece's, whatever bones
@@ -587,16 +662,74 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             else:
                 A, c = Gm, t
             ps = A @ x + c
+            if not rigid and ROLE[b] == 'torso' and neck_turn > 0:
+                # the neck's top turned with the head, a little more the
+                # higher, so the head sits in its collar as MK Gold has it
+                # (Mary: keep the head's turn, but not its neck torn)
+                Rh_, ch2 = head_turn
+                a_ = np.arccos(np.clip((np.trace(Rh_) - 1) / 2, -1, 1))
+                if a_ > 1e-6:
+                    ax_ = np.array([Rh_[2, 1] - Rh_[1, 2], Rh_[0, 2] - Rh_[2, 0], Rh_[1, 0] - Rh_[0, 1]])
+                    ax_ /= np.linalg.norm(ax_)
+                    K = np.array([[0, -ax_[2], ax_[1]], [ax_[2], 0, -ax_[0]], [-ax_[1], ax_[0], 0]])
+                    a2 = a_ * neck_turn
+                    Rn = np.eye(3) + np.sin(a2) * K + (1 - np.cos(a2)) * K @ K
+                    ps = Rn @ (ps - ch2) + ch2
+                    A = Rn @ A
             if rigid and rigid.startswith('foot'):
                 # above the ankle the boot keeps the shin's line: only what is
-                # under the ankle turns onto the fighter's foot
+                # under the ankle turns onto the fighter's foot, and the turn
+                # is shared out over the ankle as a bend -- a straight blend
+                # of the two places pinched the ankle (Mary: thin ankles in
+                # the idle)
                 Au = Gm
-                cu = rig.J(rigid) - Gm @ J[oname]
-                pu = Au @ x + cu
-                k_up = np.clip((pu[1] - rig.J(rigid)[1] + 1.0) / 6.0, 0, 1)
-                ps = ps * (1 - k_up) + pu * k_up
-            ns = A @ n
-            ns /= np.linalg.norm(ns) or 1
+                jt = rig.J(rigid)
+                pu = Au @ x + jt - Gm @ J[oname]
+                k_up = np.clip((pu[1] - jt[1] + 2.0) / 8.0, 0, 1)
+                Rf = piece_turn.get(rigid, np.eye(3)).T
+                ang_ = np.arccos(np.clip((np.trace(Rf) - 1) / 2, -1, 1))
+                if ang_ > 1e-6:
+                    axv = np.array([Rf[2, 1] - Rf[1, 2], Rf[0, 2] - Rf[2, 0], Rf[1, 0] - Rf[0, 1]])
+                    axv /= np.linalg.norm(axv)
+                    a2 = ang_ * (1 - k_up)
+                    K = np.array([[0, -axv[2], axv[1]], [axv[2], 0, -axv[0]], [-axv[1], axv[0], 0]])
+                    Rk = np.eye(3) + np.sin(a2) * K + (1 - np.cos(a2)) * K @ K
+                else:
+                    Rk = np.eye(3)
+                ps = Rk @ (pu - jt) + jt + np.array([0.0, sole_dy.get(rigid, 0.0) * (1 - k_up), 0.0])
+                ns = Rk @ (Au @ n)
+                ns /= np.linalg.norm(ns) or 1
+            if not (rigid and rigid.startswith('foot')):
+                ns = A @ n
+                ns /= np.linalg.norm(ns) or 1
+            ps0_ = ps.copy()
+            if rigid and rigid[:-2] in ('foot', 'shin') and rigid[-2:] in ankle_fix and not os.environ.get('GOLD_NOWIDEN'):
+                s0, s1, sdv = ankle_fix[rigid[-2:]]
+                jt = rig.J('foot' + rigid[-2:])
+                hy = ps[1] - jt[1]
+                d = ps - jt
+                if hy >= 0:
+                    # above the ankle: round the shin's line, fading out
+                    kw = s0 + (1 - s0) * np.clip(hy / 12.0, 0, 1)
+                    if rigid.startswith('foot'):
+                        fwv = np.cross(sdv, [0, 1.0, 0])
+                        near = np.clip((9.0 - abs(np.dot(d, fwv))) / 4.0, 0, 1)
+                        kw = 1 + (kw - 1) * near
+                    ps = jt + np.array([d[0] * kw, d[1], d[2] * kw])
+                elif rigid.startswith('foot'):
+                    # under it: the width only, towards the sole's
+                    # under it: the width towards the sole's, and the depth
+                    # (heel to instep) fading back over three units, so the
+                    # boot does not part at the ankle's line
+                    kw = s0 + (s1 - s0) * np.clip(-hy / 6.0, 0, 1)
+                    fwv = np.cross(sdv, [0, 1.0, 0])
+                    # the toe lies about the ankle's height: only the ankle's
+                    # own column deepens, not the foot ahead of it
+                    near = np.clip((9.0 - abs(np.dot(d, fwv))) / 4.0, 0, 1)
+                    kf = 1 + (s0 - 1) * np.clip(1 + hy / 3.0, 0, 1) * near
+                    ps = ps + sdv * np.dot(d, sdv) * (kw - 1) + fwv * np.dot(d, fwv) * (kf - 1)
+            if os.environ.get('GOLD_DBGW') and rigid and rigid.startswith('foot'):
+                log('W %s %.2f %.2f %.2f -> %.2f %.2f %.2f' % ((rigid,) + tuple(ps0_) + tuple(ps)))
             ent = []
             for bi, w in inf:
                 ent.append((bi, rig.to_local(bi, ps), rig.dir_local(bi, ns), w))
