@@ -2,6 +2,20 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-12",
+      "ES": [
+        "El mod ESSENTIALS se actualiza solo: cada vez que abres el launcher (también tras una actualización) trae la última versión del MOD HUB.",
+        "La lista de patrons es más grande y muestra los nombres completos, sin tapar el menú.",
+        "Noob Saibot LIGHT BLACK: los hombros ya no se separan al moverse y sus botas tienen mejor forma (ESSENTIALS 1.3.1)."
+      ],
+      "EN": [
+        "The ESSENTIALS mod updates itself: every time you open the launcher (after an update too) it gets the MOD HUB's latest version.",
+        "The patrons list is bigger and shows whole names, without covering the menu.",
+        "Noob Saibot LIGHT BLACK: his shoulders no longer part when he moves and his boots are better shaped (ESSENTIALS 1.3.1)."
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-12",
       "ES": [

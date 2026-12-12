@@ -283,6 +283,31 @@ function anyExe() {
     return null;
 }
 
+/* The essential mods kept up to date by themselves (Mary, 0.8.1): once the
+ * game is compiled and ESSENTIAL MODS is on (umk3.ini essentials=1), every
+ * start of the launcher -- the first one after an update too, which
+ * apply.ps1 starts -- brings each essential mod of the MOD HUB up to its
+ * version, quietly; a new game version can need a newer ESSENTIALS (0.8.0:
+ * Noob Saibot's files). Not while the game runs; a failure only logs. */
+let g_essBusy = false;
+async function autoEssentials() {
+    if (g_essBusy || g_child || !g_root)
+        return;
+    const cfg = g_cfg || ini.load(path.join(g_root, 'umk3.ini'));
+    if (cfg.essentials === false || !anyExe())
+        return;
+    g_essBusy = true;
+    try {
+        const n = await hub.essentials(net.fetch, g_root, text => dbg(text));
+        if (n > 0)
+            send('hub:progress', { essentials: n, done: true });
+    } catch (err) {
+        dbg('essential mods: the hub could not be read (' + err.message + ')');
+    } finally {
+        g_essBusy = false;
+    }
+}
+
 ipcMain.handle('root:get', () =>
     ({ root: g_root, ready: ini.gameReady(g_root, arch()),
        builtAt: ini.gameBuiltAt(g_root, arch()), version: app.getVersion(),
@@ -1425,6 +1450,7 @@ if (!gotLock) {
         g_cfg = ini.load(path.join(g_root, 'umk3.ini'));
         dbg('ready root=' + g_root);
         createWindow();
+        setTimeout(autoEssentials, 4000);
         setTimeout(pollFriends, 5000);
         setInterval(pollFriends, 15000);
         app.on('activate', () => {

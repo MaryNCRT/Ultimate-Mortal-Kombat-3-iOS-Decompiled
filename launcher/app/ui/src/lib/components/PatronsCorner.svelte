@@ -1,7 +1,7 @@
 <script>
     /* The patrons on the main menu (Mary, 2026-12-10: "al inicio del
      * launcher ... en la esquina izquierda arriba con su icono y todo en una
-     * lista"): a small stone tablet in the backdrop's free top-left corner,
+     * lista"): a stone tablet down the backdrop's free left side (0.8.1),
      * the Patreon mark and PATRONS on its gold bar, then every patron of a
      * paid tier, the highest tier first, a gem of the tier's colour before
      * each name. A list taller than the tablet scrolls by itself, slowly,
@@ -57,11 +57,11 @@
             <!-- twice, so the roll loops without a jump; the copy is not read out -->
             <span class="list" class:roll={roll > 0} style:--roll={roll} style:--dur={Math.max(8, names.length * 1.6) + 's'}
                   >
-                <span class="half" class:one={names.length < 5} bind:this={first}>
+                <span class="half" bind:this={first}>
                     {#each names as p}<span class="nm" title={p.tier}><i style:--gem={p.gem}></i>{p.n}</span>{/each}
                 </span>
                 {#if roll}
-                    <span class="half" class:one={names.length < 5} aria-hidden="true">
+                    <span class="half" aria-hidden="true">
                         {#each names as p}<span class="nm"><i style:--gem={p.gem}></i>{p.n}</span>{/each}
                     </span>
                 {/if}
@@ -73,17 +73,17 @@
 </button>
 
 <style>
-    /* in the backdrop's box: x 24..424, from y 50, never under the title bar
-     * nor past the window's left edge; as tall as its names, and always ending
-     * above the menu and its orb (y 197 less a margin) -- it covered the menu
-     * in a small window (Mary 2026-12-10: "no puede estar tapando nada") */
+    /* a tall column down the backdrop's free left side: x 24..276, from y 50
+     * to above the bottom bar (y 779 less a margin), left of the menu's orb
+     * (x 283) -- never under the title bar nor past the window's left edge.
+     * It was a short tablet that had to end above the menu and cut its
+     * second name (Mary 2026-12-12: "más grande y visible sin tapar nada") */
     .pc {
         position: fixed; z-index: 5; box-sizing: border-box;
         left: max(calc(var(--u) * 1.4), calc(50vw + (24 - 800) * var(--k)));
         top: max(calc(var(--u) * 4.8), calc(50vh + (50 - 450) * var(--k)));
-        width: calc(var(--k) * 400); height: auto;
-        max-height: min(calc(var(--k) * 150),
-                        calc(50vh + (150 - 450) * var(--k) - max(calc(var(--u) * 4.8), calc(50vh + (50 - 450) * var(--k)))));
+        width: calc(var(--k) * 252); height: auto;
+        max-height: calc(50vh + (760 - 450) * var(--k) - max(calc(var(--u) * 4.8), calc(50vh + (50 - 450) * var(--k))));
         display: flex; flex-direction: column; padding: 0; text-align: left; cursor: pointer;
         font: inherit; color: var(--text); text-shadow: 0 1px 0 #000;
         background: var(--orn-bl) left 2px bottom 2px / calc(var(--k) * 18) no-repeat,
@@ -116,14 +116,15 @@
     .list.roll { animation: roll var(--dur) linear infinite; }
     .pc:hover .list.roll { animation-play-state: paused; }
     @keyframes roll { to { transform: translateY(calc(var(--roll) * -1px)); } }
-    /* two columns of names; one while there are few, so long names fit */
-    .half { display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--k) * 10); }
-    .half.one { grid-template-columns: 1fr; }
-    .nm { display: flex; align-items: center; gap: calc(var(--k) * 6); min-width: 0;
-          font-size: calc(var(--k) * 20); line-height: calc(var(--k) * 28);
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* one column, a name a line, so long names fit */
+    .half { display: grid; grid-template-columns: 1fr; }
+    /* a long name goes on to a second line rather than being cut */
+    .nm { display: flex; align-items: baseline; gap: calc(var(--k) * 7); min-width: 0;
+          font-size: calc(var(--k) * 22); line-height: calc(var(--k) * 27);
+          padding: calc(var(--k) * 3) 0; overflow-wrap: anywhere; }
+    .nm i { align-self: center; }
     /* the tier's gem: a small cut diamond */
-    .nm i { flex: none; width: calc(var(--k) * 9); height: calc(var(--k) * 9); transform: rotate(45deg);
+    .nm i { flex: none; width: calc(var(--k) * 10); height: calc(var(--k) * 10); transform: rotate(45deg);
             background: linear-gradient(135deg, #fff8, transparent 55%), var(--gem);
             box-shadow: 0 0 calc(var(--k) * 4) var(--gem), 0 0 0 1px #0008; }
     .empty { display: block; padding-top: calc(var(--k) * 10); font-size: calc(var(--k) * 19);

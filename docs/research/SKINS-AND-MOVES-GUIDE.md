@@ -191,10 +191,14 @@ details are in MULTI-TEXTURE-SKINS.md):
    | `clavicle` | How much of the clavicles' weight the torso takes (stops bare shoulders rising when the stance hunches) | LIGHT BLACK 0.5 |
    | `foot_like` | Seats the feet with another skin's foot | LIGHT BLACK (MK4's) |
    | `flat` | Pieces left out of SMOOTH MODELS (each triangle gets its own corners) | MK4's crotch flap |
+   | `seam_weld` | Radius over which a limb's rim and the body's rim meet half-way in weights (shoulders, hips), so they cannot part | LIGHT BLACK 5 |
+   | `top_blend` | How much of the upper arm's (or thigh's) top goes with the body, and over what fraction of the bone | LIGHT BLACK arms (0.9, 0.5) |
+   | `mesh_like` | Pieces shaped as another rip's when both have the same mesh, keeping this skin's own UVs and picture | LIGHT BLACK's boots as MK4's |
 
    To try a value before you change the preset, use the environment
-   variables `GOLD_HEAD_PITCH`, `GOLD_NECK_WIDEN`, `GOLD_NOWIDEN` and
-   `GOLD_DBGW`.
+   variables `GOLD_HEAD_PITCH`, `GOLD_NECK_WIDEN`, `GOLD_NOWIDEN`,
+   `GOLD_DBGW`, `GOLD_TOP_ARM` (cap,frac), `GOLD_MESH_LIKE`
+   (`MK4:foot_L,foot_R`) and `GOLD_NO_FOOT_LIKE`.
 
 ### 3.3 Check it offline, then in the game
 
@@ -211,6 +215,12 @@ details are in MULTI-TEXTURE-SKINS.md):
 - **In the game**, muted, run a fight with `UMK3_SKIN=<n>,0` and
   `UMK3_SHOTS`, and crop window captures. The log line
   `mods: skin "MK4" for noobsaibot` confirms the mod was found.
+- **Measure the joints.** Pose the skin on every frame and track, at each
+  joint, how far the child piece's touching vertices move from the parent
+  piece (90th percentile, less the stance's). Compare with a skin Mary
+  likes; LIGHT BLACK's shoulders stood out at 10..18 units against MK4's
+  4..8. Victim frames (SCBACKBREAK*) bend further than any move and can be
+  left aside.
 - **Show both to Mary and fix one thing at a time.** "If it isn't broken,
   don't fix it": a fix that changes something she liked (the head's place,
   2026-12-12) is undone, and the new fix becomes a per-skin option instead.
@@ -226,7 +236,8 @@ details are in MULTI-TEXTURE-SKINS.md):
 | The head dragged the neck | The head turned about its centre | It turns about its base, and the collar follows part of the turn |
 | Neck odd and deformed | The torso's neck weights | Neck vertices blend towards the game's neck/chest weights by height |
 | Crotch flap looked wrong when smoothed | Catmull-Clark rounds the thin flap | `flat`: the piece is left out of smoothing |
-| Pieces parting in motion, front foot (LIGHT BLACK) | Open, for after 0.8.0 | — |
+| Pieces parting in motion (LIGHT BLACK, shoulders) | Its bare shoulders: the rigid arm top pulled out of the torso | `top_blend` and `seam_weld`; measured with the scratch `gaps.py` (each joint's worst opening over every frame), the right shoulder went from 10 to 4 units, at MK4's level |
+| Front foot a wedge (LIGHT BLACK) | Its boot is MK4's mesh (the same faces and vertex numbers) bent into a straight heel and a flat pointed toe | `mesh_like`: MK4's shape under LIGHT BLACK's own picture. Smoothing the boot shrank it, and MK4's shin as well scrambled the shin guard's picture |
 
 ### 3.5 Shipping a skin
 

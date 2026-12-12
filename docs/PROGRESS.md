@@ -138,6 +138,33 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-12 -- 0.8.1: ESSENTIALS updates itself, the patrons column, LIGHT BLACK's shoulders and boots
+
+- **ESSENTIALS kept up to date** (launcher/app/main.js `autoEssentials`):
+  four seconds after the launcher opens, when the game is compiled, umk3.ini
+  has `essentials=1` and the game is not running, `hub.essentials` brings
+  every essential mod of the MOD HUB up to its version. apply.ps1 starts the
+  launcher after an update, so an update gets its ESSENTIALS that way.
+  Failures go to the debug log only. Not run against the hub yet in this
+  session: the code path is the one COMPILE has used since 0.4.11.
+- **Patrons** (components/PatronsCorner.svelte): a column x 24..276, from
+  y 50 to above the bottom bar (y 760), left of the menu's orb (x 283), one
+  name a line at 22 units, long names wrapped. Before, a 400-wide tablet held
+  above the menu at y 150 cut the second name. Seen in a launcher capture
+  (1920x1080, UMK3_LAUNCHER_SHOT, with seen_version set for the capture and
+  Mary's umk3.ini restored byte for byte).
+- **LIGHT BLACK** (tools/mods/gold_skin.py): measured each joint's worst
+  opening over every frame against MK4: its shoulders opened 10..18 units
+  (MK4 4..8). `top_blend` upperarm (0.9, 0.5), `seam_weld` 5 (the limb's
+  rim and the body's rim meet half-way in weights), right shoulder now 4.0,
+  hips 6.4/7.0 (were 8.5/5.4 and MK4's 8.6/5.3). The boot is MK4's mesh --
+  the same faces on the same vertex numbers -- bent into a wedge; `mesh_like`
+  gives it MK4's places under its own UVs. Rejected: Laplacian smoothing of
+  the boot (it shrank), MK4's shin too (the shin guard's picture scrambled).
+  Seen offline and in a muted fight; installed in Test's ESSENTIALS, 1.3.1.
+- tools/mods/preview/skinview.py read the `smooth` line of a .mats as a part
+  and failed; fixed.
+
 ### 2026-12-12 -- Release 0.8.0 beta: Noob Saibot in the game, ESSENTIALS 1.3; the skins and moves guide
 
 - **Released** v0.8.0-beta (GitHub pre-release, Windows zip and Linux
