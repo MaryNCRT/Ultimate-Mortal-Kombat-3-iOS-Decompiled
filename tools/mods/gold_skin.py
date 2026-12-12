@@ -289,6 +289,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         turn(bone, Rc)
         fixes.append(('%s (%.1f->%.1f)' % (bone, before, after), ang(Rc)))
     rig.verts = game_verts()
+    if os.environ.get('GOLD_HEAD_OUT'):
+        np.savez(os.environ['GOLD_HEAD_OUT'], game=rig.verts[rig.strong == rig.idx['head']],
+                 mk=G(piece('head')), hj=rig.J('head'), nj=rig.J(neck))
     if os.environ.get('GOLD_TPOSE_OUT'):        # the fixed T-pose, to look at
         json.dump([{'R': list(rig.R[i].ravel()), 'T': list(rig.T[i])} for i in range(len(rig.names))],
                   open(os.environ['GOLD_TPOSE_OUT'], 'w'))
@@ -314,6 +317,19 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             k = min(1.25, max(0.8, np.linalg.norm(g1 - g0) / np.linalg.norm(d0)))
             u = d0 / np.linalg.norm(d0)
             A = (np.eye(3) + (k - 1) * np.outer(u, u)) @ Gm
+            if bb == 'upperarm':
+                # the upper arm keeps its shoulder where MK Gold has it (the
+                # fighter's shoulder joint is about 5 units further out, and
+                # carried there the arm rose over the shoulder pad -- Mary),
+                # turned and stretched to reach the fighter's elbow
+                s0 = G(a0)
+                Rr = rot_between(Gm @ (a1 - a0), g1 - s0)
+                k = min(1.25, max(0.8, np.linalg.norm(g1 - s0) / np.linalg.norm(d0)))
+                u = (g1 - s0) / np.linalg.norm(g1 - s0)
+                A = (np.eye(3) + (k - 1) * np.outer(u, u)) @ Rr @ Gm
+                set_place(bb + g, A, s0 - A @ a0)
+                stretches[bb + g] = k
+                continue
             set_place(bb + g, A, g0 - A @ a0)
             stretches[bb + g] = k
         for bb, kids in (('hand', [n for n in rig.names if n.startswith('finger') and n.endswith(g)]),
@@ -322,9 +338,26 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             for n in [bb + g] + kids:
                 set_place(n, Gm, c)
     log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
-    # the head stays with the torso as the model has them (G)
+    if os.environ.get('GOLD_DEBUG'):
+        for sd, g in side.items():
+            for n in ('clavicle', 'upperarm', 'thigh'):
+                if n + g in rig.idx:
+                    log('  %s: game %s  MK Gold %s' % (n + g, np.round(rig.J(n + g), 1), np.round(G(J.get(n + sd, J['upperarm' + sd])), 1)))
+    # the head where the model has it on its torso (G), but held as the
+    # fighter's own head is (Mary: the head's pose must match): MK Gold's
+    # head is tilted back about 11 deg from it, measured from the crown to
+    # the face
+    def crown_face(P):
+        top = P[P[:, 1] > np.percentile(P[:, 1], 95)].mean(0)
+        fr = P[P[:, 2] > np.percentile(P[:, 2], 95)].mean(0)
+        return fr - top
+    mkh = G(piece('head'))
+    Rh = rot_between(crown_face(mkh), crown_face(rig.verts[rig.strong == rig.idx['head']]))
+    ch_ = mkh.mean(0)
+    set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
+    log('  head held as the fighter does: %.0f deg' % np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))))
 
-    TOP_BLEND = {'upperarm': (0.7, 0.35), 'thigh': (0.9, 0.45)}
+    TOP_BLEND = {'upperarm': (0.3, 0.2), 'thigh': (0.4, 0.25)}
 
     def joint_set(bone):
         """a limb bone with the bones it meets"""

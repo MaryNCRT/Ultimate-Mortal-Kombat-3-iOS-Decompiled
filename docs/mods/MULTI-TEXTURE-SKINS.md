@@ -125,10 +125,18 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   bend. The head takes no other bone at all; instead the torso's collar above
   the neck joint follows the head, so the head stays in it. The wrist behind
   the hand blends half into the forearm.
+- The upper arm keeps its shoulder where MK Gold has it. The fighter's
+  shoulder joint is about 5 units further out, and carried there the arm
+  rose over the shoulder pad. The arm is turned and stretched to reach the
+  fighter's elbow.
 - The top of the upper arm and of the thigh, where they tuck into the torso
-  and the pelvis, takes the body's own weights there, up to 70% (arm) and 90%
-  (thigh) at the joint, fading over the first third of the bone. That closes
-  the shoulder and the hip without moving the shoulder pads or the crotch. Each foot blends into the toe bone ahead of
+  and the pelvis, takes some of the body's own weights there: 30% (arm) and
+  40% (thigh) at the joint, fading over the first fifth or quarter of the
+  bone. More than that stretched the arm across the chest and creased the
+  hip when they bent.
+- The head is held as the fighter's own head is. MK Gold's head is tilted
+  back 8 to 11° from it, measured from the crown to the face, and is turned
+  that much where it sits. Each foot blends into the toe bone ahead of
   its joint and into the shin above the ankle.
 - The torso does not take the arms' or the head's weights: with them the
   shoulder pads rose. The pelvis does not take the thighs': with them the
