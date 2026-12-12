@@ -122,8 +122,13 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   (not the head's bone) and the pelvis take the original's weights over their
   bones.
 - The head, the hands and the feet are rigid: a face or a fist must not
-  bend. Only the neck under the head joint and the wrist behind the hand
-  blend half into the next bone. Each foot blends into the toe bone ahead of
+  bend. The head takes no other bone at all; instead the torso's collar above
+  the neck joint follows the head, so the head stays in it. The wrist behind
+  the hand blends half into the forearm.
+- The top of the upper arm and of the thigh, where they tuck into the torso
+  and the pelvis, takes the body's own weights there, up to 70% (arm) and 90%
+  (thigh) at the joint, fading over the first third of the bone. That closes
+  the shoulder and the hip without moving the shoulder pads or the crotch. Each foot blends into the toe bone ahead of
   its joint and into the shin above the ankle.
 - The torso does not take the arms' or the head's weights: with them the
   shoulder pads rose. The pelvis does not take the thighs': with them the
@@ -132,17 +137,19 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   each joint, in units (Noob is about 190 tall), for MK4, LIGHT BLACK and
   WHITE HOOD:
 
-  | Joint | Rigid (MK4) | Now (MK4) |
+  | Joint | Rigid (MK4) | Now, three skins |
   |---|---:|---:|
-  | Hip | 11 | 8.4 (SCJUMPFLIP6) |
-  | Knee | 5.7 | 1.9 |
-  | Ankle | 4.7 | 0.3 |
+  | Hip | 11 | 2.6 |
+  | Knee | 5.7 | 1.0 to 2.1 |
+  | Ankle | 4.7 | 0.5 or less |
   | Wrist | 2 | 0.5 |
-  | Right elbow | 7 | 5.5 (SCDUCKHIKICK1) |
-  | Left shoulder | 7.6 | 12 (SCSWEEPUP5) |
-  | Neck | 1.2 | 11 (SCKNEECOMBO7, the head's lower edge) |
+  | Elbow | 7 | 2.6 to 3.4 |
+  | Shoulder | 7.6 | 2.0 to 3.4 |
+  | Neck | 1.2 | 2.9 to 5.4 |
 
-  Open: the hip and the left shoulder in their most extreme frames.
+  Measured with `gaps2`: the child piece's vertices within 10 units of the
+  joint and 6 of the parent piece in the stance, the 90th percentile of how
+  far they get from the parent piece in any frame, less the stance's.
 - Edge stretch over all the frames, after welding: at most 19 to 27 units,
   on the torso during the uppercut and the sweeps.
 - The rip has three vertices per triangle. They are welded by position within

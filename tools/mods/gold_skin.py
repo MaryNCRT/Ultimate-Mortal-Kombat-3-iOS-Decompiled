@@ -324,6 +324,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
     # the head stays with the torso as the model has them (G)
 
+    TOP_BLEND = {'upperarm': (0.7, 0.35), 'thigh': (0.9, 0.45)}
+
     def joint_set(bone):
         """a limb bone with the bones it meets"""
         g = bone[-2:] if bone[-2:] in ('.L', '.R') else ''
@@ -400,14 +402,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             n = nsum.get(k, np.array([0, 1.0, 0]))
             n = n / (np.linalg.norm(n) or 1)
             if rigid == 'head':
-                # a face must not bend (Mary): rigid on the head, only the
-                # neck under the head joint blends into the neck, so the head
-                # stays on the collar
-                A0, c0 = place[rig.idx['head']]
-                below = rig.J('head')[1] - (A0 @ x + c0)[1]
-                wn = 0.5 * np.clip(below / 6.0, 0, 1)
-                nk = rig.names[rig.parent[rig.idx['head']]]
-                inf = [(rig.idx['head'], 1 - wn)] + ([(rig.idx[nk], wn)] if wn > 1e-3 else [])
+                # rigid, all of it: the mask's chin lies under the head joint
+                # and bent with the neck (Mary: the head must not deform)
+                inf = [(rig.idx['head'], 1.0)]
             elif rigid and rigid.startswith('hand'):
                 # a fist must not bend either (Mary: hands deformed): rigid,
                 # only behind the wrist joint blending into the forearm
@@ -439,9 +436,42 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 # joints (MK Gold's pieces only overlap; rigid, they part
                 # when a joint bends -- Mary: one model, no gaps)
                 A0, c0 = place[rig.idx[rigid]]
-                inf = weights_from_game(A0 @ x + c0, joint_set(rigid))
+                p0 = A0 @ x + c0
+                inf = weights_from_game(p0, joint_set(rigid))
+                base_b = rigid[:-2]
+                if base_b in TOP_BLEND:
+                    # the top of the upper arm and of the thigh goes with the
+                    # body it tucks into (the clavicle, the hips), more the
+                    # nearer the joint: the shoulder and the hip stay closed
+                    # while the torso and the pelvis keep their own weights
+                    # (Mary: close the shoulder and the hip)
+                    cap, frac = TOP_BLEND[base_b]
+                    ch = CHILD[base_b] + rigid[-2:]
+                    ax = rig.J(ch) - rig.J(rigid)
+                    ln_ = np.linalg.norm(ax)
+                    tt = np.dot(p0 - rig.J(rigid), ax / ln_) / (frac * ln_)
+                    wp = cap * np.clip(1 - tt, 0, 1)
+                    if wp > 1e-3:
+                        # the body's own mix there (the torso's or the
+                        # pelvis's weights), so the two move as one
+                        body = weights_from_game(p0, WELD['hips' if base_b == 'thigh' else 'torso'])
+                        mix = {}
+                        for bi, w in inf:
+                            mix[bi] = mix.get(bi, 0) + w * (1 - wp)
+                        for bi, w in body:
+                            mix[bi] = mix.get(bi, 0) + w * wp
+                        inf = sorted(mix.items(), key=lambda e: -e[1])[:4]
             else:
                 inf = weights_from_game(G(x), WELD[ROLE[b]])
+                if ROLE[b] == 'torso':
+                    # the collar above the neck joint follows the head, so
+                    # the rigid head stays in it (Mary: the head must not
+                    # deform, and nothing may part)
+                    nk = rig.names[rig.parent[rig.idx['head']]]
+                    up = G(x)[1] - (rig.J(nk)[1] - 2.0)
+                    wh = 0.6 * np.clip(up / 6.0, 0, 1)
+                    if wh > 1e-3:
+                        inf = [(bi, w * (1 - wh)) for bi, w in inf] + [(rig.idx['head'], wh)]
             ent = []
             for bi, w in inf:
                 A, c = place[bi]

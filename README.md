@@ -160,7 +160,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
 - Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam's trail of shadows is solid black, not fading; a blocked Teleport Slam still catches. The Teleport Slam's HD poses have been seen only in rough captures, not played. His kombos (MUGEN's three) have been checked only in scripted training runs. His finishers are still to come.
 - Noob Saibot's SHADOW THROW: the shadow's run off after the throw is not checked yet.
-- Noob Saibot's added skins (MK Gold models, a mod in the Test folder, not in the repo): the hip and the left shoulder still part a little in the most extreme frames (jump flip, sweep up). The last fixes to the faces, hands, shoulders, crotch and feet have not been seen in the game yet.
+- Noob Saibot's added skins (MK Gold models, a mod in the Test folder, not in the repo): the joints part at most about 3 units (the neck up to 5 in White Hood) in the most extreme frames. The last fixes to the head, hands, shoulders, hip and feet have not been seen in the game yet.
 
 ## Roadmap
 
