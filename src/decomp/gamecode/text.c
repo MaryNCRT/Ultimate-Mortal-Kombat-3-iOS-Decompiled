@@ -113,6 +113,98 @@ void CheckAllUnicodeCharsUsed(void)
 
 
 extern char **LanguageTextPtrs;         /* 0x003857d8, one pointer per string */
+
+/* ------------------------------------------------------------ port_game_text
+ *
+ * Port, not in the binary. Strings the iOS game never had -- Noob Saibot's
+ * biography and ending -- are read from the player's own files, never from
+ * the repository: res/text/<name>.<LANGUAGE>.txt in UTF-8 (the game's
+ * language code, "EN", "ES", ...), English when that language has none,
+ * in capitals, as the game's font has only those. They
+ * are handed out as the game's own strings are, UTF-16 with its byte-order
+ * mark, so the wrapping and the font take them unchanged. A missing file is
+ * an empty string. */
+#include <stdio.h>
+#include <stdlib.h>
+
+#define PORT_TEXT_BASE  0x7000
+#define PORT_TEXT_COUNT 2
+static const char *const port_text_names[PORT_TEXT_COUNT] = {
+    "noob_bio", "noob_ending",
+};
+extern char Language[10];
+void lime_platform_resolve(const char *rel, char *out, size_t n);
+
+static char *port_text_utf16(const char *name, const char *lang)
+{
+    char rel[128], full[1024];
+    FILE *f;
+    long n, i, o;
+    unsigned char *u;
+    char *w;
+
+    snprintf(rel, sizeof rel, "res/text/%s.%s.txt", name, lang);
+    lime_platform_resolve(rel, full, sizeof full);
+    f = fopen(full, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    u = (unsigned char *)malloc((size_t)n + 1);
+    w = (char *)malloc((size_t)n * 2 + 6);
+    if (!u || !w || fread(u, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f); free(u); free(w);
+        return NULL;
+    }
+    fclose(f);
+    i = (n >= 3 && u[0] == 0xef && u[1] == 0xbb && u[2] == 0xbf) ? 3 : 0;
+    w[0] = (char)0xff; w[1] = (char)0xfe;
+    o = 2;
+    while (i < n) {
+        unsigned c = u[i++];
+
+        if (c >= 0xe0 && i + 1 < n) {
+            c = ((c & 0x0f) << 12) | ((u[i] & 0x3f) << 6) | (u[i + 1] & 0x3f);
+            i += 2;
+        } else if (c >= 0xc0 && i < n) {
+            c = ((c & 0x1f) << 6) | (u[i] & 0x3f);
+            i += 1;
+        }
+        if (c == '\r')
+            continue;
+        if (c == '\n')
+            c = ' ';                    /* one paragraph; the screen wraps */
+        /* the game's font is capitals only (its own strings are written
+         * so): a-z and the accented a-y of Latin-1 go up, as the game's
+         * PAGINA has its accented A */
+        if ((c >= 'a' && c <= 'z') || (c >= 0xe0 && c <= 0xfe && c != 0xf7))
+            c -= 0x20;
+        w[o++] = (char)(c & 0xff);
+        w[o++] = (char)(c >> 8);
+    }
+    while (o > 2 && w[o - 2] == ' ' && w[o - 1] == 0)
+        o -= 2;
+    w[o] = 0; w[o + 1] = 0;
+    free(u);
+    return w;
+}
+
+const char *port_game_text(long index)
+{
+    static char *cache[PORT_TEXT_COUNT];
+    static char  cacheLang[PORT_TEXT_COUNT][10];
+    int k = (int)(index - PORT_TEXT_BASE);
+
+    if (cache[k] == NULL || strcmp(cacheLang[k], Language) != 0) {
+        free(cache[k]);
+        cache[k] = port_text_utf16(port_text_names[k], Language);
+        if (cache[k] == NULL)
+            cache[k] = port_text_utf16(port_text_names[k], "EN");
+        strncpy(cacheLang[k], Language, sizeof cacheLang[k] - 1);
+    }
+    return cache[k] ? cache[k] : "";
+}
 int  sprintf(char *dst, const char *fmt, ...);
 long convertAsciiStringToUnicode(char *dst, const char *src);
 
@@ -125,10 +217,14 @@ long convertAsciiStringToUnicode(char *dst, const char *src);
  * string in __TEXT rather than NULL, which is why callers pass the result
  * straight to the font code without checking it.
  */
+const char *port_game_text(long index);  /* below, port */
+
 const char *GameText(long index)
 {
     if (index == -1)
         return "";                      /* 0x00177f8c, an empty string */
+    if (index >= PORT_TEXT_BASE && index < PORT_TEXT_BASE + PORT_TEXT_COUNT)
+        return port_game_text(index);   /* port: Noob Saibot's bio, ending */
     return LanguageTextPtrs[index];
 }
 

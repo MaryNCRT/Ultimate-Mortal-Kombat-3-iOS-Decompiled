@@ -1,3 +1,4 @@
+#include <stdio.h>
 /*
  * port_noob.c -- Port, not in the binary: Noob Saibot's special moves and
  * kombos.
@@ -88,6 +89,7 @@ long tl_do_proj_sitting_duck(MK3THREAD *thread);
  * of the fire create_fx 5 makes. Missing sounds stay silent. */
 void port_noob_fx_curse(void);
 long lime_port_sound(const char *name);
+void lime_port_stop_sound(long h);         /* runtime/lime_menu.c */
 void limePlaySound(long h, float v, float p, long f);
 extern int   Settings[10];
 extern float MusicVol[];
@@ -1361,25 +1363,33 @@ static long t_noob_fatal_storm(MK3THREAD *thread)
     T = t - 62;
     if (t < 321 - 36)
         port_noob_tele_frame[s] = noob_gesture_frame(t + 36);
-    port_noob_fx_storm(s ^ 1, T < 182 ? t : -1);
+    /* to T 192: the column's end (3119, an explod that outlives the
+     * cloud's helpers, gone at 182) plays its six frames out */
+    port_noob_fx_storm(s ^ 1, T < 192 ? t : -1);
     if (t == 37)                        /* 3154's time 22, hit at t 15 */
         noob_fin[s].shake = 1;
     if (T == 50) {
         noob_fin[s].shake = 0;
         noob_fin[s].gone = 1;
     }
+    /* 30,26 at 80: MUGEN's one looping sound on channel 0, stopped at
+     * 3153's time 180 -- here the 40.6-tick clip again each 40 ticks, and
+     * cut at T 180 rather than left to play on over the rest */
     if (T < 180 && t % 40 == 0)
-        noob_sound_v("noob_storm_loop", 80);     /* 30,26 at 80 */
+        noob_sound_v("noob_storm_loop", 80);
+    if (T == 180)
+        lime_port_stop_sound(lime_port_sound("noob_storm_loop"));
     if (T == 160)
         noob_sound("noob_disabler");
     if (T == 30 || T == 60)
         noob_sound_v("noob_storm_thunder", 200);    /* 30,15 at 200 */
     if (T == 60)
         noob_sound("noob_storm_strike");
-    if (T >= 140 && T <= 180 && T % 7 == 0) {   /* 30,27 from both helpers */
+    /* 30,27: both of MUGEN's helpers play it, but two 36-tick clips
+     * every 7 ticks pile up into noise (Mary: sounds over each other) --
+     * one */
+    if (T >= 140 && T <= 180 && T % 7 == 0)
         noob_sound("noob_storm_crackle");
-        noob_sound("noob_storm_crackle");
-    }
     if (T == 10) {
         obj->field48 = (3u << 16) | 27;     /* 80 ticks, flips of 3 */
         shake_a11(obj);
@@ -1708,6 +1718,45 @@ static void noob_kombos(void)
     /* HK, then LK, LK, LK: Scorpion's knee2 on LK, into his knee3 / knee4 */
     noob_kombo(ct_noob_knee2, 0x8009, 0x1303, 0x304, 0x1302, 0x100,
                (uint32_t)(uintptr_t)ct_scorp_knee3);
+}
+
+/* Noob Saibot's biography and ending (Mary, 2026-12-11): pages the iOS game
+ * kept empty for slot 23, given the port's own strings (text.c,
+ * port_game_text: res/text/noob_bio.<LANG>.txt and noob_ending.<LANG>.txt,
+ * the player's files). The ending is won as the others are -- the tower's
+ * first prize after an arcade run with him -- into EndingsGained[23], which
+ * the save file has no room for: it is kept in save/noob_ending.txt. */
+/* (BioText[23] and EndingsText[23] point at them: gamecode_globals.c) */
+extern long EndingsGained[26];
+void port_save_path(char *out, size_t n, const char *file);
+
+void port_noob_ending_save(void)
+{
+    char path[1024];
+    FILE *f;
+
+    port_save_path(path, sizeof path, "noob_ending.txt");
+    f = fopen(path, "w");
+    if (f) {
+        fprintf(f, "%ld\n", EndingsGained[NOOB_SAIBOT] != 0 ? 1L : 0L);
+        fclose(f);
+    }
+}
+
+void port_noob_ending_load(void)
+{
+    char path[1024];
+    FILE *f;
+    long v = 0;
+
+    port_save_path(path, sizeof path, "noob_ending.txt");
+    f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%ld", &v) != 1)
+            v = 0;
+        fclose(f);
+    }
+    EndingsGained[NOOB_SAIBOT] = v != 0;
 }
 
 void port_noob_install(void)
