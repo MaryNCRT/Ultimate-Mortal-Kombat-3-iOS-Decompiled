@@ -182,6 +182,11 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   their weights match too (smooth_models.c `weld_keys`) and holds open
   edges as made: each triangle of a `flat` part gets corners of its own,
   weights a few 1/65536 apart and the face's normal, and stays as made.
+- The feet are laid on the fighter's by what lies under the ankle only.
+  LIGHT BLACK's feet are MK4's, every vertex 2 cm over, but laid by
+  themselves they took a 42 deg tip against MK4's 22: `foot_like` lays them
+  as MK4's are. WHITE HOOD keeps its first-fitted head, bowed 24 deg
+  (`head_world`, `head_pitch`), as in MK Gold's stance.
 - Crouched, Noob floated, the original too: his crouch frames are
   Scorpion's, root height and all, and on his skeleton the bent legs end
   short of the floor. Players.c `port_noob_duck_ground` sets each SCDUCK

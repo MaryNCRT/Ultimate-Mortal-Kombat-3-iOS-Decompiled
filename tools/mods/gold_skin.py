@@ -51,7 +51,7 @@ PRESETS = {
     # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
-                    'clavicle': 0.5},
+                    'clavicle': 0.5, 'foot_like': 'MK4'},
     # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
     # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
@@ -297,11 +297,34 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     for oname, bone, gb in seats:
         mk = piece(oname) @ Gm.T + (rig.J(bone) - Gm @ J[oname])
         gv = game_verts()[np.isin(rig.strong, [rig.idx[x] for x in gb])]
-        Rc, before, after = seat_turn(gv, mk, rig.J(bone), span=60, step=10)
+        if bone.startswith('foot'):
+            # the foot laid on what lies under the ankle only (the ankle's
+            # own verts pulled the turn about); LIGHT BLACK's left foot was
+            # tipped 42 deg where the same foot on the other skins took 22
+            ay = rig.J(bone)[1] + 1.0
+            if pr.get('foot_like'):
+                # LIGHT BLACK's feet are MK4's, every vertex 2 cm over, and
+                # laid by themselves they took another turn (42 deg against
+                # 22): laid as MK4's are
+                lk = PRESETS[pr['foot_like']]
+                lb_ = os.path.join(src_dir, lk['dir'], lk['stem'] + '_TPose_Manual')
+                V2, _, _, objs2, _ = read_obj(lb_ + '.obj')
+                V2 = to_game(V2)
+                J2 = dae_joints(lb_ + '.dae')
+                ids2 = sorted({v for f, _ in objs2[oname] for v, _, _ in f})
+                mk = V2[ids2] @ Gm.T + (rig.J(bone) - Gm @ J2[oname])
+            gv_, mk_ = gv[gv[:, 1] < ay], mk[mk[:, 1] < ay]
+            Rc, before, after = seat_turn(gv_, mk_, rig.J(bone), span=60, step=10)
+        else:
+            Rc, before, after = seat_turn(gv, mk, rig.J(bone), span=60, step=10)
         # the bone is not turned: whatever turn the T-pose gives it, the
         # fighter's frames carry it into every pose, and the feet stood
         # tilted 22-29 deg off the floor (Mary: strange feet on the ground).
         # MK Gold's piece turns instead, onto the fighter's own (below)
+        if bone.startswith('foot'):
+            upv = np.array([0, 1.0, 0])
+            tilt = np.degrees(np.arccos(np.clip(np.dot(Rc @ upv, upv), -1, 1)))
+            log('  %s piece: tilt %.0f deg of its %.0f' % (bone, tilt, ang(Rc)))
         piece_turn[bone] = Rc
         fixes.append(('%s piece (%.1f->%.1f)' % (bone, before, after), ang(Rc)))
     rig.verts = game_verts()
