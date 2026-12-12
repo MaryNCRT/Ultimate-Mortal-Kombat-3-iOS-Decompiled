@@ -51,7 +51,7 @@ PRESETS = {
     # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
-                    'clavicle': 0.5, 'foot_like': 'MK4'},
+                    'clavicle': 0.5, 'foot_like': 'MK4', 'neck_follows_head': True},
     # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
     # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
@@ -699,6 +699,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                     # weights); only the top edge, inside the head, follows
                     # the head
                     fn = np.clip((up + 2.0) / 4.0, 0, 1)
+                    if pr.get('neck_follows_head'):
+                        fn = 0.0        # LIGHT BLACK: its neck as it was (Mary)
                     if fn > 1e-3:
                         own = weights_from_game(G(x), [nk, 'chest'])
                         mix = {}
@@ -708,6 +710,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                             mix[bi] = mix.get(bi, 0) + w * fn
                         inf = sorted(mix.items(), key=lambda e: -e[1])[:4]
                     wh = 0.5 * np.clip((up - 3.0) / 3.0, 0, 1)
+                    if pr.get('neck_follows_head'):
+                        wh = 0.6 * np.clip(up / 6.0, 0, 1)
                     if wh > 1e-3:
                         inf = [(bi, w * (1 - wh)) for bi, w in inf] + [(rig.idx['head'], wh)]
             # one rest place for the vertex, its own piece's, whatever bones
