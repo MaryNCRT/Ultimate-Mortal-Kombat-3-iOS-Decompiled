@@ -30,7 +30,7 @@ if __name__=='__main__':
     skin,mats,poses,frames,out=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4],sys.argv[5]
     d=os.path.dirname(skin);blk=read_skin(skin)[0]
     texs={};F=[]
-    parts=[l.split() for l in open(mats) if l.strip() and not l.startswith('#')]
+    parts=[l.split() for l in open(mats) if len(l.split())>=5 and not l.startswith('#')]
     pj=json.load(open(poses))
     bones,w,a,uv,idx=blk
     tri_tex=[None]*len(idx)

@@ -52,7 +52,13 @@ PRESETS = {
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
                     'clavicle': 0.5, 'foot_like': 'MK4', 'neck_follows_head': True,
-                    'head_pitch': 22.0},
+                    'head_pitch': 22.0, 'seam_weld': 5.0,
+                    # its pieces parted at the shoulders in the moves and its
+                    # front foot was a wedge (Mary, 2026-12-12): the arms'
+                    # tops go further with the torso, and the boots take
+                    # MK4's shape (the same mesh) under their own picture
+                    'top_blend': {'upperarm': (0.9, 0.5)},
+                    'mesh_like': ('MK4', ('foot_L', 'foot_R'))},
     # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
     # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
@@ -177,6 +183,33 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     V, VT, VN, objs, mtl = read_obj(base + '.obj')
     V = to_game(V)
     J = dae_joints(base + '.dae')
+    ml_ = pr.get('mesh_like')
+    if os.environ.get('GOLD_MESH_LIKE'):        # 'MK4:foot_L,foot_R' to try
+        k_, o_ = os.environ['GOLD_MESH_LIKE'].split(':')
+        ml_ = (k_, tuple(o_.split(',')))
+    if ml_:
+        # pieces shaped as another rip's: MK Gold's LIGHT BLACK boot is MK4's
+        # mesh, the same faces on the same vertex numbers, but bent into a
+        # wedge with a straight heel and a flat pointed toe (Mary: the front
+        # foot looks awful). Its own pictures and UVs stay; the vertices take
+        # the other rip's places, kept on this rip's joint
+        lk = PRESETS[ml_[0]]
+        lb_ = os.path.join(src_dir, lk['dir'], lk['stem'] + '_TPose_Manual')
+        V2, _, _, objs2, _ = read_obj(lb_ + '.obj')
+        V2 = to_game(V2)
+        J2 = dae_joints(lb_ + '.dae')
+        for o_ in ml_[1]:
+            f1 = [tuple(v for v, _, _ in f) for f, _ in objs[o_]]
+            f2 = [tuple(v for v, _, _ in f) for f, _ in objs2[o_]]
+            i1 = sorted({v for f in f1 for v in f})
+            i2 = sorted({v for f in f2 for v in f})
+            m_ = dict(zip(i1, i2))
+            if len(i1) != len(i2) or any(tuple(m_[v] for v in a) != b for a, b in zip(f1, f2)):
+                log("  %s: not the same mesh as %s's, kept" % (o_, ml_[0]))
+                continue
+            for a, b in m_.items():
+                V[a] = V2[b] + (J[o_] - J2[o_])
+            log("  %s: shaped as %s's" % (o_, ml_[0]))
 
     # the rip's side names onto the game's: whichever of .L/.R its _L lies on
     gl = rig.J('upperarm.L')[0] > rig.J('upperarm.R')[0]
@@ -303,7 +336,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             # own verts pulled the turn about); LIGHT BLACK's left foot was
             # tipped 42 deg where the same foot on the other skins took 22
             ay = rig.J(bone)[1] + 1.0
-            if pr.get('foot_like'):
+            if pr.get('foot_like') and not os.environ.get('GOLD_NO_FOOT_LIKE'):
                 # LIGHT BLACK's feet are MK4's, every vertex 2 cm over, and
                 # laid by themselves they took another turn (42 deg against
                 # 22): laid as MK4's are
@@ -493,6 +526,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     log('  head held as the fighter does: %.0f deg' % np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))))
 
     TOP_BLEND = {'upperarm': (0.6, 0.25), 'thigh': (0.4, 0.25)}
+    TOP_BLEND.update(pr.get('top_blend', {}))
+    if os.environ.get('GOLD_TOP_ARM'):          # cap,frac to try
+        TOP_BLEND['upperarm'] = tuple(map(float, os.environ['GOLD_TOP_ARM'].split(',')))
 
     def joint_set(bone):
         """a limb bone with the bones it meets"""
@@ -538,6 +574,23 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         lst = [(b, w) for b, w in lst if w > 0.08 * lst[0][1]]
         tot = sum(w for _, w in lst)
         return [(b, w / tot) for b, w in lst]
+
+    def clav_share(inf):
+        """the torso's weights with the preset's share of the clavicles
+        (pr['clavicle']), the rest given to their parent spine bone"""
+        cf = pr.get('clavicle', 1.0)
+        if cf == 1.0:
+            return inf
+        cl = {rig.idx[nm] for nm in ('clavicle.L', 'clavicle.R') if nm in rig.idx}
+        give = sum(w * (1 - cf) for bi, w in inf if bi in cl)
+        if give <= 0:
+            return inf
+        sp = rig.idx[rig.names[rig.parent[rig.idx['clavicle.L']]]]
+        mix = {}
+        for bi, w in inf:
+            mix[bi] = mix.get(bi, 0) + (w * cf if bi in cl else w)
+        mix[sp] = mix.get(sp, 0) + give
+        return sorted(mix.items(), key=lambda e: -e[1])[:4]
 
     # --- the vertices: welded by position within each object (the rip has
     # three a triangle), smooth normals over the object
@@ -671,6 +724,11 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                         # the body's own mix there (the torso's or the
                         # pelvis's weights), so the two move as one
                         body = weights_from_game(p0, WELD['hips' if base_b == 'thigh' else 'torso'])
+                        if base_b == 'upperarm':
+                            # the torso's clavicle share as the torso has it
+                            # (LIGHT BLACK: with the torso's halved and the
+                            # arm's top at full, the shoulder opened -- Mary)
+                            body = clav_share(body)
                         mix = {}
                         for bi, w in inf:
                             mix[bi] = mix.get(bi, 0) + w * (1 - wp)
@@ -680,13 +738,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             else:
                 neck_turn = 0.0
                 inf = weights_from_game(G(x), WELD[ROLE[b]])
-                cf = pr.get('clavicle', 1.0)
-                if ROLE[b] == 'torso' and cf != 1.0:
-                    cl = {rig.idx[nm] for nm in ('clavicle.L', 'clavicle.R') if nm in rig.idx}
-                    give = sum(w * (1 - cf) for bi, w in inf if bi in cl)
-                    if give > 0:
-                        sp = rig.idx[rig.names[rig.parent[rig.idx['clavicle.L']]]]
-                        inf = [(bi, w * cf if bi in cl else w) for bi, w in inf] + [(sp, give)]
+                if ROLE[b] == 'torso':
+                    inf = clav_share(inf)
                 if ROLE[b] == 'torso':
                     # the collar above the neck joint follows the head, so
                     # the rigid head stays in it (Mary: the head must not
@@ -843,6 +896,50 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                     out_v.append([tuple(e) for e in ent])
                 tri = nt
             tris.append(tri)
+
+    # --- seams welded (pr['seam_weld'] = radius): where a limb piece meets
+    # the body piece it tucks into, its rim takes the body's weights there,
+    # fading over the radius, so the two move as one and cannot part
+    # (LIGHT BLACK's bare shoulders opened in the moves -- Mary)
+    sw = pr.get('seam_weld', 0.0)
+    if sw > 0:
+        def rest(ent):
+            bi, lp, ln_, _ = max(ent, key=lambda e: e[3])
+            return lp @ rig.R[bi] + rig.T[bi], ln_ @ rig.R[bi]
+        def blend(ent, others, s_):
+            """ent's weights moved by s_ towards the mean of ent's and others'"""
+            mix = {}
+            for bi, _, _, w in ent:
+                mix[bi] = mix.get(bi, 0) + w * (1 - 0.5 * s_)
+            for bi, _, _, w in others:
+                mix[bi] = mix.get(bi, 0) + w * 0.5 * s_
+            return sorted(mix.items(), key=lambda e: -e[1])[:4]
+        welded = 0
+        orig = list(out_v)
+        for body, limb in (('torso', 'upperarm_L'), ('torso', 'upperarm_R'),
+                           ('pelvis', 'thigh_L'), ('pelvis', 'thigh_R')):
+            if body not in ranges or limb not in ranges:
+                continue
+            # both rims meet half-way: the limb's rim takes half the body's
+            # weights where it touches it and the body's rim (LIGHT BLACK's
+            # shoulder caps are the torso's) half the limb's, fading over the
+            # radius, so at the seam the two are the same mix
+            sides = ((list(range(*ranges[limb])), list(range(*ranges[body]))),
+                     (list(range(*ranges[body])), list(range(*ranges[limb]))))
+            for mine, other in sides:
+                PO = np.array([rest(orig[i])[0] for i in other])
+                for vi in mine:
+                    p_, n_ = rest(orig[vi])
+                    dd = np.linalg.norm(PO - p_, axis=1)
+                    j = int(np.argmin(dd))
+                    s_ = np.clip(1 - dd[j] / sw, 0, 1)
+                    if s_ <= 1e-3:
+                        continue
+                    lst = blend(out_v[vi], orig[other[j]], s_)
+                    tot = sum(w for _, w in lst)
+                    out_v[vi] = [(bi, rig.to_local(bi, p_), rig.dir_local(bi, n_), w / tot) for bi, w in lst]
+                    welded += 1
+        log('  seams welded: %d vertices within %.1f units of the body' % (welded, sw))
 
     # the winding: the game draws front faces counter-clockwise; check it
     # against the normals and turn the triangles if most face inwards
