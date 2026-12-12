@@ -5,8 +5,9 @@
      *   ATTACKS  the basic strikes (strike_tables: each a hit box, the
      *            reaction, the damage and the chip damage on a block), and
      *            the special moves and finishers the move list names (seq_*):
-     *            what each fighter has and what is empty -- Noob Saibot,
-     *            Motaro and Shao Kahn have no specials of their own;
+     *            what each fighter has and what is empty -- Motaro and Shao
+     *            Kahn have no specials of their own; Noob Saibot's are the
+     *            port's (PORT_MOVES), not in the binary's tables;
      *   KOMBOS   the kombo strings (ct_*): each hit's button and strike;
      *   DATA     the fighter's word in every per-fighter table of numbers;
      *   TEXTS    the game's strings (names, the move list), in a copy of
@@ -36,6 +37,20 @@
         ['MOTARO', 'motaro'], ['SHAOKAHN', 'shaokahn'],
     ];
     const FINISHERS = ['fatality1', 'fatality2', 'animality', 'babality', 'friendship', 'stage'];
+    /* Port, not in the binary: Noob Saibot (0x17) has no seq_noob_* and no
+     * kombo row in the iOS tables; the PC port gives him his own moves in
+     * code (src/decomp/gamecode/logic/port_noob.c), named as the game's
+     * moves page names them (GameCode.c PortNoobSpecials / PortNoobFinishers)
+     * and his kombos as port_noob.c noob_kombos builds them. They are code,
+     * not table words, so the editor lists them and cannot change them. He
+     * has no animality, babality, friendship or stage fatality of his own. */
+    const PORT_MOVES = {
+        noob: {
+            specials: ['disabler', 'shadow throw', 'teleport slam'],
+            finishers: ['fatality1', 'fatality2'],
+            kombos: ['HP, HP, LP, HK', 'HP, HP, HK, HK, B+HK', 'HK, LK, LK, LK'],
+        },
+    };
     const PAGES = [['attacks', 'edAttacks'], ['kombos', 'edKombos'], ['data', 'edData'], ['texts', 'edTexts'], ['looks', 'edLooks']];
 
     let tables = $state(null);
@@ -94,7 +109,9 @@
      * Motaro) */
     const boxes = $derived(strikes.filter((s, i) => typeof s === 'string' && strikes.indexOf(s) === i).map(name => ({ name, v: [0, 1, 2, 3].map(i => s16(word(name, i)) || 0) })));
     function boxTo(v) { v.forEach((x, i) => set(selStk, i, x)); }
-    const specials = $derived(seqs.filter(s => !FINISHERS.includes(s)));
+    const port = $derived(PORT_MOVES[ROSTER[c][1]] || null);
+    const specials = $derived([...seqs.filter(s => !FINISHERS.includes(s)), ...(port ? port.specials : [])]);
+    const finished = $derived(new Set([...seqs, ...(port ? port.finishers : [])]));
 
     function damage(stk, which, v) {
         const p = word(stk, 5) || 0;
@@ -380,15 +397,22 @@
                 {:else}<p class="note bad">{tx('edNoSpecials')}</p>{/if}
                 <h4>{tx('edFinishers')}</h4>
                 <ul class="chips">
-                    {#each FINISHERS as s}<li class:miss={!seqs.includes(s)}>{s.toUpperCase()}{seqs.includes(s) ? '' : ' · ' + tx('edEmpty')}</li>{/each}
+                    {#each FINISHERS as s}<li class:miss={!finished.has(s)}>{s.toUpperCase()}{finished.has(s) ? '' : ' · ' + tx('edEmpty')}</li>{/each}
                 </ul>
+                {#if port}<p class="note">{tx('edPortMoves')}</p>{/if}
                 <p class="note">{tx('edAttacksNote')}</p>
             </div>
         {:else if ms.edPage === 'kombos'}
             <div class="scroll">
                 <p class="note">{tx('edKomboNote')}</p>
-                {#if !kombos.length}<p class="note bad">{tx('edNoKombos')}</p>{/if}
-                {#each kombos as hits, n}
+                {#if port && port.kombos.length}
+                    <!-- the port replaces his kombo pointers at start
+                         (port_noob.c port_noob_install): the binary's lists
+                         for him are not the ones he plays -->
+                    <ul class="chips">{#each port.kombos as k, n}<li>{n + 1} · {k}</li>{/each}</ul>
+                    <p class="note">{tx('edPortMoves')}</p>
+                {:else if !kombos.length}<p class="note bad">{tx('edNoKombos')}</p>{/if}
+                {#each port && port.kombos.length ? [] : kombos as hits, n}
                     <h4>{n + 1} · {hits.map(hitName).join(', ')}</h4>
                     <table class="grid">
                         <thead><tr><th>#</th><th>{tx('edKomboButton')}</th><th>{tx('edKomboStrike')}</th><th>{tx('edDamage')}</th><th></th></tr></thead>

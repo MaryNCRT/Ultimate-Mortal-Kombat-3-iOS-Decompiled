@@ -138,6 +138,19 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-12 -- Launcher: the character editor lists Noob Saibot's moves
+
+Mary saw the launcher's CHARACTER EDITOR still say Noob Saibot (0x17) had no
+special moves and every finisher EMPTY. The page reads `seq_<fighter>_*` and
+the kombo lists from the binary's tables, which have none for him: his moves
+are port code. `launcher/app/ui/src/lib/sections/mods/ModEditor.svelte`
+`PORT_MOVES` now adds them, named as the game's moves page names them
+(GameCode.c `PortNoobSpecials` / `PortNoobFinishers`): DISABLER, SHADOW THROW,
+TELEPORT SLAM; FATALITY 1 and FATALITY 2; his three kombos from port_noob.c
+`noob_kombos`. ANIMALITY, BABALITY, FRIENDSHIP and STAGE stay EMPTY: he has
+none of his own. A note (i18n `edPortMoves`) says they are listed but cannot
+be edited there. The UI builds (`npm run ui`); not yet seen in the launcher.
+
 ### 2026-12-11 -- Noob Saibot: the gesture faces the camera, hops held at the stage's end (port code, draft)
 
 - **Gesture pose** (Players.c noob_arm_q): standing on straight legs set apart
