@@ -167,6 +167,13 @@ static void add_file(const char *dir, const char *name, int top)
     }
 }
 
+/* A sub-folder of a mod with a mod.ini that says type=skin is a skin of
+ * its own (skin_take), not files of the mod: ESSENTIALS carries Noob
+ * Saibot's three MK Gold outfits that way (Mary). Only while a mod itself
+ * is walked, not a skin's files (skin_take walks those). */
+static int skin_take(const char *dir, const char *folder);
+static int g_walk_skins;
+
 static void walk(const char *dir, int top, int depth)
 {
     char sub[PATH_MAX_];
@@ -185,6 +192,8 @@ static void walk(const char *dir, int top, int depth)
                 continue;
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 snprintf(sub, sizeof(sub), "%s/%s", dir, fd.cFileName);
+                if (g_walk_skins && skin_take(sub, fd.cFileName))
+                    continue;
                 walk(sub, 0, depth + 1);
             } else
                 add_file(dir, fd.cFileName, top);
@@ -204,8 +213,11 @@ static void walk(const char *dir, int top, int depth)
             snprintf(sub, sizeof(sub), "%s/%s", dir, e->d_name);
             if (stat(sub, &st) != 0)
                 continue;
-            if (S_ISDIR(st.st_mode))
+            if (S_ISDIR(st.st_mode)) {
+                if (g_walk_skins && skin_take(sub, e->d_name))
+                    continue;
                 walk(sub, 0, depth + 1);
+            }
             else
                 add_file(dir, e->d_name, top);
         }
@@ -494,7 +506,12 @@ static int skin_take(const char *dir, const char *folder)
 
     g_into_files = &k->files;
     g_into_tex = &k->tex;
-    walk(dir, 1, 0);
+    {
+        int was = g_walk_skins;     /* a skin's own files, all of them */
+        g_walk_skins = 0;
+        walk(dir, 1, 0);
+        g_walk_skins = was;
+    }
     g_into_files = &g_files;
     g_into_tex = &g_tex;
 
@@ -1037,7 +1054,9 @@ void mods_init(const char *res_root)
             continue;                   /* a skin that adds, not replaces */
         if (mod_is_dlss5(path))
             continue;                   /* the DLSS 5 layer: no game files (neural_mod.c) */
+        g_walk_skins = 1;
         walk(path, 1, 0);
+        g_walk_skins = 0;
         snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
     }
     /* folders the file does not name: on, after the named ones */
@@ -1053,7 +1072,9 @@ void mods_init(const char *res_root)
             continue;
         if (mod_is_dlss5(path))
             continue;
+        g_walk_skins = 1;
         walk(path, 1, 0);
+        g_walk_skins = 0;
         if (g_mods_on < MOD_MAX)
             snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
     }
@@ -1073,6 +1094,31 @@ static int online_file(const char *key)
                    || strcmp(dot, ".mats") == 0 || is_picture(key));
 }
 
+/* Online, an ESSENTIAL mod's sounds and texts too: everyone who compiles
+ * with ESSENTIAL MODS has them, and neither changes the fight -- Noob
+ * Saibot's moves were silent online once his sounds left res/ for
+ * ESSENTIALS (Mary) */
+static int online_essential(const char *key, const char *hit)
+{
+    const char *dot = strrchr(key, '.');
+    size_t lr = strlen(g_root);
+    char folder[NAME_MAX_];
+    const char *a, *b;
+
+    if (!dot || (strcmp(dot, ".wav") != 0 && strcmp(dot, ".mp3") != 0 && strcmp(dot, ".txt") != 0))
+        return 0;
+    if (!lr || strncmp(hit, g_root, lr) != 0 || (hit[lr] != '/' && hit[lr] != '\\'))
+        return 0;
+    a = hit + lr + 1;
+    for (b = a; *b && *b != '/' && *b != '\\'; b++)
+        ;
+    if (!*b || (size_t)(b - a) >= sizeof folder)
+        return 0;
+    memcpy(folder, a, (size_t)(b - a));
+    folder[b - a] = 0;
+    return mod_essential(g_root, folder);
+}
+
 int mods_find(const char *rel, char *out, size_t n)
 {
     char key[NAME_MAX_];
@@ -1089,10 +1135,10 @@ int mods_find(const char *rel, char *out, size_t n)
         return 0;
     strcpy(key, base);
     lower(key);
-    if (g_online && !online_file(key))
-        return 0;
     hit = map_get(&g_files, key);
     if (!hit)
+        return 0;
+    if (g_online && !online_file(key) && !online_essential(key, hit))
         return 0;
     snprintf(out, n, "%s", hit);
     return 1;

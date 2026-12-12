@@ -1098,6 +1098,19 @@ static TEXTURE *load_picture(const char *file, const char *dir)
             stem[n] = 0;
             got = mods_find_texture(stem, full, sizeof full) && try_one(full, &img);
         }
+        /* a player's picture under "aditional textures" from a mod too, by
+         * its path with '_' for '/': ESSENTIALS's noob_disabler_a0.png for
+         * noob_disabler/a0.png, Noob Saibot's Disabler (Mary) */
+        if (!got && strcmp(dir, "../aditional textures/") == 0 && n < sizeof stem) {
+            size_t i;
+
+            memcpy(stem, file, n);
+            stem[n] = 0;
+            for (i = 0; i < n; i++)
+                if (stem[i] == '/' || stem[i] == '\\')
+                    stem[i] = '_';
+            got = strchr(file, '/') && mods_find_texture(stem, full, sizeof full) && try_one(full, &img);
+        }
         if (!got) {
             snprintf(full, sizeof full, "%s/%s%s", lime_platform_asset_root(), dir, file);
             if (!try_one(full, &img))
