@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-13 (Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-13 (online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -137,6 +137,39 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-13 -- Online logs read: a crash as a fight ends, friends' fights never recorded
+
+The server's net_logs (D1 `umk3-accounts`, read with `wrangler d1 execute
+--remote`) held 6 entries, 2026-12-11..13: four sessions of 0.7.10 and 0.8.1
+between Angel-Versus, CryoSting520 and E21, and one crash report.
+
+- **Crash as an online fight ended** (0.7.10, LIU KANG vs KABAL, watched
+  from SPECTATORS; Mary also sees crashes "at the end of certain fights"):
+  the session log ends with `debug: fight over, ` and the report is
+  ucrtbase reading 0xffffffff, called from game_main.c's main. When a debug
+  or watched fight is over, game_main.c puts Character1/2 back, and they
+  were -1 (none picked): `CharacterNames[Character1 % 26]` -- C's remainder
+  keeps the sign -- read before the table, and printf's %s crashed on it.
+  Every such lookup in game_main.c now goes through `char_name()`, "?" for
+  anything that is no fighter.
+- **Friends' fights were never recorded.** FRIENDS' INVITE / JOIN connect
+  with no lobby; FrontEnd.c `PortRecordFight` returned when there was no
+  lobby, so those fights went into no PROFILE record and printed no "ended"
+  line: 0.8.1's logs show 12 fights with CryoSting520 and "fights 0". Now
+  they are recorded as the new kind `PM_FRIEND` (profiles.h; profiles.ini's
+  `kinds=` has a fifth field, older games read the first four), the
+  opponent's name from the connection (`mpnet_peer`), the log line
+  `online: friend: the fight ended W1`; MY RECORD has a fifth plaque,
+  FRIENDS, and the recent list says FRIEND. The launcher's netlogs.js counts
+  those lines as fights.
+- Seen and not a bug of ours: one 0.7.10 lobby fight lost its link
+  (1059 holds, the other side 17 frames behind, then X0), and in 0.8.1 the
+  guest's "the other player is gone" after each friend's fight is the host
+  going back to ONLINE first. No desyncs in any session.
+
+Compiled in the test folder. Not yet seen in play: a friend's fight in
+MY RECORD (needs two machines), and the end of a watched fight.
 
 ### 2026-12-13 -- Noob Saibot: his strikes missing, the Disabler's curse stuck (port code, draft)
 

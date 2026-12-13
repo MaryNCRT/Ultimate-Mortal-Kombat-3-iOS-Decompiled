@@ -334,6 +334,17 @@ extern umk3_long PLAYER1MODEL, PLAYER2MODEL, Character1, Character2, LevelSelect
             Character2Override;
 extern const char *CharacterNames[26];
 
+/* A fighter's name for a log line, or "?" when c is no fighter: a debug or
+ * watched fight put back Character1/2 = -1 (none picked), and
+ * CharacterNames[-1 % 26] -- C's remainder keeps the sign -- read before the
+ * table. That printf crashed the game as an online fight watched from
+ * SPECTATORS ended (crash report 2026-12-12, "debug: fight over, " then
+ * ucrtbase reading 0xffffffff). */
+static const char *char_name(long c)
+{
+    return (c >= 0 && c < 26 && CharacterNames[c]) ? CharacterNames[c] : "?";
+}
+
 extern float limeTouchScreenX[10], limeTouchScreenY[10];
 extern void *G;                         /* GAMESTATE *, the fight engine's state */
 extern umk3_long  Player1NumButtons;        /* 5 or 6, Settings[4] */
@@ -913,8 +924,8 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep)
                    crash_reason(code), detail, code, fn, at,
                    (unsigned long)((uintptr_t)at - (uintptr_t)self),
                    g_tick, CurrentTask, FE_CurrentTask,
-                   CharacterNames[((unsigned long)PLAYER1MODEL) % 26],
-                   CharacterNames[((unsigned long)PLAYER2MODEL) % 26],
+                   char_name(PLAYER1MODEL),
+                   char_name(PLAYER2MODEL),
                    LevelSelect, fn);
 #if defined(_M_IX86) || defined(__i386__)
     if (code != EXCEPTION_STACK_OVERFLOW) {
@@ -3136,7 +3147,7 @@ static void ft_frame(void)
             const FT_MOVE *mm = ft_moves_of((int)PLAYER1MODEL, &n);
             for (i = 0; i < n; i++)
                 printf("trainer: %s finisher %d: kind %d button %d\n",
-                       CharacterNames[PLAYER1MODEL % 26], i, mm[i].kind, mm[i].button);
+                       char_name(PLAYER1MODEL), i, mm[i].kind, mm[i].button);
         }
     }
     PortFTSkipping = !(g_ft_forced && dbg_finishing()) && !g_ft_saved;
@@ -3412,7 +3423,7 @@ static void debug_request(const struct dbg_request *rq)
         g_fight_p2 = rq->b;
         g_fight_stage = rq->c;
         printf("debug: fight %s vs %s, stage %d\n",
-               CharacterNames[rq->a], CharacterNames[rq->b], rq->c);
+               char_name(rq->a), char_name(rq->b), rq->c);
         /* Started by the --fight code once the front end has been up for
          * half a second -- so a pick made while loading just waits. */
         if (CurrentTask == 6)
@@ -4938,8 +4949,8 @@ int main(int argc, char **argv)
                              CurrentTask, FE_CurrentTask,
                              FE_CurrentTask >= 0 && FE_CurrentTask < DBG_SCREENS
                                  ? FETaskNames[FE_CurrentTask] + 8 : "?",
-                             CharacterNames[PLAYER1MODEL % 26],
-                             CharacterNames[PLAYER2MODEL % 26],
+                             char_name(PLAYER1MODEL),
+                             char_name(PLAYER2MODEL),
                              RoundWins[0], RoundWins[1]);
                     dbg_info_draw(line);
                 }
@@ -5044,7 +5055,7 @@ int main(int argc, char **argv)
                 PLAYER2MODEL = Character2 = Character2Override = g_fight_p2;
                 LevelSelect = g_fight_stage;
                 printf("--fight: %s vs %s, stage %ld\n",
-                       CharacterNames[g_fight_p1], CharacterNames[g_fight_p2],
+                       char_name(g_fight_p1), char_name(g_fight_p2),
                        g_fight_stage);
                 /* the debug menu's MODE: ARCADE, its first rung */
                 if (dbg_fight_mode() == 1 && !getenv("UMK3_ARCADE") && !PortFT) {
@@ -5134,8 +5145,8 @@ int main(int argc, char **argv)
                     Destiny = g_dbg_saved.destiny;
                     Stage = g_dbg_saved.stage;
                     printf("debug: fight over, %s vs %s and the mode put back\n",
-                           CharacterNames[Character1 % 26],
-                           CharacterNames[Character2 % 26]);
+                           char_name(Character1),
+                           char_name(Character2));
                 }
                 g_dbg_saved.on = 0;
                 DbgFightActive = 0;
