@@ -123,6 +123,11 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.8.1 beta)
 
+- **Noob Saibot's strikes and kombos sometimes not connecting** (Mary's
+  tests, 2026-12-12): the Disabler's curse could land on Noob himself or
+  last past its round. Fixed for the next update, which also compiles the
+  game from zero; not yet confirmed in play.
+
 - **Noob Saibot's LIGHT BLACK outfit**: its parting shoulders and wedge boots
   are fixed in ESSENTIALS 1.3.1 (0.8.1), not yet seen by Mary.
 - **ESSENTIALS in the MOD MANAGER:** Noob's three MK Gold outfits live inside

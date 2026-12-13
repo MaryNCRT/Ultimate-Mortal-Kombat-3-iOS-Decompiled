@@ -87,7 +87,7 @@ long tl_do_proj_sitting_duck(MK3THREAD *thread);
  * res/audio/noob_disabler*.wav in the player's files) in place of Ermac's,
  * and at the impact the curse it leaves on the victim (Particles.c) in place
  * of the fire create_fx 5 makes. Missing sounds stay silent. */
-void port_noob_fx_curse(void);
+void port_noob_fx_curse(int owner);
 long lime_port_sound(const char *name);
 void lime_port_stop_sound(long h);         /* runtime/lime_menu.c */
 void limePlaySound(long h, float v, float p, long f);
@@ -169,7 +169,7 @@ static long t_noob_zap_proc(MK3THREAD *thread)
         return -3;
 
     noob_sound("noob_disabler_hit");
-    port_noob_fx_curse();
+    port_noob_fx_curse((int)(obj->field00->field08 & 1));  /* the thrower */
     return mk3_install(thread, (MK3THREADFUNC)tl_delete_proj_and_die);
 }
 
@@ -1655,9 +1655,11 @@ uint32_t port_noob_reaction(uint32_t idx, uint32_t fn)
 int  port_noob_fx_cursed(void);
 void port_noob_fx_uncurse(void);
 
+static int32_t noob_curse_last[2] = { -1, -1 };
+
 int port_noob_curse_side(void)
 {
-    static int32_t last[2] = { -1, -1 };
+    int32_t *last = noob_curse_last;
     int32_t h0 = *(const int32_t *)(G_BYTES + 0x368);
     int32_t h1 = *(const int32_t *)(G_BYTES + 0x36c);
     int c = port_noob_fx_cursed();
@@ -1673,6 +1675,25 @@ int port_noob_curse_side(void)
     last[0] = h0;
     last[1] = h1;
     return c;
+}
+
+/* Port, not in the binary: every round's start (mk3_init, logic/mk3.c).
+ * Noob's state outside the engine's own memory -- which mk3_init clears --
+ * cleared with it. The curse used to outlive its round: it ended only when
+ * the cursed one's health went up between two strike checks, and a curse
+ * laid at full health (a blocked cloud does no damage) never saw it go up,
+ * so it went on into the next rounds and fights, and with it the misses
+ * (port_noob_curse_misses, other.c). The shadow, the trail and the rise
+ * the same: a round that ended during one left it set. */
+void port_noob_fx_reset(void);
+
+void port_noob_round_reset(void)
+{
+    port_noob_fx_reset();
+    noob_curse_last[0] = noob_curse_last[1] = -1;
+    port_noob_shadow_out[0] = port_noob_shadow_out[1] = 0;
+    port_noob_ghosts[0] = port_noob_ghosts[1] = 0;
+    port_noob_tele_frame[0] = port_noob_tele_frame[1] = 0;
 }
 
 /* Noob's own kombos, after the MUGEN char's Kombos.st (its dial-a-combo

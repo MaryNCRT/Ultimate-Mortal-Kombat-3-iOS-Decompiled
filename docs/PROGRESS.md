@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-12 (Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-13 (Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -137,6 +137,55 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-13 -- Noob Saibot: his strikes missing, the Disabler's curse stuck (port code, draft)
+
+Mary's tests of 2026-12-12: Noob sometimes did not connect his kombos or
+his attacks. Every strike of his goes through `strike_check_regs`
+(other.c), where `port_noob_curse_misses` turns a touching strike into a
+miss when the striker carries the Disabler's curse. The curse
+(Particles.c `pn_cursed`) could land on Noob himself, and once laid it
+could outlive its round:
+
+- **Self-curse by the owner's side.** `port_noob_fx_curse` cursed
+  `pn_owner ^ 1`, and `pn_owner` is set only by the cloud's *draw*
+  (`port_noob_fx_cloud`, GameCode.c). A cloud that struck before being
+  drawn -- or while the side's `port_noob_shadow_out` was left at 1, which
+  draws Noob's projectiles as the black shadow and skips the cloud --
+  left `pn_owner` at its start value 0, and a Noob on side 1 cursed
+  himself. Now the projectile's proc passes its thrower's side
+  (`obj->field00->field08 & 1`, as tl_do_noob_zap reads it).
+- **The second cloud's bounce.** MUGEN's Sp.st 1604/1605 send a second
+  cloud into the cursed one back onto Noob. In play that made Noob unable to
+  hit anything for the rest of the round. Removed: a second cloud renews
+  the curse on the victim.
+- **The curse outliving its round.** It ended only when the cursed one's
+  health went *up* between two strike checks (`port_noob_curse_side`'s
+  static `last[]`). A curse laid at full health (a blocked cloud does no
+  damage) never saw it go up, and went on into the next rounds and fights.
+  Now `mk3_init` (logic/mk3.c, every round's start, where the engine's own
+  memory is cleared) calls `port_noob_round_reset` (port_noob.c): the
+  curse, its health record, `port_noob_shadow_out`, `port_noob_ghosts`,
+  `port_noob_tele_frame` all cleared.
+
+The kombo trees (`noob_kombos`) were read again: their lists end where the
+engine expects (`w0 & 0x8000`) and their values are Scorpion's and Ermac's
+own; nothing found there.
+
+**Compiled from zero next update.** launcher/app/lib/build.js
+`CLEAN_EPOCH` / `cleanForEpoch`: when build/clean-epoch.txt does not name
+the current epoch, everything in build/ but last-build.log is removed before
+compiling, and the mark is written only after a compile that finished. The
+first epoch, `2026-12-13-noob-curse`, makes the update after 0.8.1 compile
+the whole game from nothing on every player's machine. Change the string to
+force it again in a later update.
+
+Checked: the game compiled from zero in the test folder with the new
+launcher code (below). **Not yet played**: Mary to confirm in game that his
+kombos and strikes connect, with and without the Disabler. Open: the port's
+Noob state (the curse) lives outside the engine's memory, so online
+rollback does not save or restore it -- not seen to matter yet, worth
+checking when Noob is played online.
 
 ### 2026-12-12 -- 0.8.1: ESSENTIALS updates itself, the patrons column, LIGHT BLACK's shoulders and boots
 

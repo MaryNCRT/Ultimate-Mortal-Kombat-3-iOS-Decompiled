@@ -60,6 +60,34 @@ function cleanOtherVersion(buildDir, onData) {
     return n > 0;
 }
 
+/* A compile from nothing, once per CLEAN_EPOCH: when build/clean-epoch.txt
+ * does not name it, everything in build/ -- objects, stamps, dependency and
+ * response files, the tables made from the .ipa, the verify manifests -- is
+ * removed before the compile (last-build.log stays), and nothing is reused.
+ * The mark is written only after a compile that finished, so one that
+ * failed or was cancelled starts from nothing again. Change the epoch when
+ * an update must not be compiled on top of anything a player already has.
+ * 2026-12-13 (Mary): Noob Saibot's curse fix (logic/port_noob.c, mk3.c,
+ * Particles.c) -- the update after 0.8.1 compiles from zero. */
+const CLEAN_EPOCH = '2026-12-13-noob-curse';
+const cleanEpochPath = buildDir => path.join(buildDir, 'clean-epoch.txt');
+
+function cleanForEpoch(buildDir, onData) {
+    let was = '';
+    try { was = fs.readFileSync(cleanEpochPath(buildDir), 'utf8').trim(); } catch (_) { /* never */ }
+    if (was === CLEAN_EPOCH)
+        return false;
+    let n = 0;
+    for (const f of fs.readdirSync(buildDir)) {
+        if (f === 'last-build.log')
+            continue;
+        fs.rmSync(path.join(buildDir, f), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        n++;
+    }
+    onData({ text: `Compiling from zero: ${n} entries removed from build/ (clean epoch ${CLEAN_EPOCH})` });
+    return true;
+}
+
 /* REPAIR: what a compile leaves behind that can stop the next -- an object
  * without its response, stamp or dependency file, one of zero bytes, a
  * response file without its object, the link's list -- removed. The rest is
@@ -246,7 +274,8 @@ async function build(root, ipa, arch = 'x64', onDataIn = () => {}, opts = {}) {
             }
             cleanBroken(buildDir, onData);
         }
-        cleanOtherVersion(buildDir, onData);
+        if (!cleanForEpoch(buildDir, onData))
+            cleanOtherVersion(buildDir, onData);
 
         // Step 1: Ensure toolchain
         onData({
@@ -366,6 +395,7 @@ async function build(root, ipa, arch = 'x64', onDataIn = () => {}, opts = {}) {
         });
 
         try { fs.writeFileSync(path.join(buildDir, 'built-by.txt'), VERSION); } catch (_) { /* no room */ }
+        try { fs.writeFileSync(cleanEpochPath(buildDir), CLEAN_EPOCH); } catch (_) { /* no room */ }
         onData({
             text: 'Build finished successfully! The game is ready.',
             step: 5,
