@@ -123,6 +123,9 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.8.1 beta)
 
+- **A crash at the end of some online fights** (watched ones) and
+  **friends' fights missing from the PROFILE record**: fixed for the next
+  update, not yet confirmed in play.
 - **Noob Saibot's strikes and kombos sometimes not connecting** (Mary's
   tests, 2026-12-12): the Disabler's curse could land on Noob himself or
   last past its round. Fixed for the next update, which also compiles the

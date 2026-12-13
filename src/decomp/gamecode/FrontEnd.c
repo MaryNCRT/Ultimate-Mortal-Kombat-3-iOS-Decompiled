@@ -17888,8 +17888,20 @@ static void PortRecordFight(const char *res)
     int myside = rb_local_p1() ? 0 : 1;
     long c1 = Character1, c2 = Character2;
 
-    if (!in || !res || (res[0] != 'W' && res[0] != 'L' && res[0] != 'D'))
+    if (!res || (res[0] != 'W' && res[0] != 'L' && res[0] != 'D'))
         return;
+    if (!in) {
+        /* a friend's invite (FRIENDS' INVITE / JOIN), no lobby: it used to
+         * return here, and those fights went into no record and no log
+         * line (the server's logs of 2026-12-13: 12 fights with a friend,
+         * "fights 0"). The other player is the connection's. */
+        const struct mpnet_peer *pe = mpnet_peer();
+
+        prof_rec_match(PM_FRIEND, r ? r->mode : 0, pe && pe->name[0] ? pe->name : "?",
+                       (int)(myside ? c2 : c1), (int)(myside ? c1 : c2), res[0]);
+        printf("online: friend: the fight ended %s\n", res);
+        return;
+    }
     for (i = 0; me && i < n; i++)
         if (!strcmp(m[i].code, me->id))
             mine = m[i].who;
@@ -20022,6 +20034,7 @@ static const char *PortRecKind(int k)
     case PM_QUICK: return PortFrTx("R\xc3\x81PIDA", "QUICK");
     case PM_PARTY: return PortFrTx("GRUPO", "PARTY");
     case PM_KOTH:  return PortFrTx("COLINA", "HILL");
+    case PM_FRIEND: return PortFrTx("AMIGO", "FRIEND");
     default:       return PortFrTx("SALA", "LOBBY");
     }
 }
@@ -20320,7 +20333,7 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
     }
     if (PortRecView == 0) {
         static const char *const key[2] = { "shaokahn_med", "survival_easy" };
-        float px = rx + 12.0f, pw = rw - 24.0f, tw = (pw - 9.0f) / 4.0f, yy = y0 + 27.0f;
+        float px = rx + 12.0f, pw = rw - 24.0f, tw = (pw - 12.0f) / 5.0f, yy = y0 + 27.0f;
         char v[24];
         long sc;
         int k, rank;
@@ -20336,6 +20349,8 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
         OnPlaque(PortFrTx("GRUPO", "PARTY"), v, px + (tw + 3.0f) * 2.0f, yy, tw, 34.0f, NULL, a);
         snprintf(v, sizeof v, "%d", r->kind_fights[PM_KOTH]);
         OnPlaque(PortFrTx("REY DE LA COLINA", "KING OF THE HILL"), v, px + (tw + 3.0f) * 3.0f, yy, tw, 34.0f, NULL, a);
+        snprintf(v, sizeof v, "%d", r->kind_fights[PM_FRIEND]);
+        OnPlaque(PortFrTx("AMIGOS", "FRIENDS"), v, px + (tw + 3.0f) * 4.0f, yy, tw, 34.0f, NULL, a);
         yy += 44.0f;
         OnSoftRule(px, yy, pw, a);
         yy += 6.0f;

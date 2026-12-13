@@ -168,8 +168,8 @@ void prof_rec_save(void)
             g_rec.streak, g_rec.best_streak);
     fprintf(f, "koth=%d|%d|%d|%d\n", g_rec.koth_wins, g_rec.koth_crowns, g_rec.koth_best,
             g_rec.koth_respect);
-    fprintf(f, "kinds=%d|%d|%d|%d\n", g_rec.kind_fights[0], g_rec.kind_fights[1],
-            g_rec.kind_fights[2], g_rec.kind_fights[3]);
+    fprintf(f, "kinds=%d|%d|%d|%d|%d\n", g_rec.kind_fights[0], g_rec.kind_fights[1],
+            g_rec.kind_fights[2], g_rec.kind_fights[3], g_rec.kind_fights[4]);
     fprintf(f, "msg=%s\n", g_rec.msg);
     fprintf(f, "bg=%d\n", g_rec.bg);
     for (i = 0; i < g_rec.n && i < PROF_RECENT; i++) {
@@ -209,8 +209,8 @@ static void rec_load(void)
             sscanf(line + 5, "%d|%d|%d|%d", &g_rec.koth_wins, &g_rec.koth_crowns, &g_rec.koth_best,
                    &g_rec.koth_respect);
         else if (!strncmp(line, "kinds=", 6))
-            sscanf(line + 6, "%d|%d|%d|%d", &g_rec.kind_fights[0], &g_rec.kind_fights[1],
-                   &g_rec.kind_fights[2], &g_rec.kind_fights[3]);
+            sscanf(line + 6, "%d|%d|%d|%d|%d", &g_rec.kind_fights[0], &g_rec.kind_fights[1],
+                   &g_rec.kind_fights[2], &g_rec.kind_fights[3], &g_rec.kind_fights[4]);
         else if (!strncmp(line, "bg=", 3)) {
             g_rec.bg = atoi(line + 3);
             if (g_rec.bg < -1 || g_rec.bg > 13)

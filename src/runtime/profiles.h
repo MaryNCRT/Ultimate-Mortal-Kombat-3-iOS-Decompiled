@@ -74,7 +74,9 @@ unsigned prof_look_key(const struct profile *p);
 #define PROF_RECENT  10
 #define PROF_MSG_MAX 40                 /* characters */
 
-enum { PM_LOBBY, PM_QUICK, PM_PARTY, PM_KOTH, PM_N };   /* where a match was played */
+/* where a match was played; PM_FRIEND (2026-12-13): a friend's invite,
+ * no lobby -- before, those fights were not recorded at all */
+enum { PM_LOBBY, PM_QUICK, PM_PARTY, PM_KOTH, PM_FRIEND, PM_N };
 
 struct prof_match {
     int64_t when;                       /* time(), seconds */

@@ -58,7 +58,7 @@ function digest(text, root) {
     const code = (/^online: findable over the internet \(umk3:([0-9A-Z]{4,16})\)/m.exec(text) || [])[1] || '';
     const summary = {
         connects: count(/^online: connected to /gm),
-        fights: count(/^online: lobby: the fight of call .* ended/gm),
+        fights: count(/^online: (?:lobby: the fight of call .*|friend: the fight) ended/gm),   /* a friend's invite too (2026-12-13) */
         desyncs: count(/^rollback: DESYNC/gm),
         sync_failed: count(/SYNC TEST FAILED/g),
         gone: count(/^online: the other player is gone/gm),
