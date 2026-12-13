@@ -1286,6 +1286,13 @@ long mk3_init(long p1, long p2, void (*bbox_cb)(void), long unused)
 
     MKEvent_Clear();
 
+    {   /* Port, not in the binary: Noob Saibot's state kept outside the
+         * engine's memory -- his curse above all -- cleared every round
+         * (logic/port_noob.c) */
+        void port_noob_round_reset(void);
+        port_noob_round_reset();
+    }
+
     /* bit 9 of the generator, and nothing else, decides the draw order */
     *(uint32_t *)(void *)(G_BYTES + 0x474) = (random32() >> 9) & 1u;
 
