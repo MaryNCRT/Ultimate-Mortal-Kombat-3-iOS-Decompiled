@@ -133,8 +133,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 - **Noob Saibot's added outfits** (MK4, LIGHT BLACK, WHITE HOOD): their
   pieces parted at the neck, shoulders and hips in some moves. The joints
-  are now sealed (tools/mods/gold_skin.py); the fix reaches players with the
-  next ESSENTIALS on the MOD HUB.
+  are now sealed (tools/mods/gold_skin.py), in ESSENTIALS 1.3.2 on the MOD
+  HUB; not yet seen by Mary in the game.
 - **ESSENTIALS in the MOD MANAGER:** Noob's three MK Gold outfits live inside
   the ESSENTIALS mod; the game's SKIN box has them, the launcher's MOD
   MANAGER does not list them as skins.
