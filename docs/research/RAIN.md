@@ -100,14 +100,18 @@ published move list:
 | Lightning | B, B, HP (arcade: B, B, B, HP) | 1400..1403 |
 | Water orb (control) | D, F, HP | 1000, 1411..1415, 1430/1431 |
 | Super roundhouse | B + HK | 1420 |
-| Fatality 1 (lightning) | F, F, D, HP | 3000, 3030..3034 |
-| Fatality 2 (uppercut) | D, D, B, F, HK | 3100, 3130..3132 |
-| Fatality 3 (waters) | B, F, D, B, LK | 3200, 3230..3233 |
-| Friendship (rain) | D, F, F, F, LP | 3700/3705/3701 |
+| Fatality: thunderstorm, far | D, D, B, F, HK (web: fatality 2) | 3000, 3030..3034 |
+| Fatality: uppercut, close | F, F, D, HP held and released (web: fatality 1) | 3100, 3130..3132 |
+| Fatality: "FAT-ality", waters | B, F, D, B, Run (MUGEN's own) | 3200, 3230..3233 |
+| Friendship (rain) | D, F, F, F, LP (MUGEN: F, F, F, LP) | 3700/3705/3701 |
 | Animality | BLK, BLK, RUN, RUN, BLK | 3800, 3830..3835 |
 | Babality | F, B, B, HP | 3600 |
 
-Plus his kombos (`Kombos.st`) and brutality (`brutality.st`).
+Plus his kombos (`Kombos.st`) and brutality (`brutality.st`). The full
+review of every state, with timings and damage, is
+[RAIN-MUGEN-CHAR.md](RAIN-MUGEN-CHAR.md). (This table had fatalities 1 and 2
+the wrong way round and the third ending in LK until 2026-12-17; the CMD is
+as above.)
 
 ## 5. Seen (2026-12-17, captures from the test folder)
 

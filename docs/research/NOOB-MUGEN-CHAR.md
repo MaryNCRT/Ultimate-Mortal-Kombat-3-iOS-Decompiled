@@ -30,8 +30,6 @@ Buttons in this character: **a = LP, b = LK, x = HP, y = HK, c = Run, z = Block*
 | Teleport Slam | D,U | D,U | D,U | 1630 |
 | Chain combos | generic MKP chains (HP starter 2003, kick starter 2101) | LK,LK,LK,LK; HP,HP,LP,HK | those two and HP,HP,D+LP,LK | 2003, 2101, 2009, 2107 |
 
-In the port (`noob_kombos`, logic/port_noob.c), from Kombos.st: HP,HP,LP,HK (2201, 2006, 2210, 2211), HP,HP,HK,HK,B+HK (2201, 2006, 2007, 2215, 2004), HK,LK,LK,LK (2101, 2106..2108). The engine starts a kombo only on a landed HP or HK, so MUGEN's LK opener becomes HK. Seen in training (4, 5 and 4 hits).
-
 | Fatality "Teleport Slams" | D,D,U,Run or D x5 | D,D,U,Run | hold Block, D,U,Run (close) | 3000 |
 | Fatality "Shadow Spin" (storm cloud) | B,B,F,F,HK or B x4 | B,B,F,F,HK (sweep) | B,B,F,F,HK (sweep) | 3100 |
 | Fatality "clone kills" | B,F,B,D,LK or F x4 | — | — | 3200 (the character's own) |
@@ -39,13 +37,90 @@ In the port (`noob_kombos`, logic/port_noob.c), from Kombos.st: HP,HP,LP,HK (220
 | Babality | F,F,F,LP | F,F,F,LP | F,F,F,LP | 3600 |
 | Friendship (bowling) | F,F,B,HP or Run x4 | F,F,B,HP (full screen) | F,F,B,HP | 3700 |
 | Stage | F,D,F,Block (or D+HP) | F,D,F,Block | F,D,F,Block | 4000 |
-| Brutality | — | HP,LK,LP,BL,LK,HK,HP,LP,BL,LK,HK | same | 2200 |
+| Brutality | HP, then LK,LP,BL,LK,HK,HP,LP,BL,LK,HK (HP mashed also counts) | HP,LK,LP,BL,LK,HK,HP,LP,BL,LK,HK | same | 2003 -> 2200 |
 | Mercy | D,D,D, release Run | — | — | 3997 |
+In the port (`noob_kombos`, logic/port_noob.c), from Kombos.st: HP,HP,LP,HK (2201, 2006, 2210, 2211), HP,HP,HK,HK,B+HK (2201, 2006, 2007, 2215, 2004), HK,LK,LK,LK (2101, 2106..2108). The engine starts a kombo only on a landed HP or HK, so MUGEN's LK opener becomes HK. Seen in training (4, 5 and 4 hits).
 
 The web lists agree with each other and with the character on every special.
 MK Warehouse notes that in the UMK3 arcade Noob was only reachable with
 cheats, and that his finishers are from MK Trilogy; the Fandom wiki says the
 Disabler "disables the opponent's special moves and blocks" (MKT).
+
+## Reviewed in full (2026-12-17)
+
+The rest of the character, read state by state when Rain's was reviewed
+([RAIN-MUGEN-CHAR.md](RAIN-MUGEN-CHAR.md)); the two share the MKP base.
+
+**Body (`1.cns`).** Life 1660, attack and defence 100, juggle points 18.
+Walk forward 5 px/tick, back -3 (Rain: 4.125 / -2.5625). Run 8, hop back
+-4.5,-3.8, jump -9.5 up and 4 sideways, gravity 0.5. Width 25 back, 21 front,
+height 125.
+
+**Distances and test shortcuts (`1.CMD`).** Every finisher needs the
+opponent in "Finish Him" (9010) and Noob standing with control. Each also has
+a test shortcut that the port should not copy.
+
+| Finisher | `p2bodydist x` | Shortcut |
+|---|---|---|
+| Fatality 3000, Teleport Slams | 60..320 | D x5 |
+| Fatality 3100, Storm Cloud | 100..320 | B x4 |
+| Fatality 3200, clone kills | under 50 | F x4 |
+| Babality 3600 | 0..300 | hold LP 60 ticks |
+| Friendship 3700 | 90..320 | Run x4 |
+| Animality 3800 (after Mercy) | 90..240 | F,F,B,B; also D,D,D,U,HK |
+| Mercy 3997 | 100 or more, round 3+ | — |
+| Stage 4000 | under 10, on a pit stage | D+HP |
+
+Specials as cancels: the Disabler and the Shadow Throw from control or out
+of the standing punches (200/201, 220/221), 229, 111 and 157. The Teleport
+Slam's D,U is ignored while a fatality or animality input is under way.
+
+**Throw.** LP touching (state 24, `backedgebodydist > 30`), as Rain's.
+
+**Kombos (`Kombos.st`).** Two starters within reach, against a standing
+opponent; the next button 3 ticks or more in, on contact:
+- HP starter 2003 (anim 2201, 160 damage) -> set 1, 2009: **HP, HP, LP, HK**
+  (2006 70, 2210 30, 2211 100, the launcher) or **HP, HP, HK, HK, B+HK**
+  (2006 70, 2007 30, 2215 70, 2004 70, the launcher).
+- Kick starter 2101 (anim 2101, 180 damage, opened by LK or HK) -> set 2,
+  2107: **LK, LK, LK, LK** (2106, 2107, then 2108, 70, the launcher).
+- From the HP starter, **LK or HP** goes to the brutality (2200) instead,
+  when the shared finish flag `var(19)` is set.
+
+**Brutality (`brutality.st`).** After HP and LK, nine presses in order: LP,
+BL, LK, HK, HP, LP, BL, LK, HK (HP mashed also counts), each a 0-damage hit
+in one of his kombo poses (2201, 2210, 2214, 2004, 2106, 2108...). Then 3300:
+anim 2400 (59 frames, 233 ticks), the blood helper 7223, the shared end 3301.
+It matches the web's eleven buttons exactly.
+
+**Fatality 3, clone kills (3200 -> 3250..3257).** Noob in his win pose
+(anim 180); a dark clone (3251) jumps in from twice the opponent's distance
+behind them (anim 41, -9 up) and lands ready (3252, anim 47 -> 3213). Both
+grab the opponent from each side (3212 / 3213, bound 50 and 100 px) and, with
+three blackouts (3253, 3254, 3257, sounds 30,37 and 30,40), **pull them
+apart**: the victim stretched (3255, anim 5821, blood helpers 7460 at 130,
+150, 170) then torn (3256: two halves 5822 / 5831 drawn moving apart 4 px
+every 3 ticks, bones 7442, 7450, 7480; f7,1, shakes); dead at 31.
+
+**Friendship, bowling (3700 -> 3707, 3720..3723).** After 60 ticks frozen,
+Noob is drawn as the explod 3740 (his Shadow Throw pose, sprites 1001) and a
+ball (3720, anim 3741, sprites 20036) is made with **five pins** (3721,
+anim 3742) at the opponent. At 60 the ball rolls (+4 px/tick, turning 12° a
+tick; sounds 30,41, 30,44); each pin it reaches flies (3722: -7..-13 up,
+gravity 0.5, spinning) and lies (3723); a strike plays 30,43 and f5,50. The
+opponent is frozen and removed at 90 (3701), as every MKP friendship ends;
+Noob back at 210.
+
+**Animality, ape (3800 -> 3850..3853).** Morph with palfx over 30 ticks
+(sound f5,51), anim 3850 (sprites 20041, 42 ticks), then the ape (3851,
+98-tick anim) walks forward at 5 px/tick with grunts f5,320/321 every 33
+ticks and a roar 30,46 at 60; it catches from tick 20. The victim (3852)
+shakes (anim 5720 if it exists, else 5010), pushed back 2 px/tick for 64
+ticks, then (3853) is knocked away at -5 px/tick and dies at 16. Noob back
+at 300. The web lists an anteater for MKT.
+
+**Babality 3600, Mercy 3997, Stage 4000** are the shared MKP states (the
+generic shrink, the Mercy marker 3800 the animality checks for, the pit).
 
 ## Disabler (D,F,LP) — Sp.st 1000..1608
 
@@ -149,7 +224,7 @@ back at Noob. If it hits him: 10 damage, sound 20,33, white pulse 150 ticks,
 | 1612 throw (anim 25, Noob's throw), 1620/1621 thrown; Trilogy HD 11544/11547 | the shadow walks t_njsl3's states (grab 0x23, double step with the victim placed from the shadow, xfer_to_thrown); victim held by `t_noob_held`, flies on `t_noob_thrown` (4.5 toward Noob, -10, 0.375), t_slam_damage; the shadow let go of as Noob's slave, so Noob is free at 24 | done, seen |
 | Shadow Throw blocked (explod 1006, pushback) | the binary's block of the strike; no explod | partly |
 | Teleport Slam 1630..1643 | his own, `t_do_noob_tele` (D,U): 1630's rise, 1631's return from under the floor 60 behind, the catch and both dropped (1640..1643) state by state; damage 27 (160 of 1000); the victim `t_r_noob_tele`, held the grab's reach ahead. Rise and catch on nine poses fitted to Trilogy HD's sprites (24-4500..4505, 57-4501..4503; frames 341..346, 187, 267, 268, HD timing) with a black trail on his pose of the moment (`t_noob_ghost_proc`). Blocked catch (1102) not done | done, seen |
-| finishers | — | to do |
+| finishers | FATALITY 1 (Teleport Slams) and 2 (Storm Cloud) in port_noob.c, seen; 3200 not used; animality, babality, friendship and stage have none of his own (EMPTY); no brutality | partly |
 
 ## Port status: FATALITY 1
 

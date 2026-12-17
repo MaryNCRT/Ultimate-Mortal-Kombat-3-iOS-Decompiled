@@ -138,6 +138,16 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-17 -- Rain's and Noob's MUGEN characters reviewed in full
+
+Read only, nothing built. Rain's MUGEN character, every state with its timings,
+damage, distances and sounds: docs/research/RAIN-MUGEN-CHAR.md. It found
+RAIN.md's table wrong: MUGEN's 3000 (thunderstorm) is D,D,B,F,HK and 3100
+(uppercut) F,F,D,HP, the web's fatalities 2 and 1; the third ends in Run.
+Noob's report, docs/research/NOOB-MUGEN-CHAR.md, gained the same for what it
+lacked (body, distances and test shortcuts, kombos, brutality, clone kills,
+bowling friendship, ape animality) and its stale "finishers: to do" row.
+
 ### 2026-12-17 -- Rain (26), a fighter the binary does not have: on the roster, fighting as Scorpion
 
 Mary asked for Rain the way Noob Saibot was made. Unlike Noob, the binary
