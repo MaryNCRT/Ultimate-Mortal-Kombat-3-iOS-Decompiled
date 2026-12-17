@@ -195,10 +195,21 @@ details are in MULTI-TEXTURE-SKINS.md):
    | `top_blend` | How much of the upper arm's (or thigh's) top goes with the body, and over what fraction of the bone | LIGHT BLACK arms (0.9, 0.5) |
    | `mesh_like` | Pieces shaped as another rip's when both have the same mesh, keeping this skin's own UVs and picture | LIGHT BLACK's boots as MK4's |
 
+6. **Seals every joint** (always, every skin). Where two pieces touch, the
+   vertices of both take the same weights from one field. Vertices with
+   equal weights cannot part in any pose, so the seams stay closed in every
+   animation, the game's own written poses included. Rigid pieces (head,
+   hands, feet, `flat` parts) keep theirs and the neighbour follows them.
+   `seal_in` (4) and `seal_fade` (6) per preset; details and the measures in
+   MULTI-TEXTURE-SKINS.md, "Every joint sealed". **Any model made of
+   separate pieces needs this pass**: weights tuned joint by joint only
+   narrow the gaps.
+
    To try a value before you change the preset, use the environment
    variables `GOLD_HEAD_PITCH`, `GOLD_NECK_WIDEN`, `GOLD_NOWIDEN`,
    `GOLD_DBGW`, `GOLD_TOP_ARM` (cap,frac), `GOLD_MESH_LIKE`
-   (`MK4:foot_L,foot_R`) and `GOLD_NO_FOOT_LIKE`.
+   (`MK4:foot_L,foot_R`), `GOLD_NO_FOOT_LIKE`, `GOLD_SEAL_IN`,
+   `GOLD_SEAL_FADE` and `GOLD_NOSEAL`.
 
 ### 3.3 Check it offline, then in the game
 
@@ -215,9 +226,14 @@ details are in MULTI-TEXTURE-SKINS.md):
 - **In the game**, muted, run a fight with `UMK3_SKIN=<n>,0` and
   `UMK3_SHOTS`, and crop window captures. The log line
   `mods: skin "MK4" for noobsaibot` confirms the mod was found.
-- **Measure the joints.** Pose the skin on every frame and track, at each
-  joint, how far the child piece's touching vertices move from the parent
-  piece (90th percentile, less the stance's). Compare with a skin Mary
+- **Measure the joints** with `tools/mods/preview/joint_gaps.py` (rig.json
+  and poses.json from fighter_dump.mjs / fighter_poses.mjs). It poses the
+  skin on every frame and prints, at each joint, the worst growth of the
+  distance from one piece's rim to the other piece's surface. Measure
+  against the surface, not the nearest vertex: vertices slide past each
+  other and read as gaps that are not there. `DIAG=a,b,frame` names the
+  worst vertices and their weights. With the seal, every joint should read
+  under about 1.5 except the crotch's middle (MULTI-TEXTURE-SKINS.md). Compare with a skin Mary
   likes; LIGHT BLACK's shoulders stood out at 10..18 units against MK4's
   4..8. Victim frames (SCBACKBREAK*) bend further than any move and can be
   left aside.
@@ -237,6 +253,7 @@ details are in MULTI-TEXTURE-SKINS.md):
 | Neck odd and deformed | The torso's neck weights | Neck vertices blend towards the game's neck/chest weights by height |
 | Crotch flap looked wrong when smoothed | Catmull-Clark rounds the thin flap | `flat`: the piece is left out of smoothing |
 | Pieces parting in motion (LIGHT BLACK, shoulders) | Its bare shoulders: the rigid arm top pulled out of the torso | `top_blend` and `seam_weld`; measured with the scratch `gaps.py` (each joint's worst opening over every frame), the right shoulder went from 10 to 4 units, at MK4's level |
+| Head parted from the neck, all three skins; shoulders, hips, waist (Mary, 2026-12-17) | MK Gold's pieces share no vertices and each kept its own weights where it touches the next: neck 12..16 units, shoulder up to 35 in the worst frame | The joints sealed: both pieces' touching vertices take the same weights from one field (rigid pieces' own), so they move together in any pose. Neck 0..1.4, shoulder 1.6 |
 | Front foot a wedge (LIGHT BLACK) | Its boot is MK4's mesh (the same faces and vertex numbers) bent into a straight heel and a flat pointed toe | `mesh_like`: MK4's shape under LIGHT BLACK's own picture. Smoothing the boot shrank it, and MK4's shin as well scrambled the shin guard's picture |
 
 ### 3.5 Shipping a skin

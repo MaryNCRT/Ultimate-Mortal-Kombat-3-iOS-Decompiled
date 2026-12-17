@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-17 (release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-17 (Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; installed in Test's ESSENTIALS, the MOD HUB not yet updated. Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -137,6 +137,40 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-17 -- Noob Saibot's skins: every joint sealed, the pieces never part
+
+Mary sent a capture of an added skin with its head apart from its neck and
+asked for the model's parts to be joined so they never show apart in any
+animation.
+
+- **Cause.** MK Gold's rips are one object per bone with no shared
+  vertices. gold_skin.py's joint-by-joint weights narrowed the gaps, but
+  where two pieces touch each still had weights of its own, so a bend
+  opened the seam. Measured with the new `tools/mods/preview/joint_gaps.py`
+  (every frame, rim to the other piece's surface): MK4 neck 11.9, shoulder
+  35.1, waist 18.0, hip 12.5 in the worst frame; the neck 12..16 in all three.
+- **Fix** (tools/mods/gold_skin.py, the last pass of `fit`): the touching
+  vertices of both pieces take the same weights from one field. Vertices
+  with equal weights stay as close as in the T-pose in any pose, so the seam
+  cannot open in any frame, the game's written poses included. Rigid pieces
+  (head, hands, feet, `flat` parts) keep their weights and the neighbour
+  takes them. Contact measured to triangles, not vertices; one field over
+  all meeting pieces (pair-by-pair sealing undid itself where three met).
+  `seal_in` 4, `seal_fade` 6.
+- **Result**, worst frame, MK4 / LIGHT BLACK / WHITE HOOD: neck 1.4 / 0.0 /
+  0.3; shoulder 1.5 / 1.6 / 1.6; elbow, wrist under 0.5; waist 2.4 / 2.7 /
+  1.1; knee 0.8 / 0.8 / 3.1; ankle 2.2 / 1.1 / 1.5; hip 4.0 / 3.3 / 4.6, all of
+  it the crotch's middle, weighted to both thighs, which cannot stay on
+  both in a split. Table in docs/mods/MULTI-TEXTURE-SKINS.md.
+- **Seen**: offline closeups of the neck and shoulder before and after (no
+  stretching), and a muted fight with LIGHT BLACK against WHITE HOOD: both
+  drawn whole. Not yet seen by Mary.
+- **Installed** in Test's ESSENTIALS (the three .skin files; the old ones
+  kept in the session scratchpad). The .mats and pictures are unchanged.
+  The MOD HUB's ESSENTIALS is still 1.3.1, without this.
+- **Documented** for the next outfit: SKINS-AND-MOVES-GUIDE.md (step 6, the
+  measure, the problem table) and the add-character skill (12c).
 
 ### 2026-12-13 -- Online logs read: a crash as a fight ends, friends' fights never recorded
 
