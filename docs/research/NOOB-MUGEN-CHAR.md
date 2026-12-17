@@ -267,3 +267,24 @@ Trilogy over MUGEN again: FATALITY 1 opens with Noob on his feet, arm raised
 to the sky, not MUGEN 3050's rise out of sight; the hops carry the victim
 across the stage; the bones of both fatalities stay on the floor (a port
 hold on the burst's effects -- PROGRESS.md, same date).
+
+## The other reference: Noob in Mortal Kombat Trilogy HD (Ikemen GO), 2026-12-17
+
+How the HD game is built is in [MUGEN-ENGINES.md](MUGEN-ENGINES.md). Noob
+there is `chars/noobsaibot/` (data only) with his logic in `chars/shared/`
+under fighter id **54**, a swap of Scorpion (45). Values are MKP's x4.8;
+damage is out of 168.
+
+| Move (HD input) | States / anims | What the HD does |
+|---|---|---|
+| Disabler, D,F,LP | 10540..10546; anims 54100, 54101, F10540/F10541 | a cloud projectile at 8 (x4.8) px/tick, 5 damage. On hit the victim (10545) gets a **cloud helper, ID 10540, over their head for 150 ticks**; every special and finisher command in the game requires `numhelper(10540) = 0`, so **the cursed fighter cannot do specials**. A second cloud on a cursed victim backfires onto Noob (10546). Blocked: the cloud bounces up and away (10542) |
+| Shadow Throw, F,F,HP | 11540..11548; anims 54110..54114, 45056 | the shadow runs at 10 (x4.8), drawn half transparent in palette 54,3 (`RemapPal`); on hit, 0 damage and the victim is carried along seven bound positions over 25 ticks (11544) and thrown, then the shadow runs off at 12 (x4.8) |
+| Teleport Slam, D,U | 12540..12547 | not reviewed here; the port's version already follows these sprites (table above) |
+| Kombos | generic 810..813 | HP, LP, HK after an HP opener; LK, LK, LK in the kick branch (`commands.cmd` 3207), as MKP's |
+| Finishers | — | none of his own wired in the HD game |
+
+**The two Disablers differ.** MKP: while cursed, the victim cannot hit Noob
+and Noob's attacks are unblockable (COMMON1.CNS 1991). HD (and the MKT
+description on the Fandom wiki): the victim cannot do special moves for 150
+ticks. The port follows MKP (`strike_check_regs`); the HD behaviour would be
+a check on the victim's special-move search.

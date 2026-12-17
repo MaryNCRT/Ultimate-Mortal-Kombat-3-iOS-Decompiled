@@ -138,6 +138,18 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-17 -- The two MUGEN references documented: MKP (MUGEN 1.1) and Trilogy HD (Ikemen GO)
+
+Read only. docs/research/MUGEN-ENGINES.md: what each install is, how a
+fighter is built in each (MKP: own state files plus data/MKP; HD: data-only
+fighters, all logic in chars/shared keyed by var(52), Rain 53 and Noob 54 as
+swaps of Scorpion 45), units (HD = x4.8, life 168), and the engine facts from
+the official MUGEN 1.1 docs and the Ikemen GO wiki. RAIN-MUGEN-CHAR.md and
+NOOB-MUGEN-CHAR.md gained the HD side (specials, kombos; no finishers wired
+there) and implementation notes. Found: the HD Disabler stops the victim's
+specials for 150 ticks, where MKP's makes Noob unhittable; both Rain
+references wrap a roundhoused opponent to the far side of the screen.
+
 ### 2026-12-17 -- Rain's and Noob's MUGEN characters reviewed in full
 
 Read only, nothing built. Rain's MUGEN character, every state with its timings,

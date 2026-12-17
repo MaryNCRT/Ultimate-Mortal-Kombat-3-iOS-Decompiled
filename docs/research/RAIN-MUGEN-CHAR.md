@@ -256,3 +256,55 @@ writes its own (RAIN.md).
 | Friendship, animality, babality | Scorpion's | his tables at index 26 are not grown for these: hook them in port code first |
 | Brutality | Scorpion's | |
 | Throw 24..26 | Scorpion's | |
+
+## The other reference: Rain in Mortal Kombat Trilogy HD (Ikemen GO)
+
+How the HD game is built is in [MUGEN-ENGINES.md](MUGEN-ENGINES.md). Rain
+there is `chars/rain/` (`animations.air`, `sprites.sff` 16 MB, `sounds.snd`,
+a DEF) with all his logic in `chars/shared/` under fighter id **53**. He is a
+**swap of Scorpion (45)**: any animation he lacks is taken from Scorpion's
+number. Values are MKP's x4.8 for distances and speeds; damage is out of 168.
+
+| Move (HD input) | States / anims | What the HD does |
+|---|---|---|
+| Water orb, D,F,HP | 10530..10536; anims 53100..53105 | the orb flies at 9 (x4.8) px/tick, 19 damage, blocked mid; on hit it bursts into ten falling drops (10533/10534) and **Rain steers the caught opponent with his joystick** for 100 ticks (10535: 3 px/tick each way, up to 150 above the floor), then they drop (5020) |
+| Lightning, B,B,HP | 11530..11533; anims 53110, 53111 | the bolt at the opponent's x, 10 ticks in; 18 damage, blocked mid; thrown straight up at -12.25, gravity 0.3125; shake 10 ticks; smoke (F28) on the victim for 25 ticks |
+| Roundhouse, B+HK | 12530..12533; anim 39 + id | 14 damage, hits downed opponents too; -8.75,-11 with gravity 0.535; **an opponent knocked off the back of the screen reappears 400 px on the other side** (12532), as MKP's 1403 does |
+| Kombos | generic 810..813 | HP, LP, HP after an HP opener; HK, LK, HK, B+HK in the kick branch (`commands.cmd` 3207) |
+| Finishers | — | none of his own are wired in the HD game |
+
+The HD's command conditions also stop his specials while a Disabler cloud
+hangs over him, after "Finish Him", and in the air.
+
+## Implementation notes for the port (2026-12-17)
+
+What the two references together say, for when Rain's moves are built.
+Nothing here is built yet.
+
+1. **Where the code goes.** A `logic/port_rain.c` like `port_noob.c`: specials
+   found by `secret_move_search` on his `ochar_*[26]` rows (grown to 27 for
+   this), kombos added the way `noob_kombos` adds Noob's trees.
+2. **Lightning.** Both references agree: no travel, the bolt lands where the
+   opponent stands, launches straight up (MKP -12.25, gravity 0.3125), about
+   11% damage, half damage while juggled. Noob's Storm Cloud fatality already
+   draws a lightning column (Particles.c `port_noob_fx_storm`): the closest
+   piece the port has.
+3. **Water orb.** The catch-and-steer is the hard part and new to the engine:
+   the victim held by a proc (as `t_noob_held` holds the Shadow Throw's
+   victim) whose position follows Rain's joystick, ±3 px/tick, 88 (MKP) or 100
+   (HD) ticks, clamped to the floor and to about 150..169 above it. Rain's
+   kneel is the Disabler's pose (sprites 1004 in MKP, the same frames Noob's
+   Disabler uses in the port).
+4. **Super Roundhouse.** The binary's roundhouse with a stronger launch
+   (-8.75,-11, gravity 0.535) and the wrap to the far side when the victim
+   leaves the screen behind; one per juggle.
+5. **Juggle limit.** MKP stops his specials after four juggle hits; HD halves
+   damage after the first special lands. Pick one.
+6. **Finishers come from MKP only** (state numbers 3000/3100/3200, 3700, 3800,
+   2200). The thunderstorm and the animality both use an electrocuted victim
+   with a skeleton overlay; the uppercut and FAT-ality burst the victim into
+   pieces, like the bone helpers the port already uses for Noob. Animality
+   and friendship need their tables hooked in port code first (RAIN.md).
+7. **Sounds and poses.** Sound ids above (MKP 12,x thunder; 20,18..24 water)
+   and the HD `sounds.snd` give his own voice; HD sprites give the poses, as
+   Noob's Teleport Slam did. Assets go in the player's folders, never here.
