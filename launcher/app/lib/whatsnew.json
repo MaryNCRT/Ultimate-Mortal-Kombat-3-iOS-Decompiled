@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.2",
+      "date": "2026-12-17",
+      "ES": [
+        "Noob Saibot: sus golpes y kombos ya no fallan solos. La maldición del DISABLER a veces caía sobre él mismo o duraba hasta la siguiente ronda.",
+        "Arreglado un cierre del juego al terminar algunas peleas online vistas como espectador.",
+        "Las peleas con amigos (invitación) ahora se guardan en tu récord del PERFIL, con su propia casilla AMIGOS.",
+        "Esta actualización compila el juego entero desde cero: tarda un poco más que otras veces."
+      ],
+      "EN": [
+        "Noob Saibot: his strikes and kombos no longer miss by themselves. The DISABLER's curse sometimes fell on him or lasted into the next round.",
+        "Fixed a crash at the end of some online fights watched as a spectator.",
+        "Fights with friends (invites) are now saved in your PROFILE record, with their own FRIENDS box.",
+        "This update compiles the whole game from zero: it takes a little longer than usual."
+      ]
+    },
+    {
       "version": "0.8.1",
       "date": "2026-12-12",
       "ES": [

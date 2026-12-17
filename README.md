@@ -34,7 +34,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.8.1 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.8.2 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -121,14 +121,14 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.8.1 beta)
+## Known problems (0.8.2 beta)
 
 - **A crash at the end of some online fights** (watched ones) and
-  **friends' fights missing from the PROFILE record**: fixed for the next
-  update, not yet confirmed in play.
+  **friends' fights missing from the PROFILE record**: fixed in 0.8.2,
+  not yet confirmed in play.
 - **Noob Saibot's strikes and kombos sometimes not connecting** (Mary's
   tests, 2026-12-12): the Disabler's curse could land on Noob himself or
-  last past its round. Fixed for the next update, which also compiles the
+  last past its round. Fixed in 0.8.2, which also compiles the
   game from zero; not yet confirmed in play.
 
 - **Noob Saibot's LIGHT BLACK outfit**: its parting shoulders and wedge boots
