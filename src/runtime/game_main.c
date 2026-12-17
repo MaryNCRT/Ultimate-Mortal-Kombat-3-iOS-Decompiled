@@ -332,7 +332,7 @@ extern int  FE_CurrentTask;
 extern int  PortPractice;             /* FrontEnd.c: training */
 extern umk3_long PLAYER1MODEL, PLAYER2MODEL, Character1, Character2, LevelSelect,
             Character2Override;
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 
 /* A fighter's name for a log line, or "?" when c is no fighter: a debug or
  * watched fight put back Character1/2 = -1 (none picked), and
@@ -342,7 +342,7 @@ extern const char *CharacterNames[26];
  * ucrtbase reading 0xffffffff). */
 static const char *char_name(long c)
 {
-    return (c >= 0 && c < 26 && CharacterNames[c]) ? CharacterNames[c] : "?";
+    return (c >= 0 && c < 27 && CharacterNames[c]) ? CharacterNames[c] : "?";
 }
 
 extern float limeTouchScreenX[10], limeTouchScreenY[10];
@@ -541,8 +541,8 @@ static long fighter_id(const char *s)
 
     i = strtol(s, &end, 10);
     if (*s && *end == 0)
-        return (i >= 0 && i < 26) ? i : -1;
-    for (i = 0; i < 26; i++) {
+        return (i >= 0 && i < 27) ? i : -1;
+    for (i = 0; i < 27; i++) {
         const char *a = CharacterNames[i], *b = s;
         for (;;) {
             while (*a == ' ' || *a == '-') a++;
@@ -2702,7 +2702,7 @@ struct hb_def {
     float scale, posOffsetX, height, renderOffsetX, renderOffsetZ;
     const char *P32 names[7];
 };
-extern const struct hb_def PlayerDefs[26];
+extern const struct hb_def PlayerDefs[27];
 
 static struct hb_off hb_offset(const char *o)
 {
@@ -2716,7 +2716,7 @@ static struct hb_off hb_offset(const char *o)
     if (!o)
         return f;
     c = *(const uint32_t *)(o + 0x24);
-    if (c >= 26)
+    if (c >= 27)
         return f;
     f.dx = (*(const uint32_t *)(o + 0x28) & 0x10) ? -PlayerDefs[c].posOffsetX
                                                  : PlayerDefs[c].posOffsetX;
@@ -4067,8 +4067,8 @@ int main(int argc, char **argv)
                 int32_t c1, c2, lv;
 
                 rb_replay_open(argv[i + 1]);
-                if (rb_replay_peek(&c1, &c2, &lv) && c1 >= 0 && c1 < 26
-                    && c2 >= 0 && c2 < 26) {
+                if (rb_replay_peek(&c1, &c2, &lv) && c1 >= 0 && c1 < 27
+                    && c2 >= 0 && c2 < 27) {
                     g_fight_p1 = c1;
                     g_fight_p2 = c2;
                     g_fight_stage = lv >= 0 && lv <= 15 ? lv : 0;

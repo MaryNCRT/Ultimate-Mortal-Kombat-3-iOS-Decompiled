@@ -1750,7 +1750,7 @@ static void noob_kombos(void)
  * first prize after an arcade run with him -- into EndingsGained[23], which
  * the save file has no room for: it is kept in save/noob_ending.txt. */
 /* (BioText[23] and EndingsText[23] point at them: gamecode_globals.c) */
-extern long EndingsGained[26];
+extern long EndingsGained[27];
 void port_save_path(char *out, size_t n, const char *file);
 
 void port_noob_ending_save(void)

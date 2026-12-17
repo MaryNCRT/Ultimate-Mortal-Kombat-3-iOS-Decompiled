@@ -2142,7 +2142,7 @@ void SetupFEScale(void)
 }
 
 
-#define CHARACTER_SLOTS 26
+#define CHARACTER_SLOTS 27
 
 extern signed char CharacterAvailable[CHARACTER_SLOTS];  /* 0x0018ed5c */
 extern int  ErmacUnlocked;              /* 0x000ff974 */
@@ -2231,6 +2231,7 @@ void SetupLockedCharacters(void)
     CharacterAvailable[0x07] = 2;
     CharacterAvailable[0x0e] = 2;
     CharacterAvailable[0x17] = 2;
+    CharacterAvailable[26] = 2;         /* port: Rain, not in the binary */
 }
 
 
@@ -4815,12 +4816,16 @@ extern void **FBLogoutTexture;          /* pointer slot */
 extern void **GreenFrameTexture;        /* pointer slot */
 extern void **RedFrameTexture;          /* pointer slot */
 
-extern void *CharacterVSTexture[26];    /* 0x00183d80 */
-extern void *CharacterVSTexture2[26];   /* 0x00183de8 */
+extern void *CharacterVSTexture[27];    /* 0x00183d80 */
+extern void *CharacterVSTexture2[27];   /* 0x00183de8 */
 extern void *OrangeTexture;             /* 0x00183e50 */
 extern void *FireLogo[10];              /* 0x00183e54 */
 extern void *LightningTexture;          /* 0x00183e84 */
-extern void *TowerPortraitTexture[28];  /* 0x00183e88 */
+extern void *TowerPortraitTexture[29];  /* 0x00183e88; 28 in the binary */
+/* Port, not in the binary: a fighter's portrait. Rain is fighter 26, but
+ * the binary's slot 26 is the ENDURANCE card and 27 the "?" card, so his
+ * picture is the slot added after them, 28. */
+#define PORT_PORTRAIT(c) ((c) == 26 ? 28 : (c))
 extern void *FloorTexture;              /* 0x00183ef8 */
 extern void *BricksTexture;             /* 0x00183efc */
 extern void *MainMenuBGTexture;         /* 0x00183f00 */
@@ -4889,6 +4894,7 @@ void FreeFrontEndCharacters(void);
 void limeDeleteSound(long handle);
 /* port: Noob Saibot's name on the select screen (drawCharacterSelection) */
 long PortNoobVoice = -2;
+long PortRainVoice = -2;                /* port: Rain's name, as Noob's */
 int  lime_port_tune_exists(const char *name);   /* runtime/lime_menu.c */
 void limeDeleteTexture(void *tex);
 
@@ -4916,10 +4922,13 @@ void Task_FEDestroy(void)
     if (PortNoobVoice >= 0)             /* port: Noob Saibot's name */
         limeDeleteSound(PortNoobVoice);
     PortNoobVoice = -2;
+    if (PortRainVoice >= 0)             /* port: Rain's name */
+        limeDeleteSound(PortRainVoice);
+    PortRainVoice = -2;
 
     limeDeleteTexture(CharacterVSTexture[0]);
     limeDeleteTexture(CharacterVSTexture2[0]);
-    for (i = 1; i < 26; i++) {
+    for (i = 1; i < 27; i++) {
         limeDeleteTexture(CharacterVSTexture[i]);
         limeDeleteTexture(CharacterVSTexture2[i]);
     }
@@ -4948,7 +4957,7 @@ void Task_FEDestroy(void)
     limeDeleteTexture(LightningTexture);
 
     limeDeleteTexture(TowerPortraitTexture[0]);
-    for (i = 1; i < 28; i++)
+    for (i = 1; i < 29; i++)            /* port: 29, Rain's (28) */
         limeDeleteTexture(TowerPortraitTexture[i]);
 
     limeDeleteTexture(FloorTexture);
@@ -5187,7 +5196,7 @@ void *limeLoadTexture(const char *name, long a, long b);   /* as below */
  * which an outfit has none of: the game's, colour 1. */
 static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int art)
 {
-    int skin = ch >= 0 && ch < 26 ? PortSkinOf(side, ch) : 0;
+    int skin = ch >= 0 && ch < 27 ? PortSkinOf(side, ch) : 0;
 
     if (skin) {
         char name[96], pre[16];
@@ -5204,7 +5213,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return t ? t : one;
         }
     }
-    if (pal >= 3 && ch >= 0 && ch < 26)
+    if (pal >= 3 && ch >= 0 && ch < 27)
         return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
@@ -5212,7 +5221,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
 
 static void *pal_sheet(int pal, long ch, void *one, void *two)
 {
-    if (pal >= 3 && ch >= 0 && ch < 26)
+    if (pal >= 3 && ch >= 0 && ch < 27)
         return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
@@ -5265,7 +5274,7 @@ void RenderFECharacters(long slot0, long slot1)
          * team's first fighter on the screen, nearer its edge, beside the
          * partner being chosen -- both fighters a team, as the mod shows */
         if ((GameMode == 6 || GameMode == 1) && PortTag
-            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 26) {
+            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 27) {
             /* behind the point fighter, further back and a little to the
              * outside, sliding in when picked as player two does; drawn
              * first, the depth then cleared so the two never cut into
@@ -6869,7 +6878,7 @@ void FE_Task_Achievements(void)
 
 extern long  StatsNames[];              /* 0x00100fdc */
 extern long  StatsPage;                 /* 0x00100fd8 */
-extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
+extern long  EndingsGained[27];         /* 0x00101088; 26 in the port */
 extern const char *CharacterNames[];    /* pointer slot -> 0x0014fe54 */
 extern BUTTONNEW BUTTON_NEXTSTATS;      /* 0x001007f8 */
 
@@ -10137,7 +10146,7 @@ void FE_Task_Extras(void)
  * go through `FE_X` / `FE_Y` as usual. Two coordinate systems in one screen.
  */
 
-#define BIOS_PAGES        26
+#define BIOS_PAGES        27
 #define BIOS_SLIDE        256.0f
 #define BIOS_HALF_PI      3.1415f       /* not pi -- see the header */
 #define BIOS_STEP         0.01f
@@ -10932,7 +10941,7 @@ void DrawTower3D(void)
             idx = colm * TOWER_STRIDE + row;
 
             RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                        TowerPortraitTexture[OpponentTowerList[idx]], 0,
+                        TowerPortraitTexture[PORT_PORTRAIT(OpponentTowerList[idx])], 0,
                         MeshSet_OPPONENTFACE, 0);
 
             if (EnduranceTowerList[idx] != 0) {
@@ -10949,7 +10958,7 @@ void DrawTower3D(void)
                                   * (float)TOWER_ROW_SPACING;
 
                 RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                            TowerPortraitTexture[Character1], 0,
+                            TowerPortraitTexture[PORT_PORTRAIT(Character1)], 0,
                             MeshSet_PLAYERFACE, 0);
             }
 
@@ -11983,15 +11992,15 @@ static int  g_vs_voices;
 
 static void vs_announce(long ch)
 {
-    static const char *const name[26] = {
+    static const char *const name[27] = {
         "Skkano", "Sksonya", "Skjax", "Sknitwlf", "Sksubz", "Skstrkr2", "Sksindel",
         "Sksector", "Skcyrax", "Skknglao", "Skcabal", "Sksheeva", "Skshang", "Skliukng",
         "Sksmoke", "Kitana", "Jade", "Malena", "Scorpion", "Reptile", "Skermac",
-        "Sksubz", "Sksmoke", "Sknoob", "Skmotaro", NULL,
-    };                                  /* Sknoob: port, the player's file */
+        "Sksubz", "Sksmoke", "Sknoob", "Skmotaro", NULL, "Skrain",
+    };                          /* Sknoob, Skrain: port, the player's files */
     long h;
 
-    if (Settings[3] == 0 || (ch >= -1 && (ch < 0 || ch >= 26 || !name[ch])) || ch < -3)
+    if (Settings[3] == 0 || (ch >= -1 && (ch < 0 || ch >= 27 || !name[ch])) || ch < -3)
         return;
     /* loaded for this screen and let go when it ends (vs_quiet): a slot
      * kept would be another sound's once the front end loads again */
@@ -12094,7 +12103,7 @@ int PortVsGate(void)
         }
     }
 
-    if (Character1 >= 0 && Character1 < 26) {
+    if (Character1 >= 0 && Character1 < 27) {
         pic = pal_sheet_of(0, PortFightPalette(0, Character1, Character2), Character1,
                            CharacterVSTexture[Character1], CharacterVSTexture2[Character1], 1);
         limeDrawSprite((TEXTURE *)pic, 0.0f - FE_WidthScale * VSScroll,
@@ -20406,7 +20415,7 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
             snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
                                                                : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
             OnText(who, px + 19.0f, yy + 2.0f, 0, 0.36f, pw * 0.36f, OnWhite, a);
-            if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
+            if (mt->mine >= 0 && mt->mine < 27 && mt->theirs >= 0 && mt->theirs < 27) {
                 snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
                 OnText(line, px + 19.0f + pw * 0.38f, yy + 3.0f, 0, 0.28f, pw * 0.34f, OnPale, a);
             }
@@ -21626,7 +21635,7 @@ static int PortSkinPick[2][32];         /* 0 the game's, k the k-th skin */
 
 static int skins_of(long ch, int *ids)
 {
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     /* Noob Saibot (0x17) by his own sheets' name: the rows around here read
      * Kano's PlayerDefs for him, and his skins (type=skin, character=
@@ -21684,7 +21693,7 @@ static int cpu_look(long ch, int *slot)
             seed = ((unsigned)time(NULL) * 2654435761u) | 1u;
         seed = seed * 1103515245u + 12345u;
         last = ch;
-        if (ch >= 0 && ch < 26) {
+        if (ch >= 0 && ch < 27) {
             int pc = pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
             own = pc > 2 ? pc : 2;
             n = skins_of(ch, ids);
@@ -21729,7 +21738,7 @@ int PortSkinOf(int side, long ch)
 {
     int ids[SKINS_MAX], n, k;
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     if (GameMode == 1 && side == 1)
         return net_skin_of(ch);
@@ -21762,7 +21771,7 @@ void PortSendMySkin(void)
 {
     char key[60];
 
-    if (GameMode != 1 || playerCharacter < 0 || playerCharacter >= 26)
+    if (GameMode != 1 || playerCharacter < 0 || playerCharacter >= 27)
         return;
     mods_skin_key(PortSkinOf(0, playerCharacter), key, sizeof key);
     sendSkinPacket(playerCharacter, key);
@@ -21810,14 +21819,14 @@ static int drop_side(int side, long *ch, long *c1, long *c2)
     if (GameMode == 1) {                /* online: this machine's fighter only */
         *ch = *c1 = playerCharacter;
         *c2 = opponentCharacter;
-        return side == 0 && playerCharacter >= 0 && playerCharacter < 26;
+        return side == 0 && playerCharacter >= 0 && playerCharacter < 27;
     }
     *c1 = p1;
     *c2 = opponentCharacter;
     *ch = side == 0 ? p1 : opponentCharacter;
     if (side == 1 && GameMode != 6)
         return 0;
-    return *ch >= 0 && *ch < 26;
+    return *ch >= 0 && *ch < 27;
 }
 
 static void drop_items(int side, int what, long ch, long c1, long c2, DropList *L)
@@ -22212,6 +22221,10 @@ long drawCharacterSelection(long sel)
         int extra = GameMode != 1 && GameMode != 2;
 
         CS_Layout[1][6] = CS_Layout2[1][6] = GameMode != 2 ? 23 : -1;
+        /* Port, not in the binary: RAIN (26), a fighter the binary does not
+         * have at all (docs/research/RAIN.md), under Noob Saibot. Online too:
+         * the lobby's protocol 4 (mp_eos.h) keeps builds without him apart. */
+        CS_Layout[2][6] = CS_Layout2[2][6] = GameMode != 2 ? 26 : -1;
         int cell = extra && port_human_smoke_cell;  /* port: or the secret (Mary) */
 
         CS_Layout[1][0] = CS_Layout2[1][0] = cell ? CS_SMOKE_GRANT : -1;
@@ -22235,10 +22248,10 @@ long drawCharacterSelection(long sel)
             avail = CharacterAvailable[c];
 
             if (avail == 2) {
-                portrait = TowerPortraitTexture[c];
+                portrait = TowerPortraitTexture[PORT_PORTRAIT(c)];
                 colour   = col;
             } else if (avail == 1) {
-                portrait = TowerPortraitTexture[c];
+                portrait = TowerPortraitTexture[PORT_PORTRAIT(c)];
                 colour   = midcol;
             } else {
                 portrait = TowerPortraitTexture[CS_UNKNOWN];
@@ -22384,6 +22397,13 @@ long drawCharacterSelection(long sel)
                                   ? limeLoadSound("Sknoob") : -1;
                 if (PortNoobVoice >= 0)
                     limePlaySound(PortNoobVoice, MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
+            } else if (c == 26) {
+                /* port: Rain (26), the same way: the player's Skrain.wav */
+                if (PortRainVoice == -2)
+                    PortRainVoice = lime_port_tune_exists("Skrain.wav")
+                                  ? limeLoadSound("Skrain") : -1;
+                if (PortRainVoice >= 0)
+                    limePlaySound(PortRainVoice, MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
             } else if (c == 0x18)
                 limePlaySound(SFXHandle[0x64 / 4],
                               MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
@@ -23151,7 +23171,7 @@ void FE_Task_Select_Treasure(void)
                  FE_WidthScale * 52.0f, FE_HeightScale * 63.0f,
                  FE_WidthScale, 0.0f, 0.0f, 1.0f);
 
-    limeDrawSprite((TEXTURE *)TowerPortraitTexture[Character1],
+    limeDrawSprite((TEXTURE *)TowerPortraitTexture[PORT_PORTRAIT(Character1)],
                    FE_XC + FE_WidthScale * 214.0f, FE_HeightScale * 56.0f,
                    FE_WidthScale * 64.0f, FE_HeightScale * 64.0f,
                    0.0f, 0.0f, 1.0f, 1.0f, col);
@@ -23831,6 +23851,7 @@ int FEInit_LoadABit(long step)
         return 0;
 
     case 27:
+        LoadFrontEndCharacters(26);     /* port: Rain (26), not in the binary */
         puts("G");
         FELoad_Ping();
         return 0;
@@ -24042,6 +24063,9 @@ int FEInit_LoadABit(long step)
     case 68:
         TowerPortraitTexture[27] =
             limeLoadTexture("HIDDENPORTRAIT.PNG", 0, 0);
+        /* Port, not in the binary: Rain's portrait, the player's file */
+        TowerPortraitTexture[28] =
+            limeLoadTexture("IPADRAINPORTRAIT.PNG", 0, 0);
         FELoad_Ping();
         FloorTexture = limeLoadTexture("PLATFORM_CMAP.PNG", 0, 0);
         return 0;

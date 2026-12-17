@@ -826,7 +826,7 @@ void AddNewGameEvents(void)
                  * and two projectiles meeting (SCORPION vs KABAL, Mary)
                  * queued a character number past them -- the read crashed.
                  * Logged and skipped until the sender is found. */
-                if ((unsigned long)(arg >> 8) >= 26) {
+                if ((unsigned long)(arg >> 8) >= 27) {
                     printf("csound: character %ld out of range "
                            "(event param 0x%lx), skipped\n",
                            (long)(arg >> 8), (unsigned long)arg);

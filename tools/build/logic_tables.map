@@ -56,3 +56,68 @@ int _ochar_headrip_lineups 0x8
 # the list after it (0xd, 0x149 0x14a ...). No gamecode/logic file names
 # getRandomLevel, a front-end function.
 number _lao_ani_data 0x14a8
+
+# chartab <binary symbol> <stride in bytes>
+#
+# Port, not in the binary. A table indexed by the fighter's number
+# (object field 0x24). logic_tables.py grows it to the port's fighter count
+# (27: Rain is 26, docs/research/RAIN.md): the words past its end are the
+# ones the device reads there, so the binary's own fighters see the same
+# values, and the port's slot starts as a copy of Scorpion's (0x12). Tables
+# already 27 entries long or more are not listed: their 27th entry is other
+# data (ochar_animalities, ochar_friendships, ochar_dead_adjusts).
+chartab _ochar_hp_close             4
+chartab _ochar_lp_close             4
+chartab _ochar_block_close          4
+chartab _ochar_hk_close             4
+chartab _ochar_lk_close             4
+chartab _ochar_run_close            4
+chartab _ochar_up                   4
+chartab _ochar_down                 4
+chartab _ochar_left                 4
+chartab _ochar_right                4
+chartab _ochar_hi_punch_open        4
+chartab _ochar_lo_punch_open        4
+chartab _ochar_block_open           4
+chartab _ochar_lo_kick_open         4
+chartab _ochar_hi_kick_open         4
+chartab _ochar_run_open             4
+chartab _ochar_elbow_combos         4
+chartab _ochar_knee_combos          4
+chartab _ochar_reached              4
+chartab _ochar_reached_kn           4
+chartab _ochar_headrip_lineups      4
+chartab _ochar_staff_lineups        4
+chartab _ochar_wide_adjusts         4
+chartab _ochar_skeleton_adj         4
+chartab _ochar_laser_lineups        4
+chartab _ochar_shocked_ani          4
+chartab _ochar_fatalities1          4
+chartab _ochar_fatalities2          4
+chartab _ochar_babies               4
+chartab _ochar_noogy_lineups        4
+chartab _character_anitabs1         4
+chartab _character_anitabs2         4
+chartab _ochar_ground_offsets       4
+chartab _ochar_voice_groups         4
+chartab _ochar_props                4
+chartab _ochar_zaps                 4
+chartab _ochar_friendship_distances 4
+chartab _ochar_animality_distances  4
+chartab _ochar_fatality_distances   4
+chartab _ochar_towards_counters     4
+chartab _ochar_cat_tables           4
+chartab _ochar_winner_text          4
+chartab _body_slam_jumps            4
+chartab _air_slam_jumps             4
+chartab _strike_tables              4
+chartab _tab_react_flipk            4
+chartab _tab_counter_decoy          4
+chartab _walk_forward_info          8
+chartab _walk_backward_info         8
+chartab _ochar_slam_damage          2
+chartab _ochar_flesh_lineups        2
+chartab _taser_lineups              2
+chartab _ochar_slammed_anis         1
+chartab _ochar_elbow_animations     1
+chartab _round_speeds               1

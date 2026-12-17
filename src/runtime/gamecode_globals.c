@@ -167,10 +167,10 @@ extern long Character2;
 extern long Character2Override;
 extern signed char CharacterAvailable[CHARACTER_SLOTS];
 extern int CharacterConfirmed;
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 extern int CharacterSelected;
-extern void *CharacterVSTexture[26];
-extern void *CharacterVSTexture2[26];
+extern void *CharacterVSTexture[27];
+extern void *CharacterVSTexture2[27];
 extern float Character_SelectWait;
 extern long ClassicSubZeroUnlocked;
 extern int ClearedZBuffer;
@@ -220,7 +220,7 @@ extern int DrawRandomKode;
 extern long DrawSpear[2];
 extern EDITVAR EditVars[85];
 extern long EndingWrapDone;
-extern long EndingsGained[26];
+extern long EndingsGained[27];
 extern long EndingsPage;
 extern char EndingsSplitText[16384 / sizeof(char)];
 extern long EnduranceChange;
@@ -304,8 +304,8 @@ extern int Health[2];
 extern long HelpPage;
 extern char HelpSpiltText[4096 / sizeof(char)];
 extern float IdentityMatrix[16];
-extern long *IdleLists[26];
-extern const IdleSet IdlesPerPlayer[26];
+extern long *IdleLists[27];
+extern const IdleSet IdlesPerPlayer[27];
 extern long InGame;
 extern float InfoScale;
 extern float InfoScaleAdd;
@@ -456,7 +456,7 @@ extern long MileenaUnlocked;
 extern void *MoveIconsTexture;
 extern long MoveListPage;
 extern float MoveUpTower;
-extern MOVESLISTENTRY MovesListTab[26];
+extern MOVESLISTENTRY MovesListTab[27];
 extern float MusicVol[16 / sizeof(float)];
 extern GAMEFONT NameFont;
 extern void *NewBlackBloodTexture;
@@ -492,7 +492,7 @@ extern long Player1Wins;
 extern long Player2NumButtons;
 extern float Player2Pos[3];
 extern float PlayerBright1;
-extern const PLAYERDEF PlayerDefs[26];
+extern const PLAYERDEF PlayerDefs[27];
 extern long PlayerSelectToggle;
 extern float PlayerSize;
 extern char Players[24320 / sizeof(char)];
@@ -530,7 +530,7 @@ extern float ShadowHeightFromGround;
 extern float ShadowOffset;
 extern float ShakeOffset[3];
 extern long Single_Player_NextTask;
-extern long SizeofIdleLists[26];
+extern long SizeofIdleLists[27];
 extern void *SmashThruScene;
 extern float SmokeAdjust;
 extern float SmokeAdjust2;
@@ -606,7 +606,7 @@ extern long Touch_PlaySK;
 extern long Touch_PlaySurvival;
 extern float TowerBGMatrix[16];
 extern float TowerFireCount;
-extern void *TowerPortraitTexture[28];
+extern void *TowerPortraitTexture[29];
 extern float TowerPulledPos[3];
 extern long TowerRand[352 / sizeof(long)];
 extern float TowerSelect1BottomPos[3];
@@ -631,7 +631,7 @@ extern void *VSTexture;
 extern float VSWait;
 extern char *Versus_Names[160];
 extern char *Versus_Names2[179];
-extern char *Versus_Names2_LOW[26];
+extern char *Versus_Names2_LOW[27];
 extern char *Versus_Names_LOW[184];
 extern MKMOVE VeteranMoves[76];
 extern void *Vortex1Texture;
@@ -742,7 +742,7 @@ extern long nameIndex;
 extern long newGameFlag;
 extern long nextBiosPage;
 extern long nextEndingsPage;
-extern CSOUNDENTRY *ochar_sound_tables[26];
+extern CSOUNDENTRY *ochar_sound_tables[27];
 extern int opponentCharacter;
 extern long opponentFPS2;
 extern long opponentPerformedMercy;
@@ -3700,7 +3700,7 @@ long BioText[BIOS_PAGES] = {
     20, 21, 22, 23, 24, 25, 26, 27,
     28, 29, 30, 31, 32, 33, 34, 35,
     36, -1, 38, 39, -1, -1, -1, 0x7000,
-    -1, -1,
+    -1, -1, 0x7002,
 };  /* 0x00101014, -1 means no page. Port: slot 23 (Noob Saibot) is 0x7000,
      * the port's own string (text.c port_game_text); the binary has -1 */
 float BlendMode = 0.5f;
@@ -3806,7 +3806,7 @@ long Character2 = 1;  /* pointer slot -> 0x000ff98c */
 long Character2Override = 0xffffffff;  /* 0x00101798 */
 signed char CharacterAvailable[CHARACTER_SLOTS];  /* 0x0018ed5c */
 int CharacterConfirmed = 0xffffffff;  /* 0x000ff8cc */
-const char *CharacterNames[26] = {
+const char *CharacterNames[27] = {
     "KANO", "SONYA", "JAX", "NIGHTWOLF",
     "SUB-ZERO", "STRYKER", "SINDEL", "SEKTOR",
     "CYRAX", "KUNG LAO", "KABAL", "SHEEVA",
@@ -3814,10 +3814,11 @@ const char *CharacterNames[26] = {
     "JADE", "MILEENA", "SCORPION", "REPTILE",
     "ERMAC", "SUB-ZERO", "SMOKE", "NOOB SAIBOT",
     "MOTARO", "SHAO KAHN",
+    "RAIN",  /* port: Rain (26), docs/research/RAIN.md */
 };  /* pointer slot -> 0x0014fe54 */
 int CharacterSelected = 0xffffffff;  /* 0x000ff8d0 */
-void *CharacterVSTexture[26];  /* 0x00183d80 */
-void *CharacterVSTexture2[26];  /* 0x00183de8 */
+void *CharacterVSTexture[27];  /* 0x00183d80 */
+void *CharacterVSTexture2[27];  /* 0x00183de8 */
 float Character_SelectWait;  /* 0x000ff8c8 -- a FLOAT. */
 long ClassicSubZeroUnlocked;  /* 0x000ff970 */
 int ClearedZBuffer;  /* 0x001f44c8 */
@@ -4091,7 +4092,7 @@ long EndingWrapDone;  /* 0x00101158 */
 /* Port: 26, not the binary's 23 -- slot 23 is Noob Saibot's ending, and
  * the endings gallery's page walk reads 26. Only 23 are in the save file;
  * Noob's is kept beside it (port_noob.c, port_noob_ending_save). */
-long EndingsGained[26];  /* 0x00101088 */
+long EndingsGained[27];  /* 0x00101088 */
 long EndingsPage;  /* 0x0010114c */
 char EndingsSplitText[16384 / sizeof(char)];  /* 0x00189d58, 256 bytes a line */
 long EnduranceChange;  /* pointer slot -> 0x0010df14 */
@@ -18120,7 +18121,7 @@ float IdentityMatrix[16] = {
     0.0f, 0.0f, 1.0f, 0.0f,
     0.0f, 0.0f, 0.0f, 1.0f,
 };  /* 0x0014f9a4 */
-long *IdleLists[26] = {
+long *IdleLists[27] = {
     (void *)&KanoIdleFrames, (void *)&SonyaIdleFrames, (void *)&JaxIdleFrames, (void *)&NWIdleFrames,
     (void *)&SubZeroIdleFrames, (void *)&StrykerIdleFrames, (void *)&SindelIdleFrames, (void *)&SektorIdleFrames,
     (void *)&CyraxIdleFrames, (void *)&LaoIdleFrames, (void *)&KabalIdleFrames, (void *)&SheevaIdleFrames,
@@ -18128,8 +18129,9 @@ long *IdleLists[26] = {
     (void *)&JadeIdleFrames, (void *)&MileenaIdleFrames, (void *)&ScorpionIdleFrames, (void *)&ReptileIdleFrames,
     (void *)&ErmacIdleFrames, (void *)&ClassicSZIdleFrames, (void *)&OldSmokeIdleFrames, NULL,
     (void *)&MotaroIdleFrames, (void *)&SKIdleFrames,
+    (void *)&ScorpionIdleFrames,  /* port: Rain, Scorpion's */
 };  /* 0x0014e0d8 */
-const IdleSet IdlesPerPlayer[26] = {
+const IdleSet IdlesPerPlayer[27] = {
     { 1.0f, (void *)&Player_KANO_Idles },
     { 1.0f, (void *)&Player_SONYA_Idles },
     { 1.0f, (void *)&Player_JAX_Idles },
@@ -18156,6 +18158,7 @@ const IdleSet IdlesPerPlayer[26] = {
     { 1.0f, (void *)&Player_NOOB_Idles },
     { 1.0f, (void *)&Player_MOTARO_Idles },
     { 1.0f, (void *)&Player_SK_Idles },
+    { 1.0f, (void *)&Player_SCORPION_Idles },  /* port: Rain */
 };  /* 0x00171288 */
 long InGame;  /* 0x0010dec0 */
 float InfoScale;  /* 0x0010de80 */
@@ -18876,7 +18879,7 @@ long MileenaUnlocked;  /* 0x000ff978 */
 void *MoveIconsTexture;  /* 0x001abb70 */
 long MoveListPage;  /* 0x00150eb4 */
 float MoveUpTower;  /* 0x00101758 */
-MOVESLISTENTRY MovesListTab[26] = {
+MOVESLISTENTRY MovesListTab[27] = {
     { 7, 0x000001bd, 0x000002d2, (void *)&Kano_Moves5, (void *)&Kano_Moves6, 7, 0x000001c4, 0x000002d9, (void *)&Kano_Moves5, (void *)&Kano_Moves6, 0, NULL, NULL },
     { 5, 0x00000141, 0x00000256, (void *)&Sonya_Moves5, (void *)&Sonya_Moves6, 7, 0x00000146, 0x0000025b, (void *)&Sonya_Moves5, (void *)&Sonya_Moves6, 7, (void *)&Sonya_Moves5, (void *)&Sonya_Moves6 },
     { 8, 0x0000014d, 0x00000262, (void *)&Jax_Moves5, (void *)&Jax_Moves6, 7, 0x00000155, 0x0000026a, (void *)&Jax_Moves5, (void *)&Jax_Moves6, 3, (void *)&Jax_Moves5, (void *)&Jax_Moves6 },
@@ -18900,6 +18903,7 @@ MOVESLISTENTRY MovesListTab[26] = {
     { 4, 0x000001b4, 0x000002c9, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6, 5, 0x000001b8, 0x000002cd, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6, 4, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6 },
     { 4, 0x0000023a, 0x0000034f, (void *)&Classic_SZ_Moves5, (void *)&Classic_SZ_Moves6, 3, 0x0000023e, 0x00000353, (void *)&Classic_SZ_Moves5, (void *)&Classic_SZ_Moves6, 0, NULL, NULL },
     { 4, 0x00000242, 0x00000357, (void *)&Humansmoke_Moves5, (void *)&Humansmoke_Moves6, 4, 0x00000246, 0x0000035b, (void *)&Humansmoke_Moves5, (void *)&Humansmoke_Moves6, 0, NULL, NULL },
+    { 4, 0x00000176, 0x0000028b, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 7, 0x0000017a, 0x0000028f, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 3, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6 },  /* port: Rain, Scorpion's row */
 };  /* 0x0010d918, thirteen words each */
 float MusicVol[16 / sizeof(float)] = {
     0.0f, 25.0f, 50.0f, 100.0f,
@@ -18960,7 +18964,7 @@ float Player2Pos[3] = {
     0.300000012f,
 };  /* 0x00150570 */
 float PlayerBright1 = 1.0f;
-const PLAYERDEF PlayerDefs[26] = {
+const PLAYERDEF PlayerDefs[27] = {
     { 0, 0.949999988f, 0.129999995f, 1.62f, -28.0f, 211.0f, "KANO", "kanoframes.txt", "KANO_STANDARD.bones", "KANO_STANDARD.skin", "KANO_STANDARD.skinanim", "KANO", "KANO_STANDARD.scene" },
     { 1, 0.970000029f, 0.209999993f, 1.61000001f, -28.0f, 211.0f, "SONYA", "sonyaframes.txt", "SONYA_STANDARD.bones", "SONYA_STANDARD.skin", "SONYA_STANDARD.skinanim", "SONYA", "SONYA_STANDARD.scene" },
     { 2, 0.99000001f, -0.140000001f, 1.38999999f, -28.0f, 211.0f, "JAX", "jaxframes.txt", "JAX_STANDARD.bones", "JAX_STANDARD.skin", "JAX_STANDARD.skinanim", "JAX", "JAX_STANDARD.scene" },
@@ -18987,6 +18991,7 @@ const PLAYERDEF PlayerDefs[26] = {
     { 0x00000017, 0.959999979f, 0.0f, 1.70000005f, -28.0f, 211.0f, "NOOBSAIBOT", "noobsaibotframes.txt", "NOOBSAIBOT_STANDARD.bones", "NOOBSAIBOT_STANDARD.skin", "NOOBSAIBOT_STANDARD.skinanim", "NOOBSAIBOT", "NOOBSAIBOT_STANDARD.scene" },
     { 0x00000018, 0.920000017f, -0.75f, 1.22000003f, -28.0f, 211.0f, "MOTARO", "motaroframes.txt", "MOTARO_STANDARD.bones", "MOTARO_STANDARD.skin", "MOTARO_STANDARD.skinanim", "MOTARO", "MOTARO_STANDARD.scene" },
     { 0x00000019, 0.980000019f, 0.0f, 1.16999996f, -28.0f, 211.0f, "SHAOKAHN", "shaokahnframes.txt", "SHAOKAHN_STANDARD.bones", "SHAOKAHN_STANDARD.skin", "SHAOKAHN_STANDARD.skinanim", "SHAOKAHN", "SHAOKAHN_STANDARD.scene" },
+    { 0x0000001a, 0.959999979f, 0.0199999996f, 1.70000005f, -28.0f, 211.0f, "SCORPION", "scorpionframes.txt", "SCORPION_STANDARD.bones", "SCORPION_STANDARD.skin", "SCORPION_STANDARD.skinanim", "RAIN", "SCORPION_STANDARD.scene" },  /* port: Rain on Scorpion's model, his own sheets RAIN_DIFFUSE* */
 };  /* 0x00170950, 26 entries */
 long PlayerSelectToggle;  /* 0x00101720 */
 float PlayerSize = 0.0101562496f;  /* pointer slot */
@@ -19030,11 +19035,12 @@ float ShadowHeightFromGround = 1.5f;  /* 0x00171364 */
 float ShadowOffset;  /* pointer slot -> 0x0014dfc8 */
 float ShakeOffset[3];  /* 0x001f44bc */
 long Single_Player_NextTask;  /* 0x00100e90 */
-long SizeofIdleLists[26] = {
+long SizeofIdleLists[27] = {
     212, 204, 204, 452, 256, 152, 188, 236,
     212, 224, 244, 192, 220, 392, 212, 208,
     172, 232, 224, 212, 224, 212, 212, 0,
     284, 172,
+    224,  /* port: Rain, Scorpion's */
 };  /* 0x0014e140 */
 void *SmashThruScene;  /* 0x001aba74 */
 float SmokeAdjust = -0.150000006f;  /* 0x0016f77c */
@@ -19121,7 +19127,7 @@ long Touch_PlaySK;  /* 0x00100e8c */
 long Touch_PlaySurvival;  /* 0x00100e88 */
 float TowerBGMatrix[16];  /* 0x0018ed80 */
 float TowerFireCount;  /* 0x00101760 */
-void *TowerPortraitTexture[28];  /* 0x00183e88 */
+void *TowerPortraitTexture[29];  /* 0x00183e88; port: 29, Rain's portrait in 28 */
 float TowerPulledPos[3] = {
     -0.119999997f, -2.23900008f, 0.595000029f,
 };  /* 0x00101728 */
@@ -19195,6 +19201,7 @@ char *Versus_Names[160] = {
     "JADE_VERSUS.PNG", "MILEENA_VERSUS.PNG", "SCORPION_VERSUS.PNG", "REPTILE_VERSUS.PNG",
     "ERMAC_VERSUS.PNG", "SUBZERO_VERSUS.PNG", "SMOKE_SECRET_VERSUS.PNG", "NOOBSAIBOT_VERSUS.PNG",
     "_VERSUS.PNG", "_VERSUS.PNG",
+    "RAIN_VERSUS.PNG",  /* port: Rain (26) */
 };  /* 0x000ffbf4 */
 char *Versus_Names2[179] = {
     "KANO_VERSUS2.PNG", "SONYA_2_VERSUS.PNG", "JAXX_VERSUS2.PNG", "NIGHTWOLF_VERSUS2.PNG",
@@ -19204,8 +19211,9 @@ char *Versus_Names2[179] = {
     "JADE_VERSUS2.PNG", "MILEENA_VERSUS2.PNG", "SCORPION_VERSUS2.PNG", "REPTILE_VERSUS2.PNG",
     "ERMAC_VERSUS2.PNG", "SUBZERO_VERSUS2.PNG", "SMOKE_SECRET_VERSUS2.PNG", "NOOBSAIBOT_VERSUS2.PNG",
     "_VERSUS.PNG", "_VERSUS.PNG",
+    "RAIN_VERSUS2.PNG",  /* port: Rain (26) */
 };  /* 0x000ffe74 */
-char *Versus_Names2_LOW[26] = {
+char *Versus_Names2_LOW[27] = {
     "KANO_VERSUS2_LOW.PNG", "SONYA_2_VERSUS_LOW.PNG", "JAXX_VERSUS2_LOW.PNG", "NIGHTWOLF_VERSUS2_LOW.PNG",
     "SUBZERO_HUMAN_VERSUS2_LOW.PNG", "STRYKER_VERSUS2_LOW.PNG", "SINDEL_VERSUS2_LOW.PNG", "SEKTOR_VERSUS2_LOW.PNG",
     "CYRAX_VERSUS2_LOW.PNG", "KUNGLAO_VERSUS2_LOW.PNG", "KABAL_VERSUS2_LOW.PNG", "SHEEVA_VERSUS2_LOW.PNG",
@@ -19213,6 +19221,7 @@ char *Versus_Names2_LOW[26] = {
     "JADE_VERSUS2_LOW.PNG", "MILEENA_VERSUS2_LOW.PNG", "SCORPION_VERSUS2_LOW.PNG", "REPTILE_VERSUS2_LOW.PNG",
     "ERMAC_VERSUS2_LOW.PNG", "SUBZERO_VERSUS2_LOW.PNG", "SMOKE_SECRET_VERSUS2_LOW.PNG", "NOOBSAIBOT_VERSUS2_LOW.PNG",
     "_VERSUS.PNG", "_VERSUS.PNG",
+    "RAIN_VERSUS2_LOW.PNG",  /* port: Rain */
 };  /* 0x00100420 */
 char *Versus_Names_LOW[184] = {
     "KANO_VERSUS_LOW.PNG", "SONYA_VERSUS_LOW.PNG", "JAXX_VERSUS_LOW.PNG", "NIGHTWOLF_VERSUS_LOW.PNG",
@@ -19222,6 +19231,7 @@ char *Versus_Names_LOW[184] = {
     "JADE_VERSUS_LOW.PNG", "MILEENA_VERSUS_LOW.PNG", "SCORPION_VERSUS_LOW.PNG", "REPTILE_VERSUS_LOW.PNG",
     "ERMAC_VERSUS_LOW.PNG", "SUBZERO_VERSUS_LOW.PNG", "SMOKE_SECRET_VERSUS_LOW.PNG", "NOOBSAIBOT_VERSUS_LOW.PNG",
     "_VERSUS.PNG", "_VERSUS.PNG",
+    "RAIN_VERSUS_LOW.PNG",  /* port: Rain (26) */
 };  /* 0x00100140 */
 MKMOVE VeteranMoves[76] = {
     { 0x0000001a, 1, 0 },
@@ -20277,7 +20287,7 @@ long nameIndex;  /* 0x000ff9e4 */
 long newGameFlag;  /* 0x000ff850 */
 long nextBiosPage;  /* 0x00101084 */
 long nextEndingsPage;  /* 0x00101154 */
-CSOUNDENTRY *ochar_sound_tables[26] = {
+CSOUNDENTRY *ochar_sound_tables[27] = {
     (void *)&st_kano, (void *)&st_sonya, (void *)&st_jax, (void *)&st_indian,
     (void *)&st_subzero, (void *)&st_swat, (void *)&st_lia, (void *)&st_robo1,
     (void *)&st_robo1, (void *)&st_lao, (void *)&st_tusk, (void *)&st_sg,
@@ -20285,6 +20295,7 @@ CSOUNDENTRY *ochar_sound_tables[26] = {
     (void *)&st_fn, (void *)&st_fn, (void *)&st_nj, (void *)&st_nj,
     (void *)&st_nj, (void *)&st_nj, (void *)&st_nj, (void *)&st_nj,
     (void *)&st_motaro, (void *)&st_sk,
+    (void *)&st_nj,  /* port: Rain, the ninjas' */
 };  /* 0x0017b278 */
 int opponentCharacter = 0xffffffff;  /* 0x000ff998 */
 long opponentFPS2 = 1;  /* 0x0014e1e4 */
@@ -21079,11 +21090,12 @@ static const char *DestinyNamesWin__store[5] = {
 };
 const char **DestinyNamesWin = DestinyNamesWin__store;
 int *DoIntroPtr = (int *)(void *)&DoIntro;  /* the slot holding &DoIntro */
-static long EndingsText__store[26] = {
+static long EndingsText__store[27] = {
     46, 47, 48, 49, 50, 51, 52, 53,
     54, 55, 56, 57, 58, 59, 60, 61,
     62, 63, 64, 65, 66, 67, 68, 0x7001,
     -1, -1,
+    0x7003,  /* port: Rain, text.c port_game_text */
 };  /* port: slot 23 (Noob Saibot) is 0x7001, text.c's port_game_text; -1 in
      * the binary */
 long *EndingsText = EndingsText__store;
@@ -21117,7 +21129,7 @@ static long InGameLevelSelect__store[1] = {
     13,
 };
 long *InGameLevelSelect = InGameLevelSelect__store;
-static long *IntroLists__store[26] = {
+static long *IntroLists__store[27] = {
     (void *)&KanoIntroFrames, (void *)&SonyaIntroFrames, (void *)&JaxIntroFrames, (void *)&NWIntroFrames,
     (void *)&SubZeroIntroFrames, (void *)&StrykerIntroFrames, (void *)&SindelIntroFrames, (void *)&SektorIntroFrames,
     (void *)&CyraxIntroFrames, (void *)&LaoIntroFrames, (void *)&KabalIntroFrames, (void *)&SheevaIntroFrames,
@@ -21125,6 +21137,7 @@ static long *IntroLists__store[26] = {
     (void *)&JadeIntroFrames, (void *)&KitanaIntroFrames, (void *)&ScorpionIntroFrames, (void *)&ReptileIntroFrames,
     (void *)&ScorpionIntroFrames, (void *)&ClassicSZIntroFrames, (void *)&OldSmokeIntroFrames, (void *)&NoobSaibotIntroFrames,
     (void *)&MotaroIntroFrames, (void *)&SKIntroFrames,
+    (void *)&ScorpionIntroFrames,  /* port: Rain */
 };
 long **IntroLists = IntroLists__store;
 int *JadeUnlockedPtr = (int *)(void *)&JadeUnlocked;  /* the slot holding &JadeUnlocked */
@@ -21156,11 +21169,12 @@ void *SLDie1Scene = 0;  /* NULL until loaded, as in __common */
 void *SLDie2Scene = 0;  /* NULL until loaded, as in __common */
 void *SZEffectScene = 0;  /* NULL until loaded, as in __common */
 void *Scene_FIGHT = 0;  /* NULL until loaded, as in __common */
-static long SizeofIntroLists__store[26] = {
+static long SizeofIntroLists__store[27] = {
     860, 1120, 1160, 1008, 732, 692, 1268, 900,
     864, 2512, 1264, 1340, 1584, 1188, 864, 1000,
     720, 1000, 788, 784, 788, 864, 1076, 864,
     984, 2528,
+    788,  /* port: Rain, Scorpion's */
 };
 long *SizeofIntroLists = SizeofIntroLists__store;
 static void *SmokeTexture__store[1];

@@ -22,7 +22,10 @@ The full reasoning, with Noob Saibot as the worked example, is in
 
 ## Checklist
 
-Let `N` be the character index (Noob = 23).
+Let `N` be the character index (Noob = 23, Rain = 26). A fighter past 25
+has no slot in the binary: grow the engine's tables with `chartab` lines in
+tools/build/logic_tables.map (both generators read them) and the front
+end's to N + 1, as docs/research/RAIN.md did.
 
 1. **Research.** List what the binary has at index `N` in every
    per-character table: input tables, `DoASpecial`, the frame list, victim

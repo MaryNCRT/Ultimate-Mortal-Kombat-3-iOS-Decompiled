@@ -268,11 +268,11 @@ static void keep_recent(void)
 }
 
 /* The setup's fighter as a file name's piece: "sub-zero", "kunglao". */
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 
 static void name_piece(char *out, int n, int32_t who)
 {
-    const char *s = who >= 0 && who < 26 ? CharacterNames[who] : "unknown";
+    const char *s = who >= 0 && who < 27 ? CharacterNames[who] : "unknown";
     int k = 0;
 
     for (; *s && k < n - 1; s++) {
@@ -436,7 +436,7 @@ void rb_fight_rival(long *c2)
         wr32((uint32_t)*c2);
         fseek(g_f, at, SEEK_SET);
         g_rec_rival = (int32_t)*c2;
-    } else if (g_mode == 2 && g_rival >= 0 && g_rival < 26 && *c2 != g_rival) {
+    } else if (g_mode == 2 && g_rival >= 0 && g_rival < 27 && *c2 != g_rival) {
         printf("replay: player two was %ld, the recorded %d\n", *c2, (int)g_rival);
         *c2 = g_rival;
     }
@@ -1184,8 +1184,8 @@ static int rl_pick(int i)
         return 0;
     memcpy(was, g_play_rel, sizeof was);
     rb_replay_open(g_rl_rel[i]);
-    if (!rb_replay_peek(&c1, &c2, &lv) || c1 < 0 || c1 >= 26 || c2 < 0
-        || c2 >= 26 || !in_exe_dir(g_play_rel, g_file, sizeof g_file)) {
+    if (!rb_replay_peek(&c1, &c2, &lv) || c1 < 0 || c1 >= 27 || c2 < 0
+        || c2 >= 27 || !in_exe_dir(g_play_rel, g_file, sizeof g_file)) {
         printf("replay: %s is not a replay\n", g_rl_rel[i]);
         rb_replay_open(was);
         in_exe_dir(g_play_rel, g_file, sizeof g_file);
@@ -1263,7 +1263,7 @@ int rp_menu_play(const char *rel, int32_t *c1, int32_t *c2, int32_t *lv)
     if (g_active)
         replay_finish("a replay from the menu");
     snprintf(g_play_rel, sizeof g_play_rel, "%s", rel);
-    if (!rb_replay_peek(c1, c2, lv) || *c1 < 0 || *c1 >= 26 || *c2 < 0 || *c2 >= 26
+    if (!rb_replay_peek(c1, c2, lv) || *c1 < 0 || *c1 >= 27 || *c2 < 0 || *c2 >= 27
         || !in_exe_dir(g_play_rel, g_file, sizeof g_file)) {
         printf("replay: %s is not a replay\n", rel);
         g_play_rel[0] = 0;

@@ -138,6 +138,34 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-17 -- Rain (26), a fighter the binary does not have: on the roster, fighting as Scorpion
+
+Mary asked for Rain the way Noob Saibot was made. Unlike Noob, the binary
+has no slot for him: every per-fighter table stops at 25. Rain is fighter
+26, and every table grew to 27 (docs/research/RAIN.md):
+
+- the fight engine's 55 per-fighter tables, generated from the player's
+  binary, through `chartab` lines in tools/build/logic_tables.map
+  (logic_tables.py and the launcher's logic_tables.js, checked to write the
+  same file; check_logic_tables.py passes). Entries 24/25 keep what the
+  device reads there; entry 26 is Scorpion's, so Rain fights as Scorpion
+  until his own moves are written;
+- the front end's tables and every `< 26` fighter bound; his portrait in
+  `TowerPortraitTexture[28]`; his select cell under Noob (`CS_Layout[2][6]`);
+  Scorpion's frame remap shared (Players.c `PORT_FRAME_OWNER`); the lobby
+  protocol 4.
+
+His pictures, player's files in ESSENTIALS `Rain/Textures`, made by
+tools/mods/rain_colors.py: Scorpion's HD sheet in Mary's six purples, and
+Rain's own VS picture (Mary's, not Scorpion's) in each colour.
+
+Seen in captures: `--fight 26 0` and `--fight 26 18` (both fighters drawn),
+the select screen. Not seen: the VS screen, colours 2..6, online. Not done:
+his specials, kombos and finishers (MUGEN's, listed in RAIN.md), his bio and
+ending (ids 0x7002/0x7003 reserved, no text yet), `Skrain.wav` and
+`Rainwins.wav`, his moves page (Scorpion's row), the ESSENTIALS release.
+Not played by Mary.
+
 ### 2026-12-13 -- Online logs read: a crash as a fight ends, friends' fights never recorded
 
 The server's net_logs (D1 `umk3-accounts`, read with `wrangler d1 execute

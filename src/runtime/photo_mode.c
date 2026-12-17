@@ -59,7 +59,7 @@ extern int   CurrentTask;
 extern float FE_FadeAdd, FE_HeightScale;
 extern int   limeScreenWidth, limeScreenHeight;
 extern char  Language[10];
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 extern float PortMouseX, PortMouseY;    /* game_main.c: the mouse in these units, -1 off */
 extern int   PortFTSkipping;            /* game_main.c: the trainer's unseen run-up */
 int  rp_playing(void);                  /* rollback_probe.c: a replay */
@@ -530,7 +530,7 @@ static void row_text(int c, int r, char *label, char *value, int n)
         snprintf(label, n, "%s", tx("LUCHADOR", "FIGHTER"));
         {
             umk3_long c = g_fig_sel ? Character2 : Character1;
-            snprintf(value, n, "%s", c >= 0 && c < 26 && CharacterNames[c] ? CharacterNames[c] : "?");
+            snprintf(value, n, "%s", c >= 0 && c < 27 && CharacterNames[c] ? CharacterNames[c] : "?");
         }
         break;
     case CAT_CHAR * 16 + 1:
@@ -1898,7 +1898,7 @@ static void *write_job(void *arg)
 
 static void name_part(char *out, size_t n, umk3_long who)
 {
-    const char *s = who >= 0 && who < 26 && CharacterNames[who] ? CharacterNames[who] : "Fighter";
+    const char *s = who >= 0 && who < 27 && CharacterNames[who] ? CharacterNames[who] : "Fighter";
     size_t i = 0;
     for (; *s && i + 1 < n; s++)
         out[i++] = ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9'))
