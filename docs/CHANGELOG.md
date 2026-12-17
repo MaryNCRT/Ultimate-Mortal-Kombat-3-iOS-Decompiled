@@ -10,6 +10,26 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.2 beta (2026-12-17)
+
+Fixes from Mary's tests and the online logs on the server. Mary has not
+played this package yet.
+
+- **Noob Saibot's strikes and kombos sometimes missing**: the DISABLER's
+  curse (whoever carries it misses every strike) could fall on Noob himself
+  -- the thrower's side was read from the cloud's draw, and MUGEN's second
+  cloud sent it back to him -- and could last into later rounds and fights.
+  The thrower's side now comes from the projectile; a second cloud renews it
+  on the victim; every round starts with no curse (logic/port_noob.c,
+  Particles.c, mk3.c `mk3_init`).
+- **Compiled from zero**: the launcher's `CLEAN_EPOCH` (lib/build.js) empties
+  build/ once, so this update compiles the whole game again on every machine.
+- **A crash as a watched online fight ended** (crash report on the server):
+  game_main.c printed `CharacterNames[-1 % 26]`; `char_name()` now.
+- **Friends' fights in the PROFILE record**: fights from a friend's invite
+  (no lobby) were not recorded or logged; now kind `PM_FRIEND`, a FRIENDS
+  plaque in MY RECORD, and counted in the online logs.
+
 ## 0.8.1 beta (2026-12-12)
 
 - **ESSENTIALS updates itself** (Mary): the launcher, at every start once the
