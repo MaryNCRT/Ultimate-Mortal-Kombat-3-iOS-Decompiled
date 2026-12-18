@@ -725,7 +725,9 @@
 
     /* TEXTURES: each texture's small picture, made when it comes into sight */
     function texPic(stem) {
-        const file = textureFile(src.files, stem);
+        /* a game picture, or one only the mod or outfit has (its parts'
+         * own, NOOBSAIBOT_MK4_M1): the layer finds it by name */
+        const file = textureFile(src.files, stem) || stem + '.png';
         if (!file || pics[ms.layer + '|' + stem] !== undefined) return;
         pics[ms.layer + '|' + stem] = '';
         thumb(src, file, ms.layer).then(t => { pics[ms.layer + '|' + stem] = t ? t.url : ''; });
@@ -778,6 +780,24 @@
         ms.outfit = v;
         await showOutfit();
     }
+    /* The COLOR's pictures, one card each: the outfit's sheet when a part
+     * draws with it, and every part's own picture in that colour (a model
+     * of several textures, the .mats) -- the name it has or would have:
+     * COLOR 2 texture2 or <texture>2, frozen <name>_ICE (skin_mats.c). */
+    function partName(p) {
+        const v = String(ms.outfit || '').toUpperCase();
+        const two = /_DIFFUSE2(_ICE)?$/.test(v) || /_ICE2$/.test(v);
+        const n = two ? (p.stem2 || p.stem + '2') : p.stem;
+        return /_ICE$/.test(v) ? n + '_ICE' : n;
+    }
+    const colorCards = $derived.by(() => {
+        if (!ms.outfit) return [];
+        const ps = fx && fx.parts ? fx.parts.flat() : [];
+        const own = ps.filter(p => p.stem);
+        const out = !own.length || own.length < ps.length || (fx && fx.parts.some(b => !b.length)) ? [ms.outfit] : [];
+        for (const p of own) { const n = partName(p); if (!out.includes(n)) out.push(n); }
+        return out;
+    });
     /* A part with a picture of its own, in the COLOR shown, as the game
      * picks it (runtime/skin_mats.c): COLOR 2 its texture2, else
      * <texture>2, else its COLOR 1; frozen the same with _ICE. */
@@ -1596,17 +1616,19 @@
                     </div>
                 {/if}
                 {#if ms.outfit}
-                    <!-- the chosen colour's sheet: its picture, its name, REPLACE -->
-                    {#key ms.layer + '|' + ms.outfit}
-                        <div class="texcard" use:lazy={() => texPic(ms.outfit)}>
-                            <span class="pic">{#if pics[ms.layer + '|' + ms.outfit]}<img src={pics[ms.layer + '|' + ms.outfit]} alt="">{/if}</span>
+                    <!-- the chosen colour's pictures: each its picture, its
+                         name, REPLACE (several for a model of several
+                         textures) -->
+                    {#each colorCards as stem (ms.layer + '|' + stem)}
+                        <div class="texcard" use:lazy={() => texPic(stem)}>
+                            <span class="pic">{#if pics[ms.layer + '|' + stem]}<img src={pics[ms.layer + '|' + stem]} alt="">{/if}</span>
                             <span class="tinfo">
-                                <span class="tfile" title={ms.outfit}>{ms.outfit}</span>
+                                <span class="tfile" title={stem}>{stem}</span>
                                 <span class="tfrom">{curOutfit ? tx('vwOutfit') + ' ' + curOutfit.skin.title : tx('vwOriginal')}</span>
-                                <button class="btn hot" onclick={() => replaceTexture(ms.outfit)}>{tx('vwImpTex')}</button>
+                                <button class="btn hot" onclick={() => replaceTexture(stem)}>{tx('vwImpTex')}</button>
                             </span>
                         </div>
-                    {/key}
+                    {/each}
                 {/if}
                 <p class="dest" class:skin={curOutfit}>{curOutfit ? tx('vwDestOutfit') + ' ' + curOutfit.skin.title : tx('vwDestOriginal')}</p>
             </div>
