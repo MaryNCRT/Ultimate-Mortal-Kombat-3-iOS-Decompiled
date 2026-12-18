@@ -113,6 +113,11 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   outfits on that same rigid pose (`RIGID_POSE_IDS`), so the viewer shows
   each skin as it was fitted. Noob's default model is Scorpion's `.skin`,
   byte for byte, and takes Scorpion's T-pose whole, shifts included.
+  With the fighter's limbs left as they are, each MK Gold limb piece
+  (thigh, shin, forearm) is turned onto the fighter's own bone, knee to
+  ankle, elbow to wrist. Without that turn, the shin ended 11 to 20 degrees
+  off the ankle the foot sits on, and the boots of all three skins came
+  apart in the viewer (Mary).
   The skins from before this change are kept in the Test folder,
   `backup-noob-skins-2026-12-18`.
 - **Before 2026-12-18: the fighter's T-pose was rebuilt on MK Gold's.** The launcher's T-pose

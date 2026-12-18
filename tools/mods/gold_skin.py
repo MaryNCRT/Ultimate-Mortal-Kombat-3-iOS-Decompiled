@@ -389,6 +389,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
         place[rig.idx[bone]] = (A, c)
 
     stretches = {}
+    turns_on = {}
     for sd in ('_L', '_R'):
         g = side[sd]
         # (the clavicle stays on G: the T-pose is fixed on MK Gold's, and
@@ -413,6 +414,16 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
                 set_place(bb + g, A, s0 - A @ a0)
                 stretches[bb + g] = k
                 continue
+            if keep_tpose:
+                # the fighter's limbs are not turned onto MK Gold's (keep_tpose):
+                # MK's piece turns onto the fighter's bone instead, or the shin
+                # ended off the ankle the foot sits on and the boots came apart
+                # (Mary: skins 2, 3 and 4, deformed feet)
+                Rr = rot_between(d0, g1 - g0)
+                k = min(1.25, max(0.8, np.linalg.norm(g1 - g0) / np.linalg.norm(d0)))
+                u = (g1 - g0) / np.linalg.norm(g1 - g0)
+                A = (np.eye(3) + (k - 1) * np.outer(u, u)) @ Rr @ Gm
+                turns_on[bb + g] = ang(Rr)
             set_place(bb + g, A, g0 - A @ a0)
             stretches[bb + g] = k
         for bb, kids in (('hand', [n for n in rig.names if n.startswith('finger') and n.endswith(g)]),
@@ -464,6 +475,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
             for n in [bb + g] + kids:
                 set_place(n, A, c)
     log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
+    if turns_on:
+        log('  pieces turned onto the fighter\'s bones, deg: ' + ' '.join('%s=%.0f' % kv for kv in sorted(turns_on.items())))
     if os.environ.get('GOLD_DEBUG'):
         for sd, g in side.items():
             for n in ('clavicle', 'upperarm', 'thigh'):
