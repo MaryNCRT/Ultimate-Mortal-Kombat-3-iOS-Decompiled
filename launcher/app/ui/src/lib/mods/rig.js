@@ -793,6 +793,21 @@ export function withRootY(anim, k) {
     return { ...anim, root };
 }
 /* <skin>.bones read back: { offsets, rootY } or null */
+/* <skin>.tpose (tools/mods/gold_skin.py --keep-tpose): the turns a skin's
+ * fit gave the T-pose, "bone r00 r01 .. r22" a line, as turn() takes them,
+ * applied in order so the T-pose stands as the skin was built */
+export function applyTpose(rig, pose, names, bytes) {
+    if (!bytes || !pose) return;
+    const at = new Map(names.map((n, i) => [n, i]));
+    for (const line of new TextDecoder().decode(bytes).split(/\r?\n/)) {
+        const w = line.trim().split(/\s+/);
+        if (w.length !== 10 || line.trim().startsWith('#') || !at.has(w[0])) continue;
+        const Q = w.slice(1).map(Number);
+        if (Q.some(x => !Number.isFinite(x))) continue;
+        turn(pose, rig.bones, at.get(w[0]), Q);
+    }
+}
+
 export function parseBonesText(bytes) {
     if (!bytes) return null;
     const ov = { offsets: new Map(), rootY: 1 };

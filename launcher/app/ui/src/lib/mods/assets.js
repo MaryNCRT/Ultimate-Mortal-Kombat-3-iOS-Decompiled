@@ -5,7 +5,7 @@
  * `src` is the file access: { files: ['KANO_STANDARD.skin', 'Textures/x.pvr',
  * ...] relative to res/, read(path) -> Promise<Uint8Array|null> }. */
 import { parseMeshset, parseSkin, parseBones, parseAnim, parseScene, parseFrameList, findClips, decodePvr } from './formats.js';
-import { makeRig, bindPose, tPose, framePose, meshTopology, vertexWeights, posedVerts, boneNames, fitRest, vmul, parseBonesText, withOffsets, withRootY } from './rig.js';
+import { makeRig, bindPose, tPose, framePose, meshTopology, vertexWeights, posedVerts, boneNames, fitRest, vmul, parseBonesText, withOffsets, withRootY, applyTpose } from './rig.js';
 import { toObj, toUsd, toFbx, toGlb, encodePng, poseMeshes } from './export.js';
 
 /* the fighters by the name the game files use (PlayerDefs, the roster) */
@@ -116,6 +116,9 @@ export async function loadFighter(src, ch) {
     const bind = bindPose(rig);
     const tpose = tPose(rig, bind.pose, { id: ch.id, rigid: ch.rigid });
     const names = (tpose && tpose.names) || boneNames(rig, tpose || bind.pose);
+    /* an outfit fitted with turns of its own (gold_skin.py): its T-pose
+     * takes them, so it shows as it was built */
+    if (tpose) applyTpose(rig, tpose, names, await src.read(ch.file + '.skin.tpose'));
     const topo = meshTopology(rig);
     const weights = vertexWeights(rig, topo);
 

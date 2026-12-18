@@ -118,6 +118,13 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   ankle, elbow to wrist. Without that turn, the shin ended 11 to 20 degrees
   off the ankle the foot sits on, and the boots of all three skins came
   apart in the viewer (Mary).
+  The neck and head still turn onto MK Gold's head, as before
+  `--keep-tpose`. Built on the launcher's head instead, MK's head sat about
+  30 degrees bowed and parted from its neck in the moves (Mary: holes at the
+  neck, WHITE HOOD's face hidden). Those turns are written beside the model
+  as `<model>.skin.tpose` ("bone r00 .. r22" a line, as rig.js `turn` takes
+  them). The launcher applies them to the T-pose (`applyTpose`), so the
+  viewer shows the head upright. The game reads no such file.
   The skins from before this change are kept in the Test folder,
   `backup-noob-skins-2026-12-18`.
 - **Before 2026-12-18: the fighter's T-pose was rebuilt on MK Gold's.** The launcher's T-pose
