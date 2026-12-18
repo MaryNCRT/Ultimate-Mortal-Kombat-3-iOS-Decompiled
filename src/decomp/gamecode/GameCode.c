@@ -9109,6 +9109,13 @@ static TEXTURE *PortMvPortraitTexture(long character)
 
     if (character < 0 || character >= 27)
         return NULL;
+    {   /* port: the launcher's portrait from his model first (FrontEnd.c
+         * PortFace; Mary: TAG TEAM and the lists show the new ones too) */
+        extern void *PortFace(long c, int skin, int sheet, int pal);
+        TEXTURE *own = (TEXTURE *)PortFace(character, 0, 0, 1);
+        if (own)
+            return own;
+    }
     sprintf(name, "IPAD%sPORTRAIT.PNG", file[character]);   /* 26 at most: fits */
     return lime_load_res_picture(name);
 }

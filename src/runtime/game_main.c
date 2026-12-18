@@ -1298,6 +1298,10 @@ static void read_config(const char *dir)
             extern int PortTagTimeTeam;
             PortTagTimeTeam = atoi(v) != 0;
         }
+        else if (strcmp(line, "select_grid") == 0) {  /* FrontEnd.c: 1 MKX's rows, 0 the game's 7 x 4 */
+            extern int port_select_mkx;
+            port_select_mkx = atoi(v) != 0;
+        }
         else if (strcmp(line, "human_smoke_cell") == 0) {  /* FrontEnd.c */
             extern int port_human_smoke_cell;
             port_human_smoke_cell = atoi(v) != 0;

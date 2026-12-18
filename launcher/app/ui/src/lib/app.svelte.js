@@ -18,6 +18,7 @@ import { ms, MODS_TABS } from './mods/store.svelte.js';
 import { decodePvr } from './mods/formats.js';
 import { altArt } from './profileIcon.js';
 import { stagePictures } from './mods/stagepics.js';
+import { fighterPortraits } from './mods/portraits.js';
 
 /* ------------------------------------------------------------ tables -- */
 
@@ -187,7 +188,8 @@ export async function refreshRoot() {
         app.version = info.version.replace('-', ' ');
     paintState();
     /* the game is there: STAGE SELECT's pictures for the stages without one */
-    if (app.ready && !app.build.on) setTimeout(stagePictures, 1500);
+    /* and the select screen's portraits (mods/portraits.js), after them */
+    if (app.ready && !app.build.on) setTimeout(() => stagePictures().then(fighterPortraits), 1500);
 }
 
 export function setLang(ui) {

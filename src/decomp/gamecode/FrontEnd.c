@@ -1830,6 +1830,11 @@ typedef struct BUTTONNEW BUTTONNEW;
 extern BUTTONNEW BUTTON_1X3_1;          /* 0x001004d8 */
 extern BUTTONNEW BUTTON_1X3_2;          /* 0x001004ec */
 extern BUTTONNEW BUTTON_1X3_3;          /* 0x00100500 */
+/* port: a button placed by the caller, in screen units (x, y, w, h); w 0
+ * for the binary's own place (the select screen's MKX rows put OK and BACK
+ * over the grid's corner) */
+float PortBtnRect[4];
+
 long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive);
 
 
@@ -3826,7 +3831,14 @@ long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive)
     py = (float)FE_Y((float)(y - ((b->h + ((unsigned long)b->h >> 31)) >> 1)));
     pw = (float)FE_W((float)b->w);
     ph = (float)FE_H((float)b->h);
+    if (PortBtnRect[2] > 0.0f) {        /* port: placed in screen units */
+        px = PortBtnRect[0];
+        py = PortBtnRect[1];
+        pw = PortBtnRect[2];
+        ph = PortBtnRect[3];
+    }
 
+    if (PortBtnRect[2] <= 0.0f)         /* port: a placed one draws its own */
     limeDrawSprite((TEXTURE *)tex, px, py, pw, ph, u0, v0, u1, v1, fontcol);
 
     if (interactive != 1)
@@ -3853,7 +3865,7 @@ long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive)
     /* held inside? -- runs either way, and only draws */
     if (limeTouchScreenX[0] > px && limeTouchScreenX[0] < px + pw
         && limeTouchScreenY[0] > py && limeTouchScreenY[0] < py + ph
-        && FE_FadeAdd <= 0.0f) {
+        && FE_FadeAdd <= 0.0f && PortBtnRect[2] <= 0.0f) {
         DrawRedHighlight(x - (int)((b->w + ((unsigned long)b->w >> 31)) >> 1),
                          y - (int)((b->h + ((unsigned long)b->h >> 31)) >> 1),
                          (int)b->w, (int)b->h, b->thickness);
@@ -4826,6 +4838,67 @@ extern void *TowerPortraitTexture[29];  /* 0x00183e88; 28 in the binary */
  * the binary's slot 26 is the ENDURANCE card and 27 the "?" card, so his
  * picture is the slot added after them, 28. */
 #define PORT_PORTRAIT(c) ((c) == 26 ? 28 : (c))
+
+/* Port: the fighters' portraits the launcher makes from their models (ui
+ * mods/portraits.js; Mary, 2026-12-18) -- "aditional textures/portraits/
+ * <ID>.png", square, for the select screen's cells and the lists; with
+ * `sheet`, <ID>_T.png, laid out as the game's IPAD...PORTRAIT sheets (the
+ * face in the top left 48 x 59 of 64), for the towers' brick faces. The
+ * outfit `skin` has on its own, <CHARACTER>@<its folder>; else his own;
+ * colour `pal` 2 .. 6 with _C<pal> (1 is none).
+ * Loaded once each; NULL when the launcher has made none. */
+int  PortPaletteOf(int side, long c1, long c2);   /* below */
+void mods_skin_portrait(int id, char *out, size_t n);
+TEXTURE *lime_load_extra_texture(const char *file);
+int  snprintf(char *buf, size_t n, const char *fmt, ...);
+
+void *PortFace(long c, int skin, int sheet, int pal)
+{
+    static const char *const id[27] = {
+        "KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR",
+        "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG", "LIUKANG", "SMOKE", "KITANA",
+        "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE",
+        "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN",
+    };
+    static struct { char file[140]; void *t; } seen[160];
+    static int nseen;
+    char file[140], *dot;
+    int i;
+
+    if (c < 0 || c >= 27)
+        return NULL;
+    file[0] = 0;
+    if (skin > 0)
+        mods_skin_portrait(skin, file, sizeof file);
+    if (!file[0])
+        snprintf(file, sizeof file, "portraits/%s.png", id[c]);
+    if (pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 8 < sizeof file)
+        snprintf(dot, 8, "_C%d.png", pal);      /* his COLOR (Mary) */
+    if (sheet && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 7 < sizeof file)
+        memcpy(dot, "_T.png", 7);
+    for (i = 0; i < nseen; i++)
+        if (strcmp(seen[i].file, file) == 0)
+            break;
+    if (i == nseen) {
+        if (nseen >= (int)(sizeof seen / sizeof seen[0]))
+            return NULL;
+        snprintf(seen[nseen].file, sizeof seen[nseen].file, "%s", file);
+        seen[nseen].t = lime_load_extra_texture(file);
+        nseen++;
+    }
+    if (seen[i].t)
+        return seen[i].t;
+    if (pal >= 2)
+        return PortFace(c, skin, sheet, 1);
+    return skin > 0 ? PortFace(c, 0, sheet, 1) : NULL;
+}
+
+/* a tower's face: the launcher's, else the game's sheet */
+static void *tower_face(long c, int skin, int pal)
+{
+    void *t = PortFace(c, skin, 1, pal);
+    return t ? t : TowerPortraitTexture[PORT_PORTRAIT(c)];
+}
 extern void *FloorTexture;              /* 0x00183ef8 */
 extern void *BricksTexture;             /* 0x00183efc */
 extern void *MainMenuBGTexture;         /* 0x00183f00 */
@@ -7399,6 +7472,52 @@ int  GetNextLevel(int cur);
 static void p2_slot(void);              /* port: DUELO's player two, below */
 extern int PortPractice;
 
+/* port: the select screen's OK and BACK over the grid's corner (MKX rows,
+ * cs_layout below sets them; w 0 when the game's 7 x 4 is shown) */
+static float cs_ok_rect[4], cs_back_rect[4];
+
+static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca);
+
+/* a button there: the rect set for DrawButtonNew, the label in the middle */
+static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+{
+    long hit;
+
+    if (r[2] <= 0.0f) {
+        hit = DrawButtonNew(b, x, y, inter);
+        limeDrawFONT(&GameFont, label, (float)FE_X((float)(b == &BUTTON_BACK ? 423 : 240)),
+                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+        return hit;
+    }
+    /* Mary: a look of its own, the grid's -- the portraits' stone grey,
+     * lighter at the top, the cells' grey frame; held, the red frame the
+     * cell player one is on has */
+    {
+        extern int limeScreenHeight;
+        void limeFillRectGrad(float x, float y, float w, float h, const float *c);
+        float tx = limeTouchScreenX[0], ty = limeTouchScreenY[0];
+        int held = tx > r[0] && tx < r[0] + r[2] && ty > r[1] && ty < r[1] + r[3];
+        float e = (float)limeScreenHeight * 0.0028f;
+        static const float slab[16] = {
+            0.30f, 0.31f, 0.34f, 0.95f,  0.30f, 0.31f, 0.34f, 0.95f,
+            0.06f, 0.06f, 0.07f, 0.95f,  0.06f, 0.06f, 0.07f, 0.95f,
+        };
+        limeFillRectGrad(r[0], r[1], r[2], r[3], slab);
+        if (held)
+            cs_frame(r, e * 2.0f, 0.85f, 0.08f, 0.06f, 1.0f);
+        else
+            cs_frame(r, e, 0.32f, 0.33f, 0.36f, 1.0f);
+    }
+    PortBtnRect[0] = r[0];
+    PortBtnRect[1] = r[1];
+    PortBtnRect[2] = r[2];
+    PortBtnRect[3] = r[3];
+    hit = DrawButtonNew(b, x, y, inter);
+    PortBtnRect[2] = 0.0f;
+    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, fontcol);
+    return hit;
+}
+
 static void start_glyph(void)
 {
     char file[200];
@@ -7407,6 +7526,12 @@ static void start_glyph(void)
 
     if (!PortHideControls || !PortStartGlyph(file, sizeof file))
         return;
+    if (cs_ok_rect[2] > 0.0f) {         /* port: MKX's rows, OK over the grid */
+        g = cs_ok_rect[3] * 0.62f;
+        nav_glyph(file, cs_ok_rect[0] + cs_ok_rect[3] * 0.2f,
+                  cs_ok_rect[1] + (cs_ok_rect[3] - g) * 0.5f, g);
+        return;
+    }
     nav_glyph(file, (float)FE_X(240.0f) - w * 0.5f + w * 0.1f,
               (float)FE_Y((float)(0x130 - BUTTON_PLAY.h / 2)) + (h - g) * 0.5f, g);
 }
@@ -7441,10 +7566,7 @@ void FE_Task_Character_Select(void)
 
     if (FE_TaskStackPointer > 0) {
         PortFERightEdge = 1;
-        back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
-
-        limeDrawFONT(&GameFont, GameText(7), (float)FE_X(423.0f),
-                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+        back = cs_button(&BUTTON_BACK, 0x1a7, 0x130, 1, cs_back_rect, GameText(7));
         PortFERightEdge = 0;
 
         if (back && PortTag && GameMode == 6 && tag_unpick()) {
@@ -7510,20 +7632,14 @@ void FE_Task_Character_Select(void)
         /* Both sides have to have chosen before Play appears. */
         if (CharacterSelected != -1 && opponentCharacter != -1
             && (!PortTag || tag_complete())) {  /* port: TAG TEAM, all four */
-            if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
+            if (cs_button(&BUTTON_PLAY, 0xf0, 0x130, 1, cs_ok_rect, GameText(0xc)) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
-
-            limeDrawFONT(&GameFont, GameText(0xc), (float)FE_X(240.0f),
-                         (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
             start_glyph();
         }
     } else {
         if (CharacterSelected != -1) {
-            if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
+            if (cs_button(&BUTTON_PLAY, 0xf0, 0x130, 1, cs_ok_rect, GameText(0xc)) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
-
-            limeDrawFONT(&GameFont, GameText(0xc), (float)FE_X(240.0f),
-                         (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
             start_glyph();
         }
     }
@@ -10941,7 +11057,7 @@ void DrawTower3D(void)
             idx = colm * TOWER_STRIDE + row;
 
             RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                        TowerPortraitTexture[PORT_PORTRAIT(OpponentTowerList[idx])], 0,
+                        tower_face(OpponentTowerList[idx], 0, 1), 0,
                         MeshSet_OPPONENTFACE, 0);
 
             if (EnduranceTowerList[idx] != 0) {
@@ -10958,7 +11074,7 @@ void DrawTower3D(void)
                                   * (float)TOWER_ROW_SPACING;
 
                 RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                            TowerPortraitTexture[PORT_PORTRAIT(Character1)], 0,
+                            tower_face(Character1, PortSkinOf(0, Character1), PortPaletteOf(0, Character1, -1)), 0,
                             MeshSet_PLAYERFACE, 0);
             }
 
@@ -21563,11 +21679,22 @@ static void p2_slot(void)
 {
     char buf[40];
     const int es = Language[0] == 'E' && Language[1] == 'S';
+    extern int port_select_mkx, limeScreenWidth;
     float L = (float)FE_X(104.0f), w = (float)FE_W(76.0f), t = (float)FE_W(2.0f);
-    float mid = L + w * 0.5f;
+    float mid;
     float T = FE_Y(290.0f), H = FE_H(22.0f);
     float tx = limeTouchScreenX[0];
+    float dy = 0.0f;                    /* port: moved, with everything in it */
     int hit;
+
+    /* the MKX rows fill the foot of the screen: player two's box goes up,
+     * to the top right, on his side (Mary) */
+    if (port_select_mkx) {
+        L = (float)limeScreenWidth - w - FE_W(12.0f);
+        dy = FE_Y(52.0f) - T;
+        T += dy;
+    }
+    mid = L + w * 0.5f;
 
     if (PortP2Join() && PortVsCpu && FE_FadeAdd == 0.0f) {
         PortVsCpu = 0;                  /* player two pressed START: in */
@@ -21590,14 +21717,14 @@ static void p2_slot(void)
     }
     if (PortVsCpu) {
         snprintf(buf, sizeof buf, "CPU %d", PortVsCpuLevel);
-        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f), FE_Y(293.0f), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, buf, mid, FE_Y(293.0f), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f), FE_Y(293.0f), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, buf, mid, (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
         /* above it: player two's way in */
-        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, FE_Y(276.0f), 1,
+        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, (FE_Y(276.0f) + dy), 1,
                      FE_WidthScale * 0.8f, fontcol);
     } else
-        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid, FE_Y(294.0f), 1,
+        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid, (FE_Y(294.0f) + dy), 1,
                      FE_WidthScale * 0.8f, fontcol);
 
     PortNavTarget(L, T, w, H, 0);
@@ -22193,6 +22320,192 @@ TEXTURE *PortHumanSmokePortrait(void)
     return t;
 }
 
+/* ------------------------------------------- the select grid, MKX layout
+ *
+ * Port, not in the binary (Mary, 2026-12-18, her picture of Mortal Kombat
+ * X's select screen): the fighters in two rows along the bottom, square
+ * cells, each its fighter's portrait (cs_portrait, made by the launcher); the two
+ * chosen fighters standing large to either side above them, their names
+ * over the rows' ends. The rows split the cells shown evenly -- the top one
+ * takes the odd one -- and are centred, so they stay symmetric whatever the
+ * mode leaves out (25 with Rain: 13 and 12). CS_Layout still says which
+ * fighters and in what order; only where each cell is drawn and touched
+ * changes. umk3.ini select_grid=0 keeps the game's 7 x 4.
+ */
+int port_select_mkx = 1;
+
+static float cs_r[CS_ROWS][CS_COLS][4];     /* x, y, w, h in screen units */
+static float cs_box[4];                     /* this cell's hit box: left, top, right, bottom */
+
+static void cs_layout(void)
+{
+    extern int limeScreenWidth, limeScreenHeight;
+    float W = (float)limeScreenWidth, H = (float)limeScreenHeight;
+    float gap = H * 0.006f, s, y0;
+    int n = 0, top, k = 0;
+    long row, cx;
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++)
+            if (CS_Layout[row][cx] != -1)
+                n++;
+    top = (n + 1) / 2;
+    cs_ok_rect[2] = cs_back_rect[2] = 0.0f;
+    if (top < 1)
+        return;
+    s = (W * 0.94f - gap * (float)(top - 1)) / (float)top;
+    if (s > H * 0.1f)
+        s = H * 0.1f;
+    y0 = H - H * 0.03f - 2.0f * s - gap;
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            int r, j, m;
+
+            if (CS_Layout[row][cx] == -1)
+                continue;
+            r = k < top ? 0 : 1;
+            j = r ? k - top : k;
+            m = r ? n - top : top;
+            cs_r[row][cx][0] = W * 0.5f - ((float)m * s + (float)(m - 1) * gap) * 0.5f
+                             + (float)j * (s + gap);
+            cs_r[row][cx][1] = y0 + (float)r * (s + gap);
+            cs_r[row][cx][2] = s;
+            cs_r[row][cx][3] = s;
+            k++;
+        }
+    /* OK and BACK over the rows, small and in the middle (Mary) */
+    {
+        float bh = s * 0.42f, by = y0 - bh - gap * 3.0f, sep = gap * 4.0f;
+        float ow = bh * 3.2f, bw = bh * 3.8f, x0 = W * 0.5f - (ow + sep + bw) * 0.5f;
+
+        cs_ok_rect[0] = x0;
+        cs_ok_rect[1] = by;
+        cs_ok_rect[2] = ow;
+        cs_ok_rect[3] = bh;
+        cs_back_rect[0] = x0 + ow + sep;
+        cs_back_rect[1] = by;
+        cs_back_rect[2] = bw;
+        cs_back_rect[3] = bh;
+    }
+}
+
+static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca)
+{
+    limeFillRect(r[0] - t, r[1] - t, r[2] + 2.0f * t, t, cr, cg, cb, ca);
+    limeFillRect(r[0] - t, r[1] + r[3], r[2] + 2.0f * t, t, cr, cg, cb, ca);
+    limeFillRect(r[0] - t, r[1], t, r[3], cr, cg, cb, ca);
+    limeFillRect(r[0] + r[2], r[1], t, r[3], cr, cg, cb, ca);
+}
+
+/* A cell's picture, made by the launcher (ui mods/portraits.js): the
+ * fighter's model, head and shoulders from the front in the first frame of
+ * his stance, on its background -- "aditional textures/portraits/<ID>.png",
+ * or <CHARACTER>@<outfit folder>.png for the outfit he has on. Loaded once
+ * each, NULL when the launcher has not made it (the game's own picture is
+ * shown then). */
+static TEXTURE *cs_portrait(long c, int skin, int pal)
+{
+    return (TEXTURE *)PortFace(c, skin, 0, pal);
+}
+
+/* the grid after the two large fighters: cells, portraits, frames, names */
+static void cs_draw_grid(long left, long right)
+{
+    extern int limeScreenWidth, limeScreenHeight;
+    static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float H = (float)limeScreenHeight, t = H * 0.0028f;
+    unsigned char drawn[CS_ROWS][CS_COLS];
+    long row, cx;
+    float lo = 1e9f, hi = -1e9f, top = 1e9f;
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            const float *r = cs_r[row][cx];
+
+            if (CS_Layout[row][cx] == -1)
+                continue;
+            if (r[0] < lo) lo = r[0];
+            if (r[0] + r[2] > hi) hi = r[0] + r[2];
+            if (r[1] < top) top = r[1];
+        }
+    limeSet2DDrawing();
+    limeEnableAlphaBlending_Basic();
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            long c = CS_Layout[row][cx], a = c, b = CS_Layout2[row][cx];
+            const float *r = cs_r[row][cx];
+            long avail;
+            int mine, theirs;
+
+            if (c == -1)
+                continue;
+            avail = CharacterAvailable[c];
+            {
+                /* the cell a player is on, in the COLOR he picked (Mary) */
+                int pal = c == CharacterSelected ? PortPaletteOf(0, c, opponentCharacter)
+                        : c == opponentCharacter ? PortPaletteOf(1, CharacterSelected, c) : 1;
+                int sk = c == opponentCharacter && c != CharacterSelected ? PortSkinOf(1, c) : PortSkinOf(0, c);
+                TEXTURE *pic = avail ? cs_portrait(c, sk, pal) : NULL;
+                if (pic)
+                    limeDrawSprite(pic, r[0], r[1], r[2], r[3], 0.0f, 0.0f, 1.0f, 1.0f,
+                                   avail == 2 ? col : midcol);
+                drawn[row][cx] = pic != NULL;
+            }
+            if (!drawn[row][cx]) {
+                /* not loaded yet, or locked: the game's picture, its face
+                 * (the top-left 48 x 59 of the 64 sheet) made square */
+                limeFillRect(r[0], r[1], r[2], r[3], 0.04f, 0.04f, 0.05f, 1.0f);
+                if (avail == 0)
+                    limeDrawSprite((TEXTURE *)TowerPortraitTexture[CS_UNKNOWN],
+                                   r[0], r[1], r[2], r[3], 0.0f, 0.0f, 0.75f, 0.75f, midcol);
+                else if (c == CS_SMOKE_GRANT && PortHumanSmokePortrait())
+                    limeDrawSprite(PortHumanSmokePortrait(), r[0], r[1], r[2], r[3],
+                                   0.0f, 0.05f, 1.0f, 0.8f, avail == 2 ? col : midcol);
+                else
+                    limeDrawSprite((TEXTURE *)TowerPortraitTexture[PORT_PORTRAIT(c)],
+                                   r[0], r[1], r[2], r[3], 0.0f, 0.03f, 0.75f, 0.6f,
+                                   avail == 2 ? col : midcol);
+            }
+            cs_frame(r, t, 0.32f, 0.33f, 0.36f, 1.0f);
+
+            mine   = CharacterSelected != -1 && (CharacterSelected == a || CharacterSelected == b);
+            theirs = opponentCharacter != -1 && (opponentCharacter == a || opponentCharacter == b);
+            if (GameMode == 6 && PortTag) {
+                mine   |= PortTagTeam[0][1] != -1
+                          && (PortTagTeam[0][1] == a || PortTagTeam[0][1] == b);
+                theirs |= PortTagTeam[1][1] != -1
+                          && (PortTagTeam[1][1] == a || PortTagTeam[1][1] == b);
+            }
+            if (GameMode == 1 && !isParent()) {     /* the child paints itself green */
+                int k = mine;
+                mine = theirs;
+                theirs = k;
+            }
+            if (GameMode != 6 && GameMode != 1)
+                theirs = 0;
+            if (mine)
+                cs_frame(r, t * 2.0f, 0.85f, 0.08f, 0.06f, 1.0f);
+            if (theirs)
+                cs_frame(r, mine ? t : t * 2.0f, 0.1f, 0.35f, 0.95f, 1.0f);
+            if ((mine || theirs) && (GameMode == 6 || GameMode == 1)) {
+                char lab[4];
+                snprintf(lab, sizeof lab, "%s%s", mine ? "1" : "", theirs ? (mine ? "/2" : "2") : "");
+                limeDrawFONT(&GameFont, lab, r[0] + r[2] - t * 2.0f, r[1] + r[3] * 0.62f,
+                             2, FE_HeightScale * 0.75f, fontcol);
+            }
+        }
+
+    /* the two names, over the rows' ends */
+    if (lo < hi) {
+        float ny = top - H * 0.075f;
+        if (left >= 0 && left < 27)
+            limeDrawFONT(&GameFont, CharacterNames[left], lo, ny, 0, FE_HeightScale * 1.1f, white);
+        if (right >= 0 && right < 27)
+            limeDrawFONT(&GameFont, CharacterNames[right], hi, ny, 2, FE_HeightScale * 1.1f, white);
+    }
+}
+
 long drawCharacterSelection(long sel)
 {
     long row, cx;
@@ -22232,6 +22545,9 @@ long drawCharacterSelection(long sel)
         CS_Layout2[3][5] = cell ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
     }
 
+    if (port_select_mkx)
+        cs_layout();                    /* port: MKX's rows */
+
     /* ---- pass one: the portraits ---- */
     for (row = 0; row < CS_ROWS; row++) {
         for (cx = 0; cx < CS_COLS; cx++) {
@@ -22258,7 +22574,9 @@ long drawCharacterSelection(long sel)
                 colour   = midcol;
             }
 
-            if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
+            if (port_select_mkx)
+                ;                       /* port: drawn by cs_draw_grid */
+            else if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
                 /* port: HUMAN SMOKE's own picture (PortHumanSmokePortrait)
                  * is the face alone, where the game's 64 x 64 sheets keep
                  * theirs in the top-left 48 x 59 -- the cell the border and
@@ -22274,6 +22592,7 @@ long drawCharacterSelection(long sel)
                                FE_HeightScale * CS_PORTRAIT,
                                0.0f, 0.0f, 1.0f, 1.0f, colour);
 
+            if (!port_select_mkx)
             limeDrawSprite((TEXTURE *)PortraitBorderTexture,
                            FE_X((float)(cx * CS_COL_STEP + 56)),
                            FE_Y((float)(row * CS_ROW_STEP + 28)),
@@ -22281,15 +22600,32 @@ long drawCharacterSelection(long sel)
                            FE_HeightScale * CS_BORDER,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
 
+            /* port: the cell's box, the game's or MKX's */
+            {
+                float bl = FE_X((float)x), bt = FE_Y((float)y);
+                float br = FE_X((float)(cx * CS_COL_STEP + 108));
+                float bb = FE_Y((float)(row * CS_ROW_STEP + 91));
+
+                if (port_select_mkx) {
+                    bl = cs_r[row][cx][0];
+                    bt = cs_r[row][cx][1];
+                    br = bl + cs_r[row][cx][2];
+                    bb = bt + cs_r[row][cx][3];
+                }
+                cs_box[0] = bl;
+                cs_box[1] = bt;
+                cs_box[2] = br;
+                cs_box[3] = bb;
+            }
+
             /* ---- hold on Human Smoke to unlock Smoke ---- */
             /* (port: not where he has a cell of his own, above) */
             if (c == CS_SMOKE_CELL && CS_Layout[1][0] != CS_SMOKE_GRANT) {
                 if (PortNavHover                /* port: a pad's highlight */
-                    || limeTouchScreenY[0] < FE_Y((float)y)
-                    || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
-                    || limeTouchScreenX[0] < FE_X((float)x)
-                    || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP
-                                                        + 108))) {
+                    || limeTouchScreenY[0] < cs_box[1]
+                    || limeTouchScreenY[0] > cs_box[3]
+                    || limeTouchScreenX[0] < cs_box[0]
+                    || limeTouchScreenX[0] > cs_box[2]) {
                     SmokeCounter = 0.0f;
                 } else {
                     SmokeCounter += 1.0f / limeFPSScaleFactor;
@@ -22303,9 +22639,8 @@ long drawCharacterSelection(long sel)
             }
 
             if (CharacterAvailable[c] != 0)
-                PortNavTarget(FE_X((float)x), FE_Y((float)y),
-                              FE_X((float)(cx * CS_COL_STEP + 108)) - FE_X((float)x),
-                              FE_Y((float)(row * CS_ROW_STEP + 91)) - FE_Y((float)y), 4);
+                PortNavTarget(cs_box[0], cs_box[1],
+                              cs_box[2] - cs_box[0], cs_box[3] - cs_box[1], 4);
 
             /* ---- the tap ---- */
             if (FE_FadeAdd != 0.0f || Character_SelectWait != 0.0f || sel != -1)
@@ -22317,10 +22652,10 @@ long drawCharacterSelection(long sel)
             if (limeLastTouchScreenX[0] != -1.0f)
                 continue;
 
-            if (limeTouchScreenY[0] < FE_Y((float)y)
-                || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
-                || limeTouchScreenX[0] < FE_X((float)x)
-                || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP + 108)))
+            if (limeTouchScreenY[0] < cs_box[1]
+                || limeTouchScreenY[0] > cs_box[3]
+                || limeTouchScreenX[0] < cs_box[0]
+                || limeTouchScreenX[0] > cs_box[2])
                 continue;
 
             if (GameMode == 6 && PortTag) {
@@ -22420,7 +22755,7 @@ long drawCharacterSelection(long sel)
     }
 
     /* ---- pass two: the highlights, on top ---- */
-    for (row = 0; row < CS_ROWS; row++) {
+    for (row = 0; row < (port_select_mkx ? 0 : CS_ROWS); row++) {
         for (cx = 0; cx < CS_COLS; cx++) {
             long a = CS_Layout[row][cx];
             long b = CS_Layout2[row][cx];
@@ -22511,6 +22846,9 @@ long drawCharacterSelection(long sel)
 
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
+    if (port_select_mkx)                /* port: MKX's rows, over the fighters */
+        cs_draw_grid((GameMode != 1 && CharacterConfirmed != -1)
+                     ? CharacterConfirmed : CharacterSelected, opponentCharacter);
 
     palette_picker();                   /* port, not in the binary */
 
@@ -23171,7 +23509,7 @@ void FE_Task_Select_Treasure(void)
                  FE_WidthScale * 52.0f, FE_HeightScale * 63.0f,
                  FE_WidthScale, 0.0f, 0.0f, 1.0f);
 
-    limeDrawSprite((TEXTURE *)TowerPortraitTexture[PORT_PORTRAIT(Character1)],
+    limeDrawSprite((TEXTURE *)tower_face(Character1, PortSkinOf(0, Character1), PortPaletteOf(0, Character1, -1)),
                    FE_XC + FE_WidthScale * 214.0f, FE_HeightScale * 56.0f,
                    FE_WidthScale * 64.0f, FE_HeightScale * 64.0f,
                    0.0f, 0.0f, 1.0f, 1.0f, col);

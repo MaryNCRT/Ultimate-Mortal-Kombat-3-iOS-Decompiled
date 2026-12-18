@@ -1321,6 +1321,34 @@ ipcMain.handle('stagepics:put', (_ev, id, bytes) => {
     fs.writeFileSync(path.join(stagePicDir(), '.v4'), '');
     return true;
 });
+/* The select screen's portraits (ui mods/portraits.js), in "aditional
+ * textures/portraits/<NAME>.png", where the game looks for them (FrontEnd.c
+ * cs_portrait). The list: the player's own pictures and the launcher's
+ * renders of this version (a `.p<version>` mark beside each); older renders
+ * are made again. */
+const PORTRAIT_VERSION = 3;
+const portraitDir = () => path.join(g_root, 'aditional textures', 'portraits');
+/* `sig` names the mods that were on (ui portraits.js): a render made
+ * with others -- a pack switched on or off -- is made again */
+ipcMain.handle('portraits:list', (_ev, sig) => {
+    try {
+        const d = portraitDir(), names = fs.readdirSync(d), mark = '.p' + PORTRAIT_VERSION;
+        const read = f => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return null; } };
+        return names.filter(n => /\.png$/i.test(n)).map(n => n.slice(0, -4))
+            .filter(id => !fs.existsSync(path.join(d, id + '.auto')) || read(id + mark) === String(sig || ''));
+    } catch { return []; }
+});
+ipcMain.handle('portraits:put', (_ev, name, bytes, sig) => {
+    if (!g_root || !/^[A-Za-z0-9_@-]+$/.test(String(name)) || !(bytes instanceof Uint8Array)) return false;
+    const d = portraitDir();
+    fs.mkdirSync(d, { recursive: true });
+    for (const n of fs.readdirSync(d))
+        if (n.toUpperCase().startsWith(name.toUpperCase() + '.P') && /\.p\d+$/i.test(n)) fs.rmSync(path.join(d, n), { force: true });
+    fs.writeFileSync(path.join(d, name + '.png'), bytes);
+    fs.writeFileSync(path.join(d, name + '.auto'), '');
+    fs.writeFileSync(path.join(d, name + '.p' + PORTRAIT_VERSION), String(sig || ''));
+    return true;
+});
 /* STAGE VIEWER's edits (stageedit.js): one JSON a stage, beside the game */
 const stageEditFile = id => path.join(g_root, 'stage edits', id + '.json');
 ipcMain.handle('stageedits:load', (_ev, id) => {
@@ -1428,8 +1456,11 @@ ipcMain.handle('debug:layout', (_ev, payload) => {
 
 /* -------------------------------------------------------------- app ---- */
 
-/* the capture aid (UMK3_LAUNCHER_SHOT) runs beside a launcher already open */
-const gotLock = process.env.UMK3_LAUNCHER_SHOT ? true : app.requestSingleInstanceLock();
+/* the capture aid (UMK3_LAUNCHER_SHOT) runs beside a launcher already open,
+ * and so does UMK3_LAUNCHER_SECOND=1 (a development aid: the background
+ * work -- stage pictures, portraits -- tried while the player's is open) */
+const gotLock = process.env.UMK3_LAUNCHER_SHOT || process.env.UMK3_LAUNCHER_SECOND === '1'
+    ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
     app.quit();
 } else {

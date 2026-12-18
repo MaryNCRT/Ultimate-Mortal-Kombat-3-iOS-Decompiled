@@ -89,6 +89,8 @@ export function modNames(layer) {
 export async function saveOrder() {
     await api.modsSave(ms.list.map(m => ({ folder: m.folder, on: m.on })));
     await refreshMods();
+    /* the select screen's portraits in the textures now on (portraits.js) */
+    import('./portraits.js').then(p => p.fighterPortraits()).catch(() => {});
 }
 
 export async function moveMod(i, d) {
