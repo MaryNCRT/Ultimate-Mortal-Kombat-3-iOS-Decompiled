@@ -25,6 +25,8 @@
  * Sindel it is not in the animation at all, and the fit brings them to
  * about 0.3. */
 
+import { NINJA_BONES, NINJA_ROOTS, NINJA_TPOSE } from './ninja_tpose.js';
+
 /* ------------------------------------------------------------- maths -- */
 
 export function quatToMat(x, y, z, w) {
@@ -466,6 +468,8 @@ export function tPose(rig, rest) {
     }
     /* the head facing ahead: fighting stances turn it to the opponent */
     faceAhead(rig, pose, chest, arms);
+    /* the ninjas: the head, hands and feet as Mary posed them */
+    ninjaPose(rig, pose);
     /* the feet on the ground at 0 */
     let low = Infinity;
     const posed = skinPositions(rig, pose);
@@ -474,6 +478,69 @@ export function tPose(rig, rest) {
     return pose;
 }
 
+/* The ninjas' head, hands and feet from Mary's T-pose (ninja_tpose.js),
+ * on the skeleton the ninjas share (its 48 bones, every one named as hers),
+ * parents first; every other fighter is left as it is. Each bone takes
+ * the turn her pose gives it in the world -- exact for Scorpion and
+ * Reptile. Noob Saibot's, Ermac's and the old Smoke's and Sub-Zero's hands
+ * (and some feet) sit turned on their bones, about 60 degrees from
+ * Scorpion's (their children lie elsewhere in them than in hers): such a
+ * foot is turned so its toe points where hers does, such a hand keeps the
+ * straight turn tPose gave it (fitted to its fingers' roots it drooped),
+ * and a tip on either rides on it. */
+const OFF_MATCH = Math.cos(15 * Math.PI / 180);
+function ninjaPose(rig, pose) {
+    const bones = rig.bones;
+    if (bones.num !== NINJA_BONES) return;
+    const names = boneNames(rig, pose), at = new Map(names.map((n, i) => [n, i]));
+    if (!Object.keys(NINJA_TPOSE).every(n => at.has(n))) return;
+    /* the names as found before her pose: its feet set ahead of the knees
+     * would turn forward() (and so left and right) around */
+    pose.names = names;
+    const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+    const fits = new Set();
+    for (const root of NINJA_ROOTS)
+        for (const i of subtree(bones, at.get(root))) {
+            const M = NINJA_TPOSE[names[i]];
+            if (!M) continue;
+            const kids = bones.children[i].filter(c => NINJA_TPOSE[names[c]]);
+            if (!kids.length) {
+                /* a tip (fingertip, toe, head): hers where its parent's
+                 * bone fits hers, else it rides on its parent */
+                if (i === at.get(root) || fits.has(bones.parent[i])) turn(pose, bones, i, mul3(tr3(pose[i].R), M.R));
+                shiftBy(pose, bones, i, M.shift);
+                continue;
+            }
+            /* each child's offset in this bone, here and in her pose */
+            const mine = kids.map(c => unit(mulVec(sub(pose[c].T, pose[i].T), tr3(pose[i].R))));
+            const hers = kids.map(c => unit(mulVec(sub(jointOf(NINJA_TPOSE[names[c]]), M.T), tr3(M.R))));
+            if (kids.every((_, k) => dot(mine[k], hers[k]) > OFF_MATCH)) {
+                fits.add(i);
+                turn(pose, bones, i, mul3(tr3(pose[i].R), M.R));
+            } else if (kids.length === 1) {
+                /* a foot: its toe pointed where hers points */
+                const want = unit(sub(jointOf(NINJA_TPOSE[names[kids[0]]]), M.T));
+                turn(pose, bones, i, rotBetween(unit(sub(pose[kids[0]].T, pose[i].T)), want));
+            }
+            /* a hand turned on its bone keeps the straight turn tPose gave
+             * it; its fingers still take hers */
+            shiftBy(pose, bones, i, M.shift);
+        }
+}
+/* where her pose's parent puts a bone's joint, before its own shift */
+const jointOf = m => (m.shift ? sub(m.T, m.shift) : m.T);
+
+/* bone i and all under it moved by d (her pose moves some joints off
+ * their parents: the head forward, the feet down and ahead) */
+function shiftBy(pose, bones, i, d) {
+    if (!d || !(d[0] || d[1] || d[2])) return;
+    for (const k of subtree(bones, i)) pose[k].T = add(pose[k].T, d);
+}
+
+/* p R for a row vector p */
+function mulVec(p, R) {
+    return [0, 1, 2].map(j => p[0] * R[j] + p[1] * R[3 + j] + p[2] * R[6 + j]);
+}
 function neckOf(bones, pose, chest, arms) {
     const rest = bones.children[chest].filter(c => !arms.some(a => a[0] === c));
     if (!rest.length) return -1;
