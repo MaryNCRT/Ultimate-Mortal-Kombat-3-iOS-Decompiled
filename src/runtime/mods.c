@@ -1161,6 +1161,17 @@ int mods_find_texture(const char *stem, char *out, size_t n)
         return 0;
     strcpy(key, base);
     lower(key);
+    /* port: Rain's sheets (fighter 26, docs/research/RAIN.md) from an HD
+     * pack first -- RAIN_HD_DIFFUSE*, classic Sub-Zero's HD sheet in his
+     * purples (tools/mods/rain_colors.py --subzero) -- then ESSENTIALS'
+     * RAIN_DIFFUSE*, made from the game's own (Mary: Sub-Zero's sheet with
+     * and without the HD pack, for his human eyes) */
+    if (strncmp(key, "rain_diffuse", 12) == 0 && strlen(key) + 3 < sizeof(key)) {
+        char hd[NAME_MAX_];
+        snprintf(hd, sizeof hd, "rain_hd_diffuse%s", key + 12);
+        if (mods_find_texture(hd, out, n))
+            return 1;
+    }
     hit = map_get(&g_tex, key);
     /* The smaller copies the game takes by quality: X_LOW (the iPhone's
      * sheets), X_LITE (a fighter's 256 skin, same layout) and X2_LITE,

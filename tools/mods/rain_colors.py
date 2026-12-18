@@ -3,6 +3,15 @@ into each of Rain's six purples. Rain is drawn on Scorpion's model
 (docs/research/RAIN.md), so his sheets keep Scorpion's layout.
 
     python tools/mods/rain_colors.py <SCORPION_DIFFUSE.png> <out dir> [--versus <Rain's VS picture>]
+    python tools/mods/rain_colors.py <OLDSUBZERO_DIFFUSE.png> <out dir> --subzero [--stem RAIN_HD_DIFFUSE] [--ice <ice sheet>]
+
+--subzero (Mary, 2026-12-18): classic Sub-Zero's sheet instead, his blue
+(hue 185..235) turned into the purples, so Rain has Sub-Zero's human eyes
+(Scorpion's are white). Sub-Zero's model is Scorpion's, the same UVs, so the
+sheet fits Rain as it is. Without the HD pack the game's OLDSUBZERO_DIFFUSE
+(decoded from its .pvr) gives RAIN_DIFFUSE*; the HD pack's gives
+RAIN_HD_DIFFUSE*, which the game takes first when a mod has them
+(runtime/mods.c mods_find_texture).
 
 Writes RAIN_DIFFUSE.png (colour 1), RAIN_DIFFUSE2.png (colour 2) and
 RAIN_DIFFUSE3..6.png, each with its _LITE and _LOW copies (the game asks for
@@ -83,17 +92,21 @@ def main(argv):
         raise SystemExit(__doc__)
     src, out = argv[1], argv[2]
     versus = argv[argv.index("--versus") + 1:] if "--versus" in argv else []
+    sub = "--subzero" in argv
+    hue = (185.0, 235.0) if sub else (HUE_LO, HUE_HI)
+    root = argv[argv.index("--stem") + 1] if "--stem" in argv else "RAIN_DIFFUSE"
     os.makedirs(out, exist_ok=True)
     base = Image.open(src)
     for n in COLOURS:
-        img = recolour(base, n)
-        stem = "RAIN_DIFFUSE" + ("" if n == 1 else str(n))
+        img = recolour(base, n, *hue)
+        stem = root + ("" if n == 1 else str(n))
         save(img, os.path.join(out, stem + ".png"))
         for suf in ("_LITE", "_LOW"):
             save(img, os.path.join(out, stem + suf + ".png"))
-    ice = os.path.join(os.path.dirname(src), "SCORPION_DIFFUSE_ICE.png")
+    ice = (argv[argv.index("--ice") + 1] if "--ice" in argv
+           else os.path.join(os.path.dirname(src), "SCORPION_DIFFUSE_ICE.png"))
     if os.path.exists(ice):
-        save(Image.open(ice).convert("RGBA"), os.path.join(out, "RAIN_DIFFUSE_ICE.png"))
+        save(Image.open(ice).convert("RGBA"), os.path.join(out, root + "_ICE.png"))
     for v in versus[:1]:
         own = Image.open(v).convert("RGBA")
         own = own.crop(own.getbbox())

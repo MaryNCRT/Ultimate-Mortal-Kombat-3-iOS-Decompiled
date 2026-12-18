@@ -80,10 +80,26 @@ Every `< 26` fighter bound in the front end and runtime became `< 27`.
 
 `tools/mods/rain_colors.py` writes them:
 
-- `RAIN_DIFFUSE[n][_LITE|_LOW].png`, n = 1..6: Scorpion's HD sheet with his
-  yellow turned into the six purples of Mary's reference picture, measured
-  from it. Colour 1 is her main one, the dark magenta.
-- `RAIN_DIFFUSE_ICE.png`: Scorpion's ice sheet.
+- **Since 2026-12-18 his sheets are classic Sub-Zero's** (Mary: Sub-Zero's
+  human eyes; Scorpion's are white). Sub-Zero's model is Scorpion's, with
+  the same UVs, so the sheet fits Rain's model as it is. His blue (hue
+  185..235) turns into the six purples of Mary's reference picture,
+  measured from it. Colour 1 is her main one, the dark magenta.
+  - `RAIN_DIFFUSE[n][_LITE|_LOW].png`, n = 1..6, and `RAIN_DIFFUSE_ICE.png`
+    (ESSENTIALS): from the game's own `OLDSUBZERO_DIFFUSE.pvr` and its ice
+    sheet, decoded to PNG; for players without the HD pack.
+  - `RAIN_HD_DIFFUSE[n][_LITE|_LOW].png` and `RAIN_HD_DIFFUSE_ICE.png` (the
+    HD pack, `HD NINJAS/Characters/Rain`): from the pack's
+    `OLDSUBZERO_DIFFUSE.png`. `mods_find_texture` (runtime/mods.c) takes
+    them first for any `RAIN_DIFFUSE*` the game asks for, so they are used
+    when the HD pack is on.
+  - `python tools/mods/rain_colors.py <OLDSUBZERO_DIFFUSE.png> <out>
+    --subzero [--stem RAIN_HD_DIFFUSE] --ice <ice sheet>`.
+  - Checked in game (`--fight 26 3 0`) with the HD pack on and off: the
+    purple suit and the human face both times. The Scorpion-based sheets
+    are kept in the Test folder, `backup-rain-sheets-2026-12-18`.
+- Before 2026-12-18: Scorpion's HD sheet with his yellow turned into the
+  purples.
 - `RAIN_VERSUS[n][_LOW].png`: **Rain's own VS picture** (Mary's, from
   Mortal Kombat Trilogy; not Scorpion's), placed as the game's are, its
   magenta turned into each colour.
