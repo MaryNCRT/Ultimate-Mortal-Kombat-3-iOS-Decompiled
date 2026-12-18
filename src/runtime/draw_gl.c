@@ -48,6 +48,7 @@
 
 #include "mods.h"
 #include "palettes.h"
+#include "custom_palettes.h"
 #include "platform/gl.h"
 #include "platform/platform.h"
 #include "lime/png.h"
@@ -1141,6 +1142,31 @@ TEXTURE *lime_load_extra_texture(const char *file)
     return load_picture(file, "../aditional textures/");
 }
 
+/* Port: a picture under "aditional textures" read again from its file --
+ * one the game itself wrote over (EXTRAS > PALETAS PERSONALIZADAS' photos,
+ * custom_palettes.c) -- into the same texture; loaded as new when it was
+ * not. NULL when there is no such file. */
+TEXTURE *lime_extra_texture_reload(const char *file)
+{
+    char key[300], full[1200];
+    TexEntry *e;
+    LimeImage img;
+
+    snprintf(key, sizeof key, "extra:../aditional textures/%s", file);
+    e = tex_find(key);
+    if (!e)
+        return load_picture(file, "../aditional textures/");
+    memset(&img, 0, sizeof img);
+    snprintf(full, sizeof full, "%s/../aditional textures/%s", lime_platform_asset_root(), file);
+    if (!try_one(full, &img))
+        return &e->tex;
+    tex_upload(e->tex.name, &img);
+    e->w = img.width;
+    e->h = img.height;
+    free(img.rgba);
+    return &e->tex;
+}
+
 /* Port: one of the game's own pictures (res/Textures), kept the same way --
  * outside the game's memory, so loading it mid-fight changes nothing a
  * rollback snapshot holds (the moves list's portrait, GameCode.c). */
@@ -1829,6 +1855,54 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n)
     t = memo[next].r;
     next = (next + 1) % 32;
     return t;
+}
+
+/* Port (custom_palettes.h): every sheet loaded as colour n made again --
+ * the studio's colour (CP_LIVE) each time the player moves it, a saved
+ * palette once it is saved over. The sheet before the colour is kept for
+ * CP_LIVE, so a move costs the recolouring and the upload, not the file. */
+void port_pal_refresh(int n)
+{
+    static struct { char *path; LimeImage base; } keep[6];
+    static int keep_n;
+    TexEntry *e;
+
+    for (e = g_textures; e; e = e->next) {
+        const char *rest;
+        LimeImage img;
+        int k;
+
+        if (!e->path || pal_strip(e->path, &rest) != n)
+            continue;
+        if (n == CP_LIVE && !cp_is_live_sheet(rest))
+            continue;                   /* another fighter's, from before */
+        memset(&img, 0, sizeof img);
+        if (n == CP_LIVE) {
+            for (k = 0; k < keep_n; k++)
+                if (strcmp(keep[k].path, rest) == 0)
+                    break;
+            if (k == keep_n) {
+                if (keep_n == 6 || !load_rgba_file(rest, &keep[k].base))
+                    continue;
+                keep[k].path = _strdup(rest);
+                keep_n++;
+            }
+            img.width = keep[k].base.width;
+            img.height = keep[k].base.height;
+            img.rgba = (uint8_t *)malloc((size_t)img.width * img.height * 4);
+            if (!img.rgba)
+                continue;
+            memcpy(img.rgba, keep[k].base.rgba, (size_t)img.width * img.height * 4);
+            pal_apply(rest, n, img.rgba, img.width, img.height);
+        } else if (!load_rgba(e->path, &img))
+            continue;
+        if (PortTextureQuality >= 2)
+            upscale_small(&img);
+        tex_upload(e->tex.name, &img);
+        e->w = img.width;
+        e->h = img.height;
+        free(img.rgba);
+    }
 }
 
 /* port: its time, for the slow-frame line (rgl_front.c) */

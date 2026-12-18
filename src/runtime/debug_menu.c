@@ -2863,6 +2863,15 @@ void stage_room_thumb_cover(int place, float vw, float x, float y, float w, floa
     g_st_cover = 0;
 }
 
+/* a stage's picture by its level, cut to the box (the PALETTE STUDIO's
+ * backdrop, FrontEnd.c) */
+void stage_level_thumb_cover(int level, float vw, float x, float y, float w, float h)
+{
+    g_st_cover = 1;
+    stage_level_thumb(level, vw, x, y, w, h);
+    g_st_cover = 0;
+}
+
 const char *stage_room_name(int place)
 {
     return place >= 0 && place < 14 ? st_name(mpLevelList[place]) : "";

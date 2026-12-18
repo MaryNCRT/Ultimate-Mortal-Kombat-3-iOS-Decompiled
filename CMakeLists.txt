@@ -262,6 +262,8 @@ if(UMK3_BINARY)
                 src/runtime/smooth_models.c
                 src/runtime/skin_mats.c
                 src/runtime/palettes.c
+                src/runtime/custom_palettes.c
+                src/runtime/palette_studio.c
                 ${UMK3_GAME_BLENDER}
                 ${UMK3_GAME_GAMECODE}
                 ${UMK3_GAME_LIME}

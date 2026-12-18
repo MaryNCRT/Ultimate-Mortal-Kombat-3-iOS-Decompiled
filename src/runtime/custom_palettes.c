@@ -1,0 +1,309 @@
+/* custom_palettes.c -- the player's own colours. Port, not in the binary.
+ * See custom_palettes.h. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#define cp_mkdir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define cp_mkdir(p) mkdir(p, 0755)
+#endif
+
+#include "custom_palettes.h"
+
+const char *lime_platform_asset_root(void);
+
+float cp_live[3] = { 0.0f, 0.8f, 0.6f };
+float cp_ref[3]  = { 0.0f, 0.8f, 0.6f };
+int   cp_ref_known;
+CP_STUDIO cp_studio;
+char  cp_live_base[32];
+
+int cp_is_live_sheet(const char *name)
+{
+    const char *n = name, *b = cp_live_base;
+    size_t L = strlen(cp_live_base);
+
+    if (!L || !name)
+        return 0;
+    if (strchr(n, '/'))
+        n = strrchr(n, '/') + 1;
+    for (; *b; b++, n++)
+        if (toupper((unsigned char)*n) != toupper((unsigned char)*b))
+            return 0;
+    /* KUNGLAO_DIFFUSE2: the name, then its sheet's -- not KUNGLAOX */
+    return *n == '_' || (*n >= '0' && *n <= '9') || *n == 'B';
+}
+
+static CPAL g_pal[CP_MAX];
+static int  g_n, g_read, g_next = 1;
+
+static void dir_of(char *out, size_t n)
+{
+    const char *root = lime_platform_asset_root();
+    snprintf(out, n, "%s/../aditional textures", root ? root : ".");
+}
+
+static void file_of(char *out, size_t n)
+{
+    char d[1100];
+    dir_of(d, sizeof d);
+    snprintf(out, n, "%s/custom_palettes.ini", d);
+}
+
+void cp_photo_path(int uid, char *out, size_t n)
+{
+    char d[1100];
+    dir_of(d, sizeof d);
+    snprintf(out, n, "%s/custom_palettes/%d.png", d, uid);
+}
+
+int cp_photo_exists(int uid)
+{
+    char p[1200];
+    FILE *f;
+
+    cp_photo_path(uid, p, sizeof p);
+    f = fopen(p, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+static char *trim(char *s)
+{
+    char *e;
+
+    while (*s == ' ' || *s == '\t')
+        s++;
+    e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n'))
+        *--e = 0;
+    return s;
+}
+
+static void load(void)
+{
+    char path[1200], line[256];
+    FILE *f;
+    CPAL *p = NULL;
+
+    if (g_read)
+        return;
+    g_read = 1;
+    file_of(path, sizeof path);
+    f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char *s = trim(line), *eq;
+
+        if (!*s || *s == ';' || *s == '#')
+            continue;
+        if (*s == '[') {
+            int uid = 0;
+            p = NULL;
+            if (sscanf(s, "[palette %d]", &uid) == 1 && uid > 0 && g_n < CP_MAX) {
+                p = &g_pal[g_n++];
+                memset(p, 0, sizeof *p);
+                p->uid = uid;
+                p->ch = -1;
+                p->sat = 0.8f;
+                p->light = 0.6f;
+                if (uid >= g_next)
+                    g_next = uid + 1;
+            }
+            continue;
+        }
+        if (!p || (eq = strchr(s, '=')) == NULL)
+            continue;
+        *eq = 0;
+        {
+            char *k = trim(s), *v = trim(eq + 1);
+            if (_stricmp(k, "name") == 0)
+                snprintf(p->name, sizeof p->name, "%s", v);
+            else if (_stricmp(k, "fighter") == 0)
+                p->ch = atoi(v);
+            else if (_stricmp(k, "hue") == 0)
+                p->hue = (float)atof(v);
+            else if (_stricmp(k, "sat") == 0)
+                p->sat = (float)atof(v);
+            else if (_stricmp(k, "light") == 0)
+                p->light = (float)atof(v);
+        }
+    }
+    fclose(f);
+    {
+        /* a section with no fighter is no palette */
+        int i, j = 0;
+        for (i = 0; i < g_n; i++)
+            if (g_pal[i].ch >= 0)
+                g_pal[j++] = g_pal[i];
+        g_n = j;
+    }
+    printf("custom palettes: %d read\n", g_n);
+}
+
+static void save(void)
+{
+    char path[1200];
+    FILE *f;
+    int i;
+
+    file_of(path, sizeof path);
+    f = fopen(path, "w");
+    if (!f) {
+        printf("custom palettes: could not write %s\n", path);
+        return;
+    }
+    fprintf(f, "; EXTRAS > PALETAS PERSONALIZADAS -- the game writes this file\n");
+    for (i = 0; i < g_n; i++) {
+        const CPAL *p = &g_pal[i];
+        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsat = %.3f\nlight = %.3f\n",
+                p->uid, p->name, p->ch, p->hue, p->sat, p->light);
+    }
+    fclose(f);
+}
+
+int cp_count(void)
+{
+    load();
+    return g_n;
+}
+
+const CPAL *cp_at(int i)
+{
+    load();
+    return i >= 0 && i < g_n ? &g_pal[i] : NULL;
+}
+
+const CPAL *cp_find(int uid)
+{
+    int i;
+
+    load();
+    for (i = 0; i < g_n; i++)
+        if (g_pal[i].uid == uid)
+            return &g_pal[i];
+    return NULL;
+}
+
+int cp_of(int ch, int *uid, int max)
+{
+    int i, n = 0;
+
+    load();
+    for (i = g_n - 1; i >= 0 && n < max; i--)
+        if (g_pal[i].ch == ch)
+            uid[n++] = g_pal[i].uid;
+    return n;
+}
+
+static void name_clean(char *out, size_t n, const char *s)
+{
+    size_t i = 0;
+
+    for (; s && *s && i + 1 < n; s++)
+        if ((unsigned char)*s >= 32 && *s != '[' && *s != ']' && *s != '=' && *s != ';' && *s != '#')
+            out[i++] = (char)toupper((unsigned char)*s);
+    out[i] = 0;
+    while (i > 0 && out[i - 1] == ' ')
+        out[--i] = 0;
+}
+
+int cp_add(int ch, const char *name, float hue, float sat, float light)
+{
+    CPAL *p;
+
+    load();
+    if (g_n >= CP_MAX)
+        return 0;
+    p = &g_pal[g_n++];
+    memset(p, 0, sizeof *p);
+    p->uid = g_next++;
+    p->ch = ch;
+    name_clean(p->name, sizeof p->name, name);
+    if (!p->name[0])
+        snprintf(p->name, sizeof p->name, "PALETTE %d", p->uid);
+    p->hue = hue;
+    p->sat = sat;
+    p->light = light;
+    save();
+    printf("custom palettes: %d \"%s\" made for fighter %d\n", p->uid, p->name, ch);
+    return p->uid;
+}
+
+void cp_set(int uid, float hue, float sat, float light)
+{
+    CPAL *p = (CPAL *)cp_find(uid);
+
+    if (!p)
+        return;
+    p->hue = hue;
+    p->sat = sat;
+    p->light = light;
+    save();
+}
+
+void cp_rename(int uid, const char *name)
+{
+    CPAL *p = (CPAL *)cp_find(uid);
+    char n[32];
+
+    if (!p)
+        return;
+    name_clean(n, sizeof n, name);
+    if (!n[0])
+        return;
+    memcpy(p->name, n, sizeof n);
+    save();
+}
+
+void cp_remove(int uid)
+{
+    int i;
+
+    load();
+    for (i = 0; i < g_n; i++)
+        if (g_pal[i].uid == uid) {
+            char a[1200], b[1220];
+            memmove(&g_pal[i], &g_pal[i + 1], (size_t)(g_n - i - 1) * sizeof g_pal[0]);
+            g_n--;
+            save();
+            cp_photo_path(uid, a, sizeof a);
+            snprintf(b, sizeof b, "%s.deleted", a);   /* uids are never reused */
+            rename(a, b);
+            printf("custom palettes: %d deleted\n", uid);
+            return;
+        }
+}
+
+int cp_colour(int n, float out[3])
+{
+    const CPAL *p;
+
+    if (n == CP_LIVE) {
+        memcpy(out, cp_live, sizeof cp_live);
+        return 1;
+    }
+    if (n < CP_BASE || (p = cp_find(n - CP_BASE)) == NULL)
+        return 0;
+    out[0] = p->hue;
+    out[1] = p->sat;
+    out[2] = p->light;
+    return 1;
+}
+
+/* the photographs' folder, made when one is taken (photo_mode.c) */
+void cp_photo_dir_make(void)
+{
+    char d[1100], e[1200];
+
+    dir_of(d, sizeof d);
+    snprintf(e, sizeof e, "%s/custom_palettes", d);
+    cp_mkdir(e);
+}

@@ -270,6 +270,8 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/smooth_models.c'),
         path.join(rootDir, 'src/runtime/skin_mats.c'),
         path.join(rootDir, 'src/runtime/palettes.c'),
+        path.join(rootDir, 'src/runtime/custom_palettes.c'),
+        path.join(rootDir, 'src/runtime/palette_studio.c'),
     ];
 
     if (isWindows) {

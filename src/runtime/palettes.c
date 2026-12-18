@@ -27,6 +27,7 @@
 #include <ctype.h>
 
 #include "palettes.h"
+#include "custom_palettes.h"
 
 const char *lime_platform_asset_root(void);
 int port_tex_exists(const char *stem);  /* draw_gl.c: a sheet by that name */
@@ -230,15 +231,26 @@ int pal_base(const char *texBase)
 
 int pal_strip(const char *name, const char **rest)
 {
-    int n;
+    int n = 0, i = 2;
 
     *rest = name;
-    if (!name || name[0] != '@' || name[1] != 'P' || name[2] < '3'
-        || name[2] > '0' + PAL_MAX || name[3] != '@')
+    if (!name || name[0] != '@' || name[1] != 'P')
         return 0;
-    n = name[2] - '0';
-    *rest = name + 4;
+    /* "@P3@" .. "@P6@", and the player's own: "@P9@", "@P13@" (custom_palettes.h) */
+    while (name[i] >= '0' && name[i] <= '9' && i < 8)
+        n = n * 10 + (name[i++] - '0');
+    if (i == 2 || name[i] != '@' || n < 3 || (n > PAL_MAX && n < CP_LIVE))
+        return 0;
+    *rest = name + i + 1;
     return n;
+}
+
+/* 1 when palettes.ini says which part of the fighter's sheet changes: the
+ * player's own colours can be made for it */
+int pal_recolourable(const char *texBase)
+{
+    const PalDef *d = find(texBase);
+    return d && (d->hue >= 0.0f || d->grey > 0.0f);
 }
 
 void pal_prefix(int n, char *out, size_t size)
@@ -289,17 +301,71 @@ static float smooth(float e0, float e1, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 
+/* how much of a pixel the fighter's colours change, 0..1 */
+static float cloth_weight(const PalDef *d, float H, float S, float V)
+{
+    if (d->grey > 0.0f)
+        return (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V);
+    return (1.0f - smooth(d->pick, d->pick + 10.0f, fabsf(fmodf(H - d->hue + 540.0f, 360.0f) - 180.0f)))
+         * smooth(d->sat_min * 0.6f, d->sat_min, S);
+}
+
+/* The cloth's own colour on this sheet: its hue (palettes.ini's), and the
+ * mean saturation and value of the pixels that change, by how much they do */
+static void cloth_ref(const PalDef *d, const uint8_t *rgba, size_t count, float ref[3])
+{
+    double ws = 0.0, ss = 0.0, vs = 0.0;
+    size_t i, step = count > 262144 ? 4 : 1;
+
+    for (i = 0; i < count; i += step) {
+        const uint8_t *p = rgba + i * 4;
+        float H, S, V, wt;
+        rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
+        wt = cloth_weight(d, H, S, V);
+        if (wt <= 0.0f || p[3] < 8)
+            continue;
+        ws += wt;
+        ss += wt * S;
+        vs += wt * V;
+    }
+    ref[0] = d->hue >= 0.0f ? d->hue : 0.0f;
+    ref[1] = ws > 0.0 ? (float)(ss / ws) : 0.5f;
+    ref[2] = ws > 0.0 ? (float)(vs / ws) : 0.5f;
+    if (d->grey > 0.0f)
+        ref[1] = 0.0f;
+}
+
 int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
 {
     const PalDef *d = find(name);
     float nh, sx, vx, feather = 10.0f;
     size_t i, count = (size_t)w * (size_t)h;
+    float own[3];
 
-    if (!d || n < 3 || n > PAL_MAX || !d->has[n] || (d->hue < 0.0f && d->grey <= 0.0f) || !rgba)
+    if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f))
         return 0;
-    nh = d->col[n][0];
-    sx = d->col[n][1];
-    vx = d->col[n][2];
+    if (cp_colour(n, own)) {
+        /* the player's colour (custom_palettes.h): the cloth's middle tone
+         * becomes it, its shading kept -- as hue, saturation x, value x */
+        float ref[3];
+        cloth_ref(d, rgba, count, ref);
+        if (n == CP_LIVE && cp_is_live_sheet(name)) {  /* the studio's ORIGINAL */
+            memcpy(cp_ref, ref, sizeof ref);
+            cp_ref_known = 1;
+        }
+        nh = own[0];
+        if (d->grey > 0.0f)             /* a tint: the saturation as it is */
+            sx = own[1];
+        else
+            sx = ref[1] > 0.02f ? own[1] / ref[1] : 1.0f;
+        vx = ref[2] > 0.02f ? own[2] / ref[2] : 1.0f;
+    } else {
+        if (n < 3 || n > PAL_MAX || !d->has[n])
+            return 0;
+        nh = d->col[n][0];
+        sx = d->col[n][1];
+        vx = d->col[n][2];
+    }
     for (i = 0; i < count; i++) {
         uint8_t *p = rgba + i * 4;
         float r = p[0] / 255.0f, g = p[1] / 255.0f, b = p[2] / 255.0f;

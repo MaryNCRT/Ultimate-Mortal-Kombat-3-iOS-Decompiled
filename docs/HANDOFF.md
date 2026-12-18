@@ -161,6 +161,14 @@ each entry says what is known and what is needed next (usually a log from
 Mary of the moment it happens). What follows is work in progress and the
 rules that go with it.
 
+- **Custom palettes** (2026-12-18, EXTRAS > PALETAS PERSONALIZADAS): the
+  studio is a front-end scene, never a fight -- Mary was firm about it.
+  Test it with `UMK3_SCREEN=palettes UMK3_CP_STUDIO=<fighter>[,<id>]` and
+  `UMK3_PADS`. Still to check: the select screen's PERSONALIZADA list, a
+  fight in a custom palette, rename and delete. In the test runs on this
+  machine the front end ran at about 4 ticks a second, so a pad script's
+  ticks are far apart in time.
+
 - **Online is on hiatus since 0.7.6.** Everything is built
   ([ONLINE.md](ONLINE.md); stage by stage in
   [research/ONLINE-PHASE-PLAN.md](research/ONLINE-PHASE-PLAN.md)) and checked

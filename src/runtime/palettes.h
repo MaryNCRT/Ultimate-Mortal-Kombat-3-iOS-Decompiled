@@ -33,6 +33,10 @@ void pal_prefix(int n, char *out, size_t size);
  * Returns 0 when nothing says how (the sheet is left as it is). */
 int  pal_apply(const char *name, int n, uint8_t *rgba, int w, int h);
 
+/* 1 when palettes.ini says which part of fighter `texBase`'s sheet changes
+ * (the player's own colours can be made for it, custom_palettes.h) */
+int  pal_recolourable(const char *texBase);
+
 /* The fighter's sheet to start colour n from: 1 or 2 (palettes.ini base=,
  * 2 when it does not say). */
 int  pal_base(const char *texBase);

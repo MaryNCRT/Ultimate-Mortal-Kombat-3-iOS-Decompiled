@@ -2517,6 +2517,8 @@ static int parse_screen(const char *s)
         return 54;
     if (_stricmp(s, "replays") == 0)
         return 55;
+    if (_stricmp(s, "palettes") == 0)   /* PALETAS PERSONALIZADAS */
+        return 56;
     for (i = 0; i < DBG_SCREENS; i++)   /* "treasure" -> FE_Task_Treasure */
         if (_stricmp(FETaskNames[i] + 8, s) == 0
             || _stricmp(FETaskNames[i], s) == 0)
@@ -3077,6 +3079,15 @@ void PortReplayGo(const char *rel)
     g_fight_p1 = c1;
     g_fight_p2 = c2;
     g_fight_stage = lv >= 0 && lv <= 15 ? lv : 0;
+}
+
+/* EXTRAS > PALETAS PERSONALIZADAS' studio (FrontEnd.c, palette_studio.c):
+ * its keys and the pad, every frame it is up -- the front end has no other
+ * way to the scripted keys (UMK3_KEYS) and the pad's sticks */
+void ps_tick(const PLAT_PAD *pad, int (*key)(int));
+void port_ps_tick(void)
+{
+    ps_tick(&g_pad, game_key);
 }
 
 static void replay_leave(void)

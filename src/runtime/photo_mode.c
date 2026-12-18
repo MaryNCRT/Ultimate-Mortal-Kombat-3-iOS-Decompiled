@@ -111,6 +111,10 @@ static int   g_toast_t;
 static int   g_shots_saved;
 static long  g_ticks;                   /* photo_tick's calls, for the log */
 static int   g_via_key;                 /* photo_open: from the shortcut */
+/* the PALETTE STUDIO's photo (FrontEnd.c, palette_studio.c): its frame
+ * cropped and written where the studio says */
+static char  g_studio_path[1200];
+static float g_studio_crop[4];
 
 enum { CAT_CAMERA, CAT_IMAGE, CAT_EFFECTS, CAT_CHAR, CAT_SCENE, CAT_CAPTURE, CAT_N };
 static const int g_rows_base[CAT_N] = { 8, 11, 11, 7, 6, 4 };
@@ -1951,6 +1955,30 @@ void photo_after_present(int vx, int vy, int vw, int vh)
     j->ss = g_shot_ss;
     g_shot_ss = g_shot_ready = 0;
 
+    if (g_studio_path[0]) {             /* the PALETTE STUDIO's: its frame only */
+        void cp_photo_dir_make(void);
+        int cx = (int)(g_studio_crop[0] * vw), cy = (int)(g_studio_crop[1] * vh);
+        int cw = (int)(g_studio_crop[2] * vw), ch = (int)(g_studio_crop[3] * vh);
+        if (cx < 0) cx = 0;
+        if (cy < 0) cy = 0;
+        if (cw > vw - cx) cw = vw - cx;
+        if (ch > vh - cy) ch = vh - cy;
+        if (cw > 0 && ch > 0) {
+            for (y = 0; y < ch; y++)
+                memmove(j->rgb + (size_t)y * cw * 3, j->rgb + ((size_t)(cy + y) * vw + cx) * 3, (size_t)cw * 3);
+            j->w = cw;
+            j->h = ch;
+        }
+        j->ss = 0;
+        cp_photo_dir_make();
+        snprintf(j->path, sizeof j->path, "%s", g_studio_path);
+        g_studio_path[0] = 0;
+        printf("photo: the palette studio's %dx%d -> %s\n", j->w, j->h, j->path);
+        g_writing++;
+        write_job(j);                   /* now: the list shows it next */
+        return;
+    }
+
     photo_folder(dir, sizeof dir);
 #ifdef _WIN32
     CreateDirectoryA(dir, NULL);
@@ -1997,4 +2025,30 @@ void photo_after_present(int vx, int vy, int vw, int vh)
             write_job(j);
     }
 #endif
+}
+
+/* The PALETTE STUDIO in EXTRAS (FrontEnd.c, a scene of its own, no fight):
+ * its photo, the next frame drawn without the panel (photo_fe_drawn),
+ * cropped to crop[] (fractions of the screen) and written to `path` */
+void photo_fe_shot(const char *path, const float crop[4])
+{
+    if (g_studio_path[0] || g_on)
+        return;
+    snprintf(g_studio_path, sizeof g_studio_path, "%s", path);
+    memcpy(g_studio_crop, crop, sizeof g_studio_crop);
+    g_shot = 1;
+    g_shot_drawn = 0;
+}
+
+/* the studio drew this frame clean: it is the photo */
+void photo_fe_drawn(void)
+{
+    if (g_shot && !g_on && g_studio_path[0])
+        g_shot_drawn = 1;
+}
+
+/* 1 while the studio's photo waits to be drawn or written */
+int photo_studio_shooting(void)
+{
+    return g_studio_path[0] != 0;
 }

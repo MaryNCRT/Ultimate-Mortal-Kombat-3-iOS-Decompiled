@@ -138,6 +138,46 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-18 -- EXTRAS > PALETAS PERSONALIZADAS: the custom palette studio
+
+Port code, not in the binary (Mary, after MK4's CUSTOMIZE and SKIN
+PICTURE). FrontEnd.c `FE_Task_CustomPalettes` (front-end task 56):
+
+- **The list:** the palettes made, newest first, with their photo (or the
+  fighter's portrait), the name typed over in a box, EDITAR, BORRAR (a
+  second press; the photo is renamed `.png.deleted`, never removed) and
+  NUEVA PALETA -- the fighters whose sheet palettes.ini can recolour, and
+  the backdrop's stage. Kept in `aditional textures/custom_palettes.ini`,
+  photos in `aditional textures/custom_palettes/<id>.png`
+  (runtime/custom_palettes.c).
+- **The studio** is a scene of its own in the front end, no fight and
+  nothing before it (Mary: "crea una estancia aparte no la de pelea"). The
+  fighter is the one the select screen has loaded (`TheFECharacters`), in
+  his idle, drawn like `RenderFECharacters` with his own camera and a turn;
+  the stage's picture behind (debug_menu.c `stage_level_thumb_cover`).
+  The panel is runtime/palette_studio.c: a saturation/light square and a
+  hue strip, COLOR / LUZ / SATURACION bars, GIRAR, GUARDAR, ORIGINAL, FOTO,
+  SALIR; pad, keys and mouse. The live colour is colour 9 (`CP_LIVE`),
+  re-uploaded from a kept copy of the sheet as it moves
+  (draw_gl.c `port_pal_refresh`); a saved palette is colour `10 + id`.
+  palettes.c measures the cloth's own colour and maps the picked one onto
+  it, the shading kept.
+- **The photo page** frames him in the middle in a 3:4 frame; the photo is
+  the next frame drawn without the panel, cropped (photo_mode.c
+  `photo_fe_shot`).
+- **The select screen:** COLOR's list ends in PERSONALIZADA when the
+  fighter has palettes (his own outfit, not online); it opens their list,
+  with names and photos.
+
+The first version ran inside a training fight (round intro, warm-up);
+Mary rejected it and it is gone.
+
+Checked by scripted runs (UMK3_SCREEN=palettes, UMK3_CP_STUDIO, UMK3_PADS)
+with window captures: the fighter visible, the colour changing live, the
+turn, a palette saved, edited and photographed, the list showing the photo.
+**Not checked:** the PERSONALIZADA list on the select screen (built, not
+reached by script), a fight in a custom palette, rename and delete.
+
 ### 2026-12-17 -- The two MUGEN references documented: MKP (MUGEN 1.1) and Trilogy HD (Ikemen GO)
 
 Read only. docs/research/MUGEN-ENGINES.md: what each install is, how a
