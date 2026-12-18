@@ -25,7 +25,7 @@
  * Sindel it is not in the animation at all, and the fit brings them to
  * about 0.3. */
 
-import { NINJA_BONES, NINJA_ROOTS, NINJA_TPOSE } from './ninja_tpose.js';
+import { NINJA_BONES, NINJA_ROOTS, NINJA_TPOSE, SCORPION_MESH, SCORPION_TPOSE, RIGID_POSE_IDS } from './ninja_tpose.js';
 
 /* ------------------------------------------------------------- maths -- */
 
@@ -413,7 +413,7 @@ const forwardZ = (pose, legs) => forward(pose, legs)[2];
 /* The figure stood up straight, facing +Z, legs down and arms out along
  * X: the T-pose rigs and retargeting tools expect. null where anatomy()
  * finds no biped. */
-export function tPose(rig, rest) {
+export function tPose(rig, rest, opts = {}) {
     const bones = rig.bones;
     const pose = rest.map(x => ({ R: x.R.slice(), T: x.T.slice() }));
     const an = anatomy(rig, pose);
@@ -469,7 +469,7 @@ export function tPose(rig, rest) {
     /* the head facing ahead: fighting stances turn it to the opponent */
     faceAhead(rig, pose, chest, arms);
     /* the ninjas: the head, hands and feet as Mary posed them */
-    ninjaPose(rig, pose);
+    ninjaPose(rig, pose, opts);
     /* the feet on the ground at 0 */
     let low = Infinity;
     const posed = skinPositions(rig, pose);
@@ -489,7 +489,7 @@ export function tPose(rig, rest) {
  * straight turn tPose gave it (fitted to its fingers' roots it drooped),
  * and a tip on either rides on it. */
 const OFF_MATCH = Math.cos(15 * Math.PI / 180);
-function ninjaPose(rig, pose) {
+function ninjaPose(rig, pose, opts) {
     const bones = rig.bones;
     if (bones.num !== NINJA_BONES) return;
     const names = boneNames(rig, pose), at = new Map(names.map((n, i) => [n, i]));
@@ -497,6 +497,22 @@ function ninjaPose(rig, pose) {
     /* the names as found before her pose: its feet set ahead of the knees
      * would turn forward() (and so left and right) around */
     pose.names = names;
+    /* rigid: her turns only, every joint left where its parent puts it.
+     * Her shifts (the feet ~22 units, the head 8) are no bone's own: a model
+     * built on them comes apart in the game, where the bones sit on their
+     * offsets -- Noob's outfits are fitted (tools/mods/gold_skin.py) and
+     * shown on this one */
+    const rigid = !!opts.rigid || (RIGID_POSE_IDS.includes(String(opts.id || '').toUpperCase())
+        && !scorpionMesh(rig));
+    /* Scorpion's own mesh (Noob Saibot's default is the same file): her pose
+     * as she made it, every bone where Scorpion's is */
+    if (!rigid && scorpionMesh(rig)) {
+        for (let i = 0; i < bones.num; i++) {
+            const m = SCORPION_TPOSE[names[i]];
+            if (m) pose[i] = { R: m.R.slice(), T: m.T.slice() };
+        }
+        return;
+    }
     const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
     const fits = new Set();
     for (const root of NINJA_ROOTS)
@@ -508,7 +524,7 @@ function ninjaPose(rig, pose) {
                 /* a tip (fingertip, toe, head): hers where its parent's
                  * bone fits hers, else it rides on its parent */
                 if (i === at.get(root) || fits.has(bones.parent[i])) turn(pose, bones, i, mul3(tr3(pose[i].R), M.R));
-                shiftBy(pose, bones, i, M.shift);
+                if (!rigid) shiftBy(pose, bones, i, M.shift);
                 continue;
             }
             /* each child's offset in this bone, here and in her pose */
@@ -524,9 +540,18 @@ function ninjaPose(rig, pose) {
             }
             /* a hand turned on its bone keeps the straight turn tPose gave
              * it; its fingers still take hers */
-            shiftBy(pose, bones, i, M.shift);
+            if (!rigid) shiftBy(pose, bones, i, M.shift);
         }
 }
+/* Scorpion's mesh, told by its vertex count and its bone-local vertex
+ * places summed (ninja_tpose.js) */
+const scorpionMesh = rig => rig.numVerts === SCORPION_MESH.verts && Math.abs(meshSum(rig) - SCORPION_MESH.sum) < 0.05;
+function meshSum(rig) {
+    let s = 0;
+    for (const b of rig.skin) for (let i = 0; i < b.a.length; i++) s += Math.abs(b.a[i]) * ((i % 7) + 1);
+    return s;
+}
+
 /* where her pose's parent puts a bone's joint, before its own shift */
 const jointOf = m => (m.shift ? sub(m.T, m.shift) : m.T);
 

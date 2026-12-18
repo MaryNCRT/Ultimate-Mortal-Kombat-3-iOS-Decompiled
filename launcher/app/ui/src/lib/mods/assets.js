@@ -114,7 +114,7 @@ export async function loadFighter(src, ch) {
     }
     const rig = makeRig(bones, skin, anim);
     const bind = bindPose(rig);
-    const tpose = tPose(rig, bind.pose);
+    const tpose = tPose(rig, bind.pose, { id: ch.id, rigid: ch.rigid });
     const names = (tpose && tpose.names) || boneNames(rig, tpose || bind.pose);
     const topo = meshTopology(rig);
     const weights = vertexWeights(rig, topo);

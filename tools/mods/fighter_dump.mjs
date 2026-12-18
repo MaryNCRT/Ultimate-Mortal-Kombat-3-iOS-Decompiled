@@ -16,7 +16,9 @@ const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: tr
 } };
 walk(res, '');
 const src = { files: list, read: async p => { try { return new Uint8Array(fs.readFileSync(path.join(res, p))); } catch { return null; } } };
-const f = await loadFighter(src, { id, file: id + '_STANDARD' });
+/* TPOSE_RIGID=1: the T-pose without Mary's joint shifts, the one
+ * tools/mods/gold_skin.py fits Noob Saibot's outfits on (rig.js tPose) */
+const f = await loadFighter(src, { id, file: id + '_STANDARD', rigid: !!process.env.TPOSE_RIGID });
 const rig = f.rig;
 const frame = +frameArg;
 const poseOut = p => p.map(x => ({ R: Array.from(x.R), T: Array.from(x.T) }));

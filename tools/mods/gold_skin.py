@@ -26,7 +26,10 @@ there, bone to bone:
     limited to the bones of that part (obj_rigid_skin.SETS): a rigid torso on
     one of the five would open at the waist when Noob bends.
 
-    python tools/mods/gold_skin.py rig.json "<mk gold dir>" MK4 <mod dir>
+    python tools/mods/gold_skin.py rig.json "<mk gold dir>" MK4 <mod dir> [--keep-tpose]
+
+--keep-tpose builds on the launcher's T-pose as it stands (the ninjas'
+T-pose is Mary's since 2026-12-18), not turned onto MK Gold's first.
 
 rig.json is tools/mods/fighter_dump.mjs's dump (it carries vertsT, the
 fighter's mesh in the T-pose).
@@ -176,7 +179,7 @@ def split_name(o):
     return base, sd
 
 
-def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
+def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tpose=False):
     pr = PRESETS[preset_name]
     rig = TRig(rig_path)
     base = os.path.join(src_dir, pr['dir'], pr['stem'] + '_TPose_Manual')
@@ -283,43 +286,50 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         return RV[ids]
 
     fixes = []
-    for sd in ('_L', '_R'):
-        g = side[sd]
-        # the clavicle to MK Gold's shoulder, then each segment along MK's
-        d = G(J['upperarm' + sd]) - rig.J('clavicle' + g)
-        Rc = rot_between(rig.J('upperarm' + g) - rig.J('clavicle' + g), d)
-        turn('clavicle' + g, Rc)
-        fixes.append(('clavicle' + g, ang(Rc)))
-        for bb, ch in CHILD.items():
-            Rc = rot_between(rig.J(ch + g) - rig.J(bb + g), Gm @ (J[ch + sd] - J[bb + sd]))
-            turn(bb + g, Rc)
-            fixes.append((bb + g, ang(Rc)))
-    # the head, hands and feet: the fighter's piece onto MK Gold's, MK's put
-    # with its joint on the fighter's
-    # the head first by the neck: the game's head joint sits 11 units behind
-    # its neck, so turning the head alone left it too far back (Mary). The
-    # neck turns until the fighter's head covers MK Gold's where the model
-    # has it on its torso (G), then the head itself
-    neck = rig.names[rig.parent[rig.idx['head']]]
-    gv = game_verts()[rig.strong == rig.idx['head']]
-    Rc, before, after = seat_turn(gv, G(piece('head')), rig.J(neck), span=60, step=10)
-    turn(neck, Rc)
-    fixes.append(('%s (%.1f->%.1f)' % (neck, before, after), ang(Rc)))
-    # then where it sits over the shoulders as MK Gold's does: the head's
-    # middle at the same place from the shoulders' middle (Mary: still too
-    # far back)
-    gv = game_verts()[rig.strong == rig.idx['head']]
-    sh = (rig.J('upperarm.L') + rig.J('upperarm.R')) / 2
-    mk_sh = G((J['upperarm_L'] + J['upperarm_R']) / 2)
-    want = sh + (G(piece('head')).mean(0) - mk_sh)
-    Rc = rot_between(gv.mean(0) - rig.J(neck), want - rig.J(neck))
-    turn(neck, Rc)
-    fixes.append(('%s over the shoulders' % neck, ang(Rc)))
-    gv = game_verts()[rig.strong == rig.idx['head']]
-    Rc, before, after = seat_turn(gv, G(piece('head')) - G(piece('head')).mean(0) + gv.mean(0),
-                                  rig.J('head'), span=30, step=5)
-    turn('head', Rc)
-    fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
+    # keep_tpose (2026-12-18): the launcher's T-pose of the ninjas is now
+    # Mary's own (rig.js tPose, ninja_tpose.js), close to MK Gold's rips;
+    # the skins are built on it as it stands, the fighter's bones not turned
+    # onto MK Gold's, so the viewer shows each skin in the pose it was
+    # fitted in. Only the hands' and feet's pieces still turn onto the
+    # fighter's own (below)
+    if not keep_tpose:
+        for sd in ('_L', '_R'):
+            g = side[sd]
+            # the clavicle to MK Gold's shoulder, then each segment along MK's
+            d = G(J['upperarm' + sd]) - rig.J('clavicle' + g)
+            Rc = rot_between(rig.J('upperarm' + g) - rig.J('clavicle' + g), d)
+            turn('clavicle' + g, Rc)
+            fixes.append(('clavicle' + g, ang(Rc)))
+            for bb, ch in CHILD.items():
+                Rc = rot_between(rig.J(ch + g) - rig.J(bb + g), Gm @ (J[ch + sd] - J[bb + sd]))
+                turn(bb + g, Rc)
+                fixes.append((bb + g, ang(Rc)))
+        # the head, hands and feet: the fighter's piece onto MK Gold's, MK's put
+        # with its joint on the fighter's
+        # the head first by the neck: the game's head joint sits 11 units behind
+        # its neck, so turning the head alone left it too far back (Mary). The
+        # neck turns until the fighter's head covers MK Gold's where the model
+        # has it on its torso (G), then the head itself
+        neck = rig.names[rig.parent[rig.idx['head']]]
+        gv = game_verts()[rig.strong == rig.idx['head']]
+        Rc, before, after = seat_turn(gv, G(piece('head')), rig.J(neck), span=60, step=10)
+        turn(neck, Rc)
+        fixes.append(('%s (%.1f->%.1f)' % (neck, before, after), ang(Rc)))
+        # then where it sits over the shoulders as MK Gold's does: the head's
+        # middle at the same place from the shoulders' middle (Mary: still too
+        # far back)
+        gv = game_verts()[rig.strong == rig.idx['head']]
+        sh = (rig.J('upperarm.L') + rig.J('upperarm.R')) / 2
+        mk_sh = G((J['upperarm_L'] + J['upperarm_R']) / 2)
+        want = sh + (G(piece('head')).mean(0) - mk_sh)
+        Rc = rot_between(gv.mean(0) - rig.J(neck), want - rig.J(neck))
+        turn(neck, Rc)
+        fixes.append(('%s over the shoulders' % neck, ang(Rc)))
+        gv = game_verts()[rig.strong == rig.idx['head']]
+        Rc, before, after = seat_turn(gv, G(piece('head')) - G(piece('head')).mean(0) + gv.mean(0),
+                                      rig.J('head'), span=30, step=5)
+        turn('head', Rc)
+        fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
     seats = []
     piece_turn = {}
     sole_dy = {}
@@ -992,8 +1002,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
 
 
 if __name__ == '__main__':
-    args = [a for a in sys.argv[1:] if a != '--no-smooth']
+    args = [a for a in sys.argv[1:] if a not in ('--no-smooth', '--keep-tpose')]
     if len(args) != 4:
         print(__doc__)
         sys.exit(1)
-    fit(args[2].upper(), args[0], args[1], args[3], smooth='--no-smooth' not in sys.argv)
+    fit(args[2].upper(), args[0], args[1], args[3], smooth='--no-smooth' not in sys.argv,
+        keep_tpose='--keep-tpose' in sys.argv)
