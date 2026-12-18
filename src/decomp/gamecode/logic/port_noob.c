@@ -702,13 +702,23 @@ static void noob_tele_place(MK3OBJ *o, int32_t x, int32_t y)
     o->field20 = 0;
 }
 
-/* Facing each other (MUGEN's turn and p2facing = 1): face_opponent did not
- * turn him here, so the parts' flip bits are set from the start's -- each
- * turned when the two have changed sides. */
+/* The facings through the catch: face_opponent did not turn him here, so
+ * the parts' flip bits are set from the start's -- for the fatality each
+ * turned when the two have changed sides (MUGEN's turn and p2facing = 1),
+ * face to face; for the Teleport Slam never (below). */
 static void noob_tele_face(int s, MK3OBJ *me, MK3OBJ *his, int32_t x,
                            int32_t hx)
 {
     uint32_t turn = ((hx >= x) != noob_tele[s].right0) ? 0x10u : 0;
+
+    /* Mary (2026-12-18): the Teleport Slam takes him from behind -- Noob
+     * comes up on the far side still facing the way he faced (left of him,
+     * he comes up on his right looking right; and the other way), the
+     * victim still facing where Noob was, his back to Noob; the catch and
+     * the fall keep that side and those facings. The fatality is MUGEN's
+     * and Trilogy's, face to face. */
+    if (!noob_tele[s].fatal)
+        turn = 0;
 
     me->field28  = (me->field28 & ~0x10u) | (noob_tele[s].flip0 ^ turn);
     his->field28 = (his->field28 & ~0x10u) | (noob_tele[s].hflip0 ^ turn);
