@@ -18903,7 +18903,10 @@ MOVESLISTENTRY MovesListTab[27] = {
     { 4, 0x000001b4, 0x000002c9, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6, 5, 0x000001b8, 0x000002cd, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6, 4, (void *)&Ermac_Moves5, (void *)&Ermac_Moves6 },
     { 4, 0x0000023a, 0x0000034f, (void *)&Classic_SZ_Moves5, (void *)&Classic_SZ_Moves6, 3, 0x0000023e, 0x00000353, (void *)&Classic_SZ_Moves5, (void *)&Classic_SZ_Moves6, 0, NULL, NULL },
     { 4, 0x00000242, 0x00000357, (void *)&Humansmoke_Moves5, (void *)&Humansmoke_Moves6, 4, 0x00000246, 0x0000035b, (void *)&Humansmoke_Moves5, (void *)&Humansmoke_Moves6, 0, NULL, NULL },
-    { 4, 0x00000176, 0x0000028b, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 7, 0x0000017a, 0x0000028f, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 3, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6 },  /* port: Rain, Scorpion's row */
+    { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 23 Noob Saibot: none, his page is the port's (GameCode.c PortNoobSpecials) */
+    { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 24 */
+    { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 25 */
+    { 4, 0x00000176, 0x0000028b, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 7, 0x0000017a, 0x0000028f, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 3, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6 },  /* port: Rain (26), Scorpion's row */
 };  /* 0x0010d918, thirteen words each */
 float MusicVol[16 / sizeof(float)] = {
     0.0f, 25.0f, 50.0f, 100.0f,
