@@ -61,6 +61,44 @@ function safePath(rel) {
     return ok.every(Boolean) ? ok : null;
 }
 
+/* A mod's folder: a top-level name, or the path of an OUTFIT inside a mod
+ * ("Essentials/Noob Saibot/skins/Noob Saibot MK4"): a sub-folder whose
+ * mod.ini says type=skin is a skin of its own, as runtime/mods.c walk /
+ * skin_take take it (ESSENTIALS carries Noob Saibot's outfits so). The
+ * absolute path, or null. */
+function modBase(root, folder) {
+    if (typeof folder !== 'string') return null;
+    const parts = folder.split(/[\\/]+/).filter(Boolean);
+    if (!parts.length || parts.length > 8 || !parts.every(safeName)) return null;
+    const base = path.join(modsDir(root), ...parts.map(safeName));
+    if (parts.length > 1 && !isSkinDir(base)) return null;
+    return base;
+}
+const isSkinDir = dir => String(readIni(path.join(dir, 'mod.ini')).type || '').toLowerCase() === 'skin';
+
+/* the outfits nested in a mod's folder: [relative path with "/"], not
+ * looking inside an outfit (runtime/mods.c g_walk_skins) */
+function nestedSkins(base, rel = '', depth = 0) {
+    let out = [];
+    if (depth > 8) return out;
+    let list;
+    try { list = fs.readdirSync(path.join(base, rel), { withFileTypes: true }); } catch { return out; }
+    for (const e of list) {
+        if (!e.isDirectory() || e.name.startsWith('.')) continue;
+        const r = rel ? rel + '/' + e.name : e.name;
+        if (isSkinDir(path.join(base, r))) out.push(r);
+        else out = out.concat(nestedSkins(base, r, depth + 1));
+    }
+    return out;
+}
+
+/* a mod's files without the outfits nested in it (those are their own) */
+function walkMod(base) {
+    const skins = nestedSkins(base).map(r => path.join(base, ...r.split('/')) + path.sep);
+    const files = walk(base);
+    return skins.length ? files.filter(p => !skins.some(s => p.startsWith(s))) : files;
+}
+
 function readIni(file) {
     const out = {};
     let text;
@@ -149,6 +187,19 @@ function skinOf(base) {
         if (!byStem.has(character + '_diffuse' + n) && !(color[n - 1] && byStem.has(color[n - 1]))) break;
         colors = n;
     }
+    /* a model of several pictures, each its own (the .mats): two colours
+     * when its parts have COLOR 2 pictures -- texture2, else <texture>2 --
+     * as runtime/mods.c skin_parts counts them */
+    if (colors < 2 && model && byName.has(model + '.mats')) {
+        let text = '';
+        try { text = fs.readFileSync(byName.get(model + '.mats'), 'utf8'); } catch { /* none */ }
+        for (const line of text.split(/\r?\n/)) {
+            const w = line.trim().split(/\s+/);
+            if (line.startsWith('#') || w.length < 5 || w[4] === '-') continue;
+            const two = w.length > 5 && w[5] !== '-' ? stem(w[5]) : stem(w[4]) + '2';
+            if (byStem.has(two)) colors = 2;
+        }
+    }
     return { title: info.skin || info.name || path.basename(base), character, model, color, colors, byName, byStem };
 }
 
@@ -156,7 +207,8 @@ const g_skins = new Map();
 function skinCached(root, folder) {
     const key = root + '|' + folder, c = g_skins.get(key);
     if (c && Date.now() - c.at < 3000) return c.k;
-    const k = skinOf(path.join(modsDir(root), folder));
+    const base = modBase(root, folder);
+    const k = base ? skinOf(base) : null;
     g_skins.set(key, { at: Date.now(), k });
     return k;
 }
@@ -261,13 +313,12 @@ const isOwn = rel => /^(mod\.ini|data\.ini|mod\.meta\.xml|(cover|preview)\.(png|
  * for sharing the mod */
 const xmlEsc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function writeMeta(root, folder) {
-    const name = safeName(folder);
-    if (!name) return;
-    const base = path.join(modsDir(root), name);
-    if (!fs.existsSync(base)) return;
+    const base = modBase(root, folder);
+    if (!base || !fs.existsSync(base)) return;
+    const name = String(folder).split(/[\\/]+/).filter(Boolean).pop();
     const info = readIni(path.join(base, 'mod.ini'));
     const res = resIndex(root);
-    const files = walk(base).map(p => path.relative(base, p).split(path.sep).join('/'))
+    const files = walkMod(base).map(p => path.relative(base, p).split(path.sep).join('/'))
         .filter(rel => !/^mod\.meta\.xml$/i.test(rel)).sort();
     const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<mod format="1">',
         '  <name>' + xmlEsc(info.name || name) + '</name>',
@@ -299,10 +350,9 @@ function list(root) {
 
     const res = resIndex(root);
     const claimed = new Map();              /* file name -> the mod that wins it */
-    const mods = order.map(o => {
-        const base = path.join(dir, o.folder);
+    const describe = (o, base, parent) => {
         const info = readIni(path.join(base, 'mod.ini'));
-        const files = walk(base).filter(p => {
+        const files = (parent ? walk(base) : walkMod(base)).filter(p => {
             const rel = path.relative(base, p);
             return !isOwn(rel);
         });
@@ -349,9 +399,21 @@ function list(root) {
             name: info.name || o.folder, author: info.author || '', version: info.version || '',
             description: info.description || '', category, kinds,
             files: names, count: files.length, unknown, lost, preview,
+            ...(parent ? { nested: true, parent } : {}),
         };
-    });
-    return { dir, mods };
+    };
+    const mods = order.map(o => describe(o, path.join(dir, o.folder), null));
+    /* the outfits inside mods: listed apart (the MOD MANAGER orders the
+     * mods, not these), on when the mod that carries them is */
+    const skins = [];
+    for (const m of mods)
+        for (const r of nestedSkins(path.join(dir, m.folder))) {
+            const d = describe({ folder: m.folder + '/' + r, on: m.on }, path.join(dir, m.folder, ...r.split('/')), m.folder);
+            d.on = m.on;
+            d.essential = false;
+            skins.push(d);
+        }
+    return { dir, mods, skins };
 }
 
 function save(root, order) {
@@ -381,16 +443,16 @@ function create(root, fields) {
 }
 
 function setInfo(root, folder, fields) {
-    const name = safeName(folder);
-    if (!name) return false;
-    const file = path.join(modsDir(root), name, 'mod.ini');
+    const base = modBase(root, folder);
+    if (!base) return false;
+    const file = path.join(base, 'mod.ini');
     const cur = readIni(file);
     for (const k of ['name', 'author', 'version', 'category', 'description', 'skin'])
         if (fields && typeof fields[k] === 'string') cur[k] = fields[k].replace(/[\r\n]+/g, ' ').slice(0, 400);
     if (cur.category && !CATEGORIES.includes(cur.category)) delete cur.category;
     const text = Object.entries(cur).map(([k, v]) => k + '=' + v).join('\n') + '\n';
     fs.writeFileSync(file, text);
-    writeMeta(root, name);
+    writeMeta(root, folder);
     g_skins.clear();
     return true;
 }
@@ -418,24 +480,23 @@ function addFiles(root, folder, paths) {
  * (runtime/mods.c), so a copy of the same name elsewhere in the mod is
  * removed: one file a name. */
 function putFile(root, folder, file, bytes) {
-    const name = safeName(folder), parts = safePath(file);
-    if (!name || !parts || !(bytes instanceof Uint8Array)) return false;
-    const base = path.join(modsDir(root), name);
+    const base = modBase(root, folder), parts = safePath(file);
+    if (!base || !parts || !(bytes instanceof Uint8Array)) return false;
     const dest = path.join(base, ...parts);
     const lower = parts[parts.length - 1].toLowerCase();
-    for (const p of walk(base))
+    for (const p of walkMod(base))
         if (p !== dest && path.basename(p).toLowerCase() === lower && !isOwn(path.relative(base, p)))
             fs.rmSync(p, { force: true });
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, bytes);
-    writeMeta(root, name);
+    writeMeta(root, folder);
+    g_skins.clear();
     return true;
 }
 
 function modPath(root, folder) {
-    const name = folder ? safeName(folder) : '';
-    if (folder && !name) return null;
-    return path.join(modsDir(root), name || '');
+    if (!folder) return modsDir(root);
+    return modBase(root, folder);
 }
 
 /* the picture the player picked, as the mod's cover: PNG bytes, which the
@@ -488,11 +549,12 @@ function dataWrite(root, folder, entries) {
 function modIndex(root, layer) {
     const folders = layer === '*'
         ? list(root).mods.filter(m => m.on && !m.skin).map(m => m.folder)
-        : [safeName(layer)].filter(Boolean);
+        : [layer];
     const byName = new Map(), byStem = new Map();
     for (const folder of folders) {
-        const base = path.join(modsDir(root), folder);
-        for (const p of walk(base)) {
+        const base = modBase(root, folder);
+        if (!base) continue;
+        for (const p of walkMod(base)) {
             if (isOwn(path.relative(base, p))) continue;
             const n = path.basename(p).toLowerCase();
             if (!byName.has(n)) byName.set(n, p);
@@ -515,7 +577,7 @@ function resRead(root, rel, layer) {
     if (typeof rel !== 'string') return null;
     /* an OUTFIT (type=skin): its files by the game's rules, then what the
      * game shows without it (the mods that are on, the game) */
-    const sk = layer && layer !== '*' && safeName(layer) ? skinCached(root, safeName(layer)) : null;
+    const sk = layer && layer !== '*' && modBase(root, layer) ? skinCached(root, layer) : null;
     if (sk) {
         const hit = skinRead(sk, rel);
         if (hit) try { return new Uint8Array(fs.readFileSync(hit)); } catch { /* then the rest */ }

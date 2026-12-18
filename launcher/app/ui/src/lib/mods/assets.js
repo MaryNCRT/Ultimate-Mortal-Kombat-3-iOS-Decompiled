@@ -178,14 +178,17 @@ export async function loadFighter(src, ch) {
 
     /* a model brought in by REPLACE MODEL: its parts, each with its own
      * texture (the skin's .mats, runtime/skin_mats.c) -- per block
-     * [{ first, count, alpha, stem }], stem null for the block's own */
+     * [{ first, count, alpha, stem, stem2 }], stem null for the block's
+     * own; stem2 the part's COLOR 2 picture when the line names one
+     * (`block first count alpha texture [texture2]`) */
     const parts = skin.map(() => []);
     const mt = await src.read(ch.file + '.skin.mats');
     if (mt)
         for (const line of new TextDecoder().decode(mt).split(/\r?\n/)) {
             const w = line.trim().split(/\s+/);
             if (line.startsWith('#') || w.length < 5 || !parts[+w[0]]) continue;
-            parts[+w[0]].push({ first: +w[1], count: +w[2], alpha: w[3] === '1', stem: w[4] === '-' ? null : w[4].replace(/\.\w+$/, '') });
+            parts[+w[0]].push({ first: +w[1], count: +w[2], alpha: w[3] === '1', stem: w[4] === '-' ? null : w[4].replace(/\.\w+$/, ''),
+                stem2: w[5] && w[5] !== '-' ? w[5].replace(/\.\w+$/, '') : null });
         }
 
     let frameNames = [];

@@ -345,9 +345,11 @@
         if (!stem) return null;
         if (texCache.has(stem)) return texCache.get(stem);
         const p = (async () => {
+            /* a picture of the game's, or one only a mod has under its own
+             * name (an outfit's parts, NOOBSAIBOT_MK4_M1): the layer finds
+             * it by name, as the game does (lib/mods.js resRead) */
             const file = textureFile(src.files, stem);
-            if (!file) return null;
-            const b = await src.read(file);
+            const b = file ? await src.read(file) : (await src.read(stem + '.png')) || (await src.read(stem + '.pvr'));
             if (!b) return null;
             let t;
             if (!isPng(b)) {
@@ -464,7 +466,7 @@
                 mat = [];
                 for (const [k, p] of ps.entries()) {
                     g.addGroup(p.first * 3, p.count * 3, k);
-                    const m = p.stem ? await texture(p.stem) : map;
+                    const m = p.stem ? await partTexture(p) : map;
                     if (m && p.stem) m.wrapS = m.wrapT = THREE.RepeatWrapping;
                     mat.push(p.stem ? new THREE.MeshLambertMaterial({ map: m, color: m ? 0xffffff : 0x9a96c8, side: THREE.DoubleSide,
                         alphaTest: p.alpha ? 0.1 : 0.35, transparent: p.alpha, wireframe: ms.wire }) : own);
@@ -776,6 +778,16 @@
         ms.outfit = v;
         await showOutfit();
     }
+    /* A part with a picture of its own, in the COLOR shown, as the game
+     * picks it (runtime/skin_mats.c): COLOR 2 its texture2, else
+     * <texture>2, else its COLOR 1; frozen the same with _ICE. */
+    async function partTexture(p) {
+        const v = String(ms.outfit || '').toUpperCase();
+        const ice = /_ICE$/.test(v), two = /_DIFFUSE2(_ICE)?$/.test(v) || /_ICE2$/.test(v);
+        const iced = s => ice ? s + '_ICE' : s;
+        return (two && (await texture(iced(p.stem2 || p.stem + '2'))))
+            || (await texture(iced(p.stem))) || (await texture(p.stem));
+    }
     async function showOutfit() {
         if (!fighterView) return;
         const map = await texture(shownOutfit());
@@ -787,6 +799,15 @@
             mt.color.set(map ? 0xffffff : 0x9a96c8);
             mt.needsUpdate = true;
         }
+        /* and the parts with pictures of their own follow the COLOR */
+        if (Array.isArray(m0))
+            for (const [k, p] of (fighterView.f.parts[0] || []).entries()) {
+                if (!p.stem || !m0[k]) continue;
+                const pm = await partTexture(p);
+                m0[k].map = pm;
+                m0[k].color.set(pm ? 0xffffff : 0x9a96c8);
+                m0[k].needsUpdate = true;
+            }
         for (const { a, mesh } of fighterView.extras || [])
             if (a.texture === fighterView.f.blockTex[0]) {
                 mesh.material.map = map;
@@ -923,11 +944,13 @@
      * box. Choosing an outfit shows it and sends every change (a texture, a
      * model) to it; the original is left as it is. A new outfit starts as a
      * copy of the original. */
-    let baseLayer = $state(ms.layer && !ms.list.some(m => m.folder === ms.layer && m.skin) ? ms.layer : '*');
+    let baseLayer = $state(ms.layer && ![...ms.list, ...(ms.skins || [])].some(m => m.folder === ms.layer && m.skin) ? ms.layer : '*');
     let newOutfit = $state(null);           /* the name being typed for a new one */
     let outfitName = $state('');
-    const skinMod = f => f && ms.list.find(m => m.folder === f && m.skin) || null;
-    const outfits = $derived(fx ? ms.list.filter(m => m.skin && m.skin.character === String(fx.ch.id).toLowerCase()) : []);
+    /* the outfits: mods of their own and those carried inside a mod */
+    const allMods = () => [...ms.list, ...(ms.skins || [])];
+    const skinMod = f => f && allMods().find(m => m.folder === f && m.skin) || null;
+    const outfits = $derived(fx ? allMods().filter(m => m.skin && m.skin.character === String(fx.ch.id).toLowerCase()) : []);
     const curOutfit = $derived(skinMod(ms.layer));
     $effect(() => { outfitName = curOutfit ? curOutfit.skin.title : ''; });
     /* the edits go where the outfit shown is */
@@ -1392,7 +1415,7 @@
             <select class="sel" value={ms.layer} onchange={e => setLayer(e.currentTarget.value)}>
                 <option value="">{tx('vwLayerGame')}</option>
                 <option value="*">{tx('vwLayerOn')}</option>
-                {#each ms.list.filter(m => !m.skin || m.folder === ms.layer) as m}<option value={m.folder}>{m.skin ? tx('vwOutfit') + ': ' + m.skin.title : m.name}</option>{/each}
+                {#each allMods().filter(m => !m.skin || m.folder === ms.layer) as m}<option value={m.folder}>{m.skin ? tx('vwOutfit') + ': ' + m.skin.title : m.name}</option>{/each}
             </select></label>
         <button class="btn" onclick={refresh}>{tx('vwRefresh')}</button>
         {#if ms.layer}
