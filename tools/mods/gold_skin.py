@@ -169,6 +169,31 @@ def seat_turn(P, B, piv, span=36, step=6):
     return euler(*best[1]), before, best[0]
 
 
+def surface_dist(Q, X, T):
+    """each point of Q's distance to the nearest of the triangles T (rows of
+    three vertex numbers into X)"""
+    best = np.full(len(Q), 1e9)
+    T = np.asarray(T)
+    for k in range(0, len(T), 256):
+        a, b, c = (X[T[k:k + 256, i]][None] for i in range(3))
+        q = Q[:, None]
+        ab, ac, ap = b - a, c - a, q - a
+        d00, d01, d11 = (ab * ab).sum(-1), (ab * ac).sum(-1), (ac * ac).sum(-1)
+        d20, d21 = (ap * ab).sum(-1), (ap * ac).sum(-1)
+        den = d00 * d11 - d01 * d01 + 1e-12
+        v = (d11 * d20 - d01 * d21) / den
+        w = (d00 * d21 - d01 * d20) / den
+        inside = (v >= 0) & (w >= 0) & (v + w <= 1)
+        proj = a + v[..., None] * ab + w[..., None] * ac
+        dist = np.where(inside, np.linalg.norm(q - proj, axis=-1), 1e9)
+        for P0, P1 in ((a, b), (b, c), (c, a)):
+            e = P1 - P0
+            t = np.clip(((q - P0) * e).sum(-1) / ((e * e).sum(-1) + 1e-12), 0, 1)
+            dist = np.minimum(dist, np.linalg.norm(q - (P0 + t[..., None] * e), axis=-1))
+        best = np.minimum(best, dist.min(1))
+    return best
+
+
 def split_name(o):
     """'upperarm_L' -> ('upperarm', '_L'); 'extra_hand_R' -> ('hand', '_R')"""
     base, sd = o, ''
@@ -632,6 +657,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
     # three a triangle), smooth normals over the object
     out_v, tris = [], []
     ranges = {}                 # object -> its vertices [first, end)
+    obj_tris = {}               # object -> its triangles (vertex numbers)
     tex = None
     for oname, faces in objs.items():
         b, sd = split_name(oname)
@@ -932,6 +958,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
                     out_v.append([tuple(e) for e in ent])
                 tri = nt
             tris.append(tri)
+            obj_tris.setdefault(oname, []).append([x[0] for x in tri])
 
     # --- seams welded (pr['seam_weld'] = radius): where a limb piece meets
     # the body piece it tucks into, its rim takes the body's weights there,
@@ -976,6 +1003,102 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
                     out_v[vi] = [(bi, rig.to_local(bi, p_), rig.dir_local(bi, n_), w / tot) for bi, w in lst]
                     welded += 1
         log('  seams welded: %d vertices within %.1f units of the body' % (welded, sw))
+
+    # --- every joint sealed (Mary, 2026-12-17: the head parted from the neck
+    # -- "une las partes del modelo y que nunca se vean separadas en ninguna
+    # animacion"). MK Gold's pieces share no vertices, and where two meet
+    # each kept weights of its own, so a bend opened them (neck 11..16 units,
+    # shoulders up to 27, hips 8..14 in the worst frames). Here both pieces'
+    # vertices where they touch take the SAME weights: one field, the mean of
+    # the two pieces' weights there (or the rigid piece's own, for the head,
+    # the hands and the feet, which must not bend). Two vertices with the same
+    # weights stay as far apart as they are in the T-pose in every pose,
+    # the game's own written poses included, so the seam cannot open. Past
+    # the contact the vertex's own weights come back over SEAL_FADE units.
+    seal_in = float(os.environ.get('GOLD_SEAL_IN', pr.get('seal_in', 4.0)))
+    seal_fade = float(os.environ.get('GOLD_SEAL_FADE', pr.get('seal_fade', 6.0)))
+    # a `flat` part's triangles have corners of their own, copied before
+    # this pass: it keeps its weights and the piece it meets takes them
+    RIGID_PIECES = ('head', 'hand_L', 'hand_R', 'foot_L', 'foot_R') + tuple(pr.get('flat', ()))
+    SEAL = [('head', 'torso'), ('torso', 'upperarm_L'), ('torso', 'upperarm_R'),
+            ('upperarm_L', 'forearm_L'), ('upperarm_R', 'forearm_R'),
+            ('forearm_L', 'hand_L'), ('forearm_R', 'hand_R'),
+            ('torso', 'pelvis'), ('pelvis', 'extra_pelvis'), ('torso', 'extra_pelvis'),
+            ('pelvis', 'thigh_L'), ('pelvis', 'thigh_R'),
+            ('extra_pelvis', 'thigh_L'), ('extra_pelvis', 'thigh_R'),
+            ('thigh_L', 'shin_L'), ('thigh_R', 'shin_R'),
+            ('shin_L', 'foot_L'), ('shin_R', 'foot_R')]
+    if seal_in > 0 and not os.environ.get('GOLD_NOSEAL'):
+        def rest_of(ent):
+            bi, lp, ln_, _ = max(ent, key=lambda e: e[3])
+            return lp @ rig.R[bi] + rig.T[bi], ln_ @ rig.R[bi]
+        snap = list(out_v)
+        RP = np.array([rest_of(e)[0] for e in snap])
+        RN = np.array([rest_of(e)[1] for e in snap])
+
+        def field_of(idx, p):
+            """the weights of the piece's vertices idx at p: inverse distance
+            over the four nearest"""
+            d = np.linalg.norm(RP[idx] - p, axis=1)
+            near = np.argsort(d)[:4]
+            mix = {}
+            for j in near:
+                k = 1.0 / (d[j] + 0.25)
+                for bi, _, _, w in snap[idx[j]]:
+                    mix[bi] = mix.get(bi, 0) + k * w
+            tot = sum(mix.values())
+            return {bi: w / tot for bi, w in mix.items()}
+        # one field for the whole seam: at a point, every piece that meets
+        # the vertex's own counts by how near it is (its own fully), the
+        # rigid ones over the rest -- the same function on both sides of a
+        # seam, so the two rims take the same weights. Pair by pair, a thigh
+        # sealed to the pelvis and then to the loincloth lost the first
+        meets = {}
+        for a, b in SEAL:
+            if a in ranges and b in ranges:
+                meets.setdefault(a, set()).add(b)
+                meets.setdefault(b, set()).add(a)
+        idx_of = {o: np.arange(*ranges[o]) for o in meets}
+        sealed = 0
+        for own, others in meets.items():
+            if own in RIGID_PIECES:
+                continue                # a rigid piece keeps its own
+            # how near each piece it meets lies: to its surface, not its
+            # vertices (a rim over a wide triangle is touching it)
+            dist = {o: surface_dist(RP[idx_of[own]], RP, obj_tris[o]) for o in others}
+            for n_, vi in enumerate(idx_of[own]):
+                p_ = RP[vi]
+                near = []
+                for o in others:
+                    d_ = dist[o][n_]
+                    s_ = np.clip((seal_in + seal_fade - d_) / seal_fade, 0, 1)
+                    if s_ > 1e-3:
+                        near.append((o, s_))
+                if not near:
+                    continue
+                s_max = max(s_ for _, s_ in near)
+                rig_near = [(o, s_) for o, s_ in near if o in RIGID_PIECES]
+                soft = [(own, 1.0)] + [(o, s_) for o, s_ in near if o not in RIGID_PIECES]
+                fld, tot = {}, sum(s_ for _, s_ in soft)
+                for o, s_ in soft:
+                    for bi, w in field_of(idx_of[o], p_).items():
+                        fld[bi] = fld.get(bi, 0) + w * s_ / tot
+                if rig_near:
+                    o, sr = max(rig_near, key=lambda e: e[1])
+                    fr = field_of(idx_of[o], p_)
+                    fld = {bi: fld.get(bi, 0) * (1 - sr) + fr.get(bi, 0) * sr for bi in set(fld) | set(fr)}
+                mix = {}
+                for bi, _, _, w in out_v[vi]:
+                    mix[bi] = mix.get(bi, 0) + w * (1 - s_max)
+                for bi, w in fld.items():
+                    mix[bi] = mix.get(bi, 0) + w * s_max
+                lst = sorted(mix.items(), key=lambda e: -e[1])[:4]
+                lst = [(bi, w) for bi, w in lst if w > 1e-4]
+                tot = sum(w for _, w in lst)
+                out_v[vi] = [(bi, rig.to_local(bi, p_), rig.dir_local(bi, RN[vi]), w / tot)
+                             for bi, w in lst]
+                sealed += 1
+        log('  joints sealed: %d vertices (contact %.1f, fade %.1f units)' % (sealed, seal_in, seal_fade))
 
     # the winding: the game draws front faces counter-clockwise; check it
     # against the normals and turn the triangles if most face inwards

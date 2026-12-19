@@ -76,6 +76,14 @@ end's to N + 1, as docs/research/RAIN.md did.
     `Textures`, `<effect>/`, `skins/<outfit>/`), not res/. Raise its version
     and publish it to the MOD HUB. Recipes for moves and outfits:
     docs/research/SKINS-AND-MOVES-GUIDE.md.
+12c. **Outfits made of separate pieces never part.** A rip with one object
+    per bone (MK Gold) shares no vertices: build it with
+    `tools/mods/gold_skin.py`, whose last pass seals every joint (both
+    pieces' touching vertices get the same weights from one field; rigid
+    head, hands and feet keep theirs). Equal weights cannot part in any pose.
+    Check with `tools/mods/preview/joint_gaps.py` over every frame: each
+    joint under ~1.5 units except the crotch's middle. Never ship a skin
+    whose neck or shoulder reads several units: Mary sees it at once.
 13. **Docs and commit.** Add a PROGRESS.md entry and update README's status
     and HANDOFF. Commit as MaryNCRT with
     `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Open a PR whose

@@ -267,6 +267,59 @@ the repo. The added skins keep two colours for now (Mary).
   Measured with `gaps2`: the child piece's vertices within 10 units of the
   joint and 6 of the parent piece in the stance, the 90th percentile of how
   far they get from the parent piece in any frame, less the stance's.
+- **Every joint sealed** (2026-12-17; Mary saw MK4's head part from its
+  neck: "une las partes del modelo y que nunca se vean separadas en ninguna
+  animacion"). The joint-by-joint weights above narrowed the gaps but each
+  piece still kept weights of its own where it touches the next, so a bend
+  could open the seam. The last pass of `fit` gives the vertices of both
+  pieces where they touch **the same weights**:
+  - Two vertices with equal weights are moved by the same blend of the same
+    bones. Their distance in any pose is never more than in the T-pose
+    (a blended rotation of a short offset). So a sealed seam cannot open, in
+    any frame of the file and in any pose the game writes at run time
+    (Players.c's fitted poses for Noob) -- a guarantee, not a tuning.
+  - The weights come from one field, the same function on both sides of the
+    seam. At a point, each piece that meets the vertex's own piece (SEAL, a
+    list of meeting pairs) counts by how near its **surface** is (its
+    triangles, not only its vertices: a rim over a wide triangle is
+    touching it), the vertex's own piece fully. Each piece's weights there
+    are the inverse-distance mix of its four nearest vertices.
+  - A rigid piece (the head, the hands, the feet, and a `flat` part) keeps
+    its own weights, and the piece it meets takes them over the contact: the
+    neck's top moves with the head, the head never bends. A `flat` part's
+    corners are copied before this pass, so it is treated as rigid too.
+  - Full field within `seal_in` (4) units of the other piece's surface,
+    fading back to the vertex's own weights over `seal_fade` (6) more.
+    Measured: 3 sealed the neck less (MK4 1.8), 5 opened the hips more
+    (the bigger blend reached the crotch). `GOLD_SEAL_IN`,
+    `GOLD_SEAL_FADE` try other values; `GOLD_NOSEAL=1` turns it off.
+  - Sealing pair by pair (first try) lost the first seal when a vertex met
+    two pieces: a thigh sealed to the pelvis, then to the loincloth, parted
+    from the pelvis again. The one field fixed it.
+  - Top 4 bones per vertex: the field can name more; the four strongest are
+    kept and renormalised, which leaves the last fraction of a unit.
+- Gaps with the joints sealed, **worst frame** of all 347 (rim: vertices
+  within 3 units of the other piece's surface in the T-pose;
+  `tools/mods/preview/joint_gaps.py`), MK4 / LIGHT BLACK / WHITE HOOD:
+
+  | Joint | Before (MK4) | Sealed: MK4 | LIGHT BLACK | WHITE HOOD |
+  |---|---:|---:|---:|---:|
+  | Neck | 11.9 | 1.4 | 0.0 | 0.3 |
+  | Shoulder | 35.1 | 1.5 | 1.6 | 1.6 |
+  | Elbow | 4.3 | 0.2 | 0.3 | 0.4 |
+  | Wrist | 3.0 | 0.2 | 0.5 | 0.2 |
+  | Waist | 18.0 | 2.4 | 2.7 | 1.1 |
+  | Hip | 12.5 | 4.0 | 3.3 | 4.6 |
+  | Knee | 5.5 | 0.8 | 0.8 | 3.1 |
+  | Ankle | 7.8 | 2.2 | 1.1 | 1.5 |
+
+  Before, the neck was 11.9 to 16 in all three. The hip's figure is the
+  crotch's middle: pelvis vertices weighted to both thighs, which cannot
+  stay on both in a split (the game's own model neither); the rest of the
+  hip is under 1.5. WHITE HOOD's knee is its shin's rim over the thigh's
+  wide triangles in the deepest bends. Seen offline (closeup.py, neck and
+  shoulder in frames 117, 258, 124, 216) and in a muted fight with LIGHT
+  BLACK and WHITE HOOD: whole, nothing stretched.
 - Edge stretch over all the frames, after welding: at most 19 to 27 units,
   on the torso during the uppercut and the sweeps.
 - The rip has three vertices per triangle. They are welded by position within
