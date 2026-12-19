@@ -62,4 +62,10 @@ void  photo_after_present(int vx, int vy, int vw, int vh);
 int   photo_capture_size(int nw, int nh, int *w, int *h);
 void  photo_capture_ready(int ok);
 
+/* the PALETTE STUDIO's photo (palette_studio.c): the next clean frame,
+ * cropped and written to a path */
+void  photo_fe_shot(const char *path, const float crop[4]);
+void  photo_fe_drawn(void);
+int   photo_studio_shooting(void);
+
 #endif

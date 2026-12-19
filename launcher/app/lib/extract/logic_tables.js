@@ -29,6 +29,7 @@ function readMap(mapPath) {
     const alias = {};
     const objects = new Set();
     const forcedInts = [];
+    const chartabs = new Map();
 
     const lines = fs.readFileSync(mapPath, 'utf8').split('\n');
     for (const rawLine of lines) {
@@ -43,14 +44,23 @@ function readMap(mapPath) {
             objects.add(line[1]);
         } else if (line[0] === 'int' && line.length === 3) {
             forcedInts.push([line[1], parseInt(line[2], 16)]);
+        } else if (line[0] === 'chartab' && line.length === 3) {
+            chartabs.set(line[1], parseInt(line[2], 0));
         } else if (line[0] === 'number') {
             // Checked by check_logic_tables
         } else {
             throw new Error(`${mapPath}: bad line ${rawLine}`);
         }
     }
-    return { native, alias, objects, forcedInts };
+    return { native, alias, objects, forcedInts, chartabs };
 }
+
+// Port, not in the binary: the fighters the port adds past the binary's 26
+// (Rain is 26). A `chartab` table grows to PORT_FIGHTERS entries: the bytes
+// past its end are the ones the device reads there, and the port's slots
+// start as copies of Scorpion's (0x12). As tools/build/logic_tables.py.
+const PORT_FIGHTERS = 27;
+const PORT_TEMPLATE = 0x12;
 
 function cName(binaryName) {
     const n = binaryName.startsWith('_') ? binaryName.slice(1) : binaryName;
@@ -65,7 +75,7 @@ function cName(binaryName) {
  * @param {string} [reportPath]
  */
 function extractLogicTables(machoInput, outPath, mapPath, reportPath = null) {
-    const { native, alias, objects, forcedInts } = readMap(mapPath);
+    const { native, alias, objects, forcedInts, chartabs } = readMap(mapPath);
     const { data, base, m } = loadMachO(machoInput);
     const secs = m.sections;
     const syms = m.symbols();
@@ -112,12 +122,14 @@ function extractLogicTables(machoInput, outPath, mapPath, reportPath = null) {
     }
 
     const forcedIntMap = new Map();
+    const allInts = new Set();
     for (const [bname, off] of forcedInts) {
         const hit = real.filter(r => r.name === bname).map(r => r.val);
         if (hit.length === 0) {
             throw new Error(`logic_tables.map: int ${bname}: not in binary`);
         }
         forcedIntMap.set(hit[0] + off, `${bname}+0x${off.toString(16)}`);
+        allInts.add(hit[0] + off);
     }
 
     const thumbFuncs = new Map();
@@ -190,9 +202,23 @@ function extractLogicTables(machoInput, outPath, mapPath, reportPath = null) {
     const fixups = [];
     let nrel = 0;
 
-    for (const [a, size, cname, bname, s] of emitted) {
+    const emittedNames = new Set(emitted.map(o => o[3]));
+    const missingTabs = [...chartabs.keys()].filter(n => !emittedNames.has(n)).sort();
+    if (missingTabs.length > 0) {
+        throw new Error(`logic_tables.map: chartab ${missingTabs.join(', ')} is in no emitted object`);
+    }
+    for (let [a, size, cname, bname, s] of emitted) {
+        const stride = chartabs.get(bname) || 0;
+        const own = size;
+        let ext = 0;
+        if (stride && PORT_FIGHTERS * stride > size) ext = PORT_FIGHTERS * stride - size;
+        size += ext;
         const pad = (4 - (size % 4)) % 4;
-        const rawBuf = readBytes(a, size);
+        const rawBuf = Buffer.from(readBytes(a, size));
+        if (ext) {
+            for (let fid = 26; fid < PORT_FIGHTERS; fid++)
+                rawBuf.copy(rawBuf, fid * stride, PORT_TEMPLATE * stride, (PORT_TEMPLATE + 1) * stride);
+        }
         const totalWords = (size + pad) / 4;
         const words = [];
         for (let w = 0; w < totalWords; w++) {
@@ -212,7 +238,18 @@ function extractLogicTables(machoInput, outPath, mapPath, reportPath = null) {
             let t = target(v);
             const addrAtWord = a + k * 4;
 
-            if (forcedIntMap.has(addrAtWord)) {
+            if (k * 4 >= own) {
+                // past the binary's extent: the next object's word or
+                // Scorpion's entry, judged by the same rule
+                // (a number where the map says so) or the port's copy of
+                // Scorpion's entry, judged by the same rule as the entry
+                const port = k * 4 >= 26 * stride;
+                if ((!port && allInts.has(addrAtWord)) || stride % 4) t = null;
+                if (t === null) {
+                    items.push(`0x${v.toString(16)}`);
+                    continue;
+                }
+            } else if (forcedIntMap.has(addrAtWord)) {
                 if (t === null) {
                     throw new Error(`logic_tables.map: int ${forcedIntMap.get(addrAtWord)} is not a relocation candidate; drop the entry`);
                 }

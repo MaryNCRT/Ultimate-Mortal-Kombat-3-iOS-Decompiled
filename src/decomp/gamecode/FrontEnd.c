@@ -14,6 +14,7 @@
 #include "lime_glapi.h"   /* the GL calls' calling convention */
 #include <string.h>
 #include "../../runtime/fatal_trainer.h"  /* port: the FATALITY TRAINER */
+#include "../../runtime/custom_palettes.h" /* port: PALETAS PERSONALIZADAS */
 #include "logic/port_tag.h"         /* port: TAG TEAM */
 #include "logic/port_simul.h"       /* port: SIMUL */
 #include <stdlib.h>
@@ -1830,6 +1831,11 @@ typedef struct BUTTONNEW BUTTONNEW;
 extern BUTTONNEW BUTTON_1X3_1;          /* 0x001004d8 */
 extern BUTTONNEW BUTTON_1X3_2;          /* 0x001004ec */
 extern BUTTONNEW BUTTON_1X3_3;          /* 0x00100500 */
+/* port: a button placed by the caller, in screen units (x, y, w, h); w 0
+ * for the binary's own place (the select screen's MKX rows put OK and BACK
+ * over the grid's corner) */
+float PortBtnRect[4];
+
 long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive);
 
 
@@ -1862,7 +1868,8 @@ void dumpStack(void)
     /* port: 51 is the ONLINE screen, past the end of FETaskNames */
 #define PORT_TASK_NAME(t) ((t) == 51 ? "FE_Task_Online" : (t) == 52 ? "FE_Task_FatalTrainer" \
                            : (t) == 53 ? "FE_Task_Mods" : (t) == 54 ? "FE_Task_Packs" \
-                           : (t) == 55 ? "FE_Task_Replays" : FETaskNames[t])
+                           : (t) == 55 ? "FE_Task_Replays" : (t) == 56 ? "FE_Task_CustomPalettes" \
+                           : FETaskNames[t])
     for (i = 0; i < FE_TaskStackPointer; i++)
         printf("#%d:%s(%d)\n", i,
                PORT_TASK_NAME(FE_CurrentTaskStack[i]), FE_CurrentTaskStack[i]);
@@ -2142,7 +2149,7 @@ void SetupFEScale(void)
 }
 
 
-#define CHARACTER_SLOTS 26
+#define CHARACTER_SLOTS 27
 
 extern signed char CharacterAvailable[CHARACTER_SLOTS];  /* 0x0018ed5c */
 extern int  ErmacUnlocked;              /* 0x000ff974 */
@@ -2231,6 +2238,7 @@ void SetupLockedCharacters(void)
     CharacterAvailable[0x07] = 2;
     CharacterAvailable[0x0e] = 2;
     CharacterAvailable[0x17] = 2;
+    CharacterAvailable[26] = 2;         /* port: Rain, not in the binary */
 }
 
 
@@ -3825,7 +3833,14 @@ long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive)
     py = (float)FE_Y((float)(y - ((b->h + ((unsigned long)b->h >> 31)) >> 1)));
     pw = (float)FE_W((float)b->w);
     ph = (float)FE_H((float)b->h);
+    if (PortBtnRect[2] > 0.0f) {        /* port: placed in screen units */
+        px = PortBtnRect[0];
+        py = PortBtnRect[1];
+        pw = PortBtnRect[2];
+        ph = PortBtnRect[3];
+    }
 
+    if (PortBtnRect[2] <= 0.0f)         /* port: a placed one draws its own */
     limeDrawSprite((TEXTURE *)tex, px, py, pw, ph, u0, v0, u1, v1, fontcol);
 
     if (interactive != 1)
@@ -3852,7 +3867,7 @@ long DrawButtonNew(BUTTONNEW *b, int x, int y, int interactive)
     /* held inside? -- runs either way, and only draws */
     if (limeTouchScreenX[0] > px && limeTouchScreenX[0] < px + pw
         && limeTouchScreenY[0] > py && limeTouchScreenY[0] < py + ph
-        && FE_FadeAdd <= 0.0f) {
+        && FE_FadeAdd <= 0.0f && PortBtnRect[2] <= 0.0f) {
         DrawRedHighlight(x - (int)((b->w + ((unsigned long)b->w >> 31)) >> 1),
                          y - (int)((b->h + ((unsigned long)b->h >> 31)) >> 1),
                          (int)b->w, (int)b->h, b->thickness);
@@ -4815,12 +4830,77 @@ extern void **FBLogoutTexture;          /* pointer slot */
 extern void **GreenFrameTexture;        /* pointer slot */
 extern void **RedFrameTexture;          /* pointer slot */
 
-extern void *CharacterVSTexture[26];    /* 0x00183d80 */
-extern void *CharacterVSTexture2[26];   /* 0x00183de8 */
+extern void *CharacterVSTexture[27];    /* 0x00183d80 */
+extern void *CharacterVSTexture2[27];   /* 0x00183de8 */
 extern void *OrangeTexture;             /* 0x00183e50 */
 extern void *FireLogo[10];              /* 0x00183e54 */
 extern void *LightningTexture;          /* 0x00183e84 */
-extern void *TowerPortraitTexture[28];  /* 0x00183e88 */
+extern void *TowerPortraitTexture[29];  /* 0x00183e88; 28 in the binary */
+/* Port, not in the binary: a fighter's portrait. Rain is fighter 26, but
+ * the binary's slot 26 is the ENDURANCE card and 27 the "?" card, so his
+ * picture is the slot added after them, 28. */
+#define PORT_PORTRAIT(c) ((c) == 26 ? 28 : (c))
+
+/* Port: the fighters' portraits the launcher makes from their models (ui
+ * mods/portraits.js; Mary, 2026-12-18) -- "aditional textures/portraits/
+ * <ID>.png", square, for the select screen's cells and the lists; with
+ * `sheet`, <ID>_T.png, laid out as the game's IPAD...PORTRAIT sheets (the
+ * face in the top left 48 x 59 of 64), for the towers' brick faces. The
+ * outfit `skin` has on its own, <CHARACTER>@<its folder>; else his own;
+ * colour `pal` 2 .. 6 with _C<pal> (1 is none).
+ * Loaded once each; NULL when the launcher has made none. */
+int  PortPaletteOf(int side, long c1, long c2);   /* below */
+void mods_skin_portrait(int id, char *out, size_t n);
+TEXTURE *lime_load_extra_texture(const char *file);
+int  snprintf(char *buf, size_t n, const char *fmt, ...);
+
+void *PortFace(long c, int skin, int sheet, int pal)
+{
+    static const char *const id[27] = {
+        "KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR",
+        "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG", "LIUKANG", "SMOKE", "KITANA",
+        "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE",
+        "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN",
+    };
+    static struct { char file[140]; void *t; } seen[160];
+    static int nseen;
+    char file[140], *dot;
+    int i;
+
+    if (c < 0 || c >= 27)
+        return NULL;
+    file[0] = 0;
+    if (skin > 0)
+        mods_skin_portrait(skin, file, sizeof file);
+    if (!file[0])
+        snprintf(file, sizeof file, "portraits/%s.png", id[c]);
+    if (pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 8 < sizeof file)
+        snprintf(dot, 8, "_C%d.png", pal);      /* his COLOR (Mary) */
+    if (sheet && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 7 < sizeof file)
+        memcpy(dot, "_T.png", 7);
+    for (i = 0; i < nseen; i++)
+        if (strcmp(seen[i].file, file) == 0)
+            break;
+    if (i == nseen) {
+        if (nseen >= (int)(sizeof seen / sizeof seen[0]))
+            return NULL;
+        snprintf(seen[nseen].file, sizeof seen[nseen].file, "%s", file);
+        seen[nseen].t = lime_load_extra_texture(file);
+        nseen++;
+    }
+    if (seen[i].t)
+        return seen[i].t;
+    if (pal >= 2)
+        return PortFace(c, skin, sheet, 1);
+    return skin > 0 ? PortFace(c, 0, sheet, 1) : NULL;
+}
+
+/* a tower's face: the launcher's, else the game's sheet */
+static void *tower_face(long c, int skin, int pal)
+{
+    void *t = PortFace(c, skin, 1, pal);
+    return t ? t : TowerPortraitTexture[PORT_PORTRAIT(c)];
+}
 extern void *FloorTexture;              /* 0x00183ef8 */
 extern void *BricksTexture;             /* 0x00183efc */
 extern void *MainMenuBGTexture;         /* 0x00183f00 */
@@ -4889,6 +4969,7 @@ void FreeFrontEndCharacters(void);
 void limeDeleteSound(long handle);
 /* port: Noob Saibot's name on the select screen (drawCharacterSelection) */
 long PortNoobVoice = -2;
+long PortRainVoice = -2;                /* port: Rain's name, as Noob's */
 int  lime_port_tune_exists(const char *name);   /* runtime/lime_menu.c */
 void limeDeleteTexture(void *tex);
 
@@ -4916,10 +4997,13 @@ void Task_FEDestroy(void)
     if (PortNoobVoice >= 0)             /* port: Noob Saibot's name */
         limeDeleteSound(PortNoobVoice);
     PortNoobVoice = -2;
+    if (PortRainVoice >= 0)             /* port: Rain's name */
+        limeDeleteSound(PortRainVoice);
+    PortRainVoice = -2;
 
     limeDeleteTexture(CharacterVSTexture[0]);
     limeDeleteTexture(CharacterVSTexture2[0]);
-    for (i = 1; i < 26; i++) {
+    for (i = 1; i < 27; i++) {
         limeDeleteTexture(CharacterVSTexture[i]);
         limeDeleteTexture(CharacterVSTexture2[i]);
     }
@@ -4948,7 +5032,7 @@ void Task_FEDestroy(void)
     limeDeleteTexture(LightningTexture);
 
     limeDeleteTexture(TowerPortraitTexture[0]);
-    for (i = 1; i < 28; i++)
+    for (i = 1; i < 29; i++)            /* port: 29, Rain's (28) */
         limeDeleteTexture(TowerPortraitTexture[i]);
 
     limeDeleteTexture(FloorTexture);
@@ -5187,11 +5271,21 @@ void *limeLoadTexture(const char *name, long a, long b);   /* as below */
  * which an outfit has none of: the game's, colour 1. */
 static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int art)
 {
-    int skin = ch >= 0 && ch < 26 ? PortSkinOf(side, ch) : 0;
+    int skin = ch >= 0 && ch < 27 ? PortSkinOf(side, ch) : 0;
 
     if (skin) {
         char name[96], pre[16];
 
+        if (!art && pal >= CP_BASE) {   /* a custom palette on this skin's own sheet */
+            void *t = NULL;
+            if (cp_from_of(pal) % 16 >= 3) {
+                mods_skin_prefix(skin, pre, sizeof pre);
+                snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
+                         PlayerDefs[ch == 0x17 ? 0 : ch].texBase, cp_from_of(pal) % 16);
+                t = limeLoadTexture(name, 0, 0);
+            }
+            return port_pal_texture((TEXTURE *)(t ? t : one), pal);
+        }
         if (art || pal > mods_skin_colors(skin))
             return pal == 2 && !art ? two : one;
         if (pal < 3)
@@ -5204,7 +5298,15 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return t ? t : one;
         }
     }
-    if (pal >= 3 && ch >= 0 && ch < 26)
+    if (pal >= CP_BASE && ch >= 0 && ch < 27 && cp_from_of(pal) % 16 >= 3) {
+        /* port: a palette made from one of his colours' own sheets */
+        char name[96];
+        void *t;
+        snprintf(name, sizeof name, "%s_DIFFUSE%d.PNG", PlayerDefs[ch].texBase, cp_from_of(pal) % 16);
+        if ((t = limeLoadTexture(name, 0, 0)) != NULL)
+            return port_pal_texture((TEXTURE *)t, pal);
+    }
+    if (pal >= 3 && ch >= 0 && ch < 27)
         return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
@@ -5212,7 +5314,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
 
 static void *pal_sheet(int pal, long ch, void *one, void *two)
 {
-    if (pal >= 3 && ch >= 0 && ch < 26)
+    if (pal >= 3 && ch >= 0 && ch < 27)
         return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
@@ -5265,7 +5367,7 @@ void RenderFECharacters(long slot0, long slot1)
          * team's first fighter on the screen, nearer its edge, beside the
          * partner being chosen -- both fighters a team, as the mod shows */
         if ((GameMode == 6 || GameMode == 1) && PortTag
-            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 26) {
+            && PortTagTeam[i][1] >= 0 && PortTagTeam[i][1] < 27) {
             /* behind the point fighter, further back and a little to the
              * outside, sliding in when picked as player two does; drawn
              * first, the depth then cleared so the two never cut into
@@ -6869,7 +6971,7 @@ void FE_Task_Achievements(void)
 
 extern long  StatsNames[];              /* 0x00100fdc */
 extern long  StatsPage;                 /* 0x00100fd8 */
-extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
+extern long  EndingsGained[27];         /* 0x00101088; 26 in the port */
 extern const char *CharacterNames[];    /* pointer slot -> 0x0014fe54 */
 extern BUTTONNEW BUTTON_NEXTSTATS;      /* 0x001007f8 */
 
@@ -7390,6 +7492,52 @@ int  GetNextLevel(int cur);
 static void p2_slot(void);              /* port: DUELO's player two, below */
 extern int PortPractice;
 
+/* port: the select screen's OK and BACK over the grid's corner (MKX rows,
+ * cs_layout below sets them; w 0 when the game's 7 x 4 is shown) */
+static float cs_ok_rect[4], cs_back_rect[4];
+
+static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca);
+
+/* a button there: the rect set for DrawButtonNew, the label in the middle */
+static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+{
+    long hit;
+
+    if (r[2] <= 0.0f) {
+        hit = DrawButtonNew(b, x, y, inter);
+        limeDrawFONT(&GameFont, label, (float)FE_X((float)(b == &BUTTON_BACK ? 423 : 240)),
+                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+        return hit;
+    }
+    /* Mary: a look of its own, the grid's -- the portraits' stone grey,
+     * lighter at the top, the cells' grey frame; held, the red frame the
+     * cell player one is on has */
+    {
+        extern int limeScreenHeight;
+        void limeFillRectGrad(float x, float y, float w, float h, const float *c);
+        float tx = limeTouchScreenX[0], ty = limeTouchScreenY[0];
+        int held = tx > r[0] && tx < r[0] + r[2] && ty > r[1] && ty < r[1] + r[3];
+        float e = (float)limeScreenHeight * 0.0028f;
+        static const float slab[16] = {
+            0.30f, 0.31f, 0.34f, 0.95f,  0.30f, 0.31f, 0.34f, 0.95f,
+            0.06f, 0.06f, 0.07f, 0.95f,  0.06f, 0.06f, 0.07f, 0.95f,
+        };
+        limeFillRectGrad(r[0], r[1], r[2], r[3], slab);
+        if (held)
+            cs_frame(r, e * 2.0f, 0.85f, 0.08f, 0.06f, 1.0f);
+        else
+            cs_frame(r, e, 0.32f, 0.33f, 0.36f, 1.0f);
+    }
+    PortBtnRect[0] = r[0];
+    PortBtnRect[1] = r[1];
+    PortBtnRect[2] = r[2];
+    PortBtnRect[3] = r[3];
+    hit = DrawButtonNew(b, x, y, inter);
+    PortBtnRect[2] = 0.0f;
+    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, fontcol);
+    return hit;
+}
+
 static void start_glyph(void)
 {
     char file[200];
@@ -7398,6 +7546,12 @@ static void start_glyph(void)
 
     if (!PortHideControls || !PortStartGlyph(file, sizeof file))
         return;
+    if (cs_ok_rect[2] > 0.0f) {         /* port: MKX's rows, OK over the grid */
+        g = cs_ok_rect[3] * 0.62f;
+        nav_glyph(file, cs_ok_rect[0] + cs_ok_rect[3] * 0.2f,
+                  cs_ok_rect[1] + (cs_ok_rect[3] - g) * 0.5f, g);
+        return;
+    }
     nav_glyph(file, (float)FE_X(240.0f) - w * 0.5f + w * 0.1f,
               (float)FE_Y((float)(0x130 - BUTTON_PLAY.h / 2)) + (h - g) * 0.5f, g);
 }
@@ -7432,10 +7586,7 @@ void FE_Task_Character_Select(void)
 
     if (FE_TaskStackPointer > 0) {
         PortFERightEdge = 1;
-        back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
-
-        limeDrawFONT(&GameFont, GameText(7), (float)FE_X(423.0f),
-                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+        back = cs_button(&BUTTON_BACK, 0x1a7, 0x130, 1, cs_back_rect, GameText(7));
         PortFERightEdge = 0;
 
         if (back && PortTag && GameMode == 6 && tag_unpick()) {
@@ -7501,20 +7652,14 @@ void FE_Task_Character_Select(void)
         /* Both sides have to have chosen before Play appears. */
         if (CharacterSelected != -1 && opponentCharacter != -1
             && (!PortTag || tag_complete())) {  /* port: TAG TEAM, all four */
-            if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
+            if (cs_button(&BUTTON_PLAY, 0xf0, 0x130, 1, cs_ok_rect, GameText(0xc)) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
-
-            limeDrawFONT(&GameFont, GameText(0xc), (float)FE_X(240.0f),
-                         (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
             start_glyph();
         }
     } else {
         if (CharacterSelected != -1) {
-            if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130, 1) | PortStartPress())
+            if (cs_button(&BUTTON_PLAY, 0xf0, 0x130, 1, cs_ok_rect, GameText(0xc)) | PortStartPress())
                 CharacterConfirmed = CharacterSelected;
-
-            limeDrawFONT(&GameFont, GameText(0xc), (float)FE_X(240.0f),
-                         (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
             start_glyph();
         }
     }
@@ -7846,6 +7991,7 @@ void FE_Task_FatalTrainer(void);        /* port: EXTRAS > FATALITY TRAINER */
 void FE_Task_Mods(void);                /* port: EXTRAS > MODS */
 void FE_Task_Packs(void);               /* port: EXTRAS > TEXTURE PACKS */
 void FE_Task_Replays(void);             /* port: EXTRAS > REPLAYS */
+void FE_Task_CustomPalettes(void);      /* port: EXTRAS > PALETAS PERSONALIZADAS */
 void PortMainBanner(void);              /* port, with FE_Task_Online */
 
 void limeSetColourMask(long r, long g, long b, long a);
@@ -7906,6 +8052,7 @@ void Task_FEMain(void)
        : FE_CurrentTask == 53 ? FE_Task_Mods           /* port */
        : FE_CurrentTask == 54 ? FE_Task_Packs          /* port */
        : FE_CurrentTask == 55 ? FE_Task_Replays        /* port */
+       : FE_CurrentTask == 56 ? FE_Task_CustomPalettes /* port */
        : FETaskFunctionList[FE_CurrentTask];
     hideTicker = (fn == FE_Task_Main_Menu) ? 0 : 1;
     (*fn)();                            /* the table entry, not a named call */
@@ -9796,12 +9943,12 @@ void FE_Task_About(void)
 #define EXTRAS_SLIDE_SPAN    240.0f
 #define EXTRAS_PANEL_X       272.0f
 #define EXTRAS_OPTION_X      384.0f
-#define EXTRAS_OPTION_SCALE  0.95f      /* 1.25 in the binary: port, nine options (Mary) */
+#define EXTRAS_OPTION_SCALE  0.88f      /* 1.25 in the binary: port, ten options (Mary) */
 #define EXTRAS_OPTION_WIDTH  186.0f
 #define EXTRAS_ROW0          8.0f
-/* 56 in the binary: port, nine options -- a little closer on the wide
+/* 56 in the binary: port, ten options -- a little closer on the wide
  * screens, where the pad's hints sit higher (PortWideLift) */
-#define EXTRAS_ROW_PITCH     (PortWideLift() > 0.0f ? 31.0f : 33.0f)
+#define EXTRAS_ROW_PITCH     (PortWideLift() > 0.0f ? 28.0f : 29.5f)
 #define EXTRAS_ENDINGS       23         /* EndingsText / EndingsGained entries */
 #define EXTRAS_ALL_ENDINGS   22         /* the > test that grants the treasure */
 #define EXTRAS_TASK_LEADERS  0x31
@@ -9822,6 +9969,7 @@ static char *PortUC(const char *s);     /* below, with the ONLINE screen */
 #define EXTRAS_TASK_MODS     53         /* port: FE_Task_Mods */
 #define EXTRAS_TASK_PACKS    54         /* port: FE_Task_Packs */
 #define EXTRAS_TASK_REPLAYS  55         /* port: FE_Task_Replays */
+#define EXTRAS_TASK_PALETTES 56         /* port: FE_Task_CustomPalettes */
 extern long  *EndingsText;              /* pointer slot -> 0x001010e4 */
 extern float *endingsOffsetY;           /* pointer slot -> 0x0018dd58 */
 
@@ -10009,6 +10157,19 @@ void FE_Task_Extras(void)
                                 &mmfontcol[(l9 + 1) * 4], FE_W(EXTRAS_OPTION_WIDTH));
         if (l9 != 0 && t9 == 0 && limeTouchScreenX[0] == -1.0f)
             sel = 14;
+        {
+            /* PALETAS PERSONALIZADAS (Mary 2026-12-18): the player's own
+             * colours, made and photographed in the studio */
+            static long t10, l10;
+            l10 = t10;
+            t10 = DrawOptionAsButton(PortUC(es ? "PALETAS PERSONALIZADAS" : "CUSTOM PALETTES"),
+                                     FESlideOffset * EXTRAS_SLIDE_SPAN + EXTRAS_OPTION_X,
+                                     EXTRAS_ROW0 + 9 * EXTRAS_ROW_PITCH,
+                                     EXTRAS_OPTION_SCALE,
+                                     &mmfontcol[(l10 + 1) * 4], FE_W(EXTRAS_OPTION_WIDTH));
+            if (l10 != 0 && t10 == 0 && limeTouchScreenX[0] == -1.0f)
+                sel = 15;
+        }
     }
 
     PortOptionHitBelow = 30.0f;
@@ -10041,6 +10202,8 @@ void FE_Task_Extras(void)
             PushFETaskDeferred(EXTRAS_TASK_REPLAYS);    /* port */
         } else if (sel == 14) {
             PushFETaskDeferred(EXTRAS_TASK_MODS);       /* port */
+        } else if (sel == 15) {
+            PushFETaskDeferred(EXTRAS_TASK_PALETTES);   /* port */
         }
     }
 
@@ -10137,7 +10300,7 @@ void FE_Task_Extras(void)
  * go through `FE_X` / `FE_Y` as usual. Two coordinate systems in one screen.
  */
 
-#define BIOS_PAGES        26
+#define BIOS_PAGES        27
 #define BIOS_SLIDE        256.0f
 #define BIOS_HALF_PI      3.1415f       /* not pi -- see the header */
 #define BIOS_STEP         0.01f
@@ -10932,7 +11095,7 @@ void DrawTower3D(void)
             idx = colm * TOWER_STRIDE + row;
 
             RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                        TowerPortraitTexture[OpponentTowerList[idx]], 0,
+                        tower_face(OpponentTowerList[idx], 0, 1), 0,
                         MeshSet_OPPONENTFACE, 0);
 
             if (EnduranceTowerList[idx] != 0) {
@@ -10949,7 +11112,7 @@ void DrawTower3D(void)
                                   * (float)TOWER_ROW_SPACING;
 
                 RenderAMesh(0, 0, FEObjPos, IdentityMatrix, 0,
-                            TowerPortraitTexture[Character1], 0,
+                            tower_face(Character1, PortSkinOf(0, Character1), PortPaletteOf(0, Character1, -1)), 0,
                             MeshSet_PLAYERFACE, 0);
             }
 
@@ -11983,15 +12146,15 @@ static int  g_vs_voices;
 
 static void vs_announce(long ch)
 {
-    static const char *const name[26] = {
+    static const char *const name[27] = {
         "Skkano", "Sksonya", "Skjax", "Sknitwlf", "Sksubz", "Skstrkr2", "Sksindel",
         "Sksector", "Skcyrax", "Skknglao", "Skcabal", "Sksheeva", "Skshang", "Skliukng",
         "Sksmoke", "Kitana", "Jade", "Malena", "Scorpion", "Reptile", "Skermac",
-        "Sksubz", "Sksmoke", "Sknoob", "Skmotaro", NULL,
-    };                                  /* Sknoob: port, the player's file */
+        "Sksubz", "Sksmoke", "Sknoob", "Skmotaro", NULL, "Skrain",
+    };                          /* Sknoob, Skrain: port, the player's files */
     long h;
 
-    if (Settings[3] == 0 || (ch >= -1 && (ch < 0 || ch >= 26 || !name[ch])) || ch < -3)
+    if (Settings[3] == 0 || (ch >= -1 && (ch < 0 || ch >= 27 || !name[ch])) || ch < -3)
         return;
     /* loaded for this screen and let go when it ends (vs_quiet): a slot
      * kept would be another sound's once the front end loads again */
@@ -12094,7 +12257,7 @@ int PortVsGate(void)
         }
     }
 
-    if (Character1 >= 0 && Character1 < 26) {
+    if (Character1 >= 0 && Character1 < 27) {
         pic = pal_sheet_of(0, PortFightPalette(0, Character1, Character2), Character1,
                            CharacterVSTexture[Character1], CharacterVSTexture2[Character1], 1);
         limeDrawSprite((TEXTURE *)pic, 0.0f - FE_WidthScale * VSScroll,
@@ -13285,6 +13448,7 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_XP0 = OB_OSK0 + 40, OB_XPUP = OB_XP0 + 12, OB_XPDN,  /* EXTRAS' pages */
        OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 3,
        OB_PVIEW, OB_VEDIT, OB_VMSG, OB_VBACK, OB_VCOPY, OB_MEDONE,   /* PROFILE's view */
+       OB_CP0, OB_CP_END = OB_CP0 + 96,  /* PALETAS PERSONALIZADAS */
        OB_N };
 static long  PortOnlineWas[OB_N];
 static float PortOnlineLit[OB_N];       /* each button's light, eased */
@@ -20406,7 +20570,7 @@ static void PortOnlineRecord(float cx, float cw, float y0, float a)
             snprintf(who, sizeof who, "%s%s", OnName(mt->opp), mt->team == ONLINE_MODE_TAG ? "  TAG"
                                                                : mt->team == ONLINE_MODE_SIMUL ? "  SIMUL" : "");
             OnText(who, px + 19.0f, yy + 2.0f, 0, 0.36f, pw * 0.36f, OnWhite, a);
-            if (mt->mine >= 0 && mt->mine < 26 && mt->theirs >= 0 && mt->theirs < 26) {
+            if (mt->mine >= 0 && mt->mine < 27 && mt->theirs >= 0 && mt->theirs < 27) {
                 snprintf(line, sizeof line, "%s VS %s", CharacterNames[mt->mine], CharacterNames[mt->theirs]);
                 OnText(line, px + 19.0f + pw * 0.38f, yy + 3.0f, 0, 0.28f, pw * 0.34f, OnPale, a);
             }
@@ -21554,11 +21718,22 @@ static void p2_slot(void)
 {
     char buf[40];
     const int es = Language[0] == 'E' && Language[1] == 'S';
+    extern int port_select_mkx, limeScreenWidth;
     float L = (float)FE_X(104.0f), w = (float)FE_W(76.0f), t = (float)FE_W(2.0f);
-    float mid = L + w * 0.5f;
+    float mid;
     float T = FE_Y(290.0f), H = FE_H(22.0f);
     float tx = limeTouchScreenX[0];
+    float dy = 0.0f;                    /* port: moved, with everything in it */
     int hit;
+
+    /* the MKX rows fill the foot of the screen: player two's box goes up,
+     * to the top right, on his side (Mary) */
+    if (port_select_mkx) {
+        L = (float)limeScreenWidth - w - FE_W(12.0f);
+        dy = FE_Y(52.0f) - T;
+        T += dy;
+    }
+    mid = L + w * 0.5f;
 
     if (PortP2Join() && PortVsCpu && FE_FadeAdd == 0.0f) {
         PortVsCpu = 0;                  /* player two pressed START: in */
@@ -21581,14 +21756,14 @@ static void p2_slot(void)
     }
     if (PortVsCpu) {
         snprintf(buf, sizeof buf, "CPU %d", PortVsCpuLevel);
-        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f), FE_Y(293.0f), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, buf, mid, FE_Y(293.0f), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f), FE_Y(293.0f), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, buf, mid, (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
         /* above it: player two's way in */
-        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, FE_Y(276.0f), 1,
+        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, (FE_Y(276.0f) + dy), 1,
                      FE_WidthScale * 0.8f, fontcol);
     } else
-        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid, FE_Y(294.0f), 1,
+        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid, (FE_Y(294.0f) + dy), 1,
                      FE_WidthScale * 0.8f, fontcol);
 
     PortNavTarget(L, T, w, H, 0);
@@ -21626,7 +21801,7 @@ static int PortSkinPick[2][32];         /* 0 the game's, k the k-th skin */
 
 static int skins_of(long ch, int *ids)
 {
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     /* Noob Saibot (0x17) by his own sheets' name: the rows around here read
      * Kano's PlayerDefs for him, and his skins (type=skin, character=
@@ -21684,7 +21859,7 @@ static int cpu_look(long ch, int *slot)
             seed = ((unsigned)time(NULL) * 2654435761u) | 1u;
         seed = seed * 1103515245u + 12345u;
         last = ch;
-        if (ch >= 0 && ch < 26) {
+        if (ch >= 0 && ch < 27) {
             int pc = pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
             own = pc > 2 ? pc : 2;
             n = skins_of(ch, ids);
@@ -21729,12 +21904,21 @@ int PortSkinOf(int side, long ch)
 {
     int ids[SKINS_MAX], n, k;
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     if (GameMode == 1 && side == 1)
         return net_skin_of(ch);
     n = skins_of(ch, ids);
     k = PortSkinPick[side][ch];
+    {   /* port: a custom palette made on one of his skins wears it (Mary) */
+        int pal = GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
+        int f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
+        if (f > 0)
+            for (k = 0; k < n; k++)
+                if (ids[k] == f)
+                    return ids[k];
+        k = PortSkinPick[side][ch];
+    }
     /* a test aid: UMK3_SKIN="p1,p2", each side's skin by its place in the
      * fighter's list (0 the game's), over the picks and for a --fight */
     if (getenv("UMK3_SKIN") && GameMode != 1) {
@@ -21762,7 +21946,7 @@ void PortSendMySkin(void)
 {
     char key[60];
 
-    if (GameMode != 1 || playerCharacter < 0 || playerCharacter >= 26)
+    if (GameMode != 1 || playerCharacter < 0 || playerCharacter >= 27)
         return;
     mods_skin_key(PortSkinOf(0, playerCharacter), key, sizeof key);
     sendSkinPacket(playerCharacter, key);
@@ -21780,13 +21964,18 @@ void PortSendMySkin(void)
  * down move, ACCEPT takes, BACK (or the same button) closes; a click on a
  * row takes it, a click anywhere else only closes the list. While a list is
  * open its player's pad and keys are the list's (game_main.c drop_input).
- * The right stick still turns the colour at once. */
+ * The right stick still turns the colour at once.
+ *
+ * PERSONALIZADA, last in the COLOR list when the fighter has palettes made
+ * in EXTRAS > PALETAS PERSONALIZADAS (his own outfit, never online): it
+ * opens a second list in its place, those palettes by their names and
+ * photos, newest first (Mary 2026-12-18). */
 TEXTURE *lime_load_extra_texture(const char *file);
 void lime_extra_texture_size(const TEXTURE *t, int *w, int *h);
 void limeFillQuadGrad(const float *xy, const float *c);
 extern float PortMouseX, PortMouseY;    /* game_main.c: the mouse, -1 off */
 
-enum { DROP_OUTFIT = 1, DROP_COLOR = 2 };
+enum { DROP_OUTFIT = 1, DROP_COLOR = 2, DROP_CUSTOM = 3 };
 enum { DI_OUTFIT = 1, DI_COLOR = 2, DI_UP = 4, DI_DOWN = 8, DI_OK = 16, DI_BACK = 32 };
 int  PortDropIn[2];                     /* game_main.c: this frame's presses */
 int  PortDropOpen[2];                   /* the list open on each side, 0 none */
@@ -21794,6 +21983,8 @@ char PortDropGlyph[2][2][160];          /* game_main.c: the buttons' pictures */
 static int  drop_cur[2];                /* the row under the cursor */
 static long drop_ch[2] = { -1, -1 };    /* whose list it is */
 static int  drop_click;                 /* a press this frame, taken from the portraits */
+static int  drop_reopen[2];             /* PERSONALIZADA taken: its list next */
+static int  drop_photo_gen;             /* the photos looked for again */
 static float drop_cx, drop_cy;
 
 typedef struct {
@@ -21810,14 +22001,14 @@ static int drop_side(int side, long *ch, long *c1, long *c2)
     if (GameMode == 1) {                /* online: this machine's fighter only */
         *ch = *c1 = playerCharacter;
         *c2 = opponentCharacter;
-        return side == 0 && playerCharacter >= 0 && playerCharacter < 26;
+        return side == 0 && playerCharacter >= 0 && playerCharacter < 27;
     }
     *c1 = p1;
     *c2 = opponentCharacter;
     *ch = side == 0 ? p1 : opponentCharacter;
     if (side == 1 && GameMode != 6)
         return 0;
-    return *ch >= 0 && *ch < 26;
+    return *ch >= 0 && *ch < 27;
 }
 
 static void drop_items(int side, int what, long ch, long c1, long c2, DropList *L)
@@ -21825,15 +22016,36 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
     int i, k, n;
 
     memset(L, 0, sizeof *L);
-    if (what == DROP_COLOR) {
+    if (what == DROP_COLOR || what == DROP_CUSTOM) {
         int shown = GameMode == 1 ? PortNetPaletteOf(1, c1, c2) : PortPaletteOf(side, c1, c2);
+        int uids[SKINS_MAX];
+        int made = GameMode == 1 || PortSkinOf(side, ch) ? 0
+                   : cp_of((int)ch, uids, SKINS_MAX);
 
+        if (what == DROP_CUSTOM) {      /* the palettes made for him */
+            L->n = made;
+            for (i = 0; i < made; i++) {
+                const CPAL *p = cp_find(uids[i]);
+                L->ids[i] = uids[i];
+                snprintf(L->item[i], sizeof L->item[i], "%s", p ? p->name : "?");
+                if (shown == CP_BASE + uids[i])
+                    L->chosen = i;
+            }
+            return;
+        }
         /* colours past 2 (palettes.c): not for an added outfit */
         L->n = PortSkinOf(side, ch) ? mods_skin_colors(PortSkinOf(side, ch))
                                     : pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
         for (i = 0; i < L->n; i++)
             snprintf(L->item[i], sizeof L->item[i], "COLOR %d", i + 1);
         L->chosen = shown >= 1 && shown <= L->n ? shown - 1 : 0;
+        if (made > 0) {
+            snprintf(L->item[L->n], sizeof L->item[0], "%s",
+                     Language[0] == 'E' && Language[1] == 'S' ? "PERSONALIZADA" : "CUSTOM");
+            if (shown >= CP_BASE)
+                L->chosen = L->n;
+            L->n++;
+        }
         return;
     }
     n = skins_of(ch, L->ids);
@@ -21861,9 +22073,19 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
 
 static void drop_take(int side, int what, long ch, const DropList *L, int row)
 {
-    if (what == DROP_COLOR)
+    if (what == DROP_COLOR && row >= 2 && strcmp(L->item[row], "PERSONALIZADA") != 0
+        && strcmp(L->item[row], "CUSTOM") != 0)
         set_palette(side, row + 1);
-    else {
+    else if (what == DROP_COLOR && row >= 2)
+        drop_reopen[side] = 1;          /* PERSONALIZADA: its list */
+    else if (what == DROP_COLOR)
+        set_palette(side, row + 1);
+    else if (what == DROP_CUSTOM) {
+        if (row >= 0 && row < L->n) {
+            set_palette(side, CP_BASE + L->ids[row]);
+            printf("select: side %d, custom palette %d (%s)\n", side, L->ids[row], L->item[row]);
+        }
+    } else {
         PortSkinPick[side][ch] = row;
         PortSkinTouched[side][ch] = 1;
         PortSendMySkin();               /* online: the other sees it */
@@ -21903,7 +22125,7 @@ static void drop_row(int side, int what, int j, float *x, float *y, float *w, fl
 {
     float u = FE_HeightScale, cx, cy, cw, chh;
 
-    drop_cell(side, what - 1, &cx, &cy, &cw, &chh);
+    drop_cell(side, what == DROP_CUSTOM ? 1 : what - 1, &cx, &cy, &cw, &chh);
     *w = DROP_RW * u;
     *h = DROP_RH * u;
     *x = side == 0 ? cx + cw + 3.0f * u : cx - 3.0f * u - *w;
@@ -22007,6 +22229,51 @@ static void drop_draw_cell(int side, int i, int open, int over)
     PortNavTarget(x, y, w, h, 0);
 }
 
+/* PERSONALIZADA taken: the COLOR list shuts and the palettes' opens */
+static void drop_reopened(int side, long ch, long c1, long c2)
+{
+    DropList L;
+
+    if (!drop_reopen[side])
+        return;
+    drop_reopen[side] = 0;
+    drop_photo_gen++;
+    drop_items(side, DROP_CUSTOM, ch, c1, c2, &L);
+    if (L.n <= 0)
+        return;
+    PortDropOpen[side] = DROP_CUSTOM;
+    drop_cur[side] = L.chosen;
+}
+
+/* a palette's photo (EXTRAS), or the fighter's portrait while it has none;
+ * looked for on the disk once a palette */
+static TEXTURE *drop_photo(int uid, long ch)
+{
+    static int seen_uid[32], has[32], n, gen;
+    int i;
+    char f[64];
+
+    if (gen != drop_photo_gen) {
+        gen = drop_photo_gen;
+        n = 0;
+    }
+    for (i = 0; i < n; i++)
+        if (seen_uid[i] == uid)
+            break;
+    if (i == n) {
+        if (n == 32)
+            n = i = 0;
+        seen_uid[i] = uid;
+        has[i] = cp_photo_exists(uid);
+        n++;
+    }
+    if (has[i]) {
+        snprintf(f, sizeof f, "custom_palettes/%d.png", uid);
+        return lime_load_extra_texture(f);
+    }
+    return (TEXTURE *)PortFace(ch, 0, 0, 1);
+}
+
 static void drop_one(int side)
 {
     static const float txt[4] = { 0.80f, 0.80f, 0.84f, 1.0f };
@@ -22086,6 +22353,7 @@ static void drop_one(int side)
         }
         PortDropOpen[side] = open;
     }
+    drop_reopened(side, ch, c1, c2);
 
     if (open) {
         drop_items(side, open, ch, c1, c2, &L);
@@ -22102,6 +22370,7 @@ static void drop_one(int side)
             PortDropOpen[side] = 0;
         } else if (in & DI_BACK)
             PortDropOpen[side] = 0;
+        drop_reopened(side, ch, c1, c2);
         open = PortDropOpen[side];
     }
 
@@ -22111,7 +22380,26 @@ static void drop_one(int side)
 
         drop_cell(side, i, &x, &y, &w, &h);
         over = drop_in(PortMouseX, PortMouseY, x, y, w, h);
-        drop_draw_cell(side, i, open == i + 1, over);
+        drop_draw_cell(side, i, open == i + 1 || (open == DROP_CUSTOM && i == 1), over);
+    }
+    if (ch == 26 && !open) {
+        /* port (Mary): Rain is the port's own and not finished -- said when
+         * he is chosen, under his pictures */
+        const char *n1 = PortFrTx("RAIN: EN DESARROLLO,", "RAIN: A WORK IN PROGRESS,");
+        const char *n2 = PortFrTx("AUN NO ESTA TERMINADO", "NOT FINISHED YET");
+        float u = FE_HeightScale, sc = FE_WidthScale * 0.5f, nw, nx, ny;
+        static const float warn[3] = { 1.0f, 0.75f, 0.25f };
+
+        drop_cell(side, 1, &x, &y, &w, &h);
+        ny = y + h + 4.0f * u;
+        nw = (float)limeGetStringWidth(&GameFont, n1) * sc;
+        if ((float)limeGetStringWidth(&GameFont, n2) * sc > nw)
+            nw = (float)limeGetStringWidth(&GameFont, n2) * sc;
+        nx = side == 0 ? x : x + w - nw;
+        limeFillRect(nx - 4.0f * u, ny - 2.0f * u, nw + 8.0f * u, 26.0f * u, 0.05f, 0.03f, 0.02f, 0.85f);
+        limeFillRect(nx - 4.0f * u, ny - 2.0f * u, nw + 8.0f * u, 1.0f * u, warn[0], warn[1], warn[2], 0.9f);
+        limeDrawFONT(&GameFont, n1, nx, ny, 0, sc, warn);
+        limeDrawFONT(&GameFont, n2, nx, ny + 12.0f * u, 0, sc, warn);
     }
     if (!open)
         return;
@@ -22135,6 +22423,14 @@ static void drop_one(int side)
             sc *= (w - h * 0.55f - 8.0f * u) / tw, tw = w - h * 0.55f - 8.0f * u;
         tx = side == 0 ? x + h * 0.55f + 5.0f * u : x + w - h * 0.55f - 5.0f * u - tw;
         limeDrawFONT(&GameFont, L.item[j], tx, y + 1.6f * u, 0, sc, c);
+        if (open == DROP_CUSTOM) {      /* its photo, outside the bar's end */
+            TEXTURE *t = drop_photo(L.ids[j], ch);
+            float ph = h, pw = ph * 0.75f, px = side == 0 ? x + w + 2.0f * u : x - 2.0f * u - pw;
+            if (t) {
+                limeFillRect(px, y, pw, ph, 0.0f, 0.0f, 0.0f, 0.8f);
+                limeDrawSprite(t, px, y, pw, ph, 0.0f, 0.0f, 1.0f, 1.0f, lit_txt);
+            }
+        }
     }
 }
 
@@ -22184,6 +22480,192 @@ TEXTURE *PortHumanSmokePortrait(void)
     return t;
 }
 
+/* ------------------------------------------- the select grid, MKX layout
+ *
+ * Port, not in the binary (Mary, 2026-12-18, her picture of Mortal Kombat
+ * X's select screen): the fighters in two rows along the bottom, square
+ * cells, each its fighter's portrait (cs_portrait, made by the launcher); the two
+ * chosen fighters standing large to either side above them, their names
+ * over the rows' ends. The rows split the cells shown evenly -- the top one
+ * takes the odd one -- and are centred, so they stay symmetric whatever the
+ * mode leaves out (25 with Rain: 13 and 12). CS_Layout still says which
+ * fighters and in what order; only where each cell is drawn and touched
+ * changes. umk3.ini select_grid=0 keeps the game's 7 x 4.
+ */
+int port_select_mkx = 1;
+
+static float cs_r[CS_ROWS][CS_COLS][4];     /* x, y, w, h in screen units */
+static float cs_box[4];                     /* this cell's hit box: left, top, right, bottom */
+
+static void cs_layout(void)
+{
+    extern int limeScreenWidth, limeScreenHeight;
+    float W = (float)limeScreenWidth, H = (float)limeScreenHeight;
+    float gap = H * 0.006f, s, y0;
+    int n = 0, top, k = 0;
+    long row, cx;
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++)
+            if (CS_Layout[row][cx] != -1)
+                n++;
+    top = (n + 1) / 2;
+    cs_ok_rect[2] = cs_back_rect[2] = 0.0f;
+    if (top < 1)
+        return;
+    s = (W * 0.94f - gap * (float)(top - 1)) / (float)top;
+    if (s > H * 0.1f)
+        s = H * 0.1f;
+    y0 = H - H * 0.03f - 2.0f * s - gap;
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            int r, j, m;
+
+            if (CS_Layout[row][cx] == -1)
+                continue;
+            r = k < top ? 0 : 1;
+            j = r ? k - top : k;
+            m = r ? n - top : top;
+            cs_r[row][cx][0] = W * 0.5f - ((float)m * s + (float)(m - 1) * gap) * 0.5f
+                             + (float)j * (s + gap);
+            cs_r[row][cx][1] = y0 + (float)r * (s + gap);
+            cs_r[row][cx][2] = s;
+            cs_r[row][cx][3] = s;
+            k++;
+        }
+    /* OK and BACK over the rows, small and in the middle (Mary) */
+    {
+        float bh = s * 0.42f, by = y0 - bh - gap * 3.0f, sep = gap * 4.0f;
+        float ow = bh * 3.2f, bw = bh * 3.8f, x0 = W * 0.5f - (ow + sep + bw) * 0.5f;
+
+        cs_ok_rect[0] = x0;
+        cs_ok_rect[1] = by;
+        cs_ok_rect[2] = ow;
+        cs_ok_rect[3] = bh;
+        cs_back_rect[0] = x0 + ow + sep;
+        cs_back_rect[1] = by;
+        cs_back_rect[2] = bw;
+        cs_back_rect[3] = bh;
+    }
+}
+
+static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca)
+{
+    limeFillRect(r[0] - t, r[1] - t, r[2] + 2.0f * t, t, cr, cg, cb, ca);
+    limeFillRect(r[0] - t, r[1] + r[3], r[2] + 2.0f * t, t, cr, cg, cb, ca);
+    limeFillRect(r[0] - t, r[1], t, r[3], cr, cg, cb, ca);
+    limeFillRect(r[0] + r[2], r[1], t, r[3], cr, cg, cb, ca);
+}
+
+/* A cell's picture, made by the launcher (ui mods/portraits.js): the
+ * fighter's model, head and shoulders from the front in the first frame of
+ * his stance, on its background -- "aditional textures/portraits/<ID>.png",
+ * or <CHARACTER>@<outfit folder>.png for the outfit he has on. Loaded once
+ * each, NULL when the launcher has not made it (the game's own picture is
+ * shown then). */
+static TEXTURE *cs_portrait(long c, int skin, int pal)
+{
+    return (TEXTURE *)PortFace(c, skin, 0, pal);
+}
+
+/* the grid after the two large fighters: cells, portraits, frames, names */
+static void cs_draw_grid(long left, long right)
+{
+    extern int limeScreenWidth, limeScreenHeight;
+    static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float H = (float)limeScreenHeight, t = H * 0.0028f;
+    unsigned char drawn[CS_ROWS][CS_COLS];
+    long row, cx;
+    float lo = 1e9f, hi = -1e9f, top = 1e9f;
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            const float *r = cs_r[row][cx];
+
+            if (CS_Layout[row][cx] == -1)
+                continue;
+            if (r[0] < lo) lo = r[0];
+            if (r[0] + r[2] > hi) hi = r[0] + r[2];
+            if (r[1] < top) top = r[1];
+        }
+    limeSet2DDrawing();
+    limeEnableAlphaBlending_Basic();
+
+    for (row = 0; row < CS_ROWS; row++)
+        for (cx = 0; cx < CS_COLS; cx++) {
+            long c = CS_Layout[row][cx], a = c, b = CS_Layout2[row][cx];
+            const float *r = cs_r[row][cx];
+            long avail;
+            int mine, theirs;
+
+            if (c == -1)
+                continue;
+            avail = CharacterAvailable[c];
+            {
+                /* the cell a player is on, in the COLOR he picked (Mary) */
+                int pal = c == CharacterSelected ? PortPaletteOf(0, c, opponentCharacter)
+                        : c == opponentCharacter ? PortPaletteOf(1, CharacterSelected, c) : 1;
+                int sk = c == opponentCharacter && c != CharacterSelected ? PortSkinOf(1, c) : PortSkinOf(0, c);
+                TEXTURE *pic = avail ? cs_portrait(c, sk, pal) : NULL;
+                if (pic)
+                    limeDrawSprite(pic, r[0], r[1], r[2], r[3], 0.0f, 0.0f, 1.0f, 1.0f,
+                                   avail == 2 ? col : midcol);
+                drawn[row][cx] = pic != NULL;
+            }
+            if (!drawn[row][cx]) {
+                /* not loaded yet, or locked: the game's picture, its face
+                 * (the top-left 48 x 59 of the 64 sheet) made square */
+                limeFillRect(r[0], r[1], r[2], r[3], 0.04f, 0.04f, 0.05f, 1.0f);
+                if (avail == 0)
+                    limeDrawSprite((TEXTURE *)TowerPortraitTexture[CS_UNKNOWN],
+                                   r[0], r[1], r[2], r[3], 0.0f, 0.0f, 0.75f, 0.75f, midcol);
+                else if (c == CS_SMOKE_GRANT && PortHumanSmokePortrait())
+                    limeDrawSprite(PortHumanSmokePortrait(), r[0], r[1], r[2], r[3],
+                                   0.0f, 0.05f, 1.0f, 0.8f, avail == 2 ? col : midcol);
+                else
+                    limeDrawSprite((TEXTURE *)TowerPortraitTexture[PORT_PORTRAIT(c)],
+                                   r[0], r[1], r[2], r[3], 0.0f, 0.03f, 0.75f, 0.6f,
+                                   avail == 2 ? col : midcol);
+            }
+            cs_frame(r, t, 0.32f, 0.33f, 0.36f, 1.0f);
+
+            mine   = CharacterSelected != -1 && (CharacterSelected == a || CharacterSelected == b);
+            theirs = opponentCharacter != -1 && (opponentCharacter == a || opponentCharacter == b);
+            if (GameMode == 6 && PortTag) {
+                mine   |= PortTagTeam[0][1] != -1
+                          && (PortTagTeam[0][1] == a || PortTagTeam[0][1] == b);
+                theirs |= PortTagTeam[1][1] != -1
+                          && (PortTagTeam[1][1] == a || PortTagTeam[1][1] == b);
+            }
+            if (GameMode == 1 && !isParent()) {     /* the child paints itself green */
+                int k = mine;
+                mine = theirs;
+                theirs = k;
+            }
+            if (GameMode != 6 && GameMode != 1)
+                theirs = 0;
+            if (mine)
+                cs_frame(r, t * 2.0f, 0.85f, 0.08f, 0.06f, 1.0f);
+            if (theirs)
+                cs_frame(r, mine ? t : t * 2.0f, 0.1f, 0.35f, 0.95f, 1.0f);
+            if ((mine || theirs) && (GameMode == 6 || GameMode == 1)) {
+                char lab[4];
+                snprintf(lab, sizeof lab, "%s%s", mine ? "1" : "", theirs ? (mine ? "/2" : "2") : "");
+                limeDrawFONT(&GameFont, lab, r[0] + r[2] - t * 2.0f, r[1] + r[3] * 0.62f,
+                             2, FE_HeightScale * 0.75f, fontcol);
+            }
+        }
+
+    /* the two names, over the rows' ends */
+    if (lo < hi) {
+        float ny = top - H * 0.075f;
+        if (left >= 0 && left < 27)
+            limeDrawFONT(&GameFont, CharacterNames[left], lo, ny, 0, FE_HeightScale * 1.1f, white);
+        if (right >= 0 && right < 27)
+            limeDrawFONT(&GameFont, CharacterNames[right], hi, ny, 2, FE_HeightScale * 1.1f, white);
+    }
+}
+
 long drawCharacterSelection(long sel)
 {
     long row, cx;
@@ -22212,12 +22694,19 @@ long drawCharacterSelection(long sel)
         int extra = GameMode != 1 && GameMode != 2;
 
         CS_Layout[1][6] = CS_Layout2[1][6] = GameMode != 2 ? 23 : -1;
+        /* Port, not in the binary: RAIN (26), a fighter the binary does not
+         * have at all (docs/research/RAIN.md), under Noob Saibot. Online too:
+         * the lobby's protocol 4 (mp_eos.h) keeps builds without him apart. */
+        CS_Layout[2][6] = CS_Layout2[2][6] = GameMode != 2 ? 26 : -1;
         int cell = extra && port_human_smoke_cell;  /* port: or the secret (Mary) */
 
         CS_Layout[1][0] = CS_Layout2[1][0] = cell ? CS_SMOKE_GRANT : -1;
         CS_Layout[3][6] = CS_Layout2[3][6] = -1;
         CS_Layout2[3][5] = cell ? CS_SMOKE_CELL : CS_SMOKE_GRANT;
     }
+
+    if (port_select_mkx)
+        cs_layout();                    /* port: MKX's rows */
 
     /* ---- pass one: the portraits ---- */
     for (row = 0; row < CS_ROWS; row++) {
@@ -22235,17 +22724,19 @@ long drawCharacterSelection(long sel)
             avail = CharacterAvailable[c];
 
             if (avail == 2) {
-                portrait = TowerPortraitTexture[c];
+                portrait = TowerPortraitTexture[PORT_PORTRAIT(c)];
                 colour   = col;
             } else if (avail == 1) {
-                portrait = TowerPortraitTexture[c];
+                portrait = TowerPortraitTexture[PORT_PORTRAIT(c)];
                 colour   = midcol;
             } else {
                 portrait = TowerPortraitTexture[CS_UNKNOWN];
                 colour   = midcol;
             }
 
-            if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
+            if (port_select_mkx)
+                ;                       /* port: drawn by cs_draw_grid */
+            else if (c == CS_SMOKE_GRANT && avail && PortHumanSmokePortrait()) {
                 /* port: HUMAN SMOKE's own picture (PortHumanSmokePortrait)
                  * is the face alone, where the game's 64 x 64 sheets keep
                  * theirs in the top-left 48 x 59 -- the cell the border and
@@ -22261,6 +22752,7 @@ long drawCharacterSelection(long sel)
                                FE_HeightScale * CS_PORTRAIT,
                                0.0f, 0.0f, 1.0f, 1.0f, colour);
 
+            if (!port_select_mkx)
             limeDrawSprite((TEXTURE *)PortraitBorderTexture,
                            FE_X((float)(cx * CS_COL_STEP + 56)),
                            FE_Y((float)(row * CS_ROW_STEP + 28)),
@@ -22268,15 +22760,32 @@ long drawCharacterSelection(long sel)
                            FE_HeightScale * CS_BORDER,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
 
+            /* port: the cell's box, the game's or MKX's */
+            {
+                float bl = FE_X((float)x), bt = FE_Y((float)y);
+                float br = FE_X((float)(cx * CS_COL_STEP + 108));
+                float bb = FE_Y((float)(row * CS_ROW_STEP + 91));
+
+                if (port_select_mkx) {
+                    bl = cs_r[row][cx][0];
+                    bt = cs_r[row][cx][1];
+                    br = bl + cs_r[row][cx][2];
+                    bb = bt + cs_r[row][cx][3];
+                }
+                cs_box[0] = bl;
+                cs_box[1] = bt;
+                cs_box[2] = br;
+                cs_box[3] = bb;
+            }
+
             /* ---- hold on Human Smoke to unlock Smoke ---- */
             /* (port: not where he has a cell of his own, above) */
             if (c == CS_SMOKE_CELL && CS_Layout[1][0] != CS_SMOKE_GRANT) {
                 if (PortNavHover                /* port: a pad's highlight */
-                    || limeTouchScreenY[0] < FE_Y((float)y)
-                    || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
-                    || limeTouchScreenX[0] < FE_X((float)x)
-                    || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP
-                                                        + 108))) {
+                    || limeTouchScreenY[0] < cs_box[1]
+                    || limeTouchScreenY[0] > cs_box[3]
+                    || limeTouchScreenX[0] < cs_box[0]
+                    || limeTouchScreenX[0] > cs_box[2]) {
                     SmokeCounter = 0.0f;
                 } else {
                     SmokeCounter += 1.0f / limeFPSScaleFactor;
@@ -22290,9 +22799,8 @@ long drawCharacterSelection(long sel)
             }
 
             if (CharacterAvailable[c] != 0)
-                PortNavTarget(FE_X((float)x), FE_Y((float)y),
-                              FE_X((float)(cx * CS_COL_STEP + 108)) - FE_X((float)x),
-                              FE_Y((float)(row * CS_ROW_STEP + 91)) - FE_Y((float)y), 4);
+                PortNavTarget(cs_box[0], cs_box[1],
+                              cs_box[2] - cs_box[0], cs_box[3] - cs_box[1], 4);
 
             /* ---- the tap ---- */
             if (FE_FadeAdd != 0.0f || Character_SelectWait != 0.0f || sel != -1)
@@ -22304,10 +22812,10 @@ long drawCharacterSelection(long sel)
             if (limeLastTouchScreenX[0] != -1.0f)
                 continue;
 
-            if (limeTouchScreenY[0] < FE_Y((float)y)
-                || limeTouchScreenY[0] > FE_Y((float)(row * CS_ROW_STEP + 91))
-                || limeTouchScreenX[0] < FE_X((float)x)
-                || limeTouchScreenX[0] > FE_X((float)(cx * CS_COL_STEP + 108)))
+            if (limeTouchScreenY[0] < cs_box[1]
+                || limeTouchScreenY[0] > cs_box[3]
+                || limeTouchScreenX[0] < cs_box[0]
+                || limeTouchScreenX[0] > cs_box[2])
                 continue;
 
             if (GameMode == 6 && PortTag) {
@@ -22384,6 +22892,13 @@ long drawCharacterSelection(long sel)
                                   ? limeLoadSound("Sknoob") : -1;
                 if (PortNoobVoice >= 0)
                     limePlaySound(PortNoobVoice, MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
+            } else if (c == 26) {
+                /* port: Rain (26), the same way: the player's Skrain.wav */
+                if (PortRainVoice == -2)
+                    PortRainVoice = lime_port_tune_exists("Skrain.wav")
+                                  ? limeLoadSound("Skrain") : -1;
+                if (PortRainVoice >= 0)
+                    limePlaySound(PortRainVoice, MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
             } else if (c == 0x18)
                 limePlaySound(SFXHandle[0x64 / 4],
                               MusicVol[Settings[3]] / 100.0f, 1.0f, 0);
@@ -22400,7 +22915,7 @@ long drawCharacterSelection(long sel)
     }
 
     /* ---- pass two: the highlights, on top ---- */
-    for (row = 0; row < CS_ROWS; row++) {
+    for (row = 0; row < (port_select_mkx ? 0 : CS_ROWS); row++) {
         for (cx = 0; cx < CS_COLS; cx++) {
             long a = CS_Layout[row][cx];
             long b = CS_Layout2[row][cx];
@@ -22491,6 +23006,9 @@ long drawCharacterSelection(long sel)
 
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
+    if (port_select_mkx)                /* port: MKX's rows, over the fighters */
+        cs_draw_grid((GameMode != 1 && CharacterConfirmed != -1)
+                     ? CharacterConfirmed : CharacterSelected, opponentCharacter);
 
     palette_picker();                   /* port, not in the binary */
 
@@ -23151,7 +23669,7 @@ void FE_Task_Select_Treasure(void)
                  FE_WidthScale * 52.0f, FE_HeightScale * 63.0f,
                  FE_WidthScale, 0.0f, 0.0f, 1.0f);
 
-    limeDrawSprite((TEXTURE *)TowerPortraitTexture[Character1],
+    limeDrawSprite((TEXTURE *)tower_face(Character1, PortSkinOf(0, Character1), PortPaletteOf(0, Character1, -1)),
                    FE_XC + FE_WidthScale * 214.0f, FE_HeightScale * 56.0f,
                    FE_WidthScale * 64.0f, FE_HeightScale * 64.0f,
                    0.0f, 0.0f, 1.0f, 1.0f, col);
@@ -23831,6 +24349,7 @@ int FEInit_LoadABit(long step)
         return 0;
 
     case 27:
+        LoadFrontEndCharacters(26);     /* port: Rain (26), not in the binary */
         puts("G");
         FELoad_Ping();
         return 0;
@@ -24042,6 +24561,9 @@ int FEInit_LoadABit(long step)
     case 68:
         TowerPortraitTexture[27] =
             limeLoadTexture("HIDDENPORTRAIT.PNG", 0, 0);
+        /* Port, not in the binary: Rain's portrait, the player's file */
+        TowerPortraitTexture[28] =
+            limeLoadTexture("IPADRAINPORTRAIT.PNG", 0, 0);
         FELoad_Ping();
         FloorTexture = limeLoadTexture("PLATFORM_CMAP.PNG", 0, 0);
         return 0;
@@ -25736,6 +26258,701 @@ void FE_Task_FatalTrainer(void)
                  FE_X(423.0f), FE_Y(296.0f), 1, FE_WidthScale, fontcol);
     if (back && ft_picking)
         ft_picking = 0;                 /* BACK closes the list first */
+    else if (back)
+        PopFETaskDeferred();
+    DrawTicker();
+}
+
+/* ----------------------------------------------- FE_Task_CustomPalettes
+ *
+ * Port, not in the binary: EXTRAS > PALETAS PERSONALIZADAS (Mary
+ * 2026-12-18, after MK4's CUSTOMIZE). The player's own colours, in a list:
+ * each with its photograph (or the fighter's portrait while it has none),
+ * its name -- typed over in the box -- and EDIT and DELETE. NEW PALETTE
+ * opens the fighters it can be made for (those palettes.ini says which part
+ * of their sheet changes) and the stage; a fighter opens the STUDIO -- a
+ * scene of its own here, no fight and nothing before it (Mary): the
+ * fighter in his stance, the one the select screen has loaded, before the
+ * stage's picture, turned and framed by the panel (palette_studio.c), and
+ * its EXIT comes back here. */
+int  pal_recolourable(const char *texBase);         /* runtime/palettes.c */
+TEXTURE *lime_extra_texture_reload(const char *file);   /* runtime/draw_gl.c */
+
+static int cp_page;                     /* 0 the list, 1 the fighters, 2 the studio */
+static int cp_sel_uid, cp_scroll, cp_del_armed, cp_stage = 1;
+static int cp_photo[CP_MAX];            /* uid has a photo, as last looked */
+static int cp_photo_uid[CP_MAX], cp_photo_n;
+static char cp_name_buf[32];
+static int cp_name_uid;
+static unsigned cp_seen_tick;
+
+static int cp_can(int ch)
+{
+    return ch >= 0 && ch < 27 && ch != 24 && PlayerDefs[ch].texBase
+           && pal_recolourable(PlayerDefs[ch].texBase);
+}
+
+/* the photographs looked for again (the studio may have taken one) */
+static void cp_refresh_photos(void)
+{
+    int i, n = cp_count();
+
+    cp_photo_n = 0;
+    for (i = 0; i < n && i < CP_MAX; i++) {
+        const CPAL *p = cp_at(i);
+        char f[64];
+        cp_photo_uid[i] = p->uid;
+        cp_photo[i] = cp_photo_exists(p->uid);
+        if (cp_photo[i]) {
+            snprintf(f, sizeof f, "custom_palettes/%d.png", p->uid);
+            lime_extra_texture_reload(f);
+        }
+        cp_photo_n++;
+    }
+}
+
+static TEXTURE *cp_picture(int uid, int ch)
+{
+    int i;
+
+    for (i = 0; i < cp_photo_n; i++)
+        if (cp_photo_uid[i] == uid && cp_photo[i]) {
+            char f[64];
+            snprintf(f, sizeof f, "custom_palettes/%d.png", uid);
+            return lime_load_extra_texture(f);
+        }
+    {
+        TEXTURE *t = (TEXTURE *)PortFace(ch, 0, 0, 1);
+        return t ? t : PortFighterPortrait(ch);
+    }
+}
+
+/* a picture fitted into x, y, w, h (FE units), its shape kept */
+static void cp_draw_pic(TEXTURE *t, float x, float y, float w, float h)
+{
+    int tw, th;
+    float k, pw, ph;
+
+    if (!t)
+        return;
+    lime_extra_texture_size(t, &tw, &th);
+    k = th > 0 ? (float)tw / (float)th : 1.0f;
+    pw = w;
+    ph = pw / k;
+    if (ph > h) {
+        ph = h;
+        pw = ph * k;
+    }
+    limeDrawSprite(t, OnX(x + (w - pw) * 0.5f), OnY(y + (h - ph) * 0.5f), OnW(pw), OnH(ph),
+                   0.0f, 0.0f, 1.0f, 1.0f, col);
+    limeEnableAlphaBlending_Basic();
+    limeSet2DDrawing();
+}
+
+void ps_start(void);                    /* runtime/palette_studio.c */
+void port_ps_tick(void);                /* runtime/game_main.c */
+void ps_draw(void);
+void ps_view(float *turn, float *dist, float *tilt, float *side, float *up);
+void port_pal_refresh(int n);           /* runtime/draw_gl.c */
+void stage_level_thumb_cover(int level, float vw, float x, float y, float w, float h);
+void AnimateFECharacters(float step);   /* Players.c */
+extern float FrameCompensationFE;
+
+/* ---- the studio's stage: the real one, its 3D scene and layers, loaded
+ * by the same steps a fight's loader takes for it (GameCode.c
+ * GameInit_LoadABit 27..30) and drawn by RenderLevelBG -- nothing else of
+ * a fight: no fighters of its own, no rounds, no sound (Mary). Freed as a
+ * fight frees it (Task_GameDestroy) when the studio closes. */
+long GameInit_LoadABit(long step);
+void RenderLevelBG(void);
+void LIME_FreeScene(void *scene);
+void LIME_FreeMeshSet(void *meshset);
+void LIME_FreeMeshSetTextures(void *meshset);
+extern int   *LevelSelectPtr;
+extern char   Level_Info[];
+extern void  *BGSceneHandle, *BGSceneHandle2;
+extern long   BGSceneLoops[2];
+extern float  BGSceneFrame[2];
+extern void **MeshSetLayers[8];
+extern void  *LevelBGTexture[];
+extern long   CurrentScene, blast_state;
+extern float  SceneX, SceneY, SceneZ, SceneScale, WorldScaleAdjust;
+#define CP_LEVEL_STRIDE 0xf4            /* LEVEL_INFO, GameCode.c */
+extern float M_Rot90[16];
+void RotMatrixX(float *m, float angle);
+void limeMatrixLoadIdentity(float *m);
+void limeMatrixMult(const float *a, const float *b, float *out);
+void limeScaleMatrixXYZ(float *m, float x, float y, float z);
+#define CP_GROUND_Y     105.0f          /* a fighter's feet, the arcade's y (measured) */
+#define CP_STAGE_MID    200.0f          /* where a fight starts them, the arcade's x */
+#define CP_DEPTH_IN     0.44f           /* in from the floor's lip (Mary placed him) */
+
+static int cp_stage_on = -1;            /* the stage loaded, -1 none */
+static int cp_level_was;
+
+static void cp_stage_free(void)
+{
+    int i;
+    const char *rec;
+
+    if (cp_stage_on < 0)
+        return;
+    rec = Level_Info + cp_stage_on * CP_LEVEL_STRIDE;
+    for (i = 0; i < 8; i++) {
+        const char *tn = ((const char *P32 const *)(rec + 0x94))[i];
+        const char *mn = ((const char *P32 const *)(rec + 0x74))[i];
+        if (tn && tn[0] && LevelBGTexture[i]) {
+            limeDeleteTexture(LevelBGTexture[i]);
+            LevelBGTexture[i] = NULL;
+        }
+        if (mn && mn[0] && *MeshSetLayers[i]) {
+            LIME_FreeMeshSet(*MeshSetLayers[i]);
+            *MeshSetLayers[i] = NULL;
+        }
+    }
+    if (BGSceneHandle) {
+        LIME_FreeMeshSetTextures(((void *P32 *)BGSceneHandle)[0x80 / 4]);
+        LIME_FreeScene(BGSceneHandle);
+    }
+    if (BGSceneHandle2) {
+        LIME_FreeMeshSetTextures(((void *P32 *)BGSceneHandle2)[0x80 / 4]);
+        LIME_FreeScene(BGSceneHandle2);
+    }
+    BGSceneHandle = BGSceneHandle2 = NULL;
+    *LevelSelectPtr = cp_level_was;
+    cp_stage_on = -1;
+}
+
+static void cp_stage_load(int lv)
+{
+    const char *rec;
+    long st;
+
+    if (lv == cp_stage_on)
+        return;
+    cp_stage_free();
+    cp_level_was = *LevelSelectPtr;
+    *LevelSelectPtr = lv;
+    for (st = 27; st <= 30; st++)       /* the scenes, the layers' pictures and meshes */
+        GameInit_LoadABit(st);
+    rec = Level_Info + lv * CP_LEVEL_STRIDE;
+    SceneX = *(const float *)(rec + 0x0c);
+    SceneY = *(const float *)(rec + 0x10);
+    SceneZ = *(const float *)(rec + 0x14);
+    SceneScale = *(const float *)(rec + 0x18);
+    CurrentScene = 0;                   /* a two-part stage: its top */
+    blast_state = 0;
+    cp_stage_on = lv;
+    printf("palette studio: stage %d loaded (%s)\n", lv, BGSceneHandle ? "scene" : "no scene");
+}
+
+/* the stage's own motion, as MaintainLevelScenes runs it, its events left out */
+static void cp_stage_step(void)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        void *h = i == 0 ? BGSceneHandle : BGSceneHandle2;
+        float last;
+        if (!h)
+            continue;
+        last = (float)(((const long *)h)[0x44 / 4] - 1);
+        BGSceneFrame[i] += 1.0f / limeFPSScaleFactor;
+        if (BGSceneFrame[i] > last)
+            BGSceneFrame[i] = BGSceneLoops[i] ? 0.0f : last;
+    }
+}
+
+/* the studio for fighter ch: palette uid, or a new one (0) */
+static void cp_go(int ch, int uid)
+{
+    snprintf(cp_live_base, sizeof cp_live_base, "%s", PlayerDefs[ch].texBase);
+    memset(&cp_studio, 0, sizeof cp_studio);
+    cp_studio.ch = ch;
+    cp_studio.uid = uid;
+    cp_studio.stage = cp_stage;
+    cp_studio.on = 1;
+    cp_page = 2;
+    printf("palette studio: %s, palette %d, stage %d\n", CharacterNames[ch], uid, cp_stage);
+}
+
+/* the studio closed: back to the list, its photos looked for again */
+static void cp_end(void)
+{
+    cp_stage_free();
+    cp_studio.on = cp_studio.ready = cp_studio.quit = 0;
+    cp_seen_tick = 0;
+    cp_page = 0;
+}
+
+/* the fighter's sheet the studio recolours: the one his colours start from */
+/* what a palette is made on (custom_palettes.h CPAL.from): skin * 16 +
+ * colour -- the skin 0 his own model, else an added one's id; the colour 0
+ * the sheet he wears, 3..6 that colour's own sheet */
+static void *cp_sheet(int ch)
+{
+    char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
+    void *P32 *anim = *(void *P32 *P32 *)(fc + 4);
+    int skin = cp_live_from / 16, col = cp_live_from % 16;
+    char name[96], pre[16] = "";
+    void *t;
+
+    if (skin) {                         /* one of his skins: its model's sheet */
+        void *P32 *lent = (void *P32 *)PortFESkinAnim(ch, skin);
+        if (!lent)
+            return anim ? anim[0x14 / 4] : NULL;
+        mods_skin_prefix(skin, pre, sizeof pre);
+        anim = lent;
+    }
+    if (!anim)
+        return NULL;
+    if (col >= 3) {                     /* that colour's own sheet */
+        snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre, PlayerDefs[ch].texBase, col);
+        if ((t = limeLoadTexture(name, 0, 0)) != NULL)
+            return t;
+    }
+    if (skin)
+        return anim[0x14 / 4];
+    return pal_base(PlayerDefs[ch].texBase) == 1 ? anim[0x14 / 4] : anim[0x24 / 4];
+}
+
+int pal_preset(const char *texBase, int n, float out[3]);   /* runtime/palettes.c */
+int pal_is_grey(const char *texBase);
+void port_pal_refresh(int n);
+
+/* The studio's two lists (Mary). kind 0, SKIN: 0 his own, else an added
+ * skin's id. kind 1, the palette to start from, on the skin worn: 0 the
+ * sheet as it is; on his own model, 3..6 one of his colours as
+ * palettes.ini makes it (its hue taken) or -- a fighter found by greyness,
+ * Noob -- 13..16 one of his colours' own sheets (recoloured: his black one
+ * all of it, his skinned one the suit); on a skin, 13.. its own colours */
+int cp_from_options(int kind, int *out, int max)
+{
+    int ch = cp_studio.ch, n, k = 0, ids[SKINS_MAX], ns, skin = cp_live_from / 16;
+    const char *b = ch >= 0 && ch < 27 ? PlayerDefs[ch].texBase : NULL;
+    float c[3];
+
+    if (!b || max < 1)
+        return 0;
+    out[k++] = 0;
+    if (kind == 0) {
+        ns = skins_of(ch, ids);
+        for (n = 0; n < ns && k < max; n++)
+            out[k++] = ids[n];
+        return k;
+    }
+    if (skin) {
+        int nc = mods_skin_colors(skin);
+        for (n = 3; n <= nc && n <= 6 && k < max; n++)
+            out[k++] = 10 + n;
+        return k;
+    }
+    for (n = 3; n <= 6 && k < max; n++) {
+        if (pal_preset(b, n, c))
+            out[k++] = n;
+        else if (pal_is_grey(b)) {
+            char name[96];
+            snprintf(name, sizeof name, "%s_DIFFUSE%d.PNG", b, n);
+            if (limeLoadTexture(name, 0, 0))
+                out[k++] = 10 + n;
+        }
+    }
+    return k;
+}
+
+/* an option's name */
+void cp_from_name(int kind, int v, char *out, int size)
+{
+    if (kind == 0)
+        snprintf(out, size, "%s", v ? (mods_skin_title(v) ? mods_skin_title(v) : "?") : "ORIGINAL");
+    else if (v >= 13)
+        snprintf(out, size, "COLOR %d", v - 10);
+    else if (v >= 3)
+        snprintf(out, size, "COLOR %d", v);
+    else
+        snprintf(out, size, "ORIGINAL");
+}
+
+int cp_live_skin(void) { return cp_live_from / 16; }
+
+/* the studio made on skin `skin`, from its sheet `col` (0, or 3..6 a
+ * colour's own) */
+void cp_studio_rebase(int skin, int col)
+{
+    void *sheet;
+
+    cp_live_from = skin * 16 + (col >= 3 ? col : 0);
+    sheet = cp_sheet(cp_studio.ch);
+    cp_ref_known = 0;
+    if (sheet)
+        port_pal_texture((TEXTURE *)sheet, CP_LIVE);
+    port_pal_refresh(CP_LIVE);
+}
+
+/* the studio's first frame: the sheet recoloured live, the colour to start
+ * from -- the palette's, or the cloth's own, as palettes.c measures it */
+static void cp_studio_begin(void)
+{
+    int ch = cp_studio.ch;
+    const CPAL *p = cp_studio.uid > 0 ? cp_find(cp_studio.uid) : NULL;
+    void *sheet;
+
+    cp_live_from = p ? p->from : 0;
+    if (getenv("UMK3_CP_FROM"))         /* a test aid: skin * 16 + colour to start on */
+        cp_live_from = atoi(getenv("UMK3_CP_FROM"));
+    sheet = cp_sheet(ch);
+
+    cp_ref_known = 0;
+    cp_live[0] = 0.0f;                  /* hue; saturation x, light x; hue2 left */
+    cp_live[1] = 1.0f;
+    cp_live[2] = 1.0f;
+    cp_live[3] = -1.0f;
+    cp_live[4] = cp_live[5] = 1.0f;     /* the second part's factors, the intensities */
+    cp_live[6] = cp_live[7] = 0.0f;
+    if (sheet)
+        port_pal_texture((TEXTURE *)sheet, CP_LIVE);
+    {                                   /* Sindel's hair: her second part's sheet */
+        char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
+        void *P32 *anim = *(void *P32 *P32 *)(fc + 4);
+        if (anim && anim[0x20 / 4])
+            port_pal_texture((TEXTURE *)anim[0x20 / 4], CP_LIVE);
+    }
+    port_pal_refresh(CP_LIVE);          /* measured again if it was loaded */
+    if (p) {
+        cp_live[0] = p->hue;
+        cp_live[1] = p->sat;
+        cp_live[2] = p->light;
+        cp_live[3] = p->hue2;
+        cp_live[4] = p->sat2;
+        cp_live[5] = p->light2;
+        cp_live[6] = p->str1;
+        cp_live[7] = p->str2;
+    } else if (pal_is_grey(cp_live_base))
+        cp_live[0] = -1.0f;             /* a grey cloth: no tint yet */
+    else if (cp_ref_known)
+        cp_live[0] = cp_ref[0];         /* the cloth's own hue: nothing changed yet */
+    if (getenv("UMK3_CP_LIVE"))         /* a test aid: the colour to start with */
+        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
+               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7]);
+    port_pal_refresh(CP_LIVE);
+    printf("palette studio: cloth %.0f %.2f %.2f (%s), colour %.0f %.2f %.2f\n",
+           cp_ref[0], cp_ref[1], cp_ref[2], cp_ref_known ? "measured" : "unknown",
+           cp_live[0], cp_live[1], cp_live[2]);
+    ps_start();
+    cp_studio.ready = 1;
+}
+
+/* The studio's scene: the real stage, and the fighter in his stance at its
+ * middle, where a fight stands them; the camera goes round him (palette
+ * studio.c ps_view: its turn, distance, tilt, and how far he sits from the
+ * picture's middle, to leave the panel room) */
+static void cp_studio_scene(void)
+{
+    int ch = cp_studio.ch;
+    float vw = OnVW(), turn, dist, tilt, side, up, scale, pos[3], at[3], c, sn;
+    char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
+    const PLAYERDEF *def = &PlayerDefs[ch];
+    void *P32 *anim;
+    void *P32 own_anim;
+
+    limeEnableAlphaBlending_Basic();
+    limeSet2DDrawing();
+    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    cp_stage_load(cp_studio.stage);
+    cp_stage_step();
+
+    FrameCompensationFE += CS_ANIM_RATE / limeFPSScaleFactor;    /* his idle */
+    while (FrameCompensationFE > 1.0f) {
+        AnimateFECharacters(1.0f);
+        FrameCompensationFE -= 1.0f;
+    }
+    anim = *(void *P32 *P32 *)(fc + 4);
+    own_anim = (void *P32)anim;
+    if (cp_live_from >= 16) {           /* made on one of his skins: that model, lent */
+        void *lent = PortFESkinAnim(ch, cp_live_from / 16);
+        if (lent) {
+            *(void *P32 *)(fc + 4) = (void *P32)lent;
+            anim = (void *P32 *)lent;
+        }
+    }
+
+    /* where he stands: the stage's middle, on its floor */
+    *(long *)fc = ch;
+    GetCharacterOffsetPos(ch, (limeVECTOR3 *)(fc + 0x5c8));
+    pos[0] = CP_STAGE_MID / WorldScaleAdjust;
+    /* a fight's depth (PlayerZPos, -0.44) is the floor's front lip: seen
+     * from the studio's close camera he stood off its edge, his feet in the
+     * void under it. Placed by hand in the studio (Mary, 2026-12-18: depth
+     * +0.44), he stands on the floor */
+    pos[1] = *(float *)(fc + 0x5cc) + CP_DEPTH_IN;
+    pos[2] = def->height - CP_GROUND_Y / WorldScaleAdjust;     /* the floor */
+
+    /* the camera: round him at `dist`, `tilt` up, looking at his middle */
+    ps_view(&turn, &dist, &tilt, &side, &up);
+    c = cosf(turn * 0.017453293f);
+    sn = sinf(turn * 0.017453293f);
+    at[0] = pos[0] + c * side;          /* the camera's right: c, -sn; 0 on him */
+    at[1] = pos[1] - sn * side;
+    /* a fight's z (ArcadePosTo3dPos: -y/64 + height) is his feet's: the
+     * model stands on its origin, so the floor is at pos[2] itself and the
+     * camera looks at his chest, 1.05 over it */
+    at[2] = pos[2] + 1.0f + up;        /* palette_studio.c PS_AIM */
+    FECamPos[0] = at[0] - sn * dist * cosf(tilt);
+    FECamPos[1] = at[1] - c * dist * cosf(tilt);
+    FECamPos[2] = at[2] + dist * sinf(tilt);
+    CameraLookAt[0] = at[0];
+    CameraLookAt[1] = at[1];
+    CameraLookAt[2] = at[2];
+
+    LIMEDS_Set3dMode();
+    glClear(0x0100);                    /* GL_DEPTH_BUFFER_BIT */
+    SceneGroundOffset = 0.0f;
+    ShadowOffset = 0.0f;
+    SetToUseCamera(FECamPos);
+    if (cp_stage_on >= 0)
+        RenderLevelBG();
+
+    if (anim && HaveFrameInList((const long *)(fc + 0x5f4), *(const long *)(fc + 0x664))) {
+        /* placed as the front end places its fighters (FE select, the
+         * binary): +0x548 only scales and turns him Z-up; where he stands
+         * is +0x578/+0x57c/+0x580 -- a translation in +0x548 moved nothing */
+        float mtx[16];
+
+        scale = def->scale * PlayerSize;
+        RotMatrixX(M_Rot90, 1.5707964f);    /* AnimateBG sets it in a fight */
+        limeMatrixLoadIdentity(mtx);
+        limeScaleMatrixXYZ(mtx, scale, scale, scale);
+        limeMatrixMult(M_Rot90, mtx, (float *)(fc + 0x548));
+        *(long *)(fc + 0x540) = 0;
+        *(float *)(fc + 0x578) = pos[0];
+        *(float *)(fc + 0x57c) = pos[2];
+        *(float *)(fc + 0x580) = pos[1];
+        *(float *)(fc + 0x5d8) = 0.65f;
+        *(float *)(fc + 0x5dc) = 0.65f;
+        *(float *)(fc + 0x5e0) = 0.7f;
+        {
+            void *sheet = cp_sheet(ch);
+            *(void *P32 *)(fc + 0x528) = sheet ? (void *P32)port_pal_texture((TEXTURE *)sheet, CP_LIVE)
+                                               : anim[0x14 / 4];
+        }
+        /* what hangs on his bones (his boots, his hat) with its own skin,
+         * as a fight gives it (GameCode.c, p[0x52c] = anim[0x28]); left 0
+         * they were not drawn and he stood cut off at the shins (Mary) */
+        *(long *)(fc + 0x52c) = anim ? (long)(uintptr_t)anim[0x28 / 4] : 0;
+        {
+            /* Sindel's hair, a model with its own sheet: in the studio's
+             * colour while he is drawn, as it was after */
+            void *P32 hair = anim ? anim[0x20 / 4] : 0;
+            if (hair)
+                anim[0x20 / 4] = (void *P32)port_pal_texture((TEXTURE *)hair, CP_LIVE);
+            RenderPlayer(fc, 1, 0);
+            if (hair)
+                anim[0x20 / 4] = hair;
+        }
+    }
+    *(void *P32 *)(fc + 4) = own_anim;  /* his own model back */
+    limeEnableAlphaBlending_Basic();
+    limeSet2DDrawing();
+}
+
+/* a row of the list: the photo, the name, the fighter's; 1 when pressed */
+static int cp_row(int id, const CPAL *p, float x, float y, float w, float h, int chosen)
+{
+    int st = 0, hit = OnArea(id, x, y, w, h, &st);
+    float *lit = &PortOnlineLit[id];
+    float pw = h * 0.75f;
+
+    *lit += ((st ? 1.0f : 0.0f) - *lit) * 0.35f / limeFPSScaleFactor;
+    OnShadow(x, y, w, h, 0.5f);
+    OnFill(x, y, w, h, 0.03f, 0.03f, 0.03f, 0.88f);
+    OnFill(x + 1.0f, y + 1.0f, pw, h - 2.0f, 0.10f, 0.09f, 0.09f, 1.0f);
+    cp_draw_pic(cp_picture(p->uid, p->ch), x + 1.0f, y + 1.0f, pw, h - 2.0f);
+    if (*lit > 0.01f)
+        OnFill(x, y, w, h, 1.0f, 0.85f, 0.5f, 0.10f * *lit);
+    OnText(p->name, x + pw + 8.0f, y + h * 0.5f - 10.0f, 0, 0.5f, w - pw - 14.0f,
+           chosen ? OnGold : OnWhite, 1.0f);
+    OnText(OnName(CharacterNames[p->ch]), x + pw + 8.0f, y + h * 0.5f + 2.0f, 0, 0.36f,
+           w - pw - 14.0f, OnDim, 1.0f);
+    if (chosen)
+        OnMetalFrame(x, y, w, h, 1.2f, MT_GOLD, 1.0f);
+    else if (st)
+        OnMetalFrame(x, y, w, h, 0.9f, MT_GOLD, 0.8f);
+    else
+        OnFrame(x, y, w, h, 0.5f, 0.55f, 0.42f, 0.22f, 0.8f);
+    return hit;
+}
+
+void FE_Task_CustomPalettes(void)
+{
+    int es = Language[0] == 'E' && Language[1] == 'S';
+    float vw = OnVW(), w = 430.0f, x = (vw - w) * 0.5f, a = 1.0f;
+    long back;
+    int n = cp_count(), i;
+    const CPAL *sel = NULL;
+
+    if (cp_page == 2) {                 /* the studio, a scene of its own */
+        if (!cp_studio.ready)
+            cp_studio_begin();
+        port_ps_tick();                 /* its keys, the pad, the mouse */
+        cp_studio_scene();
+        ps_draw();
+        if (cp_studio.quit)
+            cp_end();                   /* the list, its photos again */
+        else
+            cp_seen_tick = PortTick;
+        return;
+    }
+    if (PortTick - cp_seen_tick > 2u)  /* just opened, or back from the studio */
+        cp_refresh_photos();
+    cp_seen_tick = PortTick;
+    {
+        /* a test aid: UMK3_CP_STUDIO="fighter[,palette]" opens the studio */
+        static int once;
+        if (!once && getenv("UMK3_CP_STUDIO")) {
+            const char *e = getenv("UMK3_CP_STUDIO");
+            once = 1;
+            if (cp_can(atoi(e)))
+                cp_go(atoi(e), strchr(e, ',') ? atoi(strchr(e, ',') + 1) : 0);
+        }
+    }
+
+    PortOnlineT += (1.0f / 60.0f) / limeFPSScaleFactor;
+    limeEnableAlphaBlending_Basic();
+    limeSet2DDrawing();
+    PortTitleBG(col);
+    DrawVortex3D();
+    limeEnableAlphaBlending_Basic();
+    limeSet2DDrawing();
+    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 0.45f);
+    OnPanel(x - 14.0f, 30.0f, w + 28.0f, 258.0f, a, 1);
+    OnText(es ? "PALETAS PERSONALIZADAS" : "CUSTOM PALETTES", vw * 0.5f, 6.0f, 1,
+           0.95f, vw - 40.0f, OnGold, a);
+
+    for (i = 0; i < n; i++)
+        if (cp_at(i)->uid == cp_sel_uid)
+            sel = cp_at(i);
+    if (!sel && n > 0) {
+        sel = cp_at(n - 1);             /* the newest */
+        cp_sel_uid = sel->uid;
+    }
+
+    if (cp_page == 0) {
+        float lx = x, ly = 38.0f, lw = 214.0f, rh = 44.0f, rx = x + lw + 14.0f, rw = w - lw - 14.0f;
+        int vis = 5, k;
+
+        if (n == 0) {
+            OnText(es ? "A\xc3\x9aN NO HAS CREADO PALETAS" : "NO PALETTES MADE YET", vw * 0.5f, 110.0f, 1,
+                   0.6f, w - 20.0f, OnWhite, a);
+            OnText(es ? "CREA UNA: ELIGE UN LUCHADOR Y SU COLOR EN 3D, Y HAZLE UNA FOTO"
+                      : "MAKE ONE: PICK A FIGHTER AND ITS COLOUR IN 3D, AND TAKE ITS PHOTO",
+                   vw * 0.5f, 132.0f, 1, 0.4f, w - 20.0f, OnDim, a);
+        }
+        /* the list, newest first */
+        if (cp_scroll > n - vis)
+            cp_scroll = n - vis;
+        if (cp_scroll < 0)
+            cp_scroll = 0;
+        for (k = 0; k < vis && cp_scroll + k < n; k++) {
+            const CPAL *p = cp_at(n - 1 - (cp_scroll + k));
+            if (cp_row(OB_CP0 + k, p, lx, ly + k * (rh + 3.0f), lw - 16.0f, rh, p->uid == cp_sel_uid)) {
+                cp_sel_uid = p->uid;
+                cp_del_armed = 0;
+            }
+        }
+        if (n > vis) {
+            if (OnButton(OB_CP0 + 6, "\xe2\x96\xb2", lx + lw - 14.0f, ly, 14.0f, 40.0f,
+                         cp_scroll > 0 ? BT_NORMAL : BT_OFF, a))
+                cp_scroll--;
+            if (OnButton(OB_CP0 + 7, "\xe2\x96\xbc", lx + lw - 14.0f, ly + vis * (rh + 3.0f) - 43.0f,
+                         14.0f, 40.0f, cp_scroll < n - vis ? BT_NORMAL : BT_OFF, a))
+                cp_scroll++;
+        }
+
+        /* the one chosen: its picture, its name to type over, EDIT, DELETE */
+        if (sel) {
+            float ph = 128.0f, pw = ph * 0.75f, y = 38.0f;
+            int r;
+
+            OnFill(rx + (rw - pw) * 0.5f, y, pw, ph, 0.03f, 0.03f, 0.03f, 0.9f);
+            cp_draw_pic(cp_picture(sel->uid, sel->ch), rx + (rw - pw) * 0.5f, y, pw, ph);
+            OnMetalFrame(rx + (rw - pw) * 0.5f, y, pw, ph, 1.0f, MT_GOLD, 0.9f);
+            y += ph + 6.0f;
+            if (cp_name_uid != sel->uid) {
+                cp_name_uid = sel->uid;
+                snprintf(cp_name_buf, sizeof cp_name_buf, "%s", sel->name);
+            }
+            r = OnTextBox(OB_CP0 + 11, cp_name_buf, 20, TB_NAME, rx, y, rw, 20.0f,
+                          es ? "NOMBRE" : "NAME", a);
+            if ((r == 2 || PortOnlineEdit != OB_CP0 + 11) && cp_name_buf[0]
+                && strcmp(cp_name_buf, sel->name) != 0) {
+                cp_rename(sel->uid, cp_name_buf);
+                snprintf(cp_name_buf, sizeof cp_name_buf, "%s", sel->name);
+            }
+            y += 25.0f;
+            if (OnButton(OB_CP0 + 8, es ? "EDITAR" : "EDIT", rx, y, rw * 0.5f - 3.0f, 20.0f, BT_NORMAL, a))
+                cp_go(sel->ch, sel->uid);
+            if (OnButton(OB_CP0 + 9, cp_del_armed ? (es ? "\xc2\xbf" "BORRAR?" : "DELETE?")
+                                                  : (es ? "BORRAR" : "DELETE"),
+                         rx + rw * 0.5f + 3.0f, y, rw * 0.5f - 3.0f, 20.0f,
+                         cp_del_armed ? BT_MAIN : BT_NORMAL, a)) {
+                if (cp_del_armed) {
+                    cp_remove(sel->uid);
+                    cp_sel_uid = 0;
+                    cp_del_armed = 0;
+                    cp_seen_tick = 0;
+                } else
+                    cp_del_armed = 1;
+            }
+            if (cp_del_armed)
+                OnText(es ? "PULSA OTRA VEZ PARA BORRARLA" : "PRESS AGAIN TO DELETE IT",
+                       rx + rw * 0.5f, y + 22.0f, 1, 0.32f, rw, OnDim, a);
+        }
+        if (OnButton(OB_CP0 + 10, es ? "NUEVA PALETA" : "NEW PALETTE", vw * 0.5f - 80.0f, 256.0f,
+                     160.0f, 26.0f, BT_MAIN, a)) {
+            cp_page = 1;
+            cp_del_armed = 0;
+        }
+    } else {
+        /* the fighters it can be made for, and the stage */
+        int k = 0, cols = 9, ch;
+        float tw = 44.0f, th = 56.0f, gap = 3.0f, gx = (vw - (cols * tw + (cols - 1) * gap)) * 0.5f;
+        int d;
+
+        OnText(es ? "ELIGE UN LUCHADOR" : "PICK A FIGHTER", vw * 0.5f, 36.0f, 1, 0.5f, w, OnAmber, a);
+        for (ch = 0; ch < 27; ch++) {
+            float tx_, ty_;
+            if (!cp_can(ch))
+                continue;
+            tx_ = gx + (k % cols) * (tw + gap);
+            ty_ = 50.0f + (k / cols) * (th + gap);
+            {
+                int st = 0, hit = OnArea(OB_CP0 + 20 + ch, tx_, ty_, tw, th, &st);
+                OnShadow(tx_, ty_, tw, th, 0.5f);
+                OnFill(tx_, ty_, tw, th, 0.02f, 0.02f, 0.02f, 0.9f);
+                cp_draw_pic(cp_picture(-1, ch), tx_ + 1.0f, ty_ + 1.0f, tw - 2.0f, th - 10.0f);
+                OnFill(tx_, ty_ + th - 9.0f, tw, 9.0f, 0.0f, 0.0f, 0.0f, 0.75f);
+                OnText(OnName(CharacterNames[ch]), tx_ + tw * 0.5f, ty_ + th - 8.6f, 1, 0.26f, tw - 2.0f,
+                       st ? OnGold : OnWhite, 1.0f);
+                if (st)
+                    OnMetalFrame(tx_, ty_, tw, th, 0.9f, MT_GOLD, 0.9f);
+                else
+                    OnFrame(tx_, ty_, tw, th, 0.5f, 0.55f, 0.42f, 0.22f, 0.8f);
+                if (hit)
+                    cp_go(ch, 0);
+            }
+            k++;
+        }
+        if (cp_stage < 0 || cp_stage > 15)
+            cp_stage = 1;
+        if (ft_row_button(OB_CP0 + 60, es ? "ESCENARIO" : "STAGE", OnName(stage_level_title(cp_stage)),
+                          vw * 0.5f - 120.0f, 50.0f + ((k + cols - 1) / cols) * (th + gap) + 8.0f, 240.0f, &d))
+            cp_stage = (cp_stage + 1) % 16;
+    }
+
+    back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
+    limeDrawFONT(&GameFont, GameText(7), FE_X(423.0f), FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+    if (back && cp_page == 1)
+        cp_page = 0;
     else if (back)
         PopFETaskDeferred();
     DrawTicker();

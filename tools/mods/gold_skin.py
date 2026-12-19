@@ -26,7 +26,10 @@ there, bone to bone:
     limited to the bones of that part (obj_rigid_skin.SETS): a rigid torso on
     one of the five would open at the waist when Noob bends.
 
-    python tools/mods/gold_skin.py rig.json "<mk gold dir>" MK4 <mod dir>
+    python tools/mods/gold_skin.py rig.json "<mk gold dir>" MK4 <mod dir> [--keep-tpose]
+
+--keep-tpose builds on the launcher's T-pose as it stands (the ninjas'
+T-pose is Mary's since 2026-12-18), not turned onto MK Gold's first.
 
 rig.json is tools/mods/fighter_dump.mjs's dump (it carries vertsT, the
 fighter's mesh in the T-pose).
@@ -201,7 +204,7 @@ def split_name(o):
     return base, sd
 
 
-def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
+def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tpose=False):
     pr = PRESETS[preset_name]
     rig = TRig(rig_path)
     base = os.path.join(src_dir, pr['dir'], pr['stem'] + '_TPose_Manual')
@@ -308,17 +311,29 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         return RV[ids]
 
     fixes = []
-    for sd in ('_L', '_R'):
-        g = side[sd]
-        # the clavicle to MK Gold's shoulder, then each segment along MK's
-        d = G(J['upperarm' + sd]) - rig.J('clavicle' + g)
-        Rc = rot_between(rig.J('upperarm' + g) - rig.J('clavicle' + g), d)
-        turn('clavicle' + g, Rc)
-        fixes.append(('clavicle' + g, ang(Rc)))
-        for bb, ch in CHILD.items():
-            Rc = rot_between(rig.J(ch + g) - rig.J(bb + g), Gm @ (J[ch + sd] - J[bb + sd]))
-            turn(bb + g, Rc)
-            fixes.append((bb + g, ang(Rc)))
+    head_turns = []     # (bone, turn) the neck and head took, for <model>.skin.tpose
+    # keep_tpose (2026-12-18): the launcher's T-pose of the ninjas is now
+    # Mary's own (rig.js tPose, ninja_tpose.js), close to MK Gold's rips;
+    # the skins are built on it as it stands, the fighter's bones not turned
+    # onto MK Gold's, so the viewer shows each skin in the pose it was
+    # fitted in. The neck and head still turn (below), and the hands' and
+    # feet's pieces onto the fighter's own
+    if not keep_tpose:
+        for sd in ('_L', '_R'):
+            g = side[sd]
+            # the clavicle to MK Gold's shoulder, then each segment along MK's
+            d = G(J['upperarm' + sd]) - rig.J('clavicle' + g)
+            Rc = rot_between(rig.J('upperarm' + g) - rig.J('clavicle' + g), d)
+            turn('clavicle' + g, Rc)
+            fixes.append(('clavicle' + g, ang(Rc)))
+            for bb, ch in CHILD.items():
+                Rc = rot_between(rig.J(ch + g) - rig.J(bb + g), Gm @ (J[ch + sd] - J[bb + sd]))
+                turn(bb + g, Rc)
+                fixes.append((bb + g, ang(Rc)))
+    # the neck and head turn onto MK Gold's head with keep_tpose too: built
+    # on the launcher's head, MK's head sat 30 deg bowed and parted from its
+    # neck in the moves (Mary: the heads lower than before, holes at the
+    # neck). Their pieces keep the fit the skins first had
     # the head, hands and feet: the fighter's piece onto MK Gold's, MK's put
     # with its joint on the fighter's
     # the head first by the neck: the game's head joint sits 11 units behind
@@ -329,6 +344,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     gv = game_verts()[rig.strong == rig.idx['head']]
     Rc, before, after = seat_turn(gv, G(piece('head')), rig.J(neck), span=60, step=10)
     turn(neck, Rc)
+    head_turns.append((neck, Rc))
     fixes.append(('%s (%.1f->%.1f)' % (neck, before, after), ang(Rc)))
     # then where it sits over the shoulders as MK Gold's does: the head's
     # middle at the same place from the shoulders' middle (Mary: still too
@@ -339,11 +355,13 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     want = sh + (G(piece('head')).mean(0) - mk_sh)
     Rc = rot_between(gv.mean(0) - rig.J(neck), want - rig.J(neck))
     turn(neck, Rc)
+    head_turns.append((neck, Rc))
     fixes.append(('%s over the shoulders' % neck, ang(Rc)))
     gv = game_verts()[rig.strong == rig.idx['head']]
     Rc, before, after = seat_turn(gv, G(piece('head')) - G(piece('head')).mean(0) + gv.mean(0),
                                   rig.J('head'), span=30, step=5)
     turn('head', Rc)
+    head_turns.append(('head', Rc))
     fixes.append(('head (%.1f->%.1f)' % (before, after), ang(Rc)))
     seats = []
     piece_turn = {}
@@ -404,6 +422,7 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         place[rig.idx[bone]] = (A, c)
 
     stretches = {}
+    turns_on = {}
     for sd in ('_L', '_R'):
         g = side[sd]
         # (the clavicle stays on G: the T-pose is fixed on MK Gold's, and
@@ -428,6 +447,16 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
                 set_place(bb + g, A, s0 - A @ a0)
                 stretches[bb + g] = k
                 continue
+            if keep_tpose:
+                # the fighter's limbs are not turned onto MK Gold's (keep_tpose):
+                # MK's piece turns onto the fighter's bone instead, or the shin
+                # ended off the ankle the foot sits on and the boots came apart
+                # (Mary: skins 2, 3 and 4, deformed feet)
+                Rr = rot_between(d0, g1 - g0)
+                k = min(1.25, max(0.8, np.linalg.norm(g1 - g0) / np.linalg.norm(d0)))
+                u = (g1 - g0) / np.linalg.norm(g1 - g0)
+                A = (np.eye(3) + (k - 1) * np.outer(u, u)) @ Rr @ Gm
+                turns_on[bb + g] = ang(Rr)
             set_place(bb + g, A, g0 - A @ a0)
             stretches[bb + g] = k
         for bb, kids in (('hand', [n for n in rig.names if n.startswith('finger') and n.endswith(g)]),
@@ -479,6 +508,8 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
             for n in [bb + g] + kids:
                 set_place(n, A, c)
     log('  stretch along the bones: ' + ' '.join('%s=%.2f' % kv for kv in sorted(stretches.items())))
+    if turns_on:
+        log('  pieces turned onto the fighter\'s bones, deg: ' + ' '.join('%s=%.0f' % kv for kv in sorted(turns_on.items())))
     if os.environ.get('GOLD_DEBUG'):
         for sd, g in side.items():
             for n in ('clavicle', 'upperarm', 'thigh'):
@@ -543,6 +574,11 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
         ch_ = mkh.mean(0)
         log('  head kept as first fitted (world axes): %.0f deg' % ang(Rh))
     set_place('head', Rh @ Gm, Rh @ (t - ch_) + ch_)
+    if os.environ.get('GOLD_DEBUG'):
+        hv_ = rig.to_local(hb, (mkh - ch_) @ Rh.T + ch_)
+        log('  head local (x up the head): fighter base %s mid %s | MK base %s mid %s' % (
+            np.round(gl[gl[:, 0] < np.percentile(gl[:, 0], 15)].mean(0), 1), np.round(gl.mean(0), 1),
+            np.round(hv_[hv_[:, 0] < np.percentile(hv_[:, 0], 15)].mean(0), 1), np.round(hv_.mean(0), 1)))
     head_turn = (Rh, ch_) if not pr.get('head_world') else (np.eye(3), ch_)
     ang = lambda M: np.degrees(np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1)))
     log('  head: left-right %.0f deg, crown-face %.0f deg' % (ang(Q1), ang(Q2)))
@@ -1102,6 +1138,15 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
     if os.environ.get('GOLD_PARTS_OUT'):
         json.dump(ranges, open(os.environ['GOLD_PARTS_OUT'], 'w'))
     open(os.path.join(out_dir, model + '.skin.mats'), 'w', newline='\n').write('\n'.join(mats) + '\n')
+    if keep_tpose:
+        # the neck's and head's turns the fit took, for the launcher: its
+        # T-pose takes them too and shows the skin as it was built, head up
+        # (rig.js applyTpose). The game reads no such file. Each line: the
+        # bone, then its turn as rig.js turns, row vectors, row by row
+        tl = ['# the turns the fit gave the T-pose (tools/mods/gold_skin.py --keep-tpose)']
+        for bn, Rc in head_turns:
+            tl.append(bn + ' ' + ' '.join('%.6f' % x for x in Rc.T.ravel()))
+        open(os.path.join(out_dir, model + '.skin.tpose'), 'w', newline='\n').write('\n'.join(tl) + '\n')
     log('  %d vertices, %d triangles, sheet %s %dx%d' % (len(out_v), len(tris), tex, *img.size))
     title = preset_name.title().replace('Mk4', 'MK4')
     ini = ['name=Noob Saibot %s' % title, 'type=skin', 'skin=%s' % preset_name,
@@ -1115,8 +1160,9 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True):
 
 
 if __name__ == '__main__':
-    args = [a for a in sys.argv[1:] if a != '--no-smooth']
+    args = [a for a in sys.argv[1:] if a not in ('--no-smooth', '--keep-tpose')]
     if len(args) != 4:
         print(__doc__)
         sys.exit(1)
-    fit(args[2].upper(), args[0], args[1], args[3], smooth='--no-smooth' not in sys.argv)
+    fit(args[2].upper(), args[0], args[1], args[3], smooth='--no-smooth' not in sys.argv,
+        keep_tpose='--keep-tpose' in sys.argv)

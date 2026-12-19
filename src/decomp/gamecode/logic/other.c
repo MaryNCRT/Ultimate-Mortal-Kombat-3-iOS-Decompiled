@@ -4543,10 +4543,12 @@ void react_xfer_him(MK3OBJ *obj)
 
     clear_queues(his->field08);
 
-    {   /* port: Noob's Disabler has a reaction of its own (port_noob.c) */
-        uint32_t port_noob_reaction(uint32_t idx, uint32_t fn);
+    {   /* port: Noob's Disabler, Slam and kombo hits have reactions of
+         * their own (port_noob.c); the striker's character picks them */
+        uint32_t port_noob_reaction(uint32_t idx, uint32_t fn, uint32_t chr);
         uint8_t ri = ((const uint8_t *)obj)[0x49];
-        obj->field38 = port_noob_reaction(ri, reaction_table[ri]);
+        obj->field38 = port_noob_reaction(ri, reaction_table[ri],
+                                          obj->field08->field24);
     }
     xfer_otherguy(obj);
 

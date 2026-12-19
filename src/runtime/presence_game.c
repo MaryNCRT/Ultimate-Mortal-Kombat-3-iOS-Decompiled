@@ -28,7 +28,7 @@ extern umk3_long GameMode;
 extern int  PortPractice;
 extern umk3_long Character1, Character2;
 extern char Language[10];
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 long isMPConnected(void);
 int  mpnet_am_server(void);
 void PortOnlineOpenLobbies(void);
@@ -45,7 +45,7 @@ static const char *T(const char *e, const char *en) { return es() ? e : en; }
 /* "SUB-ZERO" -> "Sub-Zero", "KUNG LAO" -> "Kung Lao" */
 static void fighter(long i, char *out, int n)
 {
-    const char *s = (i >= 0 && i < 26) ? CharacterNames[i] : NULL;
+    const char *s = (i >= 0 && i < 27) ? CharacterNames[i] : NULL;
     int k = 0, up = 1;
     if (!s) { out[0] = 0; return; }
     for (; *s && k < n - 1; s++) {

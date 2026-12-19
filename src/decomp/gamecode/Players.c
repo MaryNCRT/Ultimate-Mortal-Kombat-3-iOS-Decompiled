@@ -204,7 +204,7 @@ void PreloadGameCharacters(const EPLAYER *list, long arg)
  * its loop ends when the cursor reaches base + 0xa028, and the compare sits
  * AFTER the body, so slot 25 is processed. With 25 slots that would have been a
  * one-entry overrun in shipping code; with 26 it is simply the last entry. */
-#define FE_CHARACTER_SLOTS  26
+#define FE_CHARACTER_SLOTS  27  /* port: 27, Rain (26) */
 #define FE_CHARACTER_STRIDE 0x668
 
 typedef struct ANIMATEDCHARACTER {
@@ -540,6 +540,13 @@ int IsLiaProblem(PLAYER *p)
  * The output list is always terminated, including when the input was empty:
  * the -1 store is past the loop, not inside it.
  */
+/* Port, not in the binary: whose frames a fighter plays. Rain (26) is drawn
+ * on Scorpion's model and frame list (docs/research/RAIN.md), so the frame
+ * ids are Scorpion's and the remap's owner word stays Scorpion's (0x12):
+ * one fight can have both, and a second claim on the same ids would leave
+ * the first fighter's frames unresolved. */
+#define PORT_FRAME_OWNER(w) ((long)(w) == 26 ? 0x12L : (long)(w))
+
 long CreateFramesWeWantFromFIDs(long *out, EPLAYER who, const long *fids)
 {
     long n = 0;
@@ -548,7 +555,7 @@ long CreateFramesWeWantFromFIDs(long *out, EPLAYER who, const long *fids)
         long fid = fids[n];
         long v = 0;
 
-        if (FrameRemapTable[fid][0] == (long)who &&
+        if (FrameRemapTable[fid][0] == PORT_FRAME_OWNER(who) &&
             FrameRemapTable[fid][1] != -1)
             v = FrameRemapTable[fid][1];
 
@@ -1144,8 +1151,8 @@ extern const IdleSet IdlesPerPlayer[];  /* 0x00171288 */
  * The same pointer is passed as both the PLAYER and the FRONTEND_CHARACTER
  * argument -- one struct playing both parts.
  */
-extern long *IdleLists[26];             /* 0x0014e0d8, below */
-extern long  SizeofIdleLists[26];       /* 0x0014e140 */
+extern long *IdleLists[27];             /* 0x0014e0d8, below */
+extern long  SizeofIdleLists[27];       /* 0x0014e140 */
 
 void LoadFrontEndCharacters(long who)
 {
@@ -1318,8 +1325,8 @@ void Preload1Character(EPLAYER who, FRONTEND_CHARACTER *fe, long a, long b)
  * 0xcc, ...). Declared as slots they were given zeroed storage, every list was
  * NULL, AnimateFECharacters set every frame to -1 and RenderFECharacters drew
  * nobody. */
-extern long *IdleLists[26];             /* 0x0014e0d8 */
-extern long  SizeofIdleLists[26];       /* 0x0014e140 */
+extern long *IdleLists[27];             /* 0x0014e0d8 */
+extern long  SizeofIdleLists[27];       /* 0x0014e140 */
 extern long   AnimSmoothWindowSize;     /* 0x00171368 */
 
 void PlayerAutoSmoothAnims(PLAYER *p);
@@ -4023,7 +4030,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
             ((short *)list)[i] = (short)((unsigned short)list[i]
                                          & ~FATAL_FRAME_BIT);
         }
-        FrameRemapTable[i][0] = who;
+        FrameRemapTable[i][0] = PORT_FRAME_OWNER(who);  /* port: Rain's */
         FrameRemapTable[i][1] = list[i];
     }
     port_noob_frames(name, who, list);  /* port: see above the function */
@@ -4297,14 +4304,23 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         /* (0, 0), not (r, r): every arm reaches limeLoadTexture with r1 =
          * r2 = 0 (0x5cab8 r5 is 0 there, 0x5cb46 r is 0 there, 0x5c7ec). */
         c->diffuse = limeLoadTexture(texPath, 0, 0);
-        if (PortPalLoad >= 3 && PortSkinLoad > 0) {
+        if (PortPalLoad >= 3 && PortPalLoad < 10 && PortSkinLoad > 0) {
             /* port: an added outfit's own colour 3..6 (mods.c) */
             TEXTURE *own;
             sprintf(texPath, "%s_DIFFUSE%d.PNG", texName, (int)PortPalLoad);
             if ((own = limeLoadTexture(texPath, 0, 0)) != NULL)
                 c->diffuse = own;
-        } else if (PortPalLoad >= 3)    /* port: colours 3..6 (palettes.c) */
+        } else if (PortPalLoad >= 3) {  /* port: colours 3..6 (palettes.c) */
+            extern int cp_from_of(int n);
+            TEXTURE *own;
+            int from = PortPalLoad >= 10 ? cp_from_of(PortPalLoad) % 16 : 0;
+            if (from >= 3) {            /* port: made from that colour's own sheet (a skin's, on one) */
+                sprintf(texPath, "%s_DIFFUSE%d.PNG", texName, from);
+                if ((own = limeLoadTexture(texPath, 0, 0)) != NULL)
+                    c->diffuse = own;
+            }
             c->diffuse = port_pal_texture(c->diffuse, PortPalLoad);
+        }
     }
 
     /* The ice sheet, for BOTH paths: the fight path's arms all branch back
@@ -4341,6 +4357,10 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         ? limeLoadTexture("JADE_DIFFUSE_GREEN.PNG", 0, 0) : NULL;
     c->sindelHair = (who == SINDEL)
         ? limeLoadTexture("SINDEL_HAIR_DIFF.PVR", 0, 0) : NULL;
+    if (c->sindelHair && PortPalLoad >= 3 && PortSkinLoad <= 0)
+        /* port: her hair in the player's own colour (palettes.ini
+         * [SINDEL_HAIR], her second part; colours 3..6 leave it) */
+        c->sindelHair = port_pal_texture(c->sindelHair, PortPalLoad);
 
     return c;
 }

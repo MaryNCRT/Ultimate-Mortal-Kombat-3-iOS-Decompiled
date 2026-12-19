@@ -95,7 +95,39 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   the game's fighter. A first try judged the front from the feet of the rest
   pose, where the legs point up, and turned the model round. Mary saw it
   backwards, with the knees bending the wrong way.
-- **The fighter's T-pose is rebuilt on MK Gold's.** The launcher's T-pose
+- **Since 2026-12-18 the skins are built with `--keep-tpose`.** The ninjas'
+  T-pose in the launcher is now Mary's own (posed in Blender on Scorpion,
+  `launcher/app/ui/src/lib/mods/ninja_tpose.js`), already close to the
+  rips' `*_TPose_Manual`. The skins are fitted on that pose as it stands, and
+  the step below (the fighter's bones turned onto MK Gold's) is skipped:
+
+  ```
+  TPOSE_RIGID=1 node tools/mods/fighter_dump.mjs <res> NOOBSAIBOT 216 rig.json
+  python tools/mods/gold_skin.py rig.json "<Noob Saibot>/mk gold" MK4 <out> --keep-tpose
+  ```
+
+  `TPOSE_RIGID=1` dumps her pose **without her joint shifts**. Her pose moves
+  the feet about 22 units and the head 8 units off their joints. A skin built
+  on those shifts came apart in the game, where every bone sits on its
+  offset: the foot stood off the shin in the stance. The launcher shows Noob's
+  outfits on that same rigid pose (`RIGID_POSE_IDS`), so the viewer shows
+  each skin as it was fitted. Noob's default model is Scorpion's `.skin`,
+  byte for byte, and takes Scorpion's T-pose whole, shifts included.
+  With the fighter's limbs left as they are, each MK Gold limb piece
+  (thigh, shin, forearm) is turned onto the fighter's own bone, knee to
+  ankle, elbow to wrist. Without that turn, the shin ended 11 to 20 degrees
+  off the ankle the foot sits on, and the boots of all three skins came
+  apart in the viewer (Mary).
+  The neck and head still turn onto MK Gold's head, as before
+  `--keep-tpose`. Built on the launcher's head instead, MK's head sat about
+  30 degrees bowed and parted from its neck in the moves (Mary: holes at the
+  neck, WHITE HOOD's face hidden). Those turns are written beside the model
+  as `<model>.skin.tpose` ("bone r00 .. r22" a line, as rig.js `turn` takes
+  them). The launcher applies them to the T-pose (`applyTpose`), so the
+  viewer shows the head upright. The game reads no such file.
+  The skins from before this change are kept in the Test folder,
+  `backup-noob-skins-2026-12-18`.
+- **Before 2026-12-18: the fighter's T-pose was rebuilt on MK Gold's.** The launcher's T-pose
   (`rig.js` `tPose`) left the ninjas with the head and hands badly set and the
   toes up. Mary named MK Gold's Noob (the MK4 skin) as the reference. Each
   bone is turned about its joint:

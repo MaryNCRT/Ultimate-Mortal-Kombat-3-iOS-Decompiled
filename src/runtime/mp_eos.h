@@ -55,7 +55,9 @@ int  mpeos_players(void);
 
 /* Protocol 3 (2026-12-11): Noob Saibot on the roster online, so a build
  * without him never meets one with him. */
-#define MPLOBBY_PROTO       "3"
+/* Protocol 4 (2026-12-17): Rain (26) on the roster, a fighter the binary
+ * does not have; every per-fighter table grown to 27. */
+#define MPLOBBY_PROTO       "4"
 #define MPLOBBY_MAX_MEMBERS 8
 #define MPLOBBY_MAX_RESULTS 32
 #define MPLOBBY_KEY_MIN     4           /* a key the host types: 4..12 letters and digits */

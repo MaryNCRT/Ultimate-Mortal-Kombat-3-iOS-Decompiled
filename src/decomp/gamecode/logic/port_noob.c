@@ -702,13 +702,23 @@ static void noob_tele_place(MK3OBJ *o, int32_t x, int32_t y)
     o->field20 = 0;
 }
 
-/* Facing each other (MUGEN's turn and p2facing = 1): face_opponent did not
- * turn him here, so the parts' flip bits are set from the start's -- each
- * turned when the two have changed sides. */
+/* The facings through the catch: face_opponent did not turn him here, so
+ * the parts' flip bits are set from the start's -- for the fatality each
+ * turned when the two have changed sides (MUGEN's turn and p2facing = 1),
+ * face to face; for the Teleport Slam never (below). */
 static void noob_tele_face(int s, MK3OBJ *me, MK3OBJ *his, int32_t x,
                            int32_t hx)
 {
     uint32_t turn = ((hx >= x) != noob_tele[s].right0) ? 0x10u : 0;
+
+    /* Mary (2026-12-18): the Teleport Slam takes him from behind -- Noob
+     * comes up on the far side still facing the way he faced (left of him,
+     * he comes up on his right looking right; and the other way), the
+     * victim still facing where Noob was, his back to Noob; the catch and
+     * the fall keep that side and those facings. The fatality is MUGEN's
+     * and Trilogy's, face to face. */
+    if (!noob_tele[s].fatal)
+        turn = 0;
 
     me->field28  = (me->field28 & ~0x10u) | (noob_tele[s].flip0 ^ turn);
     his->field28 = (his->field28 & ~0x10u) | (noob_tele[s].hflip0 ^ turn);
@@ -1643,8 +1653,86 @@ static long t_r_noob_slam(MK3THREAD *thread)
     return 0;
 }
 
-uint32_t port_noob_reaction(uint32_t idx, uint32_t fn)
+/* Port, not in the binary: the middle hits of Noob's kombos (Mary,
+ * 2026-12-17: in HP,HP,LP,HK and HP,HP,HK,HK,B+HK the last hits often
+ * missed). The engine answers a kombo hit with _t_r_combo1 (mkreact.c,
+ * armv7 0x45ab0), whose t_combo1 sends the victim away at 2.0 a tick. The
+ * binary's own trees never chain past three such hits, and its uppercut
+ * (0xb01) always ends a string; Noob's go one hit further, so the push adds
+ * up beyond the strike's reach (box 0x51 + 0x43). MUGEN's Kombos.st gives
+ * these middle hits `ground.velocity = 0, 0` (states 2009 and 2107; only the
+ * openers push, by 1). So the same two routines, state for state, with the
+ * push left out: the victim stays where he is hit. The enders (_t_r_combo2,
+ * the roundhouse's) are unchanged. */
+void combo_setup(MK3OBJ *obj);
+void set_no_block(MK3OBJ *obj);
+void create_blood_proc(MK3OBJ *obj);
+void away_x_vel(MK3OBJ *obj);
+long t_combo_airborn_hit(MK3THREAD *thread);
+long t_r_combo1(MK3THREAD *thread);
+
+static long t_noob_combo1(MK3THREAD *thread)
 {
+    MK3OBJ *obj = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0) {
+        obj->field1c = 4;
+        create_blood_proc(obj);
+        /* diagnostic until Mary confirms: the hit's number in the string */
+        printf("noob kombo: hit %u, no push\n", (unsigned)obj->field00->p_hit);
+        obj->field1c = 0;               /* t_combo1: 2.0 */
+        away_x_vel(obj);
+        obj->field40 = 0x1c;
+        get_char_ani(obj);
+        obj->a10 = obj->field40;
+        obj->field40 = obj->field40 + 0xc;
+        do_next_a9_frame(obj);
+        *mk3_frame(thread, thread->frame + 1) = 0xc77;
+        thread->fieldfc = 3;
+        return 3;
+    }
+    if (token == 0xc77) {
+        obj->field40 = obj->a10;
+        obj->field1c = 4;
+        *mk3_frame(thread, thread->frame + 1) = 0xc7a;
+        thread->frame = thread->frame + 1;
+        mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_mframew;
+        *mk3_frame(thread, thread->frame + 1) = 0;
+        return 0;
+    }
+    if (token != 0xc7a)
+        return -3;
+    return mk3_install(thread, (MK3THREADFUNC)t_local_reaction_exit);
+}
+
+static long t_r_noob_kombo(MK3THREAD *thread)
+{
+    MK3OBJ *obj = (MK3OBJ *)thread->proc;
+    uint32_t token = *mk3_frame(thread, thread->frame + 1);
+
+    if (token == 0xc66) {
+        set_no_block(obj);
+        rsnd_func(obj, 0xa);
+        return mk3_install(thread, (MK3THREADFUNC)t_noob_combo1);
+    }
+    if (token != 0)
+        return -3;
+    combo_setup(obj);
+    obj->field38 = 0;
+    obj->field30 = (uint32_t)(uintptr_t)t_combo_airborn_hit;
+    obj->field34 = 5;
+    *mk3_frame(thread, thread->frame + 1) = 0xc66;
+    thread->frame = thread->frame + 1;
+    mk3_frame(thread, thread->frame)[1] = (uint32_t)(uintptr_t)t_reaction_start;
+    *mk3_frame(thread, thread->frame + 1) = 0;
+    return 0;
+}
+
+uint32_t port_noob_reaction(uint32_t idx, uint32_t fn, uint32_t chr)
+{
+    if (chr == NOOB_SAIBOT && fn == (uint32_t)(uintptr_t)t_r_combo1)
+        return (uint32_t)(uintptr_t)t_r_noob_kombo;
     if (idx == NOOB_SLAM_REACTION)
         return (uint32_t)(uintptr_t)t_r_noob_slam;
     if (idx == NOOB_REACTION)
@@ -1750,7 +1838,7 @@ static void noob_kombos(void)
  * first prize after an arcade run with him -- into EndingsGained[23], which
  * the save file has no room for: it is kept in save/noob_ending.txt. */
 /* (BioText[23] and EndingsText[23] point at them: gamecode_globals.c) */
-extern long EndingsGained[26];
+extern long EndingsGained[27];
 void port_save_path(char *out, size_t n, const char *file);
 
 void port_noob_ending_save(void)

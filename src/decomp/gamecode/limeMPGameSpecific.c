@@ -1095,7 +1095,7 @@ void processPacket(const void *payload, long len, long type)
     }
     case PORT_PKT_PARTNER: {            /* port: the other side's TAG TEAM partner */
         extern long PortNetPartner[2];
-        if (len == 4 && w[0] >= -1 && w[0] < 26)
+        if (len == 4 && w[0] >= -1 && w[0] < 27)
             PortNetPartner[1] = w[0];
         break;
     }

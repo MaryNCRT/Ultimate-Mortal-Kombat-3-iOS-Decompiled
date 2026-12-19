@@ -11,7 +11,7 @@ export const VIEW_KINDS = [['characters', 'vwChars'], ['special', 'vwSpecial'], 
 export const ms = $state({
     tab: 'mgr',
     /* MOD MANAGER */
-    list: [], dir: '', busy: false, open: null, filter: 'all',
+    list: [], skins: [], dir: '', busy: false, open: null, filter: 'all',
     /* the MOD MANAGER's two pages: MODS, and TEXTURE PACKS (Mary) */
     packs: false,
     /* the game's files */
@@ -55,6 +55,9 @@ export async function refreshMods() {
     const r = await api.modsList();
     if (!r) return;
     ms.list = r.mods;
+    /* the outfits carried inside mods (Essentials' Noob Saibot ones):
+     * their folder a path, "Essentials/Noob Saibot/skins/<outfit>" */
+    ms.skins = r.skins || [];
     ms.dir = r.dir;
 }
 
@@ -86,6 +89,8 @@ export function modNames(layer) {
 export async function saveOrder() {
     await api.modsSave(ms.list.map(m => ({ folder: m.folder, on: m.on })));
     await refreshMods();
+    /* the select screen's portraits in the textures now on (portraits.js) */
+    import('./portraits.js').then(p => p.fighterPortraits()).catch(() => {});
 }
 
 export async function moveMod(i, d) {

@@ -120,8 +120,8 @@ def read_map(path):
                 alias[int(line[2], 16)] = line[1]
             elif line[0] == "object" and len(line) == 2:
                 objects.add(line[1])
-            elif line[0] in ("int", "number") and len(line) == 3:
-                pass                    # read_ints / check_logic_tables.py
+            elif line[0] in ("int", "number", "chartab") and len(line) == 3:
+                pass                    # read_ints / read_chartabs / check_logic_tables.py
             else:
                 raise SystemExit("%s: bad line %r" % (path, " ".join(line)))
     return native, alias, objects
@@ -135,6 +135,24 @@ def read_ints(path):
             line = line.split("#", 1)[0].split()
             if line and line[0] == "int":
                 out.append((line[1], int(line[2], 16)))
+    return out
+
+
+# Port, not in the binary: the fighters the port adds past the binary's 26.
+# Rain is 26 (docs/research/RAIN.md). Every `chartab` table gets a slot for
+# each, holding Scorpion's (0x12) entry until the port's own code fills it.
+PORT_FIGHTERS = 27
+PORT_TEMPLATE = 0x12
+
+
+def read_chartabs(path):
+    """`chartab <binary symbol> <stride>` lines -> {symbol: stride in bytes}."""
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].split()
+            if line and line[0] == "chartab":
+                out[line[1]] = int(line[2], 0)
     return out
 
 
@@ -153,6 +171,7 @@ def main(argv):
     mappath = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "logic_tables.map")
     native, alias, objects = read_map(mappath)
+    chartabs = read_chartabs(mappath)
 
     data, base, m = load(binpath)
     secs = m.sections
@@ -189,11 +208,13 @@ def main(argv):
         return end - a
 
     forced_int = {}
+    all_ints = set()
     for bname, off in read_ints(mappath):
         hit = [r[0] for r in real if r[1] == bname]
         if not hit:
             raise SystemExit("logic_tables.map: int %s: not in the binary" % bname)
         forced_int[hit[0] + off] = "%s+0x%x" % (bname, off)
+        all_ints.add(hit[0] + off)
 
     thumb_funcs = {}
     for a, name, s, desc in real:
@@ -265,14 +286,46 @@ def main(argv):
     fn_refs, data_defs = set(), []
     fixups = []                         # (object, word, target, offset)
     nrel = 0
+    missing = set(chartabs) - {o[3] for o in emitted}
+    if missing:
+        raise SystemExit("logic_tables.map: chartab %s is in no emitted object"
+                         % ", ".join(sorted(missing)))
     for a, size, cname, bname, s, zf in emitted:
+        # A chartab table is grown to PORT_FIGHTERS entries. The words past
+        # its end are the ones the device reads there (the next objects'), so
+        # an index the binary already reads past the end (Motaro's, Shao
+        # Kahn's) still sees the same value; the port's slots copy Scorpion's.
+        ext = 0
+        stride = chartabs.get(bname)
+        if stride:
+            need = PORT_FIGHTERS * stride
+            if need > size:
+                ext = need - size
+        own = size
+        size += ext
         raw = read(a, size) + b"\0" * (-size % 4)
+        if ext:
+            raw = bytearray(raw)
+            for fid in range(26, PORT_FIGHTERS):
+                raw[fid * stride:(fid + 1) * stride] = \
+                    raw[PORT_TEMPLATE * stride:(PORT_TEMPLATE + 1) * stride]
+            raw = bytes(raw)
         words = struct.unpack("<%dI" % (len(raw) // 4), raw)
         items = []
         orel = 0
         for k, v in enumerate(words):
             t = target(v)
-            if a + k * 4 in forced_int:
+            if k * 4 >= own:
+                # past the binary's extent: the next object's word (a number
+                # where the map says so) or the port's copy of Scorpion's
+                # entry, judged by the same rule as the entry itself
+                port = k * 4 >= 26 * stride
+                if (not port and a + k * 4 in all_ints) or stride % 4:
+                    t = None
+                if t is None:
+                    items.append("0x%x" % v)
+                    continue
+            elif a + k * 4 in forced_int:
                 if t is None:
                     raise SystemExit("logic_tables.map: int %s is not a "
                                      "relocation candidate; drop the entry"
@@ -307,7 +360,7 @@ def main(argv):
             raise SystemExit("%s at 0x%x is not word-aligned and holds %d "
                              "relocation(s)" % (bname, a, orel))
         data_defs.append((cname, bname, a, s, items, size,
-                          None if exact else read(a, size)))
+                          None if exact else raw[:size]))
     if forced_int:
         raise SystemExit("logic_tables.map: int %s is in no emitted object"
                          % ", ".join(sorted(forced_int.values())))

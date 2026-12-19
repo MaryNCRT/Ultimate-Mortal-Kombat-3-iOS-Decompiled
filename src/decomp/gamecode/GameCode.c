@@ -1671,7 +1671,7 @@ extern int *MileenaUnlockedPtr;         /* slot -> 0x000ff978 */
 extern int *JadeUnlockedPtr;            /* slot -> 0x000ff97c */
 extern int *SurvivalStagePtr;           /* slot -> 0x000ff980 */
 extern int  TreasureGained[10];        /* 0x00101164, the array itself (as FrontEnd.c) */
-extern long  EndingsGained[26];         /* 0x00101088; 26 in the port */
+extern long  EndingsGained[27];         /* 0x00101088; 26 in the port */
 void port_noob_ending_save(void);      /* logic/port_noob.c */
 void port_noob_ending_load(void);
 extern int  winStreak;                  /* 0x0014e1a8 */
@@ -9098,17 +9098,24 @@ TEXTURE *lime_load_res_picture(const char *file);
  * not when the moves list first opens (Mary: an FPS drop there). */
 static TEXTURE *PortMvPortraitTexture(long character)
 {
-    static const char *const file[26] = {
+    static const char *const file[27] = {
         "KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL",
         "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",
         "LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA", "SCORPION",
         "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE", "NOOBSAIBOT",
-        "MOTARO", "SHAOKAHN",
+        "MOTARO", "SHAOKAHN", "RAIN",   /* RAIN: port, the player's picture */
     };
     char name[64];
 
-    if (character < 0 || character >= 26)
+    if (character < 0 || character >= 27)
         return NULL;
+    {   /* port: the launcher's portrait from his model first (FrontEnd.c
+         * PortFace; Mary: TAG TEAM and the lists show the new ones too) */
+        extern void *PortFace(long c, int skin, int sheet, int pal);
+        TEXTURE *own = (TEXTURE *)PortFace(character, 0, 0, 1);
+        if (own)
+            return own;
+    }
     sprintf(name, "IPAD%sPORTRAIT.PNG", file[character]);   /* 26 at most: fits */
     return lime_load_res_picture(name);
 }
@@ -9471,7 +9478,7 @@ void MovesList(void)
             int m = tag_active(side) ^ (page & 1);
             p2 = side;
             character = tag_char(side, m);
-            if (character < 0 || character > 25)
+            if (character < 0 || character > 26)
                 character = side ? PLAYER2MODEL : PLAYER1MODEL;
         } else {
             if (page == 1)
@@ -9714,7 +9721,7 @@ static void train_moves_panel(float px, float py, float pw, float ph)
     const char *nm[24], *cp[24];
     static char kname[24][32];
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return;
     e = &MovesListTab[ch];
     table = six ? e->section[0].moves6 : e->section[0].moves5;
@@ -9988,7 +9995,7 @@ static int ft_row(long ch, int kind, const char **name, const int **seq)
     long r, base;
     int fat = 0, six = Player1NumButtons != 5;
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     /* port: Noob Saibot's finishers are the port's (PortNoobFinishers), not
      * in the moves table; no name text -- the caller says the kind */
@@ -10513,7 +10520,7 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
     static const float grey[4] = { 0.62f, 0.62f, 0.66f, 1.0f };
     const float y = 54.0f * s;
 
-    if (c < 0 || c > 25)
+    if (c < 0 || c > 26)
         return;
 
     tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);

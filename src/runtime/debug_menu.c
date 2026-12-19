@@ -74,7 +74,7 @@ static const char *const k_aodbg_en[6];
 #define GL_CLAMP 0x2900
 #endif
 
-extern const char *CharacterNames[26];
+extern const char *CharacterNames[27];
 extern const char *FETaskNames[DBG_SCREENS];
 extern char Level_Info[];
 
@@ -316,7 +316,7 @@ enum {
  * Write_SaveData only writes in GameMode 0, so the mode is lent for it. */
 extern umk3_long ClassicSubZeroUnlocked, ErmacUnlocked, MileenaUnlocked, JadeUnlocked;
 extern int  TreasureGained[10];
-extern umk3_long EndingsGained[26];
+extern umk3_long EndingsGained[27];
 extern umk3_long GameMode;
 void Write_SaveData(void);
 static int g_unlocked;                  /* done this session: the row says so */
@@ -2860,6 +2860,15 @@ void stage_room_thumb_cover(int place, float vw, float x, float y, float w, floa
 {
     g_st_cover = 1;
     stage_room_thumb(place, vw, x, y, w, h);
+    g_st_cover = 0;
+}
+
+/* a stage's picture by its level, cut to the box (the PALETTE STUDIO's
+ * backdrop, FrontEnd.c) */
+void stage_level_thumb_cover(int level, float vw, float x, float y, float w, float h)
+{
+    g_st_cover = 1;
+    stage_level_thumb(level, vw, x, y, w, h);
     g_st_cover = 0;
 }
 

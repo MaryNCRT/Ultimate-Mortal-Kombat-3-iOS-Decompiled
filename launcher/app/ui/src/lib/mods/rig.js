@@ -25,6 +25,8 @@
  * Sindel it is not in the animation at all, and the fit brings them to
  * about 0.3. */
 
+import { NINJA_BONES, NINJA_ROOTS, NINJA_TPOSE, SCORPION_MESH, SCORPION_TPOSE, RIGID_POSE_IDS } from './ninja_tpose.js';
+
 /* ------------------------------------------------------------- maths -- */
 
 export function quatToMat(x, y, z, w) {
@@ -411,7 +413,7 @@ const forwardZ = (pose, legs) => forward(pose, legs)[2];
 /* The figure stood up straight, facing +Z, legs down and arms out along
  * X: the T-pose rigs and retargeting tools expect. null where anatomy()
  * finds no biped. */
-export function tPose(rig, rest) {
+export function tPose(rig, rest, opts = {}) {
     const bones = rig.bones;
     const pose = rest.map(x => ({ R: x.R.slice(), T: x.T.slice() }));
     const an = anatomy(rig, pose);
@@ -466,6 +468,8 @@ export function tPose(rig, rest) {
     }
     /* the head facing ahead: fighting stances turn it to the opponent */
     faceAhead(rig, pose, chest, arms);
+    /* the ninjas: the head, hands and feet as Mary posed them */
+    ninjaPose(rig, pose, opts);
     /* the feet on the ground at 0 */
     let low = Infinity;
     const posed = skinPositions(rig, pose);
@@ -474,6 +478,94 @@ export function tPose(rig, rest) {
     return pose;
 }
 
+/* The ninjas' head, hands and feet from Mary's T-pose (ninja_tpose.js),
+ * on the skeleton the ninjas share (its 48 bones, every one named as hers),
+ * parents first; every other fighter is left as it is. Each bone takes
+ * the turn her pose gives it in the world -- exact for Scorpion and
+ * Reptile. Noob Saibot's, Ermac's and the old Smoke's and Sub-Zero's hands
+ * (and some feet) sit turned on their bones, about 60 degrees from
+ * Scorpion's (their children lie elsewhere in them than in hers): such a
+ * foot is turned so its toe points where hers does, such a hand keeps the
+ * straight turn tPose gave it (fitted to its fingers' roots it drooped),
+ * and a tip on either rides on it. */
+const OFF_MATCH = Math.cos(15 * Math.PI / 180);
+function ninjaPose(rig, pose, opts) {
+    const bones = rig.bones;
+    if (bones.num !== NINJA_BONES) return;
+    const names = boneNames(rig, pose), at = new Map(names.map((n, i) => [n, i]));
+    if (!Object.keys(NINJA_TPOSE).every(n => at.has(n))) return;
+    /* the names as found before her pose: its feet set ahead of the knees
+     * would turn forward() (and so left and right) around */
+    pose.names = names;
+    /* rigid: her turns only, every joint left where its parent puts it.
+     * Her shifts (the feet ~22 units, the head 8) are no bone's own: a model
+     * built on them comes apart in the game, where the bones sit on their
+     * offsets -- Noob's outfits are fitted (tools/mods/gold_skin.py) and
+     * shown on this one */
+    const rigid = !!opts.rigid || (RIGID_POSE_IDS.includes(String(opts.id || '').toUpperCase())
+        && !scorpionMesh(rig));
+    /* Scorpion's own mesh (Noob Saibot's default is the same file): her pose
+     * as she made it, every bone where Scorpion's is */
+    if (!rigid && scorpionMesh(rig)) {
+        for (let i = 0; i < bones.num; i++) {
+            const m = SCORPION_TPOSE[names[i]];
+            if (m) pose[i] = { R: m.R.slice(), T: m.T.slice() };
+        }
+        return;
+    }
+    const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+    const fits = new Set();
+    for (const root of NINJA_ROOTS)
+        for (const i of subtree(bones, at.get(root))) {
+            const M = NINJA_TPOSE[names[i]];
+            if (!M) continue;
+            const kids = bones.children[i].filter(c => NINJA_TPOSE[names[c]]);
+            if (!kids.length) {
+                /* a tip (fingertip, toe, head): hers where its parent's
+                 * bone fits hers, else it rides on its parent */
+                if (i === at.get(root) || fits.has(bones.parent[i])) turn(pose, bones, i, mul3(tr3(pose[i].R), M.R));
+                if (!rigid) shiftBy(pose, bones, i, M.shift);
+                continue;
+            }
+            /* each child's offset in this bone, here and in her pose */
+            const mine = kids.map(c => unit(mulVec(sub(pose[c].T, pose[i].T), tr3(pose[i].R))));
+            const hers = kids.map(c => unit(mulVec(sub(jointOf(NINJA_TPOSE[names[c]]), M.T), tr3(M.R))));
+            if (kids.every((_, k) => dot(mine[k], hers[k]) > OFF_MATCH)) {
+                fits.add(i);
+                turn(pose, bones, i, mul3(tr3(pose[i].R), M.R));
+            } else if (kids.length === 1) {
+                /* a foot: its toe pointed where hers points */
+                const want = unit(sub(jointOf(NINJA_TPOSE[names[kids[0]]]), M.T));
+                turn(pose, bones, i, rotBetween(unit(sub(pose[kids[0]].T, pose[i].T)), want));
+            }
+            /* a hand turned on its bone keeps the straight turn tPose gave
+             * it; its fingers still take hers */
+            if (!rigid) shiftBy(pose, bones, i, M.shift);
+        }
+}
+/* Scorpion's mesh, told by its vertex count and its bone-local vertex
+ * places summed (ninja_tpose.js) */
+const scorpionMesh = rig => rig.numVerts === SCORPION_MESH.verts && Math.abs(meshSum(rig) - SCORPION_MESH.sum) < 0.05;
+function meshSum(rig) {
+    let s = 0;
+    for (const b of rig.skin) for (let i = 0; i < b.a.length; i++) s += Math.abs(b.a[i]) * ((i % 7) + 1);
+    return s;
+}
+
+/* where her pose's parent puts a bone's joint, before its own shift */
+const jointOf = m => (m.shift ? sub(m.T, m.shift) : m.T);
+
+/* bone i and all under it moved by d (her pose moves some joints off
+ * their parents: the head forward, the feet down and ahead) */
+function shiftBy(pose, bones, i, d) {
+    if (!d || !(d[0] || d[1] || d[2])) return;
+    for (const k of subtree(bones, i)) pose[k].T = add(pose[k].T, d);
+}
+
+/* p R for a row vector p */
+function mulVec(p, R) {
+    return [0, 1, 2].map(j => p[0] * R[j] + p[1] * R[3 + j] + p[2] * R[6 + j]);
+}
 function neckOf(bones, pose, chest, arms) {
     const rest = bones.children[chest].filter(c => !arms.some(a => a[0] === c));
     if (!rest.length) return -1;
@@ -701,6 +793,21 @@ export function withRootY(anim, k) {
     return { ...anim, root };
 }
 /* <skin>.bones read back: { offsets, rootY } or null */
+/* <skin>.tpose (tools/mods/gold_skin.py --keep-tpose): the turns a skin's
+ * fit gave the T-pose, "bone r00 r01 .. r22" a line, as turn() takes them,
+ * applied in order so the T-pose stands as the skin was built */
+export function applyTpose(rig, pose, names, bytes) {
+    if (!bytes || !pose) return;
+    const at = new Map(names.map((n, i) => [n, i]));
+    for (const line of new TextDecoder().decode(bytes).split(/\r?\n/)) {
+        const w = line.trim().split(/\s+/);
+        if (w.length !== 10 || line.trim().startsWith('#') || !at.has(w[0])) continue;
+        const Q = w.slice(1).map(Number);
+        if (Q.some(x => !Number.isFinite(x))) continue;
+        turn(pose, rig.bones, at.get(w[0]), Q);
+    }
+}
+
 export function parseBonesText(bytes) {
     if (!bytes) return null;
     const ov = { offsets: new Map(), rootY: 1 };

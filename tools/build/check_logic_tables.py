@@ -153,6 +153,9 @@ def main(argv):
         nxt = starts[bisect.bisect_right(starts, a0)]
         if ctype == "unsigned char":
             got = bytes(int(x, 0) for x in body.replace("\n", " ").split(",") if x.strip())
+            # a chartab table runs past its extent (logic_tables.map): only
+            # the binary's own bytes are compared
+            got = got[:nxt - a0]
             if got != raw(a0, len(got)):
                 fail(problems, "%s: bytes differ from the image" % bname)
             continue
@@ -239,9 +242,13 @@ def main(argv):
                 host[p[2][1:] if p[2].startswith("_") else p[2]] = int(p[0], 16)
         order = sorted((a, c) for c, a in cmap.items() if c in host and
                        re.search(r"\b%s\[" % re.escape(c), text))
+        grown = {logic_tables.c_name(b) for b in
+                  logic_tables.read_chartabs(os.path.join(HERE, "logic_tables.map"))}
         for (a1, c1), (a2, c2) in zip(order, order[1:]):
             if starts[bisect.bisect_right(starts, a1)] != a2:
                 continue
+            if c1 in grown:
+                continue    # grown for the port's fighters: it ends later
             pairs += 1
             if host[c2] - host[c1] != a2 - a1:
                 broken += 1

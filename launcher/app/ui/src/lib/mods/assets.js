@@ -5,7 +5,7 @@
  * `src` is the file access: { files: ['KANO_STANDARD.skin', 'Textures/x.pvr',
  * ...] relative to res/, read(path) -> Promise<Uint8Array|null> }. */
 import { parseMeshset, parseSkin, parseBones, parseAnim, parseScene, parseFrameList, findClips, decodePvr } from './formats.js';
-import { makeRig, bindPose, tPose, framePose, meshTopology, vertexWeights, posedVerts, boneNames, fitRest, vmul, parseBonesText, withOffsets, withRootY } from './rig.js';
+import { makeRig, bindPose, tPose, framePose, meshTopology, vertexWeights, posedVerts, boneNames, fitRest, vmul, parseBonesText, withOffsets, withRootY, applyTpose } from './rig.js';
 import { toObj, toUsd, toFbx, toGlb, encodePng, poseMeshes } from './export.js';
 
 /* the fighters by the name the game files use (PlayerDefs, the roster) */
@@ -114,8 +114,11 @@ export async function loadFighter(src, ch) {
     }
     const rig = makeRig(bones, skin, anim);
     const bind = bindPose(rig);
-    const tpose = tPose(rig, bind.pose);
-    const names = boneNames(rig, tpose || bind.pose);
+    const tpose = tPose(rig, bind.pose, { id: ch.id, rigid: ch.rigid });
+    const names = (tpose && tpose.names) || boneNames(rig, tpose || bind.pose);
+    /* an outfit fitted with turns of its own (gold_skin.py): its T-pose
+     * takes them, so it shows as it was built */
+    if (tpose) applyTpose(rig, tpose, names, await src.read(ch.file + '.skin.tpose'));
     const topo = meshTopology(rig);
     const weights = vertexWeights(rig, topo);
 
@@ -178,14 +181,17 @@ export async function loadFighter(src, ch) {
 
     /* a model brought in by REPLACE MODEL: its parts, each with its own
      * texture (the skin's .mats, runtime/skin_mats.c) -- per block
-     * [{ first, count, alpha, stem }], stem null for the block's own */
+     * [{ first, count, alpha, stem, stem2 }], stem null for the block's
+     * own; stem2 the part's COLOR 2 picture when the line names one
+     * (`block first count alpha texture [texture2]`) */
     const parts = skin.map(() => []);
     const mt = await src.read(ch.file + '.skin.mats');
     if (mt)
         for (const line of new TextDecoder().decode(mt).split(/\r?\n/)) {
             const w = line.trim().split(/\s+/);
             if (line.startsWith('#') || w.length < 5 || !parts[+w[0]]) continue;
-            parts[+w[0]].push({ first: +w[1], count: +w[2], alpha: w[3] === '1', stem: w[4] === '-' ? null : w[4].replace(/\.\w+$/, '') });
+            parts[+w[0]].push({ first: +w[1], count: +w[2], alpha: w[3] === '1', stem: w[4] === '-' ? null : w[4].replace(/\.\w+$/, ''),
+                stem2: w[5] && w[5] !== '-' ? w[5].replace(/\.\w+$/, '') : null });
         }
 
     let frameNames = [];

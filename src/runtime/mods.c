@@ -639,6 +639,41 @@ const char *mods_skin_title(int id)
     return id >= 1 && id <= g_nskins ? g_skins[id - 1]->title : "";
 }
 
+/* The select screen's portrait of an outfit, as the launcher names it
+ * (ui mods/portraits.js portraitName): "portraits/<CHARACTER>@<the last
+ * part of its folder, anything but letters, digits, _ and - as _>.png" */
+void mods_skin_portrait(int id, char *out, size_t n)
+{
+    const Skin *k = id >= 1 && id <= g_nskins ? g_skins[id - 1] : NULL;
+    const char *b;
+    char base[NAME_MAX_], who[48];
+    size_t i;
+
+    if (!k || !n) {
+        if (n)
+            out[0] = 0;
+        return;
+    }
+    b = k->dir + strlen(k->dir);
+    while (b > k->dir && (b[-1] == '/' || b[-1] == '\\'))
+        b--;
+    {
+        const char *e = b;
+        while (b > k->dir && b[-1] != '/' && b[-1] != '\\')
+            b--;
+        for (i = 0; b < e && i + 1 < sizeof base; b++, i++) {
+            unsigned char c = (unsigned char)*b;
+            base[i] = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                      || c == '_' || c == '-' ? (char)c : '_';
+        }
+        base[i] = 0;
+    }
+    for (i = 0; k->character[i] && i + 1 < sizeof who; i++)
+        who[i] = (char)toupper((unsigned char)k->character[i]);
+    who[i] = 0;
+    snprintf(out, n, "portraits/%s@%s.png", who, base);
+}
+
 void mods_skin_prefix(int id, char *out, size_t n)
 {
     snprintf(out, n, "@S%d@", id);
@@ -1161,6 +1196,17 @@ int mods_find_texture(const char *stem, char *out, size_t n)
         return 0;
     strcpy(key, base);
     lower(key);
+    /* port: Rain's sheets (fighter 26, docs/research/RAIN.md) from an HD
+     * pack first -- RAIN_HD_DIFFUSE*, classic Sub-Zero's HD sheet in his
+     * purples (tools/mods/rain_colors.py --subzero) -- then ESSENTIALS'
+     * RAIN_DIFFUSE*, made from the game's own (Mary: Sub-Zero's sheet with
+     * and without the HD pack, for his human eyes) */
+    if (strncmp(key, "rain_diffuse", 12) == 0 && strlen(key) + 3 < sizeof(key)) {
+        char hd[NAME_MAX_];
+        snprintf(hd, sizeof hd, "rain_hd_diffuse%s", key + 12);
+        if (mods_find_texture(hd, out, n))
+            return 1;
+    }
     hit = map_get(&g_tex, key);
     /* The smaller copies the game takes by quality: X_LOW (the iPhone's
      * sheets), X_LITE (a fighter's 256 skin, same layout) and X2_LITE,

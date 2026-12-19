@@ -106,14 +106,14 @@ static const uint32_t *map_table(uint32_t fn, int k)
     return k == 0 ? port_noob_ft_table(fn) : NULL;
 }
 
-static FT_MOVE g_mercy[26];             /* each fighter's MERCY entry */
+static FT_MOVE g_mercy[27];             /* each fighter's MERCY entry */
 static int g_verifying;                 /* ft_verify_dump: each move as itself */
 
 const FT_MOVE *ft_mercy_of(int ch)
 {
     FT_MOVE tmp[FT_MOVES];
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return NULL;
     if (!g_mercy[ch].entry)
         ft_scan(ch, tmp, FT_MOVES);
@@ -124,7 +124,7 @@ int ft_scan(int ch, FT_MOVE *out, int max)
 {
     int n = 0, b, k;
 
-    if (ch < 0 || ch >= 26)
+    if (ch < 0 || ch >= 27)
         return 0;
     port_noob_install();                /* his tables, before a fight's */
     for (b = 0; b < (int)(sizeof ft_buttons / sizeof ft_buttons[0]); b++) {
@@ -322,7 +322,7 @@ struct ft_def {
     float scale, posOffsetX, height, renderOffsetX, renderOffsetZ;
     uint32_t names[7];
 };
-extern const struct ft_def PlayerDefs[26];
+extern const struct ft_def PlayerDefs[27];
 
 /* The range as a frame on the floor, the stage's 3D: where the fighter has
  * to stand, from him, on the side they are on -- in the arcade's units, 64
@@ -346,7 +346,7 @@ void ft_draw3d(void)
         return;
     memcpy(&depth, PlayerZPos, 4);
     c = rd32(mp, 0x24);
-    if (c < 26)
+    if (c < 27)
         off = (rd32(mp, 0x28) & 0x10) ? -PlayerDefs[c].posOffsetX : PlayerDefs[c].posOffsetX;
     a = g_live.him_x + g_live.side * g_live.lo;
     z1 = g_live.him_x + g_live.side * (g_live.hi > 400 ? 400 : g_live.hi);
@@ -484,7 +484,7 @@ const FT_MOVE *ft_moves_of(int ch, int *n)
  * BUTTON -- and how many under the fighter's name. One line a fighter in
  * save/fatality_trainer.txt: "<fighter> <mask of kinds>". */
 void port_save_path(char *out, size_t n, const char *file);
-static unsigned g_done[26];
+static unsigned g_done[27];
 static int g_done_read;
 
 static void done_read(void)
@@ -501,7 +501,7 @@ static void done_read(void)
     if (!(f = fopen(path, "r")))
         return;
     while (fscanf(f, "%d %u", &c, &m) == 2)
-        if (c >= 0 && c < 26)
+        if (c >= 0 && c < 27)
             g_done[c] = m;
     fclose(f);
 }
@@ -509,7 +509,7 @@ static void done_read(void)
 int ft_done(int ch, int kind)
 {
     done_read();
-    return ch >= 0 && ch < 26 && kind >= 0 && kind < FT_KINDS && (g_done[ch] >> kind & 1);
+    return ch >= 0 && ch < 27 && kind >= 0 && kind < FT_KINDS && (g_done[ch] >> kind & 1);
 }
 
 int ft_done_count(int ch, int *total)
@@ -540,7 +540,7 @@ void ft_mark_done(int ch, int kind)
     int i;
 
     done_read();
-    if (ch < 0 || ch >= 26 || kind < 0 || kind >= FT_KINDS || ft_done(ch, kind))
+    if (ch < 0 || ch >= 27 || kind < 0 || kind >= FT_KINDS || ft_done(ch, kind))
         return;
     g_done[ch] |= 1u << kind;
     printf("trainer: %d done for fighter %d (checklist)\n", kind, ch);
@@ -549,7 +549,7 @@ void ft_mark_done(int ch, int kind)
     port_save_path(path, sizeof path, "fatality_trainer.txt");
     if (!(f = fopen(path, "w")))
         return;
-    for (i = 0; i < 26; i++)
+    for (i = 0; i < 27; i++)
         if (g_done[i])
             fprintf(f, "%d %u\n", i, g_done[i]);
     fclose(f);

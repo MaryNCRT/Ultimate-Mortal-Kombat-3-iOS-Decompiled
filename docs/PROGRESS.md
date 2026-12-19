@@ -138,6 +138,126 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-18 -- Custom palettes, second round: parts, bases, skins, lag
+
+Port code, not in the binary. Uncommitted work of the day, committed together:
+
+- **Two parts a fighter** (palettes.ini `name1`/`name2`, `hue2`/`grey2`,
+  `rect2`, `keep`/`keep2`/`soft2` masks, `part2_sheet`): Kabal's trousers
+  and jacket, Kung Lao's red, Liu Kang's trousers, the female ninjas',
+  Sindel's (her hair model's own sheet, `[SINDEL_HAIR] part = 2`) and
+  Sonya's hair. Each part its own INTENSITY, LIGHT and SATURATION
+  (ADVANCED). Sindel's HD sheen evened (`spread`, `flat`).
+- **Two lists in the studio** (Mary): SKIN (his own model or an added skin)
+  and, under ORIG., the palette to start from on it -- ORIGINAL, his colours
+  3..6 (palettes.ini hue, or the colour's own sheet for Noob), a skin's own
+  colours. Saved as `from = skin * 16 + colour` in custom_palettes.ini; the
+  select screen and the fight wear that skin and sheet (PortSkinOf,
+  pal_sheet_of, Players.c).
+- **Noob Saibot** in the studio (`[NOOBSAIBOT]`, grey cloth) and his three
+  skins, each its own entry (`[NOOBSAIBOT_MK4]` ...): their part sheets
+  (skin_mats.c) recoloured with the palette (`@P<n>@` on the sheet drawn);
+  cp_is_live_sheet looks past the skin mark so they follow the colour live.
+- **Lag:** a sheet whose part did not move is not redone; small sheets are
+  not upscaled while the colour moves; sheets over 1024 are redone at half
+  size while it moves, whole 8 frames after it stops. Measured: Sindel's
+  suit 8 ms colour + 15 ms upload whole, the hair-only move ~7 ms.
+- Rain: a note on the select screen that he is not finished.
+
+Not verified yet: Noob's skins' look tinted (Mary saw the MK4 one flat green
+with a forced test colour), Sonya's hair, a fight in a skin palette. Not
+online yet: the palettes are not sent to the other player.
+
+### 2026-12-18 -- EXTRAS > PALETAS PERSONALIZADAS: the custom palette studio
+
+Port code, not in the binary (Mary, after MK4's CUSTOMIZE and SKIN
+PICTURE). FrontEnd.c `FE_Task_CustomPalettes` (front-end task 56):
+
+- **The list:** the palettes made, newest first, with their photo (or the
+  fighter's portrait), the name typed over in a box, EDITAR, BORRAR (a
+  second press; the photo is renamed `.png.deleted`, never removed) and
+  NUEVA PALETA -- the fighters whose sheet palettes.ini can recolour, and
+  the backdrop's stage. Kept in `aditional textures/custom_palettes.ini`,
+  photos in `aditional textures/custom_palettes/<id>.png`
+  (runtime/custom_palettes.c).
+- **The studio** is a scene of its own in the front end, no fight and
+  nothing before it (Mary: "crea una estancia aparte no la de pelea"). The
+  fighter is the one the select screen has loaded (`TheFECharacters`), in
+  his idle, drawn like `RenderFECharacters` with his own camera and a turn;
+  the stage's picture behind (debug_menu.c `stage_level_thumb_cover`).
+  The panel is runtime/palette_studio.c: a saturation/light square and a
+  hue strip, COLOR / LUZ / SATURACION bars, GIRAR, GUARDAR, ORIGINAL, FOTO,
+  SALIR; pad, keys and mouse. The live colour is colour 9 (`CP_LIVE`),
+  re-uploaded from a kept copy of the sheet as it moves
+  (draw_gl.c `port_pal_refresh`); a saved palette is colour `10 + id`.
+  palettes.c measures the cloth's own colour and maps the picked one onto
+  it, the shading kept.
+- **The photo page** frames him in the middle in a 3:4 frame; the photo is
+  the next frame drawn without the panel, cropped (photo_mode.c
+  `photo_fe_shot`).
+- **The select screen:** COLOR's list ends in PERSONALIZADA when the
+  fighter has palettes (his own outfit, not online); it opens their list,
+  with names and photos.
+
+The first version ran inside a training fight (round intro, warm-up);
+Mary rejected it and it is gone.
+
+Checked by scripted runs (UMK3_SCREEN=palettes, UMK3_CP_STUDIO, UMK3_PADS)
+with window captures: the fighter visible, the colour changing live, the
+turn, a palette saved, edited and photographed, the list showing the photo.
+**Not checked:** the PERSONALIZADA list on the select screen (built, not
+reached by script), a fight in a custom palette, rename and delete.
+
+### 2026-12-17 -- The two MUGEN references documented: MKP (MUGEN 1.1) and Trilogy HD (Ikemen GO)
+
+Read only. docs/research/MUGEN-ENGINES.md: what each install is, how a
+fighter is built in each (MKP: own state files plus data/MKP; HD: data-only
+fighters, all logic in chars/shared keyed by var(52), Rain 53 and Noob 54 as
+swaps of Scorpion 45), units (HD = x4.8, life 168), and the engine facts from
+the official MUGEN 1.1 docs and the Ikemen GO wiki. RAIN-MUGEN-CHAR.md and
+NOOB-MUGEN-CHAR.md gained the HD side (specials, kombos; no finishers wired
+there) and implementation notes. Found: the HD Disabler stops the victim's
+specials for 150 ticks, where MKP's makes Noob unhittable; both Rain
+references wrap a roundhoused opponent to the far side of the screen.
+
+### 2026-12-17 -- Rain's and Noob's MUGEN characters reviewed in full
+
+Read only, nothing built. Rain's MUGEN character, every state with its timings,
+damage, distances and sounds: docs/research/RAIN-MUGEN-CHAR.md. It found
+RAIN.md's table wrong: MUGEN's 3000 (thunderstorm) is D,D,B,F,HK and 3100
+(uppercut) F,F,D,HP, the web's fatalities 2 and 1; the third ends in Run.
+Noob's report, docs/research/NOOB-MUGEN-CHAR.md, gained the same for what it
+lacked (body, distances and test shortcuts, kombos, brutality, clone kills,
+bowling friendship, ape animality) and its stale "finishers: to do" row.
+
+### 2026-12-17 -- Rain (26), a fighter the binary does not have: on the roster, fighting as Scorpion
+
+Mary asked for Rain the way Noob Saibot was made. Unlike Noob, the binary
+has no slot for him: every per-fighter table stops at 25. Rain is fighter
+26, and every table grew to 27 (docs/research/RAIN.md):
+
+- the fight engine's 55 per-fighter tables, generated from the player's
+  binary, through `chartab` lines in tools/build/logic_tables.map
+  (logic_tables.py and the launcher's logic_tables.js, checked to write the
+  same file; check_logic_tables.py passes). Entries 24/25 keep what the
+  device reads there; entry 26 is Scorpion's, so Rain fights as Scorpion
+  until his own moves are written;
+- the front end's tables and every `< 26` fighter bound; his portrait in
+  `TowerPortraitTexture[28]`; his select cell under Noob (`CS_Layout[2][6]`);
+  Scorpion's frame remap shared (Players.c `PORT_FRAME_OWNER`); the lobby
+  protocol 4.
+
+His pictures, player's files in ESSENTIALS `Rain/Textures`, made by
+tools/mods/rain_colors.py: Scorpion's HD sheet in Mary's six purples, and
+Rain's own VS picture (Mary's, not Scorpion's) in each colour.
+
+Seen in captures: `--fight 26 0` and `--fight 26 18` (both fighters drawn),
+the select screen. Not seen: the VS screen, colours 2..6, online. Not done:
+his specials, kombos and finishers (MUGEN's, listed in RAIN.md), his bio and
+ending (ids 0x7002/0x7003 reserved, no text yet), `Skrain.wav` and
+`Rainwins.wav`, his moves page (Scorpion's row), the ESSENTIALS release.
+Not played by Mary.
+
 ### 2026-12-17 -- Noob Saibot's skins: every joint sealed, the pieces never part
 
 Mary sent a capture of an added skin with its head apart from its neck and

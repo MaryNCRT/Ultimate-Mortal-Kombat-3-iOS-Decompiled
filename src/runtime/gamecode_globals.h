@@ -35,10 +35,10 @@ typedef struct limeVECTOR2 limeVECTOR2;
 #define ALLFRAMES_STRIDE 0x41
 #endif
 #ifndef BIOS_PAGES
-#define BIOS_PAGES 26
+#define BIOS_PAGES 27
 #endif
 #ifndef CHARACTER_SLOTS
-#define CHARACTER_SLOTS 26
+#define CHARACTER_SLOTS 27
 #endif
 #ifndef CS_COLS
 #define CS_COLS 7
@@ -47,7 +47,7 @@ typedef struct limeVECTOR2 limeVECTOR2;
 #define CS_ROWS 4
 #endif
 #ifndef FE_CHARACTER_SLOTS
-#define FE_CHARACTER_SLOTS 26
+#define FE_CHARACTER_SLOTS 27  /* port: Rain (26) */
 #endif
 #ifndef FE_CHARACTER_STRIDE
 #define FE_CHARACTER_STRIDE 0x668
