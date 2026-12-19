@@ -17,8 +17,10 @@
 
 const char *lime_platform_asset_root(void);
 
-float cp_live[3] = { 0.0f, 0.8f, 0.6f };
+int   cp_live_from;
+float cp_live[8] = { 0.0f, 1.0f, 1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f };
 float cp_ref[3]  = { 0.0f, 0.8f, 0.6f };
+float cp_ref2[3] = { 0.0f, 0.8f, 0.6f };
 int   cp_ref_known;
 CP_STUDIO cp_studio;
 char  cp_live_base[32];
@@ -32,6 +34,8 @@ int cp_is_live_sheet(const char *name)
         return 0;
     if (strchr(n, '/'))
         n = strrchr(n, '/') + 1;
+    while (n[0] == '@' && strchr(n + 1, '@'))  /* an added skin's mark ("@S2@"): its sheets are his */
+        n = strchr(n + 1, '@') + 1;
     for (; *b; b++, n++)
         if (toupper((unsigned char)*n) != toupper((unsigned char)*b))
             return 0;
@@ -112,8 +116,11 @@ static void load(void)
                 memset(p, 0, sizeof *p);
                 p->uid = uid;
                 p->ch = -1;
-                p->sat = 0.8f;
-                p->light = 0.6f;
+                p->sat = 1.0f;
+                p->light = 1.0f;
+                p->hue2 = -1.0f;
+                p->sat2 = 1.0f;
+                p->light2 = 1.0f;
                 if (uid >= g_next)
                     g_next = uid + 1;
             }
@@ -130,9 +137,21 @@ static void load(void)
                 p->ch = atoi(v);
             else if (_stricmp(k, "hue") == 0)
                 p->hue = (float)atof(v);
-            else if (_stricmp(k, "sat") == 0)
+            else if (_stricmp(k, "hue2") == 0)
+                p->hue2 = (float)atof(v);
+            else if (_stricmp(k, "strength") == 0)
+                p->str1 = (float)atof(v);
+            else if (_stricmp(k, "strength2") == 0)
+                p->str2 = (float)atof(v);
+            else if (_stricmp(k, "from") == 0)
+                p->from = atoi(v);
+            else if (_stricmp(k, "satx2") == 0)
+                p->sat2 = (float)atof(v);
+            else if (_stricmp(k, "lightx2") == 0)
+                p->light2 = (float)atof(v);
+            else if (_stricmp(k, "satx") == 0)
                 p->sat = (float)atof(v);
-            else if (_stricmp(k, "light") == 0)
+            else if (_stricmp(k, "lightx") == 0)
                 p->light = (float)atof(v);
         }
     }
@@ -163,8 +182,8 @@ static void save(void)
     fprintf(f, "; EXTRAS > PALETAS PERSONALIZADAS -- the game writes this file\n");
     for (i = 0; i < g_n; i++) {
         const CPAL *p = &g_pal[i];
-        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsat = %.3f\nlight = %.3f\n",
-                p->uid, p->name, p->ch, p->hue, p->sat, p->light);
+        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsatx = %.3f\nlightx = %.3f\nhue2 = %.1f\nsatx2 = %.3f\nlightx2 = %.3f\nstrength = %.3f\nstrength2 = %.3f\nfrom = %d\n",
+                p->uid, p->name, p->ch, p->hue, p->sat, p->light, p->hue2, p->sat2, p->light2, p->str1, p->str2, p->from);
     }
     fclose(f);
 }
@@ -215,7 +234,7 @@ static void name_clean(char *out, size_t n, const char *s)
         out[--i] = 0;
 }
 
-int cp_add(int ch, const char *name, float hue, float sat, float light)
+int cp_add(int ch, const char *name, const float c[8])
 {
     CPAL *p;
 
@@ -229,23 +248,35 @@ int cp_add(int ch, const char *name, float hue, float sat, float light)
     name_clean(p->name, sizeof p->name, name);
     if (!p->name[0])
         snprintf(p->name, sizeof p->name, "PALETTE %d", p->uid);
-    p->hue = hue;
-    p->sat = sat;
-    p->light = light;
+    p->hue = c[0];
+    p->sat = c[1];
+    p->light = c[2];
+    p->hue2 = c[3];
+    p->sat2 = c[4];
+    p->light2 = c[5];
+    p->str1 = c[6];
+    p->str2 = c[7];
+    p->from = cp_live_from;
     save();
     printf("custom palettes: %d \"%s\" made for fighter %d\n", p->uid, p->name, ch);
     return p->uid;
 }
 
-void cp_set(int uid, float hue, float sat, float light)
+void cp_set(int uid, const float c[8])
 {
     CPAL *p = (CPAL *)cp_find(uid);
 
     if (!p)
         return;
-    p->hue = hue;
-    p->sat = sat;
-    p->light = light;
+    p->hue = c[0];
+    p->sat = c[1];
+    p->light = c[2];
+    p->hue2 = c[3];
+    p->sat2 = c[4];
+    p->light2 = c[5];
+    p->str1 = c[6];
+    p->str2 = c[7];
+    p->from = cp_live_from;
     save();
 }
 
@@ -282,7 +313,18 @@ void cp_remove(int uid)
         }
 }
 
-int cp_colour(int n, float out[3])
+int cp_from_of(int n)
+{
+    const CPAL *p;
+
+    if (n == CP_LIVE)
+        return cp_live_from;
+    if (n < CP_BASE || (p = cp_find(n - CP_BASE)) == NULL)
+        return 0;
+    return p->from;
+}
+
+int cp_colour(int n, float out[8])
 {
     const CPAL *p;
 
@@ -295,6 +337,11 @@ int cp_colour(int n, float out[3])
     out[0] = p->hue;
     out[1] = p->sat;
     out[2] = p->light;
+    out[3] = p->hue2;
+    out[4] = p->sat2;
+    out[5] = p->light2;
+    out[6] = p->str1;
+    out[7] = p->str2;
     return 1;
 }
 

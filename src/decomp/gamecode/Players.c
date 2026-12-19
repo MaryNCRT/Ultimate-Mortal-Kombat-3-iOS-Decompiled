@@ -4304,14 +4304,23 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         /* (0, 0), not (r, r): every arm reaches limeLoadTexture with r1 =
          * r2 = 0 (0x5cab8 r5 is 0 there, 0x5cb46 r is 0 there, 0x5c7ec). */
         c->diffuse = limeLoadTexture(texPath, 0, 0);
-        if (PortPalLoad >= 3 && PortSkinLoad > 0) {
+        if (PortPalLoad >= 3 && PortPalLoad < 10 && PortSkinLoad > 0) {
             /* port: an added outfit's own colour 3..6 (mods.c) */
             TEXTURE *own;
             sprintf(texPath, "%s_DIFFUSE%d.PNG", texName, (int)PortPalLoad);
             if ((own = limeLoadTexture(texPath, 0, 0)) != NULL)
                 c->diffuse = own;
-        } else if (PortPalLoad >= 3)    /* port: colours 3..6 (palettes.c) */
+        } else if (PortPalLoad >= 3) {  /* port: colours 3..6 (palettes.c) */
+            extern int cp_from_of(int n);
+            TEXTURE *own;
+            int from = PortPalLoad >= 10 ? cp_from_of(PortPalLoad) % 16 : 0;
+            if (from >= 3) {            /* port: made from that colour's own sheet (a skin's, on one) */
+                sprintf(texPath, "%s_DIFFUSE%d.PNG", texName, from);
+                if ((own = limeLoadTexture(texPath, 0, 0)) != NULL)
+                    c->diffuse = own;
+            }
             c->diffuse = port_pal_texture(c->diffuse, PortPalLoad);
+        }
     }
 
     /* The ice sheet, for BOTH paths: the fight path's arms all branch back
@@ -4348,6 +4357,10 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         ? limeLoadTexture("JADE_DIFFUSE_GREEN.PNG", 0, 0) : NULL;
     c->sindelHair = (who == SINDEL)
         ? limeLoadTexture("SINDEL_HAIR_DIFF.PVR", 0, 0) : NULL;
+    if (c->sindelHair && PortPalLoad >= 3 && PortSkinLoad <= 0)
+        /* port: her hair in the player's own colour (palettes.ini
+         * [SINDEL_HAIR], her second part; colours 3..6 leave it) */
+        c->sindelHair = port_pal_texture(c->sindelHair, PortPalLoad);
 
     return c;
 }

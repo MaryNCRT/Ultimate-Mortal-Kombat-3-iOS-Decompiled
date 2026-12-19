@@ -138,6 +138,36 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-18 -- Custom palettes, second round: parts, bases, skins, lag
+
+Port code, not in the binary. Uncommitted work of the day, committed together:
+
+- **Two parts a fighter** (palettes.ini `name1`/`name2`, `hue2`/`grey2`,
+  `rect2`, `keep`/`keep2`/`soft2` masks, `part2_sheet`): Kabal's trousers
+  and jacket, Kung Lao's red, Liu Kang's trousers, the female ninjas',
+  Sindel's (her hair model's own sheet, `[SINDEL_HAIR] part = 2`) and
+  Sonya's hair. Each part its own INTENSITY, LIGHT and SATURATION
+  (ADVANCED). Sindel's HD sheen evened (`spread`, `flat`).
+- **Two lists in the studio** (Mary): SKIN (his own model or an added skin)
+  and, under ORIG., the palette to start from on it -- ORIGINAL, his colours
+  3..6 (palettes.ini hue, or the colour's own sheet for Noob), a skin's own
+  colours. Saved as `from = skin * 16 + colour` in custom_palettes.ini; the
+  select screen and the fight wear that skin and sheet (PortSkinOf,
+  pal_sheet_of, Players.c).
+- **Noob Saibot** in the studio (`[NOOBSAIBOT]`, grey cloth) and his three
+  skins, each its own entry (`[NOOBSAIBOT_MK4]` ...): their part sheets
+  (skin_mats.c) recoloured with the palette (`@P<n>@` on the sheet drawn);
+  cp_is_live_sheet looks past the skin mark so they follow the colour live.
+- **Lag:** a sheet whose part did not move is not redone; small sheets are
+  not upscaled while the colour moves; sheets over 1024 are redone at half
+  size while it moves, whole 8 frames after it stops. Measured: Sindel's
+  suit 8 ms colour + 15 ms upload whole, the hair-only move ~7 ms.
+- Rain: a note on the select screen that he is not finished.
+
+Not verified yet: Noob's skins' look tinted (Mary saw the MK4 one flat green
+with a forced test colour), Sonya's hair, a fight in a skin palette. Not
+online yet: the palettes are not sent to the other player.
+
 ### 2026-12-18 -- EXTRAS > PALETAS PERSONALIZADAS: the custom palette studio
 
 Port code, not in the binary (Mary, after MK4's CUSTOMIZE and SKIN

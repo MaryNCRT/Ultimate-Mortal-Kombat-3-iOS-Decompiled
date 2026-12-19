@@ -20,6 +20,10 @@
  * in a paint program's Hue / Saturation / Value, so the cloth's shading and
  * its small changes of hue stay; the pixels at the edge of the picked hues
  * and saturations change less, so there is no hard line around them. */
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +43,23 @@ typedef struct {
     float grey;                         /* >0: the greys are what changes */
     int   has[PAL_MAX + 1];
     float col[PAL_MAX + 1][3];          /* hue (-1 keep), sat x, value x */
+    /* the player's palettes only (custom_palettes.h): a second part --
+     * Kabal's jacket, the ninjas' hair -- by its hue (hue2/pick2/sat_min2)
+     * or, a dark or grey one, by its greyness (grey2), only where the sheet
+     * has it (rect2) and no lighter than vmax2; and boxes never touched
+     * (keep: lips, eyes). name1/name2 the studio's words, "ES|EN" */
+    float hue2, pick2, sat_min2, grey2, vmax2;
+    float rect2[4];
+    int   nkeep, nkeep2;
+    float keep[8][4], keep2[8][4];
+    float spread;
+    float flat, flat_s;                 /* the cloth's saturation drawn to flat_s by flat (0..1) */                       /* how much of the cloth's own hue changes is kept (1) */
+    float vmin2;                        /* the second part only brighter than this (white hair) */
+    int   part;                         /* 2: the whole sheet is its fighter's second part (Sindel's hair) */
+    int   ext2;                         /* the second part is on a sheet of its own */
+    int   nsoft2;
+    float soft2[4][5];                  /* centre u v, radii u v, feather: the second part fades out in it */      /* never touched; the second part not here (hair) */
+    char  name1[40], name2[40];
 } PalDef;
 
 #define PAL_DEFS 64
@@ -94,6 +115,11 @@ static void read_file(const char *path)
                 d->hue = -1.0f;
                 d->pick = 25.0f;
                 d->sat_min = 0.3f;
+                d->hue2 = -1.0f;
+                d->pick2 = 20.0f;
+                d->sat_min2 = 0.2f;
+                d->rect2[2] = d->rect2[3] = 1.0f;
+                d->spread = 1.0f;
             }
             continue;
         }
@@ -112,6 +138,47 @@ static void read_file(const char *path)
             d->sat_min = (float)atof(s);
         else if (_stricmp(c, "grey") == 0)
             d->grey = (float)atof(s);
+        else if (_stricmp(c, "hue2") == 0)
+            d->hue2 = (float)atof(s);
+        else if (_stricmp(c, "pick2") == 0)
+            d->pick2 = (float)atof(s);
+        else if (_stricmp(c, "sat_min2") == 0)
+            d->sat_min2 = (float)atof(s);
+        else if (_stricmp(c, "grey2") == 0)
+            d->grey2 = (float)atof(s);
+        else if (_stricmp(c, "vmax2") == 0)
+            d->vmax2 = (float)atof(s);
+        else if (_stricmp(c, "rect2") == 0)
+            sscanf(s, "%f %f %f %f", &d->rect2[0], &d->rect2[1], &d->rect2[2], &d->rect2[3]);
+        else if (_stricmp(c, "keep") == 0 && d->nkeep < 8) {
+            float *k = d->keep[d->nkeep];
+            if (sscanf(s, "%f %f %f %f", &k[0], &k[1], &k[2], &k[3]) == 4)
+                d->nkeep++;
+        }
+        else if (_stricmp(c, "flat") == 0)
+            sscanf(s, "%f %f", &d->flat, &d->flat_s);
+        else if (_stricmp(c, "spread") == 0)
+            d->spread = (float)atof(s);
+        else if (_stricmp(c, "vmin2") == 0)
+            d->vmin2 = (float)atof(s);
+        else if (_stricmp(c, "part") == 0)
+            d->part = atoi(s);
+        else if (_stricmp(c, "part2_sheet") == 0)
+            d->ext2 = atoi(s);
+        else if (_stricmp(c, "soft2") == 0 && d->nsoft2 < 4) {
+            float *k = d->soft2[d->nsoft2];
+            if (sscanf(s, "%f %f %f %f %f", &k[0], &k[1], &k[2], &k[3], &k[4]) == 5)
+                d->nsoft2++;
+        }
+        else if (_stricmp(c, "keep2") == 0 && d->nkeep2 < 8) {
+            float *k = d->keep2[d->nkeep2];
+            if (sscanf(s, "%f %f %f %f", &k[0], &k[1], &k[2], &k[3]) == 4)
+                d->nkeep2++;
+        }
+        else if (_stricmp(c, "name1") == 0)
+            snprintf(d->name1, sizeof d->name1, "%s", s);
+        else if (_stricmp(c, "name2") == 0)
+            snprintf(d->name2, sizeof d->name2, "%s", s);
         else if (c[0] >= '3' && c[0] <= '0' + PAL_MAX && c[1] == 0) {
             int n = c[0] - '0';
             float h = -1, sx = 1, vx = 1;
@@ -293,6 +360,8 @@ static void hsv_rgb(float h, float s, float v, float *r, float *g, float *b)
     *b = B + m;
 }
 
+#define CP_GREY_SAT 0.55f               /* a grey cloth's tint, the player's hue */
+
 static float smooth(float e0, float e1, float x)
 {
     float t = (x - e0) / (e1 - e0);
@@ -308,6 +377,118 @@ static float cloth_weight(const PalDef *d, float H, float S, float V)
         return (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V);
     return (1.0f - smooth(d->pick, d->pick + 10.0f, fabsf(fmodf(H - d->hue + 540.0f, 360.0f) - 180.0f)))
          * smooth(d->sat_min * 0.6f, d->sat_min, S);
+}
+
+/* the player's palettes: how much of pixel i (of a w-wide sheet, h high) is
+ * the first part and the second; 0 in a keep box */
+static int zone2_on(const PalDef *d)
+{
+    return d->hue2 >= 0.0f || d->grey2 > 0.0f || d->ext2;
+}
+
+/* pixel i in one of the boxes no colour touches */
+static int in_keep(const PalDef *d, size_t i, int w, int h)
+{
+    float u = (float)(i % (size_t)w) / (float)w, v = (float)(i / (size_t)w) / (float)h;
+    int k;
+
+    for (k = 0; k < d->nkeep; k++)
+        if (u >= d->keep[k][0] && u < d->keep[k][2] && v >= d->keep[k][1] && v < d->keep[k][3])
+            return 1;
+    return 0;
+}
+
+static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float S, float V,
+                         float *w1, float *w2)
+{
+    float u = (float)(i % (size_t)w) / (float)w, v = (float)(i / (size_t)w) / (float)h, fade = 1.0f;
+    int k;
+
+    *w1 = *w2 = 0.0f;
+    if (in_keep(d, i, w, h))
+        return;
+    *w1 = d->part == 2 ? 0.0f : cloth_weight(d, H, S, V);
+    if (d->ext2)
+        return;                         /* its second part: another sheet's */
+    if (!zone2_on(d) || u < d->rect2[0] || u >= d->rect2[2] || v < d->rect2[1] || v >= d->rect2[3])
+        return;
+    for (k = 0; k < d->nkeep2; k++)
+        if (u >= d->keep2[k][0] && u < d->keep2[k][2] && v >= d->keep2[k][1] && v < d->keep2[k][3])
+            return;
+    for (k = 0; k < d->nsoft2; k++) {   /* the face: nothing inside, a fade by its edge (Mary) */
+        const float *e = d->soft2[k];
+        float du = (u - e[0]) / e[2], dv = (v - e[1]) / e[3], r = sqrtf(du * du + dv * dv);
+        if (r < 1.0f + e[4])
+            fade *= smooth(1.0f, 1.0f + e[4], r);
+    }
+    if (fade <= 0.0f)
+        return;
+    if (d->grey2 > 0.0f)
+        *w2 = (1.0f - smooth(d->grey2, d->grey2 * 1.6f, S)) * smooth(0.01f, 0.04f, V);
+    else
+        *w2 = (1.0f - smooth(d->pick2, d->pick2 + 10.0f, fabsf(fmodf(H - d->hue2 + 540.0f, 360.0f) - 180.0f)))
+            * smooth(d->sat_min2 * 0.6f, d->sat_min2, S);
+    if (d->vmax2 > 0.0f)
+        *w2 *= 1.0f - smooth(d->vmax2, d->vmax2 + 0.06f, V);
+    if (d->vmin2 > 0.0f)
+        *w2 *= smooth(d->vmin2 - 0.08f, d->vmin2, V);
+    *w2 *= (1.0f - *w1) * fade;
+}
+
+/* a pixel recoloured by the player's colour own (custom_palettes.h: hue,
+ * saturation x, light x; the second part's the same): the first part's hue
+ * turned to own[0], the second's to own[3] (-1: left), a grey part tinted;
+ * ADVANCED's saturation and light, each part's own, multiply it */
+static void cp_pixel(const PalDef *d, const float own[8], float H, float S, float V,
+                     float w1, float w2, float *R, float *G, float *B, float *wt)
+{
+    float sx = own[1], vx = own[2], f = own[6];   /* each part its own (Mary) */
+
+    *wt = 0.0f;
+    if (w1 > 0.0f && d->grey > 0.0f && own[0] < 0.0f)
+        w1 = 0.0f;                      /* a grey cloth with no hue chosen: as it is */
+    if (w1 > 0.0f) {
+        if (d->grey > 0.0f) {
+            H = own[0];
+            S = CP_GREY_SAT * sx;
+            V = 0.18f + V * 0.9f;
+        } else {
+            /* spread < 1: the cloth's own shades of hue drawn together, so
+             * a sheet painted in two cyans is not yellow and orange (Sindel's HD) */
+            float dh = fmodf(H - d->hue + 540.0f, 360.0f) - 180.0f;
+            H = fmodf(own[0] + dh * d->spread + 720.0f, 360.0f);
+            if (d->flat > 0.0f)         /* patches of another saturation not shown as shapes (Sindel's chest) */
+                S += (d->flat_s - S) * d->flat;
+            S *= sx;
+        }
+        *wt = w1;
+    } else if (w2 > 0.0f && (own[3] >= 0.0f || own[4] != 1.0f || own[5] != 1.0f || own[7] > 0.0f)) {
+        sx = own[4];
+        vx = own[5];
+        f = own[7];
+        if (own[3] < 0.0f && d->grey2 <= 0.0f)
+            ;                           /* the hue left, its light or saturation not */
+        else if (own[3] < 0.0f)
+            S = S * sx;                 /* a grey part, untinted: as it is */
+        else if (d->grey2 > 0.0f) {     /* black or grey: tinted, lifted to show it */
+            H = own[3];
+            S = CP_GREY_SAT * sx;
+            V = 0.18f + V * 0.9f;
+        } else {
+            H = fmodf(H + (own[3] - d->hue2) + 720.0f, 360.0f);
+            S *= sx;
+        }
+        *wt = w2;
+    } else
+        return;
+    if (f > 0.0f) {                     /* INTENSITY: the colour takes more, the shading kept */
+        S += (1.0f - S) * f * 0.85f;
+        V += (0.85f - V) * f * 0.55f * (V < 0.85f);
+    }
+    V *= vx;
+    S = S > 1.0f ? 1.0f : S;
+    V = V > 1.0f ? 1.0f : V;
+    hsv_rgb(H, S, V, R, G, B);
 }
 
 /* The cloth's own colour on this sheet: its hue (palettes.ini's), and the
@@ -335,30 +516,67 @@ static void cloth_ref(const PalDef *d, const uint8_t *rgba, size_t count, float 
         ref[1] = 0.0f;
 }
 
+/* the second part's own colour, as cloth_ref the first's */
+static void cloth_ref2(const PalDef *d, const uint8_t *rgba, int w, int h, float ref[3])
+{
+    double ws = 0.0, ss = 0.0, vs = 0.0;
+    size_t i, count = (size_t)w * (size_t)h, step = count > 262144 ? 4 : 1;
+
+    for (i = 0; i < count; i += step) {
+        const uint8_t *p = rgba + i * 4;
+        float H, S, V, w1, w2;
+        rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
+        if (w2 <= 0.0f || p[3] < 8)
+            continue;
+        ws += w2;
+        ss += w2 * S;
+        vs += w2 * V;
+    }
+    ref[0] = d->hue2 >= 0.0f ? d->hue2 : 0.0f;
+    ref[1] = d->grey2 > 0.0f ? 0.0f : ws > 0.0 ? (float)(ss / ws) : 0.5f;
+    ref[2] = ws > 0.0 ? (float)(vs / ws) : 0.5f;
+}
+
 int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
 {
     const PalDef *d = find(name);
     float nh, sx, vx, feather = 10.0f;
     size_t i, count = (size_t)w * (size_t)h;
-    float own[3];
+    float own[8];
 
-    if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f))
+    if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f && d->part != 2))
         return 0;
     if (cp_colour(n, own)) {
-        /* the player's colour (custom_palettes.h): the cloth's middle tone
-         * becomes it, its shading kept -- as hue, saturation x, value x */
+        /* the player's colour (custom_palettes.h): the cloth's hue turned to
+         * it and nothing else -- its saturation and light as the sheet has
+         * them, so no sheet burns out or goes flat (Mary, after Sindel's
+         * sheet: hue only). A grey cloth has no hue to turn: tinted */
         float ref[3];
         cloth_ref(d, rgba, count, ref);
         if (n == CP_LIVE && cp_is_live_sheet(name)) {  /* the studio's ORIGINAL */
-            memcpy(cp_ref, ref, sizeof ref);
-            cp_ref_known = 1;
+            if (d->part != 2) {
+                memcpy(cp_ref, ref, sizeof ref);
+                cp_ref_known = 1;
+            }
+            if (!d->ext2)
+                cloth_ref2(d, rgba, w, h, cp_ref2);
         }
-        nh = own[0];
-        if (d->grey > 0.0f)             /* a tint: the saturation as it is */
-            sx = own[1];
-        else
-            sx = ref[1] > 0.02f ? own[1] / ref[1] : 1.0f;
-        vx = ref[2] > 0.02f ? own[2] / ref[2] : 1.0f;
+        for (i = 0; i < count; i++) {
+            uint8_t *p = rgba + i * 4;
+            float r = p[0] / 255.0f, g = p[1] / 255.0f, b = p[2] / 255.0f;
+            float H, S, V, w1, w2, wt, R, G, B;
+
+            rgb_hsv(r, g, b, &H, &S, &V);
+            zone_weights(d, i, w, h, H, S, V, &w1, &w2);
+            cp_pixel(d, own, H, S, V, w1, w2, &R, &G, &B, &wt);
+            if (wt <= 0.0f)
+                continue;
+            p[0] = (uint8_t)((r + (R - r) * wt) * 255.0f + 0.5f);
+            p[1] = (uint8_t)((g + (G - g) * wt) * 255.0f + 0.5f);
+            p[2] = (uint8_t)((b + (B - b) * wt) * 255.0f + 0.5f);
+        }
+        return 1;
     } else {
         if (n < 3 || n > PAL_MAX || !d->has[n])
             return 0;
@@ -371,6 +589,8 @@ int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
         float r = p[0] / 255.0f, g = p[1] / 255.0f, b = p[2] / 255.0f;
         float H, S, V, dh, wt, R, G, B;
 
+        if (in_keep(d, i, w, h))        /* lips, eyes: never (Mary) */
+            continue;
         rgb_hsv(r, g, b, &H, &S, &V);
         if (d->grey > 0.0f) {           /* a tint of the greys */
             wt = (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V);
@@ -404,6 +624,215 @@ int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
         p[2] = (uint8_t)((b + (B - b) * wt) * 255.0f + 0.5f);
     }
     return 1;
+}
+
+/* ------------------------------------------------ the studio, live
+ *
+ * The PALETTE STUDIO recolours as the colour moves: the whole sheet run
+ * through pal_apply each time was a lag Mary saw (2026-12-18). The pixels
+ * that change, and by how much, depend on the sheet alone, so they are
+ * found once; each new colour then touches only them. */
+struct PalLive {
+    const PalDef *d;
+    size_t n;
+    uint32_t *idx;                      /* where, in pixels */
+    float *hsvw;                        /* their H, S, V and the two parts' weights */
+    float ref[3], ref2[3];              /* the parts' own colours */
+};
+
+PalLive *pal_live_make(const char *name, const uint8_t *rgba, int w, int h)
+{
+    const PalDef *d = find(name);
+    size_t i, count = (size_t)w * (size_t)h, n = 0;
+    PalLive *L;
+
+    if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f && d->part != 2))
+        return NULL;
+    L = (PalLive *)calloc(1, sizeof *L);
+    if (!L)
+        return NULL;
+    L->d = d;
+    cloth_ref(d, rgba, count, L->ref);
+    cloth_ref2(d, rgba, w, h, L->ref2);
+    for (i = 0; i < count; i++) {       /* how many, then them */
+        const uint8_t *p = rgba + i * 4;
+        float H, S, V, w1, w2;
+        rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
+        if (w1 > 0.0f || w2 > 0.0f)
+            n++;
+    }
+    L->idx = (uint32_t *)malloc((n ? n : 1) * sizeof *L->idx);
+    L->hsvw = (float *)malloc((n ? n : 1) * 5 * sizeof *L->hsvw);
+    if (!L->idx || !L->hsvw) {
+        pal_live_free(L);
+        return NULL;
+    }
+    for (i = 0; i < count && L->n < n; i++) {
+        const uint8_t *p = rgba + i * 4;
+        float H, S, V, w1, w2, *q;
+        rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
+        if (w1 <= 0.0f && w2 <= 0.0f)
+            continue;
+        L->idx[L->n] = (uint32_t)i;
+        q = L->hsvw + L->n * 5;
+        q[0] = H;
+        q[1] = S;
+        q[2] = V;
+        q[3] = w1;
+        q[4] = w2;
+        L->n++;
+    }
+    return L;
+}
+
+/* 1 when it gave the first part's own (not a sheet that is all second part) */
+int pal_live_ref(const PalLive *L, float ref[3], float ref2[3])
+{
+    if (!L->d->ext2)
+        memcpy(ref2, L->ref2, sizeof L->ref2);
+    if (L->d->part == 2)
+        return 0;
+    memcpy(ref, L->ref, sizeof L->ref);
+    return 1;
+}
+
+/* colour own (hue, saturation, light) onto `out`, a copy of `base` */
+/* one slice of the pixels (pal_live_apply's, on several threads) */
+typedef struct {
+    const PalLive *L;
+    const float *own;
+    const uint8_t *base;
+    uint8_t *out;
+    size_t from, to;
+} LiveSlice;
+
+static void live_slice(const LiveSlice *c)
+{
+    const PalLive *L = c->L;
+    size_t k;
+
+    for (k = c->from; k < c->to; k++) {
+        size_t i = L->idx[k];
+        const uint8_t *b = c->base + i * 4;
+        uint8_t *p = c->out + i * 4;
+        const float *q = L->hsvw + k * 5;
+        float r = b[0] / 255.0f, g = b[1] / 255.0f, bl = b[2] / 255.0f, R, G, B, wt;
+
+        cp_pixel(L->d, c->own, q[0], q[1], q[2], q[3], q[4], &R, &G, &B, &wt);
+        if (wt <= 0.0f) {               /* the second part left: as the sheet */
+            p[0] = b[0];
+            p[1] = b[1];
+            p[2] = b[2];
+            continue;
+        }
+        p[0] = (uint8_t)((r + (R - r) * wt) * 255.0f + 0.5f);
+        p[1] = (uint8_t)((g + (G - g) * wt) * 255.0f + 0.5f);
+        p[2] = (uint8_t)((bl + (B - bl) * wt) * 255.0f + 0.5f);
+    }
+}
+
+#ifdef _WIN32
+static unsigned long __stdcall live_thread(void *arg)
+{
+    live_slice((const LiveSlice *)arg);
+    return 0;
+}
+#endif
+
+/* Mary: no lag while the colour moves -- an HD sheet has a million pixels
+ * to turn, so they are shared out among the processor's cores */
+void pal_live_apply(const PalLive *L, const float own[8], const uint8_t *base, uint8_t *out)
+{
+    LiveSlice c[8];
+    int t, nt = 1;
+
+#ifdef _WIN32
+    {
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        nt = (int)si.dwNumberOfProcessors;
+        nt = nt < 1 ? 1 : nt > 8 ? 8 : nt;
+        if (L->n < 65536)
+            nt = 1;
+    }
+#endif
+    for (t = 0; t < nt; t++) {
+        c[t].L = L;
+        c[t].own = own;
+        c[t].base = base;
+        c[t].out = out;
+        c[t].from = L->n * (size_t)t / (size_t)nt;
+        c[t].to = L->n * (size_t)(t + 1) / (size_t)nt;
+    }
+#ifdef _WIN32
+    if (nt > 1) {
+        HANDLE h[8];
+        int n = 0;
+        for (t = 1; t < nt; t++) {
+            h[n] = CreateThread(NULL, 0, live_thread, &c[t], 0, NULL);
+            if (h[n])
+                n++;
+            else
+                live_slice(&c[t]);
+        }
+        live_slice(&c[0]);
+        WaitForMultipleObjects((DWORD)n, h, TRUE, INFINITE);
+        for (t = 0; t < n; t++)
+            CloseHandle(h[t]);
+        return;
+    }
+#endif
+    live_slice(&c[0]);
+}
+
+/* colour n of the fighter as palettes.ini makes it (hue, saturation x,
+ * light x; hue -1 a grey): 1 when it has it */
+int pal_preset(const char *texBase, int n, float out[3])
+{
+    const PalDef *d = find(texBase);
+
+    if (!d || n < 3 || n > PAL_MAX || !d->has[n])
+        return 0;
+    memcpy(out, d->col[n], 3 * sizeof(float));
+    return 1;
+}
+
+/* 1 when the fighter's cloth is found by greyness (Noob's black), so any
+ * colour's own sheet can be its start */
+int pal_is_grey(const char *texBase)
+{
+    const PalDef *d = find(texBase);
+    return d && d->grey > 0.0f;
+}
+
+/* which parts' colours this sheet takes: 1 the first, 2 the second */
+int pal_live_parts(const PalLive *L)
+{
+    if (L->d->part == 2)
+        return 2;
+    return zone2_on(L->d) && !L->d->ext2 ? 3 : 1;
+}
+
+/* the studio's words for the two parts, "ES|EN" (palettes.ini name1/name2);
+ * 1 when the fighter has a second */
+int pal_zones(const char *name, char *n1, char *n2, size_t size)
+{
+    const PalDef *d = find(name);
+
+    snprintf(n1, size, "%s", d && d->name1[0] ? d->name1 : "");
+    snprintf(n2, size, "%s", d && d->name2[0] ? d->name2 : "");
+    return d && zone2_on(d);
+}
+
+void pal_live_free(PalLive *L)
+{
+    if (!L)
+        return;
+    free(L->idx);
+    free(L->hsvw);
+    free(L);
 }
 
 /* ------------------------------------------------- the colours as files

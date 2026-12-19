@@ -5276,6 +5276,16 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
     if (skin) {
         char name[96], pre[16];
 
+        if (!art && pal >= CP_BASE) {   /* a custom palette on this skin's own sheet */
+            void *t = NULL;
+            if (cp_from_of(pal) % 16 >= 3) {
+                mods_skin_prefix(skin, pre, sizeof pre);
+                snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
+                         PlayerDefs[ch == 0x17 ? 0 : ch].texBase, cp_from_of(pal) % 16);
+                t = limeLoadTexture(name, 0, 0);
+            }
+            return port_pal_texture((TEXTURE *)(t ? t : one), pal);
+        }
         if (art || pal > mods_skin_colors(skin))
             return pal == 2 && !art ? two : one;
         if (pal < 3)
@@ -5287,6 +5297,14 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             void *t = limeLoadTexture(name, 0, 0);
             return t ? t : one;
         }
+    }
+    if (pal >= CP_BASE && ch >= 0 && ch < 27 && cp_from_of(pal) % 16 >= 3) {
+        /* port: a palette made from one of his colours' own sheets */
+        char name[96];
+        void *t;
+        snprintf(name, sizeof name, "%s_DIFFUSE%d.PNG", PlayerDefs[ch].texBase, cp_from_of(pal) % 16);
+        if ((t = limeLoadTexture(name, 0, 0)) != NULL)
+            return port_pal_texture((TEXTURE *)t, pal);
     }
     if (pal >= 3 && ch >= 0 && ch < 27)
         return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
@@ -21892,6 +21910,15 @@ int PortSkinOf(int side, long ch)
         return net_skin_of(ch);
     n = skins_of(ch, ids);
     k = PortSkinPick[side][ch];
+    {   /* port: a custom palette made on one of his skins wears it (Mary) */
+        int pal = GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
+        int f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
+        if (f > 0)
+            for (k = 0; k < n; k++)
+                if (ids[k] == f)
+                    return ids[k];
+        k = PortSkinPick[side][ch];
+    }
     /* a test aid: UMK3_SKIN="p1,p2", each side's skin by its place in the
      * fighter's list (0 the game's), over the picks and for a --fight */
     if (getenv("UMK3_SKIN") && GameMode != 1) {
@@ -22354,6 +22381,25 @@ static void drop_one(int side)
         drop_cell(side, i, &x, &y, &w, &h);
         over = drop_in(PortMouseX, PortMouseY, x, y, w, h);
         drop_draw_cell(side, i, open == i + 1 || (open == DROP_CUSTOM && i == 1), over);
+    }
+    if (ch == 26 && !open) {
+        /* port (Mary): Rain is the port's own and not finished -- said when
+         * he is chosen, under his pictures */
+        const char *n1 = PortFrTx("RAIN: EN DESARROLLO,", "RAIN: A WORK IN PROGRESS,");
+        const char *n2 = PortFrTx("AUN NO ESTA TERMINADO", "NOT FINISHED YET");
+        float u = FE_HeightScale, sc = FE_WidthScale * 0.5f, nw, nx, ny;
+        static const float warn[3] = { 1.0f, 0.75f, 0.25f };
+
+        drop_cell(side, 1, &x, &y, &w, &h);
+        ny = y + h + 4.0f * u;
+        nw = (float)limeGetStringWidth(&GameFont, n1) * sc;
+        if ((float)limeGetStringWidth(&GameFont, n2) * sc > nw)
+            nw = (float)limeGetStringWidth(&GameFont, n2) * sc;
+        nx = side == 0 ? x : x + w - nw;
+        limeFillRect(nx - 4.0f * u, ny - 2.0f * u, nw + 8.0f * u, 26.0f * u, 0.05f, 0.03f, 0.02f, 0.85f);
+        limeFillRect(nx - 4.0f * u, ny - 2.0f * u, nw + 8.0f * u, 1.0f * u, warn[0], warn[1], warn[2], 0.9f);
+        limeDrawFONT(&GameFont, n1, nx, ny, 0, sc, warn);
+        limeDrawFONT(&GameFont, n2, nx, ny + 12.0f * u, 0, sc, warn);
     }
     if (!open)
         return;
@@ -26312,6 +26358,111 @@ void stage_level_thumb_cover(int level, float vw, float x, float y, float w, flo
 void AnimateFECharacters(float step);   /* Players.c */
 extern float FrameCompensationFE;
 
+/* ---- the studio's stage: the real one, its 3D scene and layers, loaded
+ * by the same steps a fight's loader takes for it (GameCode.c
+ * GameInit_LoadABit 27..30) and drawn by RenderLevelBG -- nothing else of
+ * a fight: no fighters of its own, no rounds, no sound (Mary). Freed as a
+ * fight frees it (Task_GameDestroy) when the studio closes. */
+long GameInit_LoadABit(long step);
+void RenderLevelBG(void);
+void LIME_FreeScene(void *scene);
+void LIME_FreeMeshSet(void *meshset);
+void LIME_FreeMeshSetTextures(void *meshset);
+extern int   *LevelSelectPtr;
+extern char   Level_Info[];
+extern void  *BGSceneHandle, *BGSceneHandle2;
+extern long   BGSceneLoops[2];
+extern float  BGSceneFrame[2];
+extern void **MeshSetLayers[8];
+extern void  *LevelBGTexture[];
+extern long   CurrentScene, blast_state;
+extern float  SceneX, SceneY, SceneZ, SceneScale, WorldScaleAdjust;
+#define CP_LEVEL_STRIDE 0xf4            /* LEVEL_INFO, GameCode.c */
+extern float M_Rot90[16];
+void RotMatrixX(float *m, float angle);
+void limeMatrixLoadIdentity(float *m);
+void limeMatrixMult(const float *a, const float *b, float *out);
+void limeScaleMatrixXYZ(float *m, float x, float y, float z);
+#define CP_GROUND_Y     105.0f          /* a fighter's feet, the arcade's y (measured) */
+#define CP_STAGE_MID    200.0f          /* where a fight starts them, the arcade's x */
+#define CP_DEPTH_IN     0.44f           /* in from the floor's lip (Mary placed him) */
+
+static int cp_stage_on = -1;            /* the stage loaded, -1 none */
+static int cp_level_was;
+
+static void cp_stage_free(void)
+{
+    int i;
+    const char *rec;
+
+    if (cp_stage_on < 0)
+        return;
+    rec = Level_Info + cp_stage_on * CP_LEVEL_STRIDE;
+    for (i = 0; i < 8; i++) {
+        const char *tn = ((const char *P32 const *)(rec + 0x94))[i];
+        const char *mn = ((const char *P32 const *)(rec + 0x74))[i];
+        if (tn && tn[0] && LevelBGTexture[i]) {
+            limeDeleteTexture(LevelBGTexture[i]);
+            LevelBGTexture[i] = NULL;
+        }
+        if (mn && mn[0] && *MeshSetLayers[i]) {
+            LIME_FreeMeshSet(*MeshSetLayers[i]);
+            *MeshSetLayers[i] = NULL;
+        }
+    }
+    if (BGSceneHandle) {
+        LIME_FreeMeshSetTextures(((void *P32 *)BGSceneHandle)[0x80 / 4]);
+        LIME_FreeScene(BGSceneHandle);
+    }
+    if (BGSceneHandle2) {
+        LIME_FreeMeshSetTextures(((void *P32 *)BGSceneHandle2)[0x80 / 4]);
+        LIME_FreeScene(BGSceneHandle2);
+    }
+    BGSceneHandle = BGSceneHandle2 = NULL;
+    *LevelSelectPtr = cp_level_was;
+    cp_stage_on = -1;
+}
+
+static void cp_stage_load(int lv)
+{
+    const char *rec;
+    long st;
+
+    if (lv == cp_stage_on)
+        return;
+    cp_stage_free();
+    cp_level_was = *LevelSelectPtr;
+    *LevelSelectPtr = lv;
+    for (st = 27; st <= 30; st++)       /* the scenes, the layers' pictures and meshes */
+        GameInit_LoadABit(st);
+    rec = Level_Info + lv * CP_LEVEL_STRIDE;
+    SceneX = *(const float *)(rec + 0x0c);
+    SceneY = *(const float *)(rec + 0x10);
+    SceneZ = *(const float *)(rec + 0x14);
+    SceneScale = *(const float *)(rec + 0x18);
+    CurrentScene = 0;                   /* a two-part stage: its top */
+    blast_state = 0;
+    cp_stage_on = lv;
+    printf("palette studio: stage %d loaded (%s)\n", lv, BGSceneHandle ? "scene" : "no scene");
+}
+
+/* the stage's own motion, as MaintainLevelScenes runs it, its events left out */
+static void cp_stage_step(void)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        void *h = i == 0 ? BGSceneHandle : BGSceneHandle2;
+        float last;
+        if (!h)
+            continue;
+        last = (float)(((const long *)h)[0x44 / 4] - 1);
+        BGSceneFrame[i] += 1.0f / limeFPSScaleFactor;
+        if (BGSceneFrame[i] > last)
+            BGSceneFrame[i] = BGSceneLoops[i] ? 0.0f : last;
+    }
+}
+
 /* the studio for fighter ch: palette uid, or a new one (0) */
 static void cp_go(int ch, int uid)
 {
@@ -26328,20 +26479,114 @@ static void cp_go(int ch, int uid)
 /* the studio closed: back to the list, its photos looked for again */
 static void cp_end(void)
 {
+    cp_stage_free();
     cp_studio.on = cp_studio.ready = cp_studio.quit = 0;
     cp_seen_tick = 0;
     cp_page = 0;
 }
 
 /* the fighter's sheet the studio recolours: the one his colours start from */
+/* what a palette is made on (custom_palettes.h CPAL.from): skin * 16 +
+ * colour -- the skin 0 his own model, else an added one's id; the colour 0
+ * the sheet he wears, 3..6 that colour's own sheet */
 static void *cp_sheet(int ch)
 {
     char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
     void *P32 *anim = *(void *P32 *P32 *)(fc + 4);
+    int skin = cp_live_from / 16, col = cp_live_from % 16;
+    char name[96], pre[16] = "";
+    void *t;
 
+    if (skin) {                         /* one of his skins: its model's sheet */
+        void *P32 *lent = (void *P32 *)PortFESkinAnim(ch, skin);
+        if (!lent)
+            return anim ? anim[0x14 / 4] : NULL;
+        mods_skin_prefix(skin, pre, sizeof pre);
+        anim = lent;
+    }
     if (!anim)
         return NULL;
+    if (col >= 3) {                     /* that colour's own sheet */
+        snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre, PlayerDefs[ch].texBase, col);
+        if ((t = limeLoadTexture(name, 0, 0)) != NULL)
+            return t;
+    }
+    if (skin)
+        return anim[0x14 / 4];
     return pal_base(PlayerDefs[ch].texBase) == 1 ? anim[0x14 / 4] : anim[0x24 / 4];
+}
+
+int pal_preset(const char *texBase, int n, float out[3]);   /* runtime/palettes.c */
+int pal_is_grey(const char *texBase);
+void port_pal_refresh(int n);
+
+/* The studio's two lists (Mary). kind 0, SKIN: 0 his own, else an added
+ * skin's id. kind 1, the palette to start from, on the skin worn: 0 the
+ * sheet as it is; on his own model, 3..6 one of his colours as
+ * palettes.ini makes it (its hue taken) or -- a fighter found by greyness,
+ * Noob -- 13..16 one of his colours' own sheets (recoloured: his black one
+ * all of it, his skinned one the suit); on a skin, 13.. its own colours */
+int cp_from_options(int kind, int *out, int max)
+{
+    int ch = cp_studio.ch, n, k = 0, ids[SKINS_MAX], ns, skin = cp_live_from / 16;
+    const char *b = ch >= 0 && ch < 27 ? PlayerDefs[ch].texBase : NULL;
+    float c[3];
+
+    if (!b || max < 1)
+        return 0;
+    out[k++] = 0;
+    if (kind == 0) {
+        ns = skins_of(ch, ids);
+        for (n = 0; n < ns && k < max; n++)
+            out[k++] = ids[n];
+        return k;
+    }
+    if (skin) {
+        int nc = mods_skin_colors(skin);
+        for (n = 3; n <= nc && n <= 6 && k < max; n++)
+            out[k++] = 10 + n;
+        return k;
+    }
+    for (n = 3; n <= 6 && k < max; n++) {
+        if (pal_preset(b, n, c))
+            out[k++] = n;
+        else if (pal_is_grey(b)) {
+            char name[96];
+            snprintf(name, sizeof name, "%s_DIFFUSE%d.PNG", b, n);
+            if (limeLoadTexture(name, 0, 0))
+                out[k++] = 10 + n;
+        }
+    }
+    return k;
+}
+
+/* an option's name */
+void cp_from_name(int kind, int v, char *out, int size)
+{
+    if (kind == 0)
+        snprintf(out, size, "%s", v ? (mods_skin_title(v) ? mods_skin_title(v) : "?") : "ORIGINAL");
+    else if (v >= 13)
+        snprintf(out, size, "COLOR %d", v - 10);
+    else if (v >= 3)
+        snprintf(out, size, "COLOR %d", v);
+    else
+        snprintf(out, size, "ORIGINAL");
+}
+
+int cp_live_skin(void) { return cp_live_from / 16; }
+
+/* the studio made on skin `skin`, from its sheet `col` (0, or 3..6 a
+ * colour's own) */
+void cp_studio_rebase(int skin, int col)
+{
+    void *sheet;
+
+    cp_live_from = skin * 16 + (col >= 3 ? col : 0);
+    sheet = cp_sheet(cp_studio.ch);
+    cp_ref_known = 0;
+    if (sheet)
+        port_pal_texture((TEXTURE *)sheet, CP_LIVE);
+    port_pal_refresh(CP_LIVE);
 }
 
 /* the studio's first frame: the sheet recoloured live, the colour to start
@@ -26349,22 +26594,46 @@ static void *cp_sheet(int ch)
 static void cp_studio_begin(void)
 {
     int ch = cp_studio.ch;
-    void *sheet = cp_sheet(ch);
     const CPAL *p = cp_studio.uid > 0 ? cp_find(cp_studio.uid) : NULL;
+    void *sheet;
+
+    cp_live_from = p ? p->from : 0;
+    if (getenv("UMK3_CP_FROM"))         /* a test aid: skin * 16 + colour to start on */
+        cp_live_from = atoi(getenv("UMK3_CP_FROM"));
+    sheet = cp_sheet(ch);
 
     cp_ref_known = 0;
-    cp_live[0] = 0.0f;
-    cp_live[1] = 0.0f;
-    cp_live[2] = 0.5f;
+    cp_live[0] = 0.0f;                  /* hue; saturation x, light x; hue2 left */
+    cp_live[1] = 1.0f;
+    cp_live[2] = 1.0f;
+    cp_live[3] = -1.0f;
+    cp_live[4] = cp_live[5] = 1.0f;     /* the second part's factors, the intensities */
+    cp_live[6] = cp_live[7] = 0.0f;
     if (sheet)
         port_pal_texture((TEXTURE *)sheet, CP_LIVE);
+    {                                   /* Sindel's hair: her second part's sheet */
+        char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
+        void *P32 *anim = *(void *P32 *P32 *)(fc + 4);
+        if (anim && anim[0x20 / 4])
+            port_pal_texture((TEXTURE *)anim[0x20 / 4], CP_LIVE);
+    }
     port_pal_refresh(CP_LIVE);          /* measured again if it was loaded */
     if (p) {
         cp_live[0] = p->hue;
         cp_live[1] = p->sat;
         cp_live[2] = p->light;
-    } else if (cp_ref_known)
-        memcpy(cp_live, cp_ref, sizeof cp_live);
+        cp_live[3] = p->hue2;
+        cp_live[4] = p->sat2;
+        cp_live[5] = p->light2;
+        cp_live[6] = p->str1;
+        cp_live[7] = p->str2;
+    } else if (pal_is_grey(cp_live_base))
+        cp_live[0] = -1.0f;             /* a grey cloth: no tint yet */
+    else if (cp_ref_known)
+        cp_live[0] = cp_ref[0];         /* the cloth's own hue: nothing changed yet */
+    if (getenv("UMK3_CP_LIVE"))         /* a test aid: the colour to start with */
+        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
+               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7]);
     port_pal_refresh(CP_LIVE);
     printf("palette studio: cloth %.0f %.2f %.2f (%s), colour %.0f %.2f %.2f\n",
            cp_ref[0], cp_ref[1], cp_ref[2], cp_ref_known ? "measured" : "unknown",
@@ -26373,26 +26642,24 @@ static void cp_studio_begin(void)
     cp_studio.ready = 1;
 }
 
-/* The studio's scene: the stage's picture across the screen, a floor of
- * light under him, and the fighter in his stance, turned by the panel and
- * framed by its camera (palette_studio.c ps_view) */
+/* The studio's scene: the real stage, and the fighter in his stance at its
+ * middle, where a fight stands them; the camera goes round him (palette
+ * studio.c ps_view: its turn, distance, tilt, and how far he sits from the
+ * picture's middle, to leave the panel room) */
 static void cp_studio_scene(void)
 {
     int ch = cp_studio.ch;
-    float vw = OnVW(), turn, dist, tilt, side, up, eye[3], zc, scale;
+    float vw = OnVW(), turn, dist, tilt, side, up, scale, pos[3], at[3], c, sn;
     char *fc = TheFECharacters + ch * FE_CHARACTER_STRIDE;
     const PLAYERDEF *def = &PlayerDefs[ch];
     void *P32 *anim;
+    void *P32 own_anim;
 
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
     OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    stage_level_thumb_cover(cp_studio.stage, vw, 0.0f, 0.0f, vw, 320.0f);
-    limeEnableAlphaBlending_Basic();
-    limeSet2DDrawing();
-    OnFill(0.0f, 0.0f, vw, 320.0f, 0.0f, 0.0f, 0.0f, 0.30f);    /* the fighter before it */
-    OnFill(0.0f, 0.0f, vw, 40.0f, 0.0f, 0.0f, 0.0f, 0.35f);
-    OnFill(0.0f, 250.0f, vw, 70.0f, 0.0f, 0.0f, 0.0f, 0.35f);
+    cp_stage_load(cp_studio.stage);
+    cp_stage_step();
 
     FrameCompensationFE += CS_ANIM_RATE / limeFPSScaleFactor;    /* his idle */
     while (FrameCompensationFE > 1.0f) {
@@ -26400,52 +26667,90 @@ static void cp_studio_scene(void)
         FrameCompensationFE -= 1.0f;
     }
     anim = *(void *P32 *P32 *)(fc + 4);
-    if (!anim || !HaveFrameInList((const long *)(fc + 0x5f4), *(const long *)(fc + 0x664)))
-        return;
+    own_anim = (void *P32)anim;
+    if (cp_live_from >= 16) {           /* made on one of his skins: that model, lent */
+        void *lent = PortFESkinAnim(ch, cp_live_from / 16);
+        if (lent) {
+            *(void *P32 *)(fc + 4) = (void *P32)lent;
+            anim = (void *P32 *)lent;
+        }
+    }
 
+    /* where he stands: the stage's middle, on its floor */
+    *(long *)fc = ch;
+    GetCharacterOffsetPos(ch, (limeVECTOR3 *)(fc + 0x5c8));
+    pos[0] = CP_STAGE_MID / WorldScaleAdjust;
+    /* a fight's depth (PlayerZPos, -0.44) is the floor's front lip: seen
+     * from the studio's close camera he stood off its edge, his feet in the
+     * void under it. Placed by hand in the studio (Mary, 2026-12-18: depth
+     * +0.44), he stands on the floor */
+    pos[1] = *(float *)(fc + 0x5cc) + CP_DEPTH_IN;
+    pos[2] = def->height - CP_GROUND_Y / WorldScaleAdjust;     /* the floor */
+
+    /* the camera: round him at `dist`, `tilt` up, looking at his middle */
     ps_view(&turn, &dist, &tilt, &side, &up);
+    c = cosf(turn * 0.017453293f);
+    sn = sinf(turn * 0.017453293f);
+    at[0] = pos[0] + c * side;          /* the camera's right: c, -sn; 0 on him */
+    at[1] = pos[1] - sn * side;
+    /* a fight's z (ArcadePosTo3dPos: -y/64 + height) is his feet's: the
+     * model stands on its origin, so the floor is at pos[2] itself and the
+     * camera looks at his chest, 1.05 over it */
+    at[2] = pos[2] + 1.0f + up;        /* palette_studio.c PS_AIM */
+    FECamPos[0] = at[0] - sn * dist * cosf(tilt);
+    FECamPos[1] = at[1] - c * dist * cosf(tilt);
+    FECamPos[2] = at[2] + dist * sinf(tilt);
+    CameraLookAt[0] = at[0];
+    CameraLookAt[1] = at[1];
+    CameraLookAt[2] = at[2];
+
     LIMEDS_Set3dMode();
     glClear(0x0100);                    /* GL_DEPTH_BUFFER_BIT */
     SceneGroundOffset = 0.0f;
     ShadowOffset = 0.0f;
-
-    *(long *)fc = ch;
-    GetCharacterOffsetPos(ch, (limeVECTOR3 *)(fc + 0x5c8));
-    zc = FECAMPOSZ + up;
-    eye[0] = *(float *)(fc + 0x5c8) + side;
-    eye[1] = -dist * cosf(tilt);
-    eye[2] = zc + dist * sinf(tilt);
-    FECamPos[0] = eye[0];
-    FECamPos[1] = eye[1];
-    FECamPos[2] = eye[2];
-    CameraLookAt[0] = eye[0];
-    CameraLookAt[1] = 0.0f;
-    CameraLookAt[2] = zc;
     SetToUseCamera(FECamPos);
+    if (cp_stage_on >= 0)
+        RenderLevelBG();
 
-    scale = def->scale * PlayerSize;
-    LIME_PushMatrix();
-    glMatrixMode(0x1700);               /* GL_MODELVIEW */
-    glLoadIdentity();
-    glRotatef(turn, 0.0f, 0.0f, 1.0f);  /* turned on the spot */
-    glScalef(scale, scale, scale);
-    glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-    *(long *)(fc + 0x540) = 0;
-    limeGetCurrentModelMatrix((float *)(fc + 0x548));
-    *(long *)(fc + 0x578) = *(const long *)(fc + 0x5c8);
-    *(long *)(fc + 0x57c) = *(const long *)(fc + 0x5d0);
-    *(long *)(fc + 0x580) = *(const long *)(fc + 0x5cc);
-    LIME_PopMatrix(1);
-    *(float *)(fc + 0x5d8) = 0.65f;
-    *(float *)(fc + 0x5dc) = 0.65f;
-    *(float *)(fc + 0x5e0) = 0.7f;
-    {
-        void *sheet = cp_sheet(ch);
-        *(void *P32 *)(fc + 0x528) = sheet ? (void *P32)port_pal_texture((TEXTURE *)sheet, CP_LIVE)
-                                           : anim[0x14 / 4];
+    if (anim && HaveFrameInList((const long *)(fc + 0x5f4), *(const long *)(fc + 0x664))) {
+        /* placed as the front end places its fighters (FE select, the
+         * binary): +0x548 only scales and turns him Z-up; where he stands
+         * is +0x578/+0x57c/+0x580 -- a translation in +0x548 moved nothing */
+        float mtx[16];
+
+        scale = def->scale * PlayerSize;
+        RotMatrixX(M_Rot90, 1.5707964f);    /* AnimateBG sets it in a fight */
+        limeMatrixLoadIdentity(mtx);
+        limeScaleMatrixXYZ(mtx, scale, scale, scale);
+        limeMatrixMult(M_Rot90, mtx, (float *)(fc + 0x548));
+        *(long *)(fc + 0x540) = 0;
+        *(float *)(fc + 0x578) = pos[0];
+        *(float *)(fc + 0x57c) = pos[2];
+        *(float *)(fc + 0x580) = pos[1];
+        *(float *)(fc + 0x5d8) = 0.65f;
+        *(float *)(fc + 0x5dc) = 0.65f;
+        *(float *)(fc + 0x5e0) = 0.7f;
+        {
+            void *sheet = cp_sheet(ch);
+            *(void *P32 *)(fc + 0x528) = sheet ? (void *P32)port_pal_texture((TEXTURE *)sheet, CP_LIVE)
+                                               : anim[0x14 / 4];
+        }
+        /* what hangs on his bones (his boots, his hat) with its own skin,
+         * as a fight gives it (GameCode.c, p[0x52c] = anim[0x28]); left 0
+         * they were not drawn and he stood cut off at the shins (Mary) */
+        *(long *)(fc + 0x52c) = anim ? (long)(uintptr_t)anim[0x28 / 4] : 0;
+        {
+            /* Sindel's hair, a model with its own sheet: in the studio's
+             * colour while he is drawn, as it was after */
+            void *P32 hair = anim ? anim[0x20 / 4] : 0;
+            if (hair)
+                anim[0x20 / 4] = (void *P32)port_pal_texture((TEXTURE *)hair, CP_LIVE);
+            RenderPlayer(fc, 1, 0);
+            if (hair)
+                anim[0x20 / 4] = hair;
+        }
     }
-    *(long *)(fc + 0x52c) = 0;
-    RenderPlayer(fc, 1, 0);
+    *(void *P32 *)(fc + 4) = own_anim;  /* his own model back */
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
 }

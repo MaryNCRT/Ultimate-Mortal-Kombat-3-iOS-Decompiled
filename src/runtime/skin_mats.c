@@ -51,6 +51,9 @@
 #include "../decomp/lime/lime.h"
 #include "skin_mats.h"
 #include "rollback.h"
+#include "palettes.h"
+
+TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 
 #ifndef GL_REPEAT
 #define GL_REPEAT 0x2901
@@ -79,6 +82,7 @@ typedef struct {
 static Mats g_mats[MATS_MAX];
 static const Mats *g_use;
 static int g_ice, g_col;
+static int g_pal;                       /* the palette the fighter wears (3.. palettes.c), 0 none */
 
 static Mats *find(const void *skin)
 {
@@ -274,6 +278,12 @@ void port_skin_mats_use(const void *skin, int ice, const void *tex)
     g_ice = ice != 0;
     g_col = strstr(nm, "_DIFFUSE2") || strstr(nm, "_DIFFUSE_LITE2")
             || strstr(nm, "_DIFFUSE_LOW2");
+    /* a palette on the sheet (its "@P<n>@" mark): each part's own sheet
+     * recoloured the same way (Mary: Noob's skins, their own textures) */
+    {
+        const char *m = strstr(nm, "@P"), *rest;
+        g_pal = m ? pal_strip(m, &rest) : 0;
+    }
 }
 
 /* "A.png" -> "A_ICE.png" */
@@ -293,7 +303,10 @@ static void part(const Part *pt, const void *tris, unsigned type, long first,
     if (first + count > nfaces)
         count = nfaces - first;
     if (pt->tex[g_col][g_ice]) {
-        glBindTexture(GL_TEXTURE_2D, pt->tex[g_col][g_ice]->name);
+        TEXTURE *t = pt->tex[g_col][g_ice];
+        if (g_pal >= 9 && !g_ice)       /* the custom palettes only (custom_palettes.h CP_LIVE..) */
+            t = port_pal_texture(t, g_pal);
+        glBindTexture(GL_TEXTURE_2D, t->name);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     } else

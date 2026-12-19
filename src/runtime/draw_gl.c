@@ -1861,10 +1861,35 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n)
  * the studio's colour (CP_LIVE) each time the player moves it, a saved
  * palette once it is saved over. The sheet before the colour is kept for
  * CP_LIVE, so a move costs the recolouring and the upload, not the file. */
+int port_pal_fast;                      /* the studio's colour moving: small sheets not upscaled */
+
+/* half a sheet (2x2 averaged): the studio's big sheets while the colour moves */
+static int half_image(const LimeImage *a, LimeImage *o)
+{
+    int x, y, c, w = a->width / 2, h = a->height / 2;
+
+    o->width = w;
+    o->height = h;
+    o->rgba = w > 0 && h > 0 ? (uint8_t *)malloc((size_t)w * h * 4) : NULL;
+    if (!o->rgba)
+        return 0;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            const uint8_t *p = a->rgba + ((size_t)(y * 2) * a->width + x * 2) * 4, *q = p + (size_t)a->width * 4;
+            uint8_t *d = o->rgba + ((size_t)y * w + x) * 4;
+            for (c = 0; c < 4; c++)
+                d[c] = (uint8_t)((p[c] + p[c + 4] + q[c] + q[c + 4] + 2) / 4);
+        }
+    return 1;
+}
+
 void port_pal_refresh(int n)
 {
-    static struct { char *path; LimeImage base; } keep[6];
-    static int keep_n;
+    /* the studio's sheets: the base, the copy recoloured, and its changing
+     * pixels (palettes.c pal_live_make) -- only those touched as the colour
+     * moves; six kept, the oldest given up for a seventh */
+    static struct { char *path; LimeImage base, work, hbase, hwork; PalLive *live, *hlive; float last[8]; int done, rough; } keep[6];
+    static int keep_n, keep_next;
     TexEntry *e;
 
     for (e = g_textures; e; e = e->next) {
@@ -1878,25 +1903,115 @@ void port_pal_refresh(int n)
             continue;                   /* another fighter's, from before */
         memset(&img, 0, sizeof img);
         if (n == CP_LIVE) {
+            float own[8];
+
             for (k = 0; k < keep_n; k++)
                 if (strcmp(keep[k].path, rest) == 0)
                     break;
             if (k == keep_n) {
-                if (keep_n == 6 || !load_rgba_file(rest, &keep[k].base))
+                LimeImage b;
+                if (!load_rgba_file(rest, &b))
                     continue;
+                if (keep_n < 6)
+                    k = keep_n++;
+                else {
+                    k = keep_next;
+                    keep_next = (keep_next + 1) % 6;
+                    free(keep[k].path);
+                    free(keep[k].base.rgba);
+                    free(keep[k].work.rgba);
+                    pal_live_free(keep[k].live);
+                    free(keep[k].hbase.rgba);
+                    free(keep[k].hwork.rgba);
+                    if (keep[k].hlive)
+                        pal_live_free(keep[k].hlive);
+                }
+                memset(&keep[k], 0, sizeof keep[k]);
+                keep[k].base = b;
+                keep[k].work = b;
+                keep[k].work.rgba = (uint8_t *)malloc((size_t)b.width * b.height * 4);
                 keep[k].path = _strdup(rest);
-                keep_n++;
+                keep[k].live = pal_live_make(rest, b.rgba, b.width, b.height);
+                if (keep[k].work.rgba)
+                    memcpy(keep[k].work.rgba, b.rgba, (size_t)b.width * b.height * 4);
             }
-            img.width = keep[k].base.width;
-            img.height = keep[k].base.height;
-            img.rgba = (uint8_t *)malloc((size_t)img.width * img.height * 4);
-            if (!img.rgba)
+            if (!keep[k].work.rgba || !keep[k].live)
                 continue;
-            memcpy(img.rgba, keep[k].base.rgba, (size_t)img.width * img.height * 4);
-            pal_apply(rest, n, img.rgba, img.width, img.height);
+            if (!cp_ref_known)          /* the studio's ORIGINAL */
+                cp_ref_known = pal_live_ref(keep[k].live, cp_ref, cp_ref2);
+            else
+                pal_live_ref(keep[k].live, (float[3]){ 0 }, cp_ref2);
+            cp_colour(CP_LIVE, own);
+            {
+                /* only a sheet whose part changed (Mary: the lag): Sindel's
+                 * hair's sheet not as her suit moves */
+                static const int idx[2][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 } };
+                int parts = pal_live_parts(keep[k].live), z, i, same = keep[k].done;
+                for (z = 0; z < 2 && same; z++)
+                    if (parts & (1 << z))
+                        for (i = 0; i < 4; i++)
+                            if (keep[k].last[idx[z][i]] != own[idx[z][i]])
+                                same = 0;
+                if (same && !(keep[k].rough && !port_pal_fast))
+                    continue;
+                memcpy(keep[k].last, own, sizeof keep[k].last);
+                keep[k].done = 1;
+            }
+            if (port_pal_fast && keep[k].work.width > 1024 && keep[k].work.height > 1024) {
+                /* a big sheet while the colour moves (Mary: the lag): turned
+                 * and sent at half its size, whole again once it stops */
+                if (!keep[k].hlive && half_image(&keep[k].base, &keep[k].hbase)) {
+                    keep[k].hwork = keep[k].hbase;
+                    keep[k].hwork.rgba = (uint8_t *)malloc((size_t)keep[k].hbase.width * keep[k].hbase.height * 4);
+                    if (keep[k].hwork.rgba)
+                        memcpy(keep[k].hwork.rgba, keep[k].hbase.rgba,
+                               (size_t)keep[k].hbase.width * keep[k].hbase.height * 4);
+                    keep[k].hlive = pal_live_make(rest, keep[k].hbase.rgba, keep[k].hbase.width,
+                                                  keep[k].hbase.height);
+                }
+                if (keep[k].hlive && keep[k].hwork.rgba) {
+                    pal_live_apply(keep[k].hlive, own, keep[k].hbase.rgba, keep[k].hwork.rgba);
+                    tex_upload(e->tex.name, &keep[k].hwork);
+                    keep[k].rough = 1;
+                    continue;
+                }
+            }
+            {
+                double plat_time(void), t0 = plat_time();
+                pal_live_apply(keep[k].live, own, keep[k].base.rgba, keep[k].work.rgba);
+                if (getenv("UMK3_CP_TIME"))
+                    printf("  live %s %dx%d: colour %.1f ms\n", rest, keep[k].work.width, keep[k].work.height,
+                           (plat_time() - t0) * 1000.0);
+            }
+            keep[k].rough = 0;
+            if (PortTextureQuality >= 2 && keep[k].work.width <= 256 && keep[k].work.height <= 256
+                && port_pal_fast) {
+                /* moving: as it is, the upscaling once it stops */
+                tex_upload(e->tex.name, &keep[k].work);
+                keep[k].rough = 1;
+                continue;
+            }
+            if (PortTextureQuality >= 2 && keep[k].work.width <= 256 && keep[k].work.height <= 256) {
+                img = keep[k].work;     /* a small sheet: upscaled, as loaded */
+                img.rgba = (uint8_t *)malloc((size_t)img.width * img.height * 4);
+                if (!img.rgba)
+                    continue;
+                memcpy(img.rgba, keep[k].work.rgba, (size_t)img.width * img.height * 4);
+                upscale_small(&img);
+            } else {
+                double plat_time(void), t0 = plat_time();
+                tex_upload(e->tex.name, &keep[k].work);
+                if (getenv("UMK3_CP_TIME")) {
+                    glFinish();
+                    printf("  live %s: upload %.1f ms\n", rest, (plat_time() - t0) * 1000.0);
+                }
+                e->w = keep[k].work.width;
+                e->h = keep[k].work.height;
+                continue;
+            }
         } else if (!load_rgba(e->path, &img))
             continue;
-        if (PortTextureQuality >= 2)
+        else if (PortTextureQuality >= 2)
             upscale_small(&img);
         tex_upload(e->tex.name, &img);
         e->w = img.width;

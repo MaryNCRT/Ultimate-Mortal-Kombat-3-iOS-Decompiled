@@ -32,6 +32,17 @@ void pal_prefix(int n, char *out, size_t size);
  * belongs to (the longest palettes.ini section its base name starts with).
  * Returns 0 when nothing says how (the sheet is left as it is). */
 int  pal_apply(const char *name, int n, uint8_t *rgba, int w, int h);
+/* the PALETTE STUDIO's live colour: the sheet's changing pixels found once,
+ * then only they recoloured as the colour moves */
+typedef struct PalLive PalLive;
+PalLive *pal_live_make(const char *name, const uint8_t *rgba, int w, int h);
+int  pal_live_ref(const PalLive *L, float ref[3], float ref2[3]);
+void pal_live_apply(const PalLive *L, const float own[8], const uint8_t *base, uint8_t *out);
+int  pal_preset(const char *texBase, int n, float out[3]);
+int  pal_is_grey(const char *texBase);
+int  pal_live_parts(const PalLive *L);
+int  pal_zones(const char *name, char *n1, char *n2, size_t size);
+void pal_live_free(PalLive *L);
 
 /* 1 when palettes.ini says which part of fighter `texBase`'s sheet changes
  * (the player's own colours can be made for it, custom_palettes.h) */
