@@ -2,6 +2,24 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.3",
+      "date": "2026-12-18",
+      "ES": [
+        "Nuevo: EXTRAS > PALETAS PERSONALIZADAS. Crea tus propios colores para cada luchador en un estudio con su escenario, guárdalos con foto y elígelos en la selección con COLOR > PERSONALIZADA.",
+        "Cada paleta puede partir de un color del luchador o de una de sus skins, y algunos tienen dos piezas por separado: la chaqueta de Kabal, el rojo de Kung Lao, el pantalón de Liu Kang, el pelo de las ninjas, de Sindel y de Sonya.",
+        "Noob Saibot y sus skins también se pueden recolorear.",
+        "Rain llega al plantel, todavía en desarrollo.",
+        "La pantalla de selección con las filas al estilo MKX, y el Teleport Slam de Noob ahora te agarra por detrás."
+      ],
+      "EN": [
+        "New: EXTRAS > CUSTOM PALETTES. Make your own colours for each fighter in a studio with his stage, save them with a photo and pick them on the select screen under COLOR > CUSTOM.",
+        "A palette can start from one of the fighter's colours or one of his skins, and some have two parts apart: Kabal's jacket, Kung Lao's red, Liu Kang's trousers, the ninjas', Sindel's and Sonya's hair.",
+        "Noob Saibot and his skins can be recoloured too.",
+        "Rain joins the roster, still a work in progress.",
+        "The select screen with MKX-style rows, and Noob's Teleport Slam now takes you from behind."
+      ]
+    },
+    {
       "version": "0.8.2",
       "date": "2026-12-17",
       "ES": [

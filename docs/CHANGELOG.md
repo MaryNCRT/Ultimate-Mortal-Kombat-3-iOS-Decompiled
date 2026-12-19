@@ -10,6 +10,22 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.3 beta (2026-12-18)
+
+- **EXTRAS > PALETAS PERSONALIZADAS** (Mary, after MK4's CUSTOMIZE): a
+  studio of its own -- the fighter in his stance on a stage, the hue,
+  INTENSITY and ADVANCED (light, saturation) for each part, a photo; the
+  palettes listed with their photos; picked under COLOR > PERSONALIZADA.
+  Two parts for Kabal, Kung Lao, Liu Kang, Kitana, Mileena, Jade, Sindel
+  (her hair's own sheet) and Sonya (palettes.ini masks). A SKIN list and the
+  palette to start from (his colours, a skin's). Noob Saibot and his skins.
+  Recolouring kept light while the colour moves. Not sent online yet.
+- **Rain (26)** on the roster, not finished: a note says so on the select
+  screen. Every per-fighter table grown to 27; lobby protocol 4.
+- **Select screen**: MKX-style rows with the launcher's portraits.
+- **Noob Saibot**: the Teleport Slam takes the opponent from behind; his
+  kombos' middle hits without push.
+
 ## 0.8.2 beta (2026-12-17)
 
 Fixes from Mary's tests and the online logs on the server. Mary has not
