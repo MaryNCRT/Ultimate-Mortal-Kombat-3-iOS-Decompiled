@@ -138,6 +138,22 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-18 -- Release 0.8.3 beta; Kabal's throw checked against the data
+
+- **0.8.3 beta published** (v0.8.3-beta, prerelease): custom palettes, Rain
+  on the roster, MKX select rows, Noob's Teleport Slam and kombos. Windows
+  zip and Linux tar.gz, DLSS 5 staged, EOS from TOOLS/eos/eos.ini. Mary has
+  played parts (the palette studio), not the whole package.
+- **Kabal's objects in his throw** (Mary: the hookswords do not show when
+  he grabs a fighter). Checked: the fighter scene is drawn by
+  RenderLevelPlayers (0x23ee8..0x250c4, `bl 0x5f7a4` LIME_RenderScene at
+  0x24aee). Kabal's pieces exist (WEAPON1/2, Cylinder001 + ALPHA_blade001..6,
+  TRTUBE, WEAPON2/Cylinder002), but only on scene frames 231..250, 272..277,
+  283..294 and 308..313; the rest are EVENT meshes. The throw's frames carry
+  no pieces, so nothing is missing in the port. Mary decided not to change
+  it. A scripted throw test did not work: with `buttons=5`, `hp` in
+  UMK3_KEYS does nothing -- use `p` or set `buttons=6`.
+
 ### 2026-12-18 -- Custom palettes, second round: parts, bases, skins, lag
 
 Port code, not in the binary. Uncommitted work of the day, committed together:
