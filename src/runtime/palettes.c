@@ -410,8 +410,11 @@ static float smooth(float e0, float e1, float x)
 /* how much of a pixel the fighter's colours change, 0..1 */
 static float cloth_weight(const PalDef *d, float H, float S, float V)
 {
+    /* a part kept to boxes (a skin's pieces) takes its darkest pixels too:
+     * left out they were black holes in the colour (Mary 2026-12-19, MK4) */
     if (d->grey > 0.0f)
-        return (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V)
+        return (1.0f - smooth(d->grey, d->grey * 1.6f, S))
+             * (d->nbox[0] ? smooth(0.0f, 0.01f, V) : smooth(0.03f, 0.08f, V))
              * (d->vmin > 0.0f ? smooth(d->vmin - 0.08f, d->vmin, V) : 1.0f);
     return (1.0f - smooth(d->pick, d->pick + 10.0f, fabsf(fmodf(H - d->hue + 540.0f, 360.0f) - 180.0f)))
          * smooth(d->sat_min * 0.6f, d->sat_min, S);
@@ -511,13 +514,13 @@ static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float
     if (in_keep(d, i, w, h))
         return;
     if (zone4_on(d) && in_boxes(d, 3, u, v, V)) {
-        *w4 = (1.0f - smooth(d->grey4, d->grey4 * 1.6f, S)) * smooth(0.01f, 0.04f, V) * (1.0f - *w1);
+        *w4 = (1.0f - smooth(d->grey4, d->grey4 * 1.6f, S)) * smooth(0.0f, 0.01f, V) * (1.0f - *w1);
         *w2 = 0.0f;
         return;
     }
     if (!zone3_on(d) || !in_boxes(d, 2, u, v, V))
         return;
-    *w3 = (1.0f - smooth(d->grey3, d->grey3 * 1.6f, S)) * smooth(0.01f, 0.04f, V) * (1.0f - *w1);
+    *w3 = (1.0f - smooth(d->grey3, d->grey3 * 1.6f, S)) * smooth(0.0f, 0.01f, V) * (1.0f - *w1);
     *w2 = 0.0f;
 }
 
