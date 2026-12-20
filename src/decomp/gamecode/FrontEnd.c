@@ -5281,7 +5281,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             if (cp_from_of(pal) % 16 >= 3) {
                 mods_skin_prefix(skin, pre, sizeof pre);
                 snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
-                         PlayerDefs[ch == 0x17 ? 0 : ch].texBase, cp_from_of(pal) % 16);
+                         PlayerDefs[ch].texBase, cp_from_of(pal) % 16);
                 t = limeLoadTexture(name, 0, 0);
             }
             return port_pal_texture((TEXTURE *)(t ? t : one), pal);
@@ -5292,7 +5292,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return pal == 2 ? two : one;
         mods_skin_prefix(skin, pre, sizeof pre);
         snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
-                 PlayerDefs[ch == 0x17 ? 0 : ch].texBase, pal);
+                 PlayerDefs[ch].texBase, pal);
         {
             void *t = limeLoadTexture(name, 0, 0);
             return t ? t : one;
@@ -5307,7 +5307,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return port_pal_texture((TEXTURE *)t, pal);
     }
     if (pal >= 3 && ch >= 0 && ch < 27)
-        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
+        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
 }
@@ -5315,12 +5315,13 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
 static void *pal_sheet(int pal, long ch, void *one, void *two)
 {
     if (pal >= 3 && ch >= 0 && ch < 27)
-        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
+        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
 }
 int  PortNetPaletteOf(int local, long c_this, long c_other);   /* port */
 extern int PortNetPalette[2];
+void PortNetPicksReset(void);          /* port, below */
 void sendPalettePacket(int pick);       /* limeMPGameSpecific.c, port */
 void PortSendMySkin(void);              /* port: below, the SKIN box */
 
@@ -7499,14 +7500,16 @@ static float cs_ok_rect[4], cs_back_rect[4];
 static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca);
 
 /* a button there: the rect set for DrawButtonNew, the label in the middle */
-static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+/* its label in col (the online screen dims PLAY once pressed) */
+static long cs_button_col(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label,
+                          const float *col)
 {
     long hit;
 
     if (r[2] <= 0.0f) {
         hit = DrawButtonNew(b, x, y, inter);
         limeDrawFONT(&GameFont, label, (float)FE_X((float)(b == &BUTTON_BACK ? 423 : 240)),
-                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+                     (float)FE_Y(296.0f), 1, FE_WidthScale, col);
         return hit;
     }
     /* Mary: a look of its own, the grid's -- the portraits' stone grey,
@@ -7534,8 +7537,13 @@ static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, co
     PortBtnRect[3] = r[3];
     hit = DrawButtonNew(b, x, y, inter);
     PortBtnRect[2] = 0.0f;
-    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, fontcol);
+    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, col);
     return hit;
+}
+
+static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+{
+    return cs_button_col(b, x, y, inter, r, label, fontcol);
 }
 
 static void start_glyph(void)
@@ -9471,13 +9479,15 @@ void FE_Task_Multiplayer_Character_Select(void)
     }
 
     PortFERightEdge = 1;
-    back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
-    limeDrawFONT(&GameFont, GameText(7),
-                 FE_X(423.0f), FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+    /* port: OK and BACK small over the rows, as the other modes' select
+     * screens have them (Mary 2026-12-19: online they still covered the
+     * portraits) */
+    back = cs_button(&BUTTON_BACK, 0x1a7, 0x130, 1, cs_back_rect, GameText(7));
     PortFERightEdge = 0;
 
     if (back) {
         /* ---- tear the session down, start a new one, keep drawing ---- */
+        PortNetPicksReset();            /* port */
         PopFETaskDeferred();
         Character_SelectWait = 0;
         CharacterConfirmed   = -1;
@@ -9495,16 +9505,15 @@ void FE_Task_Multiplayer_Character_Select(void)
         /* ---- both picked: the Play button ---- */
         /* Port: START (or the pause key) presses it too, as in VS and
          * Arcade (Mary: the pad's START did nothing online) */
-        if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130,
-                          (int)(pressedPlay <= 1 ? 1 - pressedPlay : 0))
+        PortNavSkip = 1;                /* as VS: START presses it, its picture inside */
+        if (cs_button_col(&BUTTON_PLAY, 0xf0, 0x130,
+                          (int)(pressedPlay <= 1 ? 1 - pressedPlay : 0), cs_ok_rect, GameText(0xc),
+                          pressedPlay ? dimcol : fontcol)
             | (pressedPlay == 0 && PortStartPress())) {
             sel = MPCS_PLAY_SENTINEL;
             charSelectButtonPressed = MPCS_PRESS_FRAMES;
         }
-
-        limeDrawFONT(&GameFont, GameText(0xc),
-                     FE_X(240.0f), FE_Y(296.0f), 1, FE_WidthScale,
-                     pressedPlay ? dimcol : fontcol);
+        PortNavSkip = 0;
         if (!pressedPlay)
             start_glyph();              /* port: START's picture, as in VS */
 
@@ -21817,6 +21826,16 @@ static int skins_of(long ch, int *ids)
 static char PortNetSkin[60];
 static long PortNetSkinChar = -1;
 
+/* a new online session, or BACK out of one: the last opponent's colour and
+ * outfit, and this side's colour, forgotten (Mary 2026-12-19: a new
+ * opponent was drawn in the last one's until his first packet) */
+void PortNetPicksReset(void)
+{
+    PortNetPalette[0] = PortNetPalette[1] = 0;
+    PortNetSkin[0] = 0;
+    PortNetSkinChar = -1;
+}
+
 void PortNetSkinGot(long who, const char *key)
 {
     if (who == PortNetSkinChar && strcmp(key, PortNetSkin) == 0)
@@ -21860,7 +21879,7 @@ static int cpu_look(long ch, int *slot)
         seed = seed * 1103515245u + 12345u;
         last = ch;
         if (ch >= 0 && ch < 27) {
-            int pc = pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
+            int pc = pal_count(PlayerDefs[ch].texBase);
             own = pc > 2 ? pc : 2;
             n = skins_of(ch, ids);
         }
@@ -21911,7 +21930,10 @@ int PortSkinOf(int side, long ch)
     n = skins_of(ch, ids);
     k = PortSkinPick[side][ch];
     {   /* port: a custom palette made on one of his skins wears it (Mary) */
-        int pal = GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
+        /* online: this machine's own pick, not the solo one (a palette
+         * from ARCADE held the outfit, Mary 2026-12-19) */
+        int pal = GameMode == 1 ? (side == 0 ? PortNetPalette[0] : 0)
+                : GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
         int f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
         if (f > 0)
             for (k = 0; k < n; k++)
@@ -22019,8 +22041,19 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
     if (what == DROP_COLOR || what == DROP_CUSTOM) {
         int shown = GameMode == 1 ? PortNetPaletteOf(1, c1, c2) : PortPaletteOf(side, c1, c2);
         int uids[SKINS_MAX];
-        int made = GameMode == 1 || PortSkinOf(side, ch) ? 0
-                   : cp_of((int)ch, uids, SKINS_MAX);
+        int made = GameMode == 1 ? 0 : cp_of((int)ch, uids, SKINS_MAX);
+
+        {   /* only the palettes made on the outfit worn (Mary 2026-12-19:
+             * Noob's skins' palettes under their own skin, CUSTOM there
+             * too; the game's model's under ORIGINAL) */
+            int worn = PortSkinOf(side, ch), j = 0;
+            for (i = 0; i < made; i++) {
+                const CPAL *p = cp_find(uids[i]);
+                if (p && p->from / 16 == worn)
+                    uids[j++] = uids[i];
+            }
+            made = j;
+        }
 
         if (what == DROP_CUSTOM) {      /* the palettes made for him */
             L->n = made;
@@ -22035,7 +22068,7 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
         }
         /* colours past 2 (palettes.c): not for an added outfit */
         L->n = PortSkinOf(side, ch) ? mods_skin_colors(PortSkinOf(side, ch))
-                                    : pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
+                                    : pal_count(PlayerDefs[ch].texBase);
         for (i = 0; i < L->n; i++)
             snprintf(L->item[i], sizeof L->item[i], "COLOR %d", i + 1);
         L->chosen = shown >= 1 && shown <= L->n ? shown - 1 : 0;
@@ -26609,6 +26642,12 @@ static void cp_studio_begin(void)
     cp_live[3] = -1.0f;
     cp_live[4] = cp_live[5] = 1.0f;     /* the second part's factors, the intensities */
     cp_live[6] = cp_live[7] = 0.0f;
+    cp_live[8] = -1.0f;                 /* the third part's: left */
+    cp_live[9] = cp_live[10] = 1.0f;
+    cp_live[11] = 0.0f;
+    cp_live[12] = -1.0f;                /* the fourth's: left */
+    cp_live[13] = cp_live[14] = 1.0f;
+    cp_live[15] = 0.0f;
     if (sheet)
         port_pal_texture((TEXTURE *)sheet, CP_LIVE);
     {                                   /* Sindel's hair: her second part's sheet */
@@ -26627,13 +26666,23 @@ static void cp_studio_begin(void)
         cp_live[5] = p->light2;
         cp_live[6] = p->str1;
         cp_live[7] = p->str2;
+        cp_live[8] = p->hue3;
+        cp_live[9] = p->sat3;
+        cp_live[10] = p->light3;
+        cp_live[11] = p->str3;
+        cp_live[12] = p->hue4;
+        cp_live[13] = p->sat4;
+        cp_live[14] = p->light4;
+        cp_live[15] = p->str4;
     } else if (pal_is_grey(cp_live_base))
         cp_live[0] = -1.0f;             /* a grey cloth: no tint yet */
     else if (cp_ref_known)
         cp_live[0] = cp_ref[0];         /* the cloth's own hue: nothing changed yet */
     if (getenv("UMK3_CP_LIVE"))         /* a test aid: the colour to start with */
-        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
-               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7]);
+        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
+               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7],
+               &cp_live[8], &cp_live[9], &cp_live[10], &cp_live[11],
+               &cp_live[12], &cp_live[13], &cp_live[14], &cp_live[15]);
     port_pal_refresh(CP_LIVE);
     printf("palette studio: cloth %.0f %.2f %.2f (%s), colour %.0f %.2f %.2f\n",
            cp_ref[0], cp_ref[1], cp_ref[2], cp_ref_known ? "measured" : "unknown",

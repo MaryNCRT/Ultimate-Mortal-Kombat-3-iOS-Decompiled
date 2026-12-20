@@ -50,6 +50,7 @@
 
 #include "mp_net.h"
 #include "rollback.h"
+#include "../../runtime/custom_palettes.h"   /* port: PORT_PKT_CPAL */
 
 /* ---- the file's own data, 0x0017c920 onward ---- */
 
@@ -581,8 +582,25 @@ void sendPalettePacket(int pick)
 {
     int32_t w = pick;
 
-    if (mpnet_session_exists())
-        mpnet_send(PORT_PKT_PALETTE, &w, 4, 1);
+    if (!mpnet_session_exists())
+        return;
+    if (pick >= CP_BASE) {              /* a custom palette: sent whole (Mary 2026-12-19) */
+        const CPAL *p = cp_find(pick - CP_BASE);
+        struct { int32_t ch, from; float c[CP_N]; char name[32]; } k;
+        float c[CP_N];
+
+        if (p && cp_colour(pick, c)) {
+            memset(&k, 0, sizeof k);
+            k.ch = p->ch;
+            k.from = p->from;
+            memcpy(k.c, c, sizeof c);
+            memcpy(k.name, p->name, sizeof k.name);
+            mpnet_send(PORT_PKT_CPAL, &k, (int)sizeof k, 1);
+            return;
+        }
+        w = 1;
+    }
+    mpnet_send(PORT_PKT_PALETTE, &w, 4, 1);
 }
 
 /* Port, not in the binary: TAG TEAM / SIMUL online, this machine's partner
@@ -1091,6 +1109,25 @@ void processPacket(const void *payload, long len, long type)
         extern int PortNetPalette[2];
         if (len == 4 && w[0] >= 0 && w[0] <= 6)   /* colours 3..6: palettes.c */
             PortNetPalette[1] = w[0];
+        break;
+    }
+    case PORT_PKT_CPAL: {               /* port: the other side's custom palette */
+        extern int PortNetPalette[2];
+        struct { int32_t ch, from; float c[CP_N]; char name[32]; } k;
+        CPAL p;
+        if (len != (int)sizeof k)
+            return;
+        memcpy(&k, w, sizeof k);
+        memset(&p, 0, sizeof p);
+        p.ch = k.ch;
+        p.from = k.from;
+        p.hue = k.c[0]; p.sat = k.c[1]; p.light = k.c[2];
+        p.hue2 = k.c[3]; p.sat2 = k.c[4]; p.light2 = k.c[5];
+        p.str1 = k.c[6]; p.str2 = k.c[7];
+        p.hue3 = k.c[8]; p.sat3 = k.c[9]; p.light3 = k.c[10]; p.str3 = k.c[11];
+        p.hue4 = k.c[12]; p.sat4 = k.c[13]; p.light4 = k.c[14]; p.str4 = k.c[15];
+        memcpy(p.name, k.name, sizeof p.name);
+        PortNetPalette[1] = CP_BASE + cp_net_set(&p);
         break;
     }
     case PORT_PKT_PARTNER: {            /* port: the other side's TAG TEAM partner */

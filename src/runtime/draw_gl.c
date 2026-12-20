@@ -1888,7 +1888,7 @@ void port_pal_refresh(int n)
     /* the studio's sheets: the base, the copy recoloured, and its changing
      * pixels (palettes.c pal_live_make) -- only those touched as the colour
      * moves; six kept, the oldest given up for a seventh */
-    static struct { char *path; LimeImage base, work, hbase, hwork; PalLive *live, *hlive; float last[8]; int done, rough; } keep[6];
+    static struct { char *path; LimeImage base, work, hbase, hwork; PalLive *live, *hlive; float last[CP_N]; int done, rough; } keep[6];
     static int keep_n, keep_next;
     TexEntry *e;
 
@@ -1903,7 +1903,7 @@ void port_pal_refresh(int n)
             continue;                   /* another fighter's, from before */
         memset(&img, 0, sizeof img);
         if (n == CP_LIVE) {
-            float own[8];
+            float own[CP_N];
 
             for (k = 0; k < keep_n; k++)
                 if (strcmp(keep[k].path, rest) == 0)
@@ -1941,13 +1941,15 @@ void port_pal_refresh(int n)
                 cp_ref_known = pal_live_ref(keep[k].live, cp_ref, cp_ref2);
             else
                 pal_live_ref(keep[k].live, (float[3]){ 0 }, cp_ref2);
+            pal_live_ref3(keep[k].live, cp_ref3, cp_ref4);
             cp_colour(CP_LIVE, own);
             {
                 /* only a sheet whose part changed (Mary: the lag): Sindel's
                  * hair's sheet not as her suit moves */
-                static const int idx[2][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 } };
+                static const int idx[4][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 }, { 8, 9, 10, 11 },
+                                               { 12, 13, 14, 15 } };
                 int parts = pal_live_parts(keep[k].live), z, i, same = keep[k].done;
-                for (z = 0; z < 2 && same; z++)
+                for (z = 0; z < 4 && same; z++)
                     if (parts & (1 << z))
                         for (i = 0; i < 4; i++)
                             if (keep[k].last[idx[z][i]] != own[idx[z][i]])

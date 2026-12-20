@@ -18,9 +18,12 @@
 const char *lime_platform_asset_root(void);
 
 int   cp_live_from;
-float cp_live[8] = { 0.0f, 1.0f, 1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f };
+float cp_live[CP_N] = { 0.0f, 1.0f, 1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, -1.0f, 1.0f, 1.0f, 0.0f,
+                        -1.0f, 1.0f, 1.0f, 0.0f };
 float cp_ref[3]  = { 0.0f, 0.8f, 0.6f };
 float cp_ref2[3] = { 0.0f, 0.8f, 0.6f };
+float cp_ref3[3] = { 0.0f, 0.8f, 0.6f };
+float cp_ref4[3] = { 0.0f, 0.8f, 0.6f };
 int   cp_ref_known;
 CP_STUDIO cp_studio;
 char  cp_live_base[32];
@@ -121,6 +124,12 @@ static void load(void)
                 p->hue2 = -1.0f;
                 p->sat2 = 1.0f;
                 p->light2 = 1.0f;
+                p->hue3 = -1.0f;
+                p->sat3 = 1.0f;
+                p->light3 = 1.0f;
+                p->hue4 = -1.0f;
+                p->sat4 = 1.0f;
+                p->light4 = 1.0f;
                 if (uid >= g_next)
                     g_next = uid + 1;
             }
@@ -153,6 +162,22 @@ static void load(void)
                 p->sat = (float)atof(v);
             else if (_stricmp(k, "lightx") == 0)
                 p->light = (float)atof(v);
+            else if (_stricmp(k, "hue3") == 0)
+                p->hue3 = (float)atof(v);
+            else if (_stricmp(k, "satx3") == 0)
+                p->sat3 = (float)atof(v);
+            else if (_stricmp(k, "lightx3") == 0)
+                p->light3 = (float)atof(v);
+            else if (_stricmp(k, "strength3") == 0)
+                p->str3 = (float)atof(v);
+            else if (_stricmp(k, "hue4") == 0)
+                p->hue4 = (float)atof(v);
+            else if (_stricmp(k, "satx4") == 0)
+                p->sat4 = (float)atof(v);
+            else if (_stricmp(k, "lightx4") == 0)
+                p->light4 = (float)atof(v);
+            else if (_stricmp(k, "strength4") == 0)
+                p->str4 = (float)atof(v);
         }
     }
     fclose(f);
@@ -182,8 +207,9 @@ static void save(void)
     fprintf(f, "; EXTRAS > PALETAS PERSONALIZADAS -- the game writes this file\n");
     for (i = 0; i < g_n; i++) {
         const CPAL *p = &g_pal[i];
-        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsatx = %.3f\nlightx = %.3f\nhue2 = %.1f\nsatx2 = %.3f\nlightx2 = %.3f\nstrength = %.3f\nstrength2 = %.3f\nfrom = %d\n",
-                p->uid, p->name, p->ch, p->hue, p->sat, p->light, p->hue2, p->sat2, p->light2, p->str1, p->str2, p->from);
+        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsatx = %.3f\nlightx = %.3f\nhue2 = %.1f\nsatx2 = %.3f\nlightx2 = %.3f\nstrength = %.3f\nstrength2 = %.3f\nhue3 = %.1f\nsatx3 = %.3f\nlightx3 = %.3f\nstrength3 = %.3f\nhue4 = %.1f\nsatx4 = %.3f\nlightx4 = %.3f\nstrength4 = %.3f\nfrom = %d\n",
+                p->uid, p->name, p->ch, p->hue, p->sat, p->light, p->hue2, p->sat2, p->light2, p->str1, p->str2,
+                p->hue3, p->sat3, p->light3, p->str3, p->hue4, p->sat4, p->light4, p->str4, p->from);
     }
     fclose(f);
 }
@@ -200,10 +226,25 @@ const CPAL *cp_at(int i)
     return i >= 0 && i < g_n ? &g_pal[i] : NULL;
 }
 
+static CPAL g_net;                      /* the opponent's, online */
+static int  g_net_seq;
+
+int cp_net_set(const CPAL *p)
+{
+    g_net = *p;
+    g_net.uid = CP_NET_UID + (g_net_seq++ % 900);
+    g_net.name[sizeof g_net.name - 1] = 0;
+    g_net.from %= 16;                   /* his skin: told by its own packet */
+    printf("custom palettes: the opponent's \"%s\" (%d)\n", g_net.name, g_net.uid);
+    return g_net.uid;
+}
+
 const CPAL *cp_find(int uid)
 {
     int i;
 
+    if (uid >= CP_NET_UID)
+        return g_net.uid == uid ? &g_net : NULL;
     load();
     for (i = 0; i < g_n; i++)
         if (g_pal[i].uid == uid)
@@ -234,7 +275,7 @@ static void name_clean(char *out, size_t n, const char *s)
         out[--i] = 0;
 }
 
-int cp_add(int ch, const char *name, const float c[8])
+int cp_add(int ch, const char *name, const float c[CP_N])
 {
     CPAL *p;
 
@@ -256,13 +297,21 @@ int cp_add(int ch, const char *name, const float c[8])
     p->light2 = c[5];
     p->str1 = c[6];
     p->str2 = c[7];
+    p->hue3 = c[8];
+    p->sat3 = c[9];
+    p->light3 = c[10];
+    p->str3 = c[11];
+    p->hue4 = c[12];
+    p->sat4 = c[13];
+    p->light4 = c[14];
+    p->str4 = c[15];
     p->from = cp_live_from;
     save();
     printf("custom palettes: %d \"%s\" made for fighter %d\n", p->uid, p->name, ch);
     return p->uid;
 }
 
-void cp_set(int uid, const float c[8])
+void cp_set(int uid, const float c[CP_N])
 {
     CPAL *p = (CPAL *)cp_find(uid);
 
@@ -276,6 +325,14 @@ void cp_set(int uid, const float c[8])
     p->light2 = c[5];
     p->str1 = c[6];
     p->str2 = c[7];
+    p->hue3 = c[8];
+    p->sat3 = c[9];
+    p->light3 = c[10];
+    p->str3 = c[11];
+    p->hue4 = c[12];
+    p->sat4 = c[13];
+    p->light4 = c[14];
+    p->str4 = c[15];
     p->from = cp_live_from;
     save();
 }
@@ -324,7 +381,7 @@ int cp_from_of(int n)
     return p->from;
 }
 
-int cp_colour(int n, float out[8])
+int cp_colour(int n, float out[CP_N])
 {
     const CPAL *p;
 
@@ -342,6 +399,14 @@ int cp_colour(int n, float out[8])
     out[5] = p->light2;
     out[6] = p->str1;
     out[7] = p->str2;
+    out[8] = p->hue3;
+    out[9] = p->sat3;
+    out[10] = p->light3;
+    out[11] = p->str3;
+    out[12] = p->hue4;
+    out[13] = p->sat4;
+    out[14] = p->light4;
+    out[15] = p->str4;
     return 1;
 }
 

@@ -135,6 +135,13 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   blades, the tube) only on the frames that carry them (231..250, 272..277,
   283..294, 308..313), and the throw's frames carry none. It is not a port
   bug. Mary decided to leave it as it is.
+- **Noob Saibot's Teleport Slam was worse in 0.8.3** (Mary, 2026-12-19): the
+  catch looked flipped. Back to face to face (port_noob.c `noob_tele_face`),
+  in Test only, not yet played.
+- **Online, outfits and colours** (Mary, 2026-12-19): the outfit pick, Noob's
+  skins, custom palettes and the guest's LP/LK with a different button count
+  (Stryker's punch and kick) fixed in Test; not yet seen between two PCs.
+  Stryker's gun in the air in one online fight: not looked into yet.
 
 - **A crash at the end of some online fights** (watched ones) and
   **friends' fights missing from the PROFILE record**: fixed in 0.8.2,

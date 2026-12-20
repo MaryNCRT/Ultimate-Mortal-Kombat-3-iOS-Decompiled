@@ -639,6 +639,23 @@ const char *mods_skin_title(int id)
     return id >= 1 && id <= g_nskins ? g_skins[id - 1]->title : "";
 }
 
+/* its model's name, capitals, no extension ("NOOBSAIBOT_WHITEHOOD"): the
+ * palettes.ini section of its sheets; "" for one with no model */
+void mods_skin_stem(int id, char *out, size_t n)
+{
+    const Skin *k = id >= 1 && id <= g_nskins ? g_skins[id - 1] : NULL;
+    size_t i;
+
+    if (!n)
+        return;
+    out[0] = 0;
+    if (!k || !k->model[0])
+        return;
+    for (i = 0; i + 1 < n && k->model[i] && k->model[i] != '.'; i++)
+        out[i] = (char)toupper((unsigned char)k->model[i]);
+    out[i] = 0;
+}
+
 /* The select screen's portrait of an outfit, as the launcher names it
  * (ui mods/portraits.js portraitName): "portraits/<CHARACTER>@<the last
  * part of its folder, anything but letters, digits, _ and - as _>.png" */

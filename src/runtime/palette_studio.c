@@ -24,6 +24,7 @@
 #include "custom_palettes.h"
 #include "photo_mode.h"
 #include "palettes.h"
+#include "mods.h"
 
 extern int   limeScreenWidth, limeScreenHeight;
 extern float FE_HeightScale, FE_WidthScale;
@@ -164,7 +165,7 @@ static int in_rect(const RECT *r, float x, float y)
 
 typedef struct {
     RECT panel, sq, strip, bar[4], sw, orig, b_save, b_new, b_load, b_orig, b_photo, b_exit, b_tl, b_tr;
-    RECT b_z1, b_z2, b_adv, skinb;
+    RECT b_z1, b_z2, b_z3, b_z4, b_all, b_adv, skinb;
     RECT list, l_back, l_new;
     RECT frame, p_shot, p_back, p_zin, p_zout;
 } LAYOUT;
@@ -192,16 +193,19 @@ static RECT menu_row(const RECT *box, const RECT *panel, int k)
 /* the fighter's parts (palettes.ini name1/name2: Kabal's trousers and
  * jacket, the ninjas' suit and hair), the one the hue bar turns, and
  * ADVANCED -- light and saturation, for those who know more (Mary) */
-static int  g_has2, g_zone, g_adv;
-static char g_zn[2][40];
+static int  g_has2, g_has3, g_has4, g_zone, g_adv;
+static char g_zn[4][40];   /* the third and fourth: WHITE HOOD's trousers, shoes (palettes.ini name3, name4) */
+/* the parts' numbers in cp_live: hue, sat x, light x, intensity */
+static const int g_pidx[4][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 }, { 8, 9, 10, 11 }, { 12, 13, 14, 15 } };
+static int nzones(void) { return g_has4 ? 4 : g_has3 ? 3 : g_has2 ? 2 : 1; }
 
 static const char *zone_word(int z)
 {
     const char *n = g_zn[z], *bar = strchr(n, '|');
-    static char out[2][40];
+    static char out[4][40];
 
     if (!n[0])
-        return z ? tx("PARTE 2", "PART 2") : tx("PARTE 1", "PART 1");
+        return z == 3 ? tx("PARTE 4", "PART 4") : z == 2 ? tx("PARTE 3", "PART 3") : z ? tx("PARTE 2", "PART 2") : tx("PARTE 1", "PART 1");
     if (!bar)
         return n;
     if (es())
@@ -229,10 +233,22 @@ static LAYOUT layout_at(float s)
     x = px + 7.0f * s;
     w = pw - 14.0f * s;
     y = py + 30.0f * s;                 /* the title and the name above */
-    if (g_has2) {                       /* the parts, one tab each */
+    if (g_has3) {                       /* three or four parts, a tab each */
+        int nz = nzones();
+        float tw = (w - 1.5f * s * (float)(nz - 1)) / (float)nz;
+        L.b_z1 = (RECT){ x, y, tw, bh };
+        L.b_z2 = (RECT){ x + tw + 1.5f * s, y, tw, bh };
+        L.b_z3 = (RECT){ x + 2.0f * (tw + 1.5f * s), y, tw, bh };
+        L.b_z4 = (RECT){ x + 3.0f * (tw + 1.5f * s), y, tw, bh };
+        y += bh + g + 1.0f * s;
+    } else if (g_has2) {                /* the parts, one tab each */
         L.b_z1 = (RECT){ x, y, w * 0.5f - 1.5f * s, bh };
         L.b_z2 = (RECT){ x + w * 0.5f + 1.5f * s, y, w * 0.5f - 1.5f * s, bh };
         y += bh + g + 1.0f * s;
+    }
+    if (g_has2) {                       /* the part's colour on every part (Mary) */
+        L.b_all = (RECT){ x, y, w, bh };
+        y += bh + g;
     }
     if (g_nskins > 1) {                 /* SKIN's list (Mary) */
         L.skinb = (RECT){ x, y, w, 18.0f * s };
@@ -308,6 +324,16 @@ static LAYOUT layout(void)
  * cp_live[3] (-1, left as it is, until first turned) */
 static float *hue_of_zone(void)
 {
+    if (g_zone == 3 && g_has4) {        /* the fourth: cp_live[12] */
+        if (cp_live[12] < 0.0f)
+            cp_live[12] = cp_ref4[0];
+        return &cp_live[12];
+    }
+    if (g_zone == 2 && g_has3) {        /* the third: cp_live[8], -1 until turned */
+        if (cp_live[8] < 0.0f)
+            cp_live[8] = cp_ref3[0];
+        return &cp_live[8];
+    }
     if (g_zone == 1 && g_has2) {
         if (cp_live[3] < 0.0f)
             cp_live[3] = cp_ref2[0];
@@ -317,9 +343,63 @@ static float *hue_of_zone(void)
 }
 
 /* ADVANCED's factors of the part chosen (Mary: each part its own) */
-static int sat_idx(void)   { return g_zone == 1 && g_has2 ? 4 : 1; }
-static int light_idx(void) { return g_zone == 1 && g_has2 ? 5 : 2; }
-static int str_idx(void)   { return g_zone == 1 && g_has2 ? 7 : 6; }
+static int zone_now(void)  { return g_zone < nzones() ? g_zone : 0; }
+static int sat_idx(void)   { return g_pidx[zone_now()][1]; }
+static int light_idx(void) { return g_pidx[zone_now()][2]; }
+static int str_idx(void)   { return g_pidx[zone_now()][3]; }
+static const float *ref_of(int z) { return z == 3 ? cp_ref4 : z == 2 ? cp_ref3 : z == 1 ? cp_ref2 : cp_ref; }
+
+/* the parts of the sheet being coloured: an added skin's own palettes.ini
+ * section (NOOBSAIBOT_WHITEHOOD: hood, shirt, trousers), else the
+ * fighter's */
+static void zones_read(void)
+{
+    char sec[64];
+    int skin = cp_live_from / 16;
+
+    sec[0] = 0;
+    if (skin > 0)
+        mods_skin_stem(skin, sec, sizeof sec);
+    if (!sec[0])
+        snprintf(sec, sizeof sec, "%s", cp_live_base);
+    g_has2 = pal_zones(sec, g_zn[0], g_zn[1], sizeof g_zn[0]);
+    g_has3 = g_has2 && pal_zone3(sec, g_zn[2], sizeof g_zn[2]);
+    g_has4 = g_has3 && pal_zone4(sec, g_zn[3], sizeof g_zn[3]);
+    if (g_zone >= nzones())
+        g_zone = 0;
+}
+
+/* the part chosen's colour -- hue, light, saturation, intensity -- on
+ * every part, in one go (Mary 2026-12-19) */
+static void act_all(void)
+{
+    int n = nzones(), zn = zone_now(), z, i;
+    float c[4];
+
+    for (i = 0; i < 4; i++)
+        c[i] = cp_live[g_pidx[zn][i]];
+    if (c[0] < 0.0f)                    /* a part left as it is: its own hue */
+        c[0] = ref_of(zn)[0];
+    for (z = 0; z < n; z++)
+        for (i = 0; i < 4; i++)
+            cp_live[g_pidx[z][i]] = c[i];
+    g_dirty = g_changed = 1;
+    toast(tx("MISMO COLOR EN TODAS LAS PARTES", "SAME COLOUR ON EVERY PART"));
+}
+
+/* every part as it was: the second's and third's hues left, factors 1 */
+static void parts_reset(void)
+{
+    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
+    cp_live[3] = -1.0f;
+    cp_live[6] = cp_live[7] = 0.0f;
+    cp_live[8] = -1.0f;
+    cp_live[9] = cp_live[10] = 1.0f;
+    cp_live[11] = 0.0f;
+    cp_live[12] = -1.0f;
+    cp_live[13] = cp_live[14] = 1.0f;
+    cp_live[15] = 0.0f;
+}
 
 static void hue_set(float h)  { *hue_of_zone() = h; }
 static void hue_turn(float d) { float *h = hue_of_zone(); *h = fmodf(*h + d + 360.0f, 360.0f); }
@@ -361,9 +441,7 @@ static void act_original(void)
     if (!cp_ref_known)
         return;
     cp_live[0] = cp_ref[0];             /* every part as it was, ADVANCED off */
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     g_dirty = g_changed = 1;
 }
 
@@ -392,10 +470,9 @@ static void act_menu_take(int k)
     g_menu = 0;
     g_base = v;
     cp_studio_rebase(skin, v >= 13 ? v - 10 : 0);
+    zones_read();                       /* the skin's own parts */
     cp_live[0] = pal_is_grey(cp_live_base) ? -1.0f : cp_ref[0];
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     if (v >= 3 && v <= 6 && pal_preset(cp_live_base, v, c)) {
         cp_live[0] = c[0];              /* that colour's hue and factors */
         cp_live[1] = c[1];
@@ -436,7 +513,7 @@ static void act_exit(void)
 }
 
 /* ---- CARGAR: a palette made before to start from, his first (Mary) */
-typedef struct { char name[40]; char who[24]; float hsl[8]; int uid; } LOADROW;
+typedef struct { char name[40]; char who[24]; float hsl[CP_N]; int uid; } LOADROW;
 static LOADROW g_rows[CP_MAX + 8];
 static int g_nrows, g_lsel, g_ltop;
 
@@ -463,6 +540,14 @@ static void load_rows(void)
             r->hsl[5] = p->light2;
             r->hsl[6] = p->str1;
             r->hsl[7] = p->str2;
+            r->hsl[8] = p->hue3;
+            r->hsl[9] = p->sat3;
+            r->hsl[10] = p->light3;
+            r->hsl[11] = p->str3;
+            r->hsl[12] = p->hue4;
+            r->hsl[13] = p->sat4;
+            r->hsl[14] = p->light4;
+            r->hsl[15] = p->str4;
         }
     g_lsel = 0;
     g_ltop = 0;
@@ -479,9 +564,7 @@ static void act_load_new(void)
 {
     cp_studio.uid = 0;
     cp_live[0] = cp_ref_known ? cp_ref[0] : 0.0f;
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     g_dirty = g_changed = 1;
     g_page = PG_COLOR;
 }
@@ -513,8 +596,9 @@ void ps_start(void)
     g_page = PG_COLOR;
     g_row = 0;
     g_zone = 0;
-    g_adv = cp_live[1] != 1.0f || cp_live[2] != 1.0f || cp_live[4] != 1.0f || cp_live[5] != 1.0f;
-    g_has2 = pal_zones(cp_live_base, g_zn[0], g_zn[1], sizeof g_zn[0]);
+    g_adv = cp_live[1] != 1.0f || cp_live[2] != 1.0f || cp_live[4] != 1.0f || cp_live[5] != 1.0f
+         || cp_live[9] != 1.0f || cp_live[10] != 1.0f;
+    zones_read();
     g_dirty = 1;
     g_changed = cp_studio.uid <= 0;     /* a new one is not in the list yet */
     g_drag = 0;
@@ -596,8 +680,9 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
          * Y the PHOTO, A SAVE, B EXIT */
         /* the rows: the parts (if two), the hue, ADVANCED's light and
          * saturation when open; up and down among them */
-        int rows[5], nr = 0, r;
+        int rows[6], nr = 0, r;
         if (g_has2) rows[nr++] = 3;
+        if (g_has2) rows[nr++] = 6;     /* SAME COLOUR ON ALL */
         rows[nr++] = 0;
         rows[nr++] = 4;                 /* INTENSITY */
         if (g_adv) { rows[nr++] = 1; rows[nr++] = 2; }
@@ -612,7 +697,7 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
         g_row = rows[r];
         if (g_row == 3) {
             if (edge(8, lt || rt))
-                g_zone ^= 1;
+                g_zone = (g_zone + (rt ? 1 : nzones() - 1)) % nzones();
         } else if (lt || rt) {
             float d = (rt ? 1.0f : -1.0f) * dt;
             if (g_row == 0)
@@ -627,8 +712,12 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
         }
         if ((hit & (1u << PB_L3)) || edge(9, key(PK_PH_PLAY)))
             g_adv ^= 1;
-        if ((hit & (1u << PB_SOUTH)) || edge(2, key(PK_OK)))
-            act_save();
+        if ((hit & (1u << PB_SOUTH)) || edge(2, key(PK_OK))) {
+            if (g_row == 6)
+                act_all();              /* A on SAME COLOUR ON ALL */
+            else
+                act_save();
+        }
         if ((hit & (1u << PB_WEST)) || edge(3, key(PK_PH_RESET)))
             act_menu_open(1);           /* X: the palette's list (Mary) */
         if ((hit & (1u << PB_NORTH)) || edge(4, key(PK_PH_SHOT)))
@@ -713,6 +802,9 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
                 else if (g_adv && in_rect(&L.bar[2], px, py)) g_drag = 5;
                 else if (g_has2 && in_rect(&L.b_z1, px, py))  g_zone = 0;
                 else if (g_has2 && in_rect(&L.b_z2, px, py))  g_zone = 1;
+                else if (g_has3 && in_rect(&L.b_z3, px, py))  g_zone = 2;
+                else if (g_has4 && in_rect(&L.b_z4, px, py))  g_zone = 3;
+                else if (g_has2 && in_rect(&L.b_all, px, py)) act_all();
                 else if (in_rect(&L.b_adv, px, py))   g_adv ^= 1;
                 else if (in_rect(&L.b_save, px, py))  { if (cp_studio.uid > 0) act_save(); else act_save_new(); }
                 else if (in_rect(&L.b_new, px, py))   act_save_new();
@@ -990,9 +1082,9 @@ void ps_draw(void)
         } else {
         /* the parts' tabs */
         if (g_has2) {
-            const RECT *t[2] = { &L.b_z1, &L.b_z2 };
+            const RECT *t[4] = { &L.b_z1, &L.b_z2, &L.b_z3, &L.b_z4 };
             int z;
-            for (z = 0; z < 2; z++) {
+            for (z = 0; z < nzones(); z++) {
                 int on = z == g_zone;
                 limeFillRect(t[z]->x, t[z]->y, t[z]->w, t[z]->h, on ? 0.30f : 0.07f, on ? 0.20f : 0.06f,
                              on ? 0.08f : 0.06f, 0.95f);
@@ -1006,8 +1098,10 @@ void ps_draw(void)
         /* the colour: the part's own shading at the hue picked (ADVANCED's
          * factors on it), and the part as it was beside it */
         {
-            const float *rf = g_zone == 1 && g_has2 ? cp_ref2 : cp_ref;
-            float hue = g_zone == 1 && g_has2 ? (cp_live[3] >= 0.0f ? cp_live[3] : cp_ref2[0]) : cp_live[0];
+            int zn = zone_now();
+            const float *rf = ref_of(zn);
+            float hue = zn == 0 ? cp_live[0]
+                      : cp_live[g_pidx[zn][0]] >= 0.0f ? cp_live[g_pidx[zn][0]] : rf[0];
             int dark;
             float sref = rf[1] > 0.05f ? rf[1] : 0.55f;   /* a grey part: as it is tinted */
             float vref = rf[1] > 0.05f ? rf[2] : 0.18f + rf[2] * 0.9f;
@@ -1068,6 +1162,11 @@ void ps_draw(void)
         }
 
         /* ADVANCED: light and saturation, x0..x2 of the sheet's own */
+        if (g_has2) {
+            button(&L.b_all, tx("MISMO COLOR EN TODAS", "SAME COLOUR ON ALL"), 0);
+            if (g_row == 6 && g_pad_last)
+                frame_rect(&L.b_all, 1.5f * s, C_GOLD, 0.9f);
+        }
         button(&L.b_adv, g_adv ? tx("AVANZADO  -", "ADVANCED  -") : tx("AVANZADO  +", "ADVANCED  +"), 0);
         if (g_adv)
             for (i = 1; i < 3; i++) {

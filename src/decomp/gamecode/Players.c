@@ -14,6 +14,7 @@
 #include "../../runtime/smooth_models.h"   /* port: SMOOTH MODELS */
 #include "../../runtime/skin_mats.h"       /* port: a modded skin's textures */
 #include "../../runtime/mods.h"            /* port: skins that add */
+#include "../../runtime/custom_palettes.h" /* port: CP_BASE, a player's own palette */
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -1004,13 +1005,13 @@ void LoadLevelCharacters(EPLAYER a, EPLAYER b)
         /* an added outfit: its own colour 3..6 sheet (no recolouring),
          * colour 1 when it has fewer */
         PortSkinLoad = PortFightSkin(0, a, b);
-        if (PortSkinLoad && pa > mods_skin_colors(PortSkinLoad))
+        if (PortSkinLoad && pa < CP_BASE && pa > mods_skin_colors(PortSkinLoad))
             pa = 1;
         PortPalLoad = pa >= 3 ? pa : 0;
         LoadGameCharacter(p0, da, 0, pa >= 3 ? (PortSkinLoad ? 0 : pal_base(da->texBase) == 2)
                                              : pa ? pa == 2 : 0);
         PortSkinLoad = PortFightSkin(1, a, b);
-        if (PortSkinLoad && pb > mods_skin_colors(PortSkinLoad))
+        if (PortSkinLoad && pb < CP_BASE && pb > mods_skin_colors(PortSkinLoad))
             pb = 1;
         PortPalLoad = pb >= 3 ? pb : 0;
         LoadGameCharacter(p1, db, 0, pb >= 3 ? (PortSkinLoad ? 0 : pal_base(db->texBase) == 2)
@@ -4007,7 +4008,10 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     }
 
     c->skin = LIME_LoadSkin(skinFile);
-    if (c->skin != NULL && strstr(skinFile, "NOOBSAIBOT_STANDARD"))  /* port */
+    /* port: the game's model only -- an added skin (its "@S<n>@" name
+     * holds the same words) has its own weights, its joints sealed by
+     * tools/mods/gold_skin.py, which this would undo */
+    if (c->skin != NULL && strstr(skinFile, "NOOBSAIBOT_STANDARD") && PortSkinLoad <= 0)
         port_noob_skin_weights((struct port_skin_view *)c->skin);
     c->bones = LIME_LoadBones(bonesFile);
     port_skin_bones_loaded(c->bones, skinFile); /* port: skin_mats.c */

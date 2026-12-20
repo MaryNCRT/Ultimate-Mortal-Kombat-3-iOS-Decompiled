@@ -36,6 +36,8 @@
 const char *lime_platform_asset_root(void);
 int port_tex_exists(const char *stem);  /* draw_gl.c: a sheet by that name */
 
+#define PAL_BOXES 96
+
 typedef struct {
     char  name[32];
     int   base;
@@ -60,6 +62,22 @@ typedef struct {
     int   nsoft2;
     float soft2[4][5];                  /* centre u v, radii u v, feather: the second part fades out in it */      /* never touched; the second part not here (hair) */
     char  name1[40], name2[40];
+    /* a third part (Mary 2026-12-19, WHITE HOOD: hood, shirt, trousers):
+     * the dark or grey pixels (grey3) inside its boxes (box3); there it is
+     * neither the second part. vmin: the first part only brighter than it
+     * (WHITE HOOD's white) */
+    float grey3, vmin;
+    char  name3[40];
+    /* a fourth (WHITE HOOD's shoes, Mary 2026-12-19): grey4 inside box4,
+     * which then is none of the others */
+    float grey4;
+    char  name4[40];
+    /* boxes on the sheet each part is kept to (box1, box2, box3): an added
+     * skin's single sheet holds every piece, found from the rip's objects
+     * (MK4, LIGHT BLACK: mask or skull, top, trousers). No box1 / box2: the
+     * whole sheet, as before */
+    int   nbox[4];
+    float box[4][PAL_BOXES][5];         /* u0 v0 u1 v1, and the least light taken there (0 any) */
 } PalDef;
 
 #define PAL_DEFS 64
@@ -179,6 +197,25 @@ static void read_file(const char *path)
             snprintf(d->name1, sizeof d->name1, "%s", s);
         else if (_stricmp(c, "name2") == 0)
             snprintf(d->name2, sizeof d->name2, "%s", s);
+        else if (_stricmp(c, "name3") == 0)
+            snprintf(d->name3, sizeof d->name3, "%s", s);
+        else if (_stricmp(c, "grey3") == 0)
+            d->grey3 = (float)atof(s);
+        else if (_stricmp(c, "name4") == 0)
+            snprintf(d->name4, sizeof d->name4, "%s", s);
+        else if (_stricmp(c, "grey4") == 0)
+            d->grey4 = (float)atof(s);
+        else if (_stricmp(c, "vmin") == 0)
+            d->vmin = (float)atof(s);
+        else if (_strnicmp(c, "box", 3) == 0 && c[3] >= '1' && c[3] <= '4' && c[4] == 0) {
+            int z = c[3] - '1';
+            if (d->nbox[z] < PAL_BOXES) {
+                float *k = d->box[z][d->nbox[z]];
+                k[4] = 0.0f;            /* a fifth: the least light (MK4's mask, not his hood) */
+                if (sscanf(s, "%f %f %f %f %f", &k[0], &k[1], &k[2], &k[3], &k[4]) >= 4)
+                    d->nbox[z]++;
+            }
+        }
         else if (c[0] >= '3' && c[0] <= '0' + PAL_MAX && c[1] == 0) {
             int n = c[0] - '0';
             float h = -1, sx = 1, vx = 1;
@@ -374,7 +411,8 @@ static float smooth(float e0, float e1, float x)
 static float cloth_weight(const PalDef *d, float H, float S, float V)
 {
     if (d->grey > 0.0f)
-        return (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V);
+        return (1.0f - smooth(d->grey, d->grey * 1.6f, S)) * smooth(0.03f, 0.08f, V)
+             * (d->vmin > 0.0f ? smooth(d->vmin - 0.08f, d->vmin, V) : 1.0f);
     return (1.0f - smooth(d->pick, d->pick + 10.0f, fabsf(fmodf(H - d->hue + 540.0f, 360.0f) - 180.0f)))
          * smooth(d->sat_min * 0.6f, d->sat_min, S);
 }
@@ -398,8 +436,32 @@ static int in_keep(const PalDef *d, size_t i, int w, int h)
     return 0;
 }
 
-static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float S, float V,
-                         float *w1, float *w2)
+static int zone3_on(const PalDef *d)
+{
+    return d->grey3 > 0.0f && d->nbox[2] > 0;
+}
+
+static int zone4_on(const PalDef *d)
+{
+    return d->grey4 > 0.0f && d->nbox[3] > 0;
+}
+
+/* pixel (u, v) of light V in part z's boxes; 1 when the part has none */
+static int in_boxes(const PalDef *d, int z, float u, float v, float V)
+{
+    int k;
+
+    if (!d->nbox[z])
+        return 1;
+    for (k = 0; k < d->nbox[z]; k++)
+        if (u >= d->box[z][k][0] && u < d->box[z][k][2] && v >= d->box[z][k][1] && v < d->box[z][k][3]
+            && V >= d->box[z][k][4])
+            return 1;
+    return 0;
+}
+
+static void zone_weights12(const PalDef *d, size_t i, int w, int h, float H, float S, float V,
+                           float *w1, float *w2)
 {
     float u = (float)(i % (size_t)w) / (float)w, v = (float)(i / (size_t)w) / (float)h, fade = 1.0f;
     int k;
@@ -407,7 +469,7 @@ static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float
     *w1 = *w2 = 0.0f;
     if (in_keep(d, i, w, h))
         return;
-    *w1 = d->part == 2 ? 0.0f : cloth_weight(d, H, S, V);
+    *w1 = d->part == 2 || !in_boxes(d, 0, u, v, V) ? 0.0f : cloth_weight(d, H, S, V);
     if (d->ext2)
         return;                         /* its second part: another sheet's */
     if (!zone2_on(d) || u < d->rect2[0] || u >= d->rect2[2] || v < d->rect2[1] || v >= d->rect2[3])
@@ -433,14 +495,38 @@ static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float
     if (d->vmin2 > 0.0f)
         *w2 *= smooth(d->vmin2 - 0.08f, d->vmin2, V);
     *w2 *= (1.0f - *w1) * fade;
+    if (!in_boxes(d, 1, u, v, V))
+        *w2 = 0.0f;
+}
+
+/* the parts' weights: the third, inside its boxes, takes the place of the
+ * second there; the fourth, inside its own, of the second and third */
+static void zone_weights(const PalDef *d, size_t i, int w, int h, float H, float S, float V,
+                         float *w1, float *w2, float *w3, float *w4)
+{
+    float u = (float)(i % (size_t)w) / (float)w, v = (float)(i / (size_t)w) / (float)h;
+
+    zone_weights12(d, i, w, h, H, S, V, w1, w2);
+    *w3 = *w4 = 0.0f;
+    if (in_keep(d, i, w, h))
+        return;
+    if (zone4_on(d) && in_boxes(d, 3, u, v, V)) {
+        *w4 = (1.0f - smooth(d->grey4, d->grey4 * 1.6f, S)) * smooth(0.01f, 0.04f, V) * (1.0f - *w1);
+        *w2 = 0.0f;
+        return;
+    }
+    if (!zone3_on(d) || !in_boxes(d, 2, u, v, V))
+        return;
+    *w3 = (1.0f - smooth(d->grey3, d->grey3 * 1.6f, S)) * smooth(0.01f, 0.04f, V) * (1.0f - *w1);
+    *w2 = 0.0f;
 }
 
 /* a pixel recoloured by the player's colour own (custom_palettes.h: hue,
  * saturation x, light x; the second part's the same): the first part's hue
  * turned to own[0], the second's to own[3] (-1: left), a grey part tinted;
  * ADVANCED's saturation and light, each part's own, multiply it */
-static void cp_pixel(const PalDef *d, const float own[8], float H, float S, float V,
-                     float w1, float w2, float *R, float *G, float *B, float *wt)
+static void cp_pixel(const PalDef *d, const float *own, float H, float S, float V,
+                     float w1, float w2, float w3, float w4, float *R, float *G, float *B, float *wt)
 {
     float sx = own[1], vx = own[2], f = own[6];   /* each part its own (Mary) */
 
@@ -462,6 +548,21 @@ static void cp_pixel(const PalDef *d, const float own[8], float H, float S, floa
             S *= sx;
         }
         *wt = w1;
+    } else if (w3 > 0.0f || w4 > 0.0f) {   /* the third or fourth part: a grey one, tinted */
+        const float *o = own + (w4 > 0.0f ? 12 : 8);
+        if (o[0] < 0.0f && o[1] == 1.0f && o[2] == 1.0f && o[3] <= 0.0f)
+            return;
+        sx = o[1];
+        vx = o[2];
+        f = o[3];
+        if (o[0] < 0.0f)
+            S = S * sx;
+        else {
+            H = o[0];
+            S = CP_GREY_SAT * sx;
+            V = 0.18f + V * 0.9f;
+        }
+        *wt = w4 > 0.0f ? w4 : w3;
     } else if (w2 > 0.0f && (own[3] >= 0.0f || own[4] != 1.0f || own[5] != 1.0f || own[7] > 0.0f)) {
         sx = own[4];
         vx = own[5];
@@ -524,9 +625,9 @@ static void cloth_ref2(const PalDef *d, const uint8_t *rgba, int w, int h, float
 
     for (i = 0; i < count; i += step) {
         const uint8_t *p = rgba + i * 4;
-        float H, S, V, w1, w2;
+        float H, S, V, w1, w2, w3, w4;
         rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
-        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2, &w3, &w4);
         if (w2 <= 0.0f || p[3] < 8)
             continue;
         ws += w2;
@@ -538,12 +639,35 @@ static void cloth_ref2(const PalDef *d, const uint8_t *rgba, int w, int h, float
     ref[2] = ws > 0.0 ? (float)(vs / ws) : 0.5f;
 }
 
+/* the third part's own (a grey one: no hue, its mean light); z 4 the fourth's */
+static void cloth_ref34(const PalDef *d, const uint8_t *rgba, int w, int h, float ref[3], int z)
+{
+    double ws = 0.0, vs = 0.0;
+    size_t i, count = (size_t)w * (size_t)h, step = count > 262144 ? 4 : 1;
+
+    for (i = 0; i < count; i += step) {
+        const uint8_t *p = rgba + i * 4;
+        float H, S, V, w1, w2, w3, w4;
+        rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2, &w3, &w4);
+        if (z == 4)
+            w3 = w4;
+        if (w3 <= 0.0f || p[3] < 8)
+            continue;
+        ws += w3;
+        vs += w3 * V;
+    }
+    ref[0] = 0.0f;
+    ref[1] = 0.0f;
+    ref[2] = ws > 0.0 ? (float)(vs / ws) : 0.5f;
+}
+
 int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
 {
     const PalDef *d = find(name);
     float nh, sx, vx, feather = 10.0f;
     size_t i, count = (size_t)w * (size_t)h;
-    float own[8];
+    float own[CP_N];
 
     if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f && d->part != 2))
         return 0;
@@ -561,15 +685,17 @@ int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
             }
             if (!d->ext2)
                 cloth_ref2(d, rgba, w, h, cp_ref2);
+            cloth_ref34(d, rgba, w, h, cp_ref3, 3);
+            cloth_ref34(d, rgba, w, h, cp_ref4, 4);
         }
         for (i = 0; i < count; i++) {
             uint8_t *p = rgba + i * 4;
             float r = p[0] / 255.0f, g = p[1] / 255.0f, b = p[2] / 255.0f;
-            float H, S, V, w1, w2, wt, R, G, B;
+            float H, S, V, w1, w2, w3, w4, wt, R, G, B;
 
             rgb_hsv(r, g, b, &H, &S, &V);
-            zone_weights(d, i, w, h, H, S, V, &w1, &w2);
-            cp_pixel(d, own, H, S, V, w1, w2, &R, &G, &B, &wt);
+            zone_weights(d, i, w, h, H, S, V, &w1, &w2, &w3, &w4);
+            cp_pixel(d, own, H, S, V, w1, w2, w3, w4, &R, &G, &B, &wt);
             if (wt <= 0.0f)
                 continue;
             p[0] = (uint8_t)((r + (R - r) * wt) * 255.0f + 0.5f);
@@ -636,8 +762,8 @@ struct PalLive {
     const PalDef *d;
     size_t n;
     uint32_t *idx;                      /* where, in pixels */
-    float *hsvw;                        /* their H, S, V and the two parts' weights */
-    float ref[3], ref2[3];              /* the parts' own colours */
+    float *hsvw;                        /* their H, S, V and the three parts' weights */
+    float ref[3], ref2[3], ref3[3], ref4[3];   /* the parts' own colours */
 };
 
 PalLive *pal_live_make(const char *name, const uint8_t *rgba, int w, int h)
@@ -654,37 +780,47 @@ PalLive *pal_live_make(const char *name, const uint8_t *rgba, int w, int h)
     L->d = d;
     cloth_ref(d, rgba, count, L->ref);
     cloth_ref2(d, rgba, w, h, L->ref2);
+    cloth_ref34(d, rgba, w, h, L->ref3, 3);
+    cloth_ref34(d, rgba, w, h, L->ref4, 4);
     for (i = 0; i < count; i++) {       /* how many, then them */
         const uint8_t *p = rgba + i * 4;
-        float H, S, V, w1, w2;
+        float H, S, V, w1, w2, w3, w4;
         rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
-        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
-        if (w1 > 0.0f || w2 > 0.0f)
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2, &w3, &w4);
+        if (w1 > 0.0f || w2 > 0.0f || w3 > 0.0f || w4 > 0.0f)
             n++;
     }
     L->idx = (uint32_t *)malloc((n ? n : 1) * sizeof *L->idx);
-    L->hsvw = (float *)malloc((n ? n : 1) * 5 * sizeof *L->hsvw);
+    L->hsvw = (float *)malloc((n ? n : 1) * 7 * sizeof *L->hsvw);
     if (!L->idx || !L->hsvw) {
         pal_live_free(L);
         return NULL;
     }
     for (i = 0; i < count && L->n < n; i++) {
         const uint8_t *p = rgba + i * 4;
-        float H, S, V, w1, w2, *q;
+        float H, S, V, w1, w2, w3, w4, *q;
         rgb_hsv(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, &H, &S, &V);
-        zone_weights(d, i, w, h, H, S, V, &w1, &w2);
-        if (w1 <= 0.0f && w2 <= 0.0f)
+        zone_weights(d, i, w, h, H, S, V, &w1, &w2, &w3, &w4);
+        if (w1 <= 0.0f && w2 <= 0.0f && w3 <= 0.0f && w4 <= 0.0f)
             continue;
         L->idx[L->n] = (uint32_t)i;
-        q = L->hsvw + L->n * 5;
+        q = L->hsvw + L->n * 7;
         q[0] = H;
         q[1] = S;
         q[2] = V;
         q[3] = w1;
         q[4] = w2;
+        q[5] = w3;
+        q[6] = w4;
         L->n++;
     }
     return L;
+}
+
+void pal_live_ref3(const PalLive *L, float ref3[3], float ref4[3])
+{
+    memcpy(ref3, L->ref3, sizeof L->ref3);
+    memcpy(ref4, L->ref4, sizeof L->ref4);
 }
 
 /* 1 when it gave the first part's own (not a sheet that is all second part) */
@@ -717,10 +853,10 @@ static void live_slice(const LiveSlice *c)
         size_t i = L->idx[k];
         const uint8_t *b = c->base + i * 4;
         uint8_t *p = c->out + i * 4;
-        const float *q = L->hsvw + k * 5;
+        const float *q = L->hsvw + k * 7;
         float r = b[0] / 255.0f, g = b[1] / 255.0f, bl = b[2] / 255.0f, R, G, B, wt;
 
-        cp_pixel(L->d, c->own, q[0], q[1], q[2], q[3], q[4], &R, &G, &B, &wt);
+        cp_pixel(L->d, c->own, q[0], q[1], q[2], q[3], q[4], q[5], q[6], &R, &G, &B, &wt);
         if (wt <= 0.0f) {               /* the second part left: as the sheet */
             p[0] = b[0];
             p[1] = b[1];
@@ -743,7 +879,7 @@ static unsigned long __stdcall live_thread(void *arg)
 
 /* Mary: no lag while the colour moves -- an HD sheet has a million pixels
  * to turn, so they are shared out among the processor's cores */
-void pal_live_apply(const PalLive *L, const float own[8], const uint8_t *base, uint8_t *out)
+void pal_live_apply(const PalLive *L, const float *own, const uint8_t *base, uint8_t *out)
 {
     LiveSlice c[8];
     int t, nt = 1;
@@ -812,7 +948,7 @@ int pal_live_parts(const PalLive *L)
 {
     if (L->d->part == 2)
         return 2;
-    return zone2_on(L->d) && !L->d->ext2 ? 3 : 1;
+    return (zone2_on(L->d) && !L->d->ext2 ? 3 : 1) | (zone3_on(L->d) ? 4 : 0) | (zone4_on(L->d) ? 8 : 0);
 }
 
 /* the studio's words for the two parts, "ES|EN" (palettes.ini name1/name2);
@@ -824,6 +960,22 @@ int pal_zones(const char *name, char *n1, char *n2, size_t size)
     snprintf(n1, size, "%s", d && d->name1[0] ? d->name1 : "");
     snprintf(n2, size, "%s", d && d->name2[0] ? d->name2 : "");
     return d && zone2_on(d);
+}
+
+int pal_zone3(const char *name, char *n3, size_t size)
+{
+    const PalDef *d = find(name);
+
+    snprintf(n3, size, "%s", d && d->name3[0] ? d->name3 : "");
+    return d && zone3_on(d);
+}
+
+int pal_zone4(const char *name, char *n4, size_t size)
+{
+    const PalDef *d = find(name);
+
+    snprintf(n4, size, "%s", d && d->name4[0] ? d->name4 : "");
+    return d && zone4_on(d);
 }
 
 void pal_live_free(PalLive *L)

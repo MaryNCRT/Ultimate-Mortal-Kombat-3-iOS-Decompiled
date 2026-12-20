@@ -444,6 +444,8 @@ static unsigned g_p2pad5[7] = {
 static unsigned g_p2pad_pause = 1u << PB_START;
 static unsigned g_p2pad_moves = 1u << PB_SELECT;
 
+int rb_active(void);                    /* rollback.c */
+
 static void keyboard_buttons(void)
 {
     static const int keys6[7][2] = {    /* button index 0..6, two keys each */
@@ -460,16 +462,22 @@ static void keyboard_buttons(void)
     static const int dial[3][3] = {     /* [dy + 1][dx + 1] */
         { 8, 1, 2 }, { 7, 0, 3 }, { 6, 5, 4 },
     };
-    const int (*keys)[2] = (Player1NumButtons == 6) ? keys6 : keys5;
+    /* The layout this machine's player plays with. Online (rollback.c,
+     * rb_game_buttons) Player1NumButtons is the host's on both machines, so
+     * a guest with 6 buttons and a host with 5 had his keys read with the 5
+     * layout -- no LP, no LK (Mary, 2026-12-19: Stryker's low punch and low
+     * kick did nothing); his own setting is what he presses. */
+    int mine = rb_active() ? (Settings[4] == 5 ? 5 : 6) : (int)Player1NumButtons;
+    const int (*keys)[2] = (mine == 6) ? keys6 : keys5;
     const int (*keys2)[2] = (Player2NumButtons == 6) ? keys6 : keys5;
-    const unsigned *padb = (Player1NumButtons == 6) ? g_pad6 : g_pad5;
+    const unsigned *padb = (mine == 6) ? g_pad6 : g_pad5;
     int dx, dy, b, live = CurrentTask == 6;
     /* GameMode 6 (DUELO, two players on one device): player one has the
      * first key set and the first pad, player two the second set and the
      * second pad. Otherwise both sets and both pads drive player one. */
     int duel = GameMode == 6, two = !duel;
     const unsigned *padb2 =
-        ((duel ? Player2NumButtons : Player1NumButtons) == 6)
+        ((duel ? (int)Player2NumButtons : mine) == 6)
         ? g_p2pad6 : g_p2pad5;
     PLAT_PAD p2 = g_pad2;
 

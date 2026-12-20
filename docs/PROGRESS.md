@@ -138,6 +138,52 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-19 -- Noob's skins' colours, online outfits and palettes (in Test, not released)
+
+Built into WORK/release-0.1.12/Test and seen in the studio's captures
+(WORK/claude-tests/palettes); not yet played by Mary, nothing online tested.
+
+- **Teleport Slam face to face again**: port_noob.c `noob_tele_face`, the
+  `turn = 0` for the plain slam removed.
+- **Up to four colour parts** (palettes.c, custom_palettes.c CP_N 16,
+  palette_studio.c tabs, draw_gl.c): `name3/grey3/box3` and
+  `name4/grey4/box4`; a box's optional fifth number is the least light taken
+  there; `vmin` for part 1. Custom palettes keep hue4..strength4.
+- **WHITE HOOD**: hood, shirt, trousers, shoes (the shoes' pieces and the
+  boots' shafts; the gloves share the boots' big piece, so they follow the
+  shoes). **MK4**: one colour on the mask (under the eyes), the front flap
+  and the vest, as Mary marked them; belt, hood and legs stay. **LIGHT
+  BLACK**: one colour. The pieces were found by drawing MK Gold's rip in
+  T-pose from front and back and reading each pixel's place on the sheet
+  (WORK/claude-tests/palettes/frontview.py, not in the repo).
+- **SAME COLOUR ON ALL** button in the studio (`act_all`).
+- **The studio reads the parts of the skin being coloured** (`zones_read`,
+  mods.c `mods_skin_stem`).
+- **Custom palettes in their skin's list**: FrontEnd.c `drop_items` shows
+  CUSTOM for the outfit worn, only the palettes made on it; Players.c no
+  longer drops a custom palette on a skin to colour 1.
+- **Online**: `PortSkinOf` reads this machine's online pick; Noob's sheets
+  no longer looked up under Kano's name (`PlayerDefs[ch]`); the last
+  opponent's colour and outfit forgotten on BACK (`PortNetPicksReset`); a
+  custom palette is sent whole (PORT_PKT_CPAL 28, limeMPGameSpecific.c,
+  custom_palettes.c `cp_net_set`); the guest's keys read with its own button
+  count (game_main.c `keyboard_buttons`: Stryker's LP/LK lost when the counts
+  differed, seen as "buttons 5 / 6" in the log). Noob's weight fix only on
+  his own model, not his skins (Players.c). The online OK/BACK buttons drawn
+  as in the other modes (FrontEnd.c `cs_button_col`).
+- Not done: Stryker's gun in the air, the server's net_logs, tag partners'
+  and spectators' skins.
+
+### 2026-12-19 -- Noob Saibot's Teleport Slam reported worse in 0.8.3
+
+Mary, playing 0.8.3: Noob Saibot's grab got worse, the animation is flipped.
+The only change to it in 0.8.3 is commit 8ee5aeca (2026-12-18, "the Teleport
+Slam takes the opponent from behind"): in `src/decomp/gamecode/logic/port_noob.c`
+`noob_tele_face` sets `turn = 0` when it is not the fatality, so neither
+fighter's flip bit changes after Noob comes up on the far side. Before it, both
+turned and the catch was face to face, as MUGEN and Trilogy do it. Only
+recorded; nothing changed. Undoing those lines brings back the 0.8.2 catch.
+
 ### 2026-12-18 -- Release 0.8.3 beta; Kabal's throw checked against the data
 
 - **0.8.3 beta published** (v0.8.3-beta, prerelease): custom palettes, Rain
