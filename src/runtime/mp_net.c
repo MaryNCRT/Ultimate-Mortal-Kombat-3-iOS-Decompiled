@@ -353,11 +353,15 @@ static void send_everywhere(const void *p, int n)
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     for (i = 0; i < PORT_COUNT; i++) {
-        if (PORT_FIRST + i == g_port)
-            continue;
         a.sin_port = htons((unsigned short)(PORT_FIRST + i));
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        send_in(&a, p, n);
+        if (PORT_FIRST + i != g_port) { /* this computer's other games */
+            a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            send_in(&a, p, n);
+        }
+        /* another computer's game: its port may well be this one's -- the
+         * first game on each PC takes 27560, and skipping our own port on
+         * the broadcasts too left two PCs deaf to each other (Mary: LAN did
+         * not work); our own broadcast heard back is dropped by its code */
         a.sin_addr.s_addr = htonl(INADDR_BROADCAST);
         send_in(&a, p, n);
         for (k = 0; k < g_nbcast; k++) {
@@ -514,8 +518,8 @@ static void connect_to(const struct paddr *a, const unsigned char *info,
     g_want[0] = 0;
     reliable_reset();
     if (a->eos)
-        printf("online: connected to %s (%s) over the internet, %s\n",
-               g_peer.name, g_peer.code, server ? "hosting" : "joining");
+        printf("online: connected to %s (%s) over %s, %s\n", g_peer.name, g_peer.code,
+               mponline_lan() ? "LAN" : "the internet", server ? "hosting" : "joining");
     else
         printf("online: connected to %s (%s) at %s:%d, %s\n", g_peer.name,
                g_peer.code, inet_ntoa(a->in.sin_addr), ntohs(a->in.sin_port),

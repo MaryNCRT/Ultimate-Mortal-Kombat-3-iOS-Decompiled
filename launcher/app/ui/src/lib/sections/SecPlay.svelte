@@ -1,10 +1,16 @@
 <script>
     /* PLAY: the game's language, which build when both are compiled, debug
-     * mode, the intros, compiling the shaders first, and the button. */
+     * mode, the intros, compiling the shaders first, and the button. What
+     * changes the fight is in SETTINGS > INTERFACE, as in the game. */
     import { app, tx, ARCH, LANGS, save, refreshRoot, doPlay } from '#lib/app.svelte.js';
     import { isWin } from '#lib/platform.js';
     import { hoverBlip } from '#lib/sound.js';
     import Page from '#lib/components/Page.svelte';
+    import Setting from '#lib/components/Setting.svelte';
+    import Switch from '#lib/components/Switch.svelte';
+    import { help } from '#lib/help.svelte.js';
+
+    help.text = '';
 
     const when = $derived(app.builtAt ? new Date(app.builtAt).toLocaleString(app.ui === 'ES' ? 'es' : 'en') : '');
     const archIdx = $derived(Math.max(0, ARCH.indexOf(app.cfg.arch || (isWin ? 'x86' : 'x64'))));
@@ -44,36 +50,27 @@
   <div class="cols">
    <div class="col">
     <div class="state {app.ready ? 'ok' : 'need'}">{app.ready ? tx('builtAt') + ' — ' + when : tx('notBuilt')}</div>
-    <div class="field">
-        <label class="lbl" for="lang">{tx('lang')}</label>
+    <Setting k="lang" id="lang">
         <select id="lang" class="sel" value={app.cfg.language || 0}
                 onchange={e => save({ language: e.currentTarget.selectedIndex })}>
             {#each LANGS as n, i}<option value={i}>{n || tx('auto')}</option>{/each}
         </select>
-    </div>
+    </Setting>
     {#if app.both}
-        <div class="field">
-            <label class="lbl" for="playarch">{tx('playArchLbl')}</label>
+        <Setting k="playArch" id="playarch">
             <select id="playarch" class="sel" value={archIdx} onchange={arch}>
                 {#each tx('arches') as n, i}<option value={i}>{n}</option>{/each}
             </select>
-        </div>
+        </Setting>
     {/if}
-    <label class="chk"><input type="checkbox" checked={!!app.cfg.debug}
-        onchange={e => save({ debug: e.currentTarget.checked })}><span>{tx('dbg')}</span></label>
-    <label class="chk"><input type="checkbox" checked={!!app.cfg.skipIntro}
-        onchange={e => save({ skipIntro: e.currentTarget.checked })}><span>{tx('skip')}</span></label>
-    <label class="chk"><input type="checkbox" checked={app.cfg.discord !== false}
-        onchange={e => save({ discord: e.currentTarget.checked })}><span>{tx('discordOn')}</span></label>
-    <label class="chk"><input type="checkbox" checked={app.cfg.humanSmokeCell === false}
-        onchange={e => save({ humanSmokeCell: !e.currentTarget.checked })}><span>{tx('hsmokeSecret')}</span></label>
-    <label class="chk"><input type="checkbox" checked={app.cfg.komboSlide === false}
-        onchange={e => save({ komboSlide: !e.currentTarget.checked })}><span>{tx('noSlide')}</span></label>
-    <label class="chk"><input type="checkbox" checked={!!app.cfg.compileShaders}
-        onchange={e => save({ compileShaders: e.currentTarget.checked })}><span>{tx('shaders')}</span></label>
-    <label class="chk"><input type="checkbox" checked={app.cfg.netLogs !== false}
-        onchange={e => save({ netLogs: e.currentTarget.checked })}><span>{tx('netLogs')}</span></label>
-    <p class="note">{tx('offlineNote')}</p>
+    {#each [['skip', 'skipIntro', !!app.cfg.skipIntro], ['shaders', 'compileShaders', !!app.cfg.compileShaders],
+            ['discord', 'discord', app.cfg.discord !== false], ['netLogs', 'netLogs', app.cfg.netLogs !== false],
+            ['debug', 'debug', !!app.cfg.debug]] as [k, key, on] (k)}
+        <Setting {k} id={'p-' + k} toggle>
+            <Switch id={'p-' + k} checked={on} onchange={v => save({ [key]: v })} />
+        </Setting>
+    {/each}
+    <p class="help" aria-live="polite">{help.text || tx('helpIdle')}</p>
     <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
    </div>
     <section class="col pat">
@@ -112,7 +109,9 @@
 <style>
     /* two columns: the settings and PLAY, then the Patreon box */
     .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(var(--u) * 3); align-items: start; }
-    .col { min-width: 0; }
+    .col { min-width: 0; --ctlw: calc(var(--u) * 24); }
+    .help { margin: calc(var(--u) * 1) 0 0; padding: calc(var(--u) * .8) calc(var(--u) * 1); min-height: calc(var(--u) * 6.4);
+            font-size: calc(var(--t) * 1.4); line-height: 1.3; color: var(--lav); background: rgba(0, 0, 0, .38); border-radius: var(--r-sm); }
     .pat { padding-left: calc(var(--u) * 3); border-left: 1px solid var(--gold2); }
     @media (max-width: 760px) {
         .cols { grid-template-columns: 1fr; }

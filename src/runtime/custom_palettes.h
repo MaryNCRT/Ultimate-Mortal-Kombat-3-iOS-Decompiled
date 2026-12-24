@@ -65,7 +65,7 @@ typedef struct {
  * Each one received gets a new number from CP_NET_UID up, so the sheets
  * recoloured for the last are never taken for it. Its uid. */
 #define CP_NET_UID 9000
-int         cp_net_set(const CPAL *p);
+int         cp_net_set(int slot, const CPAL *p);     /* slot 0 the opponent's (a watched fight's 0, 1), 2 his partner's (2, 3) */
 
 int         cp_count(void);
 const CPAL *cp_at(int i);

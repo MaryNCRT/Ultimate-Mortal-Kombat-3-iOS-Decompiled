@@ -247,6 +247,8 @@ if(UMK3_BINARY)
                 ${UMK3_GAMECODE_GLOBALS}
                 src/runtime/gamecode_stubs.c
                 src/runtime/mp_net.c
+                src/runtime/mp_eos.c
+                src/runtime/mp_lan.c
                 src/runtime/online_ui.c
                 src/runtime/online_rules.c
                 src/runtime/discord_presence.c

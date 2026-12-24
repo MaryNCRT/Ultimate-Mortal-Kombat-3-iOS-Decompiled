@@ -156,6 +156,11 @@ int xmas_hat_day(void)
     return day;
 }
 
+/* umk3.ini xmas_hat=, SETTINGS > GAME > CHRISTMAS HAT (Mary): 0 nobody
+ * wears one here, 1 everybody, 2 by the date. A palette with its own HAT set
+ * keeps it. */
+int port_xmas_hat = 2;
+
 extern long GameMode;
 static int g_net_day;
 
@@ -166,7 +171,11 @@ void xmas_hat_net_day(int day)
 
 int xmas_hat_worn(int flag)
 {
-    return flag == 1 || (flag != 2 && (xmas_hat_day() || (GameMode == 1 && g_net_day)));
+    if (flag == 1 || flag == 2)
+        return flag == 1;
+    if (port_xmas_hat != 2)
+        return port_xmas_hat;
+    return xmas_hat_day() || (GameMode == 1 && g_net_day);
 }
 
 int xmas_hat_for(int n)

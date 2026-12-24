@@ -26,6 +26,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* the public names are mp_lan.c's switch: these are eos_* (port; LAN, the
+ * same calls over the local network) */
+#include "mp_eos_rename.h"
 #include "mp_eos.h"
 
 #ifndef UMK3_EOS

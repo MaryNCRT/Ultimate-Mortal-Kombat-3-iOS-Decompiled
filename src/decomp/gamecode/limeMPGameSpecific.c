@@ -618,6 +618,14 @@ void sendPartnerPacket(long who)
         mpnet_send(PORT_PKT_PARTNER, &w, 4, 1);
 }
 
+/* Port, not in the binary: what that partner wears (FrontEnd.c
+ * PortSendPartnerLook) */
+void sendLookPacket(const void *p, int n)
+{
+    if (mpnet_session_exists())
+        mpnet_send(PORT_PKT_LOOK, p, n, 1);
+}
+
 /* Port, not in the binary: this machine's added skin for its fighter
  * (FrontEnd.c PortSkinOf), named as mods_skin_key names it, "" none: the
  * fighter's number then the name, 64 bytes. */
@@ -1128,13 +1136,18 @@ void processPacket(const void *payload, long len, long type)
         p.from = k.from;
         cp_put(&p, k.c);
         memcpy(p.name, k.name, sizeof p.name);
-        PortNetPalette[1] = CP_BASE + cp_net_set(&p);
+        PortNetPalette[1] = CP_BASE + cp_net_set(0, &p);
         break;
     }
     case PORT_PKT_XMAS:                 /* port: the other side's day of hats */
         if (len == 4)
             xmas_hat_net_day(w[0] != 0);
         break;
+    case PORT_PKT_LOOK: {               /* port: what the other side's partner wears */
+        void PortPartnerLookGot(const void *p, int n);    /* FrontEnd.c */
+        PortPartnerLookGot(w, len);
+        break;
+    }
     case PORT_PKT_PARTNER: {            /* port: the other side's TAG TEAM partner */
         extern long PortNetPartner[2];
         if (len == 4 && w[0] >= -1 && w[0] < 27)

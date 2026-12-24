@@ -4393,13 +4393,41 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
 extern long PLAYER2MODEL;               /* 0x0014e1b8 */
 static TEXTURE *g_tag_alt[2][2];
 
+static ANIMATEDCHARACTER *g_tag_model[2];       /* each side's partner, in his own look */
+int PortPartnerFightPal(int side);              /* FrontEnd.c */
+int PortPartnerFightSkin(int side);
+
+/* as Preload1Character, with the look picked for him, and a copy for each
+ * side when both have the same partner */
+static ANIMATEDCHARACTER *tag_load(int s, EPLAYER who)
+{
+    const PLAYERDEF *def = &PlayerDefs[who];
+    int pal = DbgFightActive ? 1 : PortPartnerFightPal(s), alt;
+    long slot = NumPreloadedCharacters;
+    ANIMATEDCHARACTER *c;
+
+    PortSkinLoad = DbgFightActive ? 0 : PortPartnerFightSkin(s);
+    if (PortSkinLoad && pal < CP_BASE && pal > mods_skin_colors(PortSkinLoad))
+        pal = 1;
+    PortPalLoad = pal >= 3 ? pal : 0;
+    alt = pal >= 3 ? (PortSkinLoad ? 0 : pal_base(def->texBase) == 2) : pal == 2;
+    c = LoadAnimatedCharacter(def->scene, def->skin, def->bones, def->lighting, def->skinAnim,
+                              def->texBase, def->frameList, (EPLAYER)def->id, 0, 0, 1, alt);
+    printf("tag team: side %d's partner %s, palette %d, skin %d\n", s, def->texBase, pal, PortSkinLoad);
+    PortSkinLoad = 0;
+    PortPalLoad = 0;
+    *(long *)&PreloadedCharacters[slot][0] = who;
+    *(long *)&PreloadedCharacters[slot][8] = (long)(uintptr_t)c;
+    NumPreloadedCharacters++;
+    return c;
+}
+
 void PortTagLoad(void)
 {
     int s;
 
     for (s = 0; s < 2; s++)
-        if (PortTagTeam[s][1] >= 0)
-            Preload1Character((EPLAYER)PortTagTeam[s][1], 0, 0, 1);
+        g_tag_model[s] = PortTagTeam[s][1] >= 0 ? tag_load(s, (EPLAYER)PortTagTeam[s][1]) : NULL;
     memset(g_tag_alt, 0, sizeof g_tag_alt);
     {
         extern int PortTagFought;       /* FrontEnd.c: the teams start again after */
@@ -4424,6 +4452,8 @@ void PortTagSetModel(int side, long c)
         return;
     if (OrigLoadedPlayers[side] && OrigLoadedPlayers[side]->id == c)
         a = OrigLoadedPlayers[side];
+    if (!a && c == PortTagTeam[side][1])
+        a = g_tag_model[side];
     if (!a)
         a = HavePreloadedCharacter((EPLAYER)c);
     if (!a && OrigLoadedPlayers[side ^ 1] && OrigLoadedPlayers[side ^ 1]->id == c)
@@ -4459,10 +4489,18 @@ void PortTagRoundStart(void)
  * cache (the partners) or the fight's two originals (the point fighters,
  * which a tag leaves off their side's PLAYER): the renderer draws a clone
  * of either (GameCode.c RenderLevelPlayers). */
-long *PortTagAnimFor(long c)
+long *PortTagAnimFor(int side, long c)
 {
-    ANIMATEDCHARACTER *a = HavePreloadedCharacter((EPLAYER)c);
+    ANIMATEDCHARACTER *a = NULL;
     int s;
+
+    side &= 1;                          /* his own side's first: its look */
+    if (OrigLoadedPlayers[side] && OrigLoadedPlayers[side]->id == c)
+        a = OrigLoadedPlayers[side];
+    else if (c == PortTagTeam[side][1])
+        a = g_tag_model[side];
+    if (!a)
+        a = HavePreloadedCharacter((EPLAYER)c);
 
     for (s = 0; !a && s < 2; s++)
         if (OrigLoadedPlayers[s] && OrigLoadedPlayers[s]->id == c)

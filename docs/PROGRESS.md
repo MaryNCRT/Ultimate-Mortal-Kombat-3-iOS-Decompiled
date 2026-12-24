@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-17 (Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-24 (release 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -137,6 +137,60 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-24 -- 0.8.4 beta: LAN, partners' looks, portraits, the hat
+
+- **LAN MULTIPLAYER** ([LAN.md](LAN.md)) was written on 2026-12-06 and never
+  committed: the session ran out and its worktree was cleaned. Its source was
+  still in the test folder WORK/lan-test (base 533cb234); merged back three
+  ways (one conflict, the OB_ button list). PLAY's second button opens it
+  (`PortLanOpen`), where it opened the binary's Bluetooth list.
+- **Partners' looks** (FrontEnd.c "the partner's own colour"): `drop_side`
+  hands the lists the partner once he is in (`drop_mem`); `skin_of` /
+  `partner_pal` read his; `PORT_PKT_LOOK` 30 carries the palette whole and the
+  skin's name; `PORTLOOKS` (rollback.h, 640 bytes in SP_SETUP) the four looks
+  for a spectator. Players.c `tag_load` loads him in it, one model a side
+  (`g_tag_model`), so the same partner on both teams keeps two looks. The
+  renderer asks for the side's own model first.
+- **Portraits** (launcher portraits.js, PORTRAIT_VERSION 5): `mainColour`, the
+  hue his clothes have most of, skin tones left out; `<ID>_S.png`, the
+  silhouette under a padlock, drawn where the binary has the "?" card.
+- **The hat**: xmas_hat.c, tools/mods/xmas_hat.py; Mary's own placements are in
+  the mod's XMAS_HAT.ini and must not be generated over.
+- **Settings menus**: the Esc box and OPTIONS' marble panel share
+  settings_menu.c; `struct ui_extra` (platform.h) carries the first row shown,
+  the help line and the bar of actions; `g_ln` is the list's length, the
+  actions come after it. A value `\0041` / `\0040` is drawn as a switch
+  (`UI_SWITCH_ON`). `UMK3_SETTINGS` and `UMK3_DBG_PAGES`
+  ("tick:page.row;tick:x") show any page in one run. Seen: every category in
+  Spanish 16:9, GRAPHICS and VIDEO in English 4:3; not 21:9.
+- **Launcher**: Setting.svelte (a row), Switch.svelte, help.svelte.js; texts in
+  i18n.js `st`. Page.svelte keeps a `head` and a `foot` out of the scroll. The
+  .ipa is kept in appData/umk3-launcher/ipa.json (main.js `rememberIpa`).
+- **Debug menu**: `DBG_MODE` / `dbg_mode_can` / `debug_mode` (game_main.c),
+  port_tag.c `PortDbgTag`; `UMK3_DBG_MODE="tick:n"` runs a row.
+- **Issue 318**: debug_menu.c `st_pic` asked GL for a picture's size; Linux
+  has no loader entry for it, so it takes the 3:2 shape there. Checked by
+  cross-compiling and linking for x86_64-linux-gnu with an empty SDL2: only
+  SDL's own names are missing. Not run on a Linux PC.
+- **OPEN, for 0.8.5 (Mary, 2026-12-24): TAG TEAM draws a fighter with
+  another's textures, and a fight softlocked.** Her picture: a fighter on THE
+  STREET in black, green and white patches, with the hat, crouched. The same
+  in a scripted LAN fight as the spectator saw it (SONYA + SHANG TSUNG vs
+  SUB-ZERO + CYRAX, partners in palettes 9016 / 9020 / 9025): the first
+  player's fighter in the wrong textures while SUB-ZERO sits. Shang Tsung was
+  in that fight, so his morphs are one suspect; the partners' own models
+  (Players.c `tag_load`, `g_tag_model`, `PortTagAnimFor`) another. Neither is
+  proven. That run counted no desync up to its last report. Not looked into
+  further: Mary asked for the release first.
+- **The CPU's level** (FrontEnd.c `p2_slot`): small, in the middle over OK and
+  BACK; seen in 16:9 Spanish and 4:3 English.
+- **LAN checked** with games on one PC: two TAG TEAM fights in a row, no
+  desync; between two PCs not yet.
+- **Checked**: two games on one PC in a TAG TEAM fight online, custom palettes,
+  hats and partners the same on both, 1,442 frames, no desync. Test aids:
+  `UMK3_CP_FILE` (another palette list), `UMK3_NET_PAL=<n>` (the n-th custom
+  palette of the fighter picked), `UMK3_XMAS=0/1`.
 
 ### 2026-12-19 -- Noob's skins' colours, online outfits and palettes (in Test, not released)
 

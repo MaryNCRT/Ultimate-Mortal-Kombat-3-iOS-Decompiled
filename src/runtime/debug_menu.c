@@ -69,6 +69,7 @@ static const char *const k_aodbg_en[6];
 #include "mp_net.h"
 #include "online_rules.h"
 #include "mp_eos.h"
+#include "custom_palettes.h"
 
 #ifndef GL_CLAMP
 #define GL_CLAMP 0x2900
@@ -307,6 +308,8 @@ enum {
     ROW_KEYS, ROW_INFO, ROW_FPS, ROW_NET,
     ROW_HITBOX, ROW_AODBG, ROW_SPEED, ROW_SLOT, ROW_SAVE, ROW_LOAD,
     ROW_UNLOCK,
+    ROW_TAG1, ROW_TAG2, ROW_TEAMS_FULL, ROW_MATE_OUT, ROW_STREAK, ROW_HEAL,   /* DBG_M_*'s order */
+    ROW_SKIN1, ROW_SKIN2, ROW_MATE1, ROW_MATE2, ROW_PORTSCR, ROW_LOCKED, ROW_XMAS,
     ROW_CLOSE, ROW_HEAD
 };
 
@@ -359,7 +362,7 @@ static struct {
     char label[48], value[192];
     int  en;
 } g_rows[MAX_ROWS];
-static int g_n, g_first;
+static int g_n, g_ln, g_first;         /* g_ln: the list's, less the bar of actions' */
 
 static int g_open, g_want_open, g_page, g_sel;
 static int g_p1 = 15, g_p2 = 25, g_stage, g_screen;   /* Kitana vs Shao Kahn */
@@ -371,9 +374,9 @@ static int g_fin = 2;                   /* FATALITY 1 */
 static int g_mode, g_diff;
 static const char *mode_name(int i)
 {
-    static const char *const es[3] = { "EL DEL MENU", "ARCADE", "ENTRENAMIENTO" };
-    static const char *const en[3] = { "THE MENU'S", "ARCADE", "TRAINING" };
-    return tx(es[i % 3], en[i % 3]);
+    static const char *const es[5] = { "EL DEL MENU", "ARCADE", "ENTRENAMIENTO", "TAG TEAM", "SIMUL" };
+    static const char *const en[5] = { "THE MENU'S", "ARCADE", "TRAINING", "TAG TEAM", "SIMUL" };
+    return tx(es[i % 5], en[i % 5]);
 }
 static const char *diff_name(int i)
 {
@@ -402,6 +405,70 @@ static int g_speed = 4;                 /* 100% */
 static int g_slot;
 static int g_task;                      /* CurrentTask while open */
 
+/* 0.8.4 (Mary 2026-12-24): what the port has now. */
+int DbgSkin[2];                         /* each fighter's outfit for the debug fight: 0 the one picked, k his k-th */
+int DbgLockPreview;                     /* the hidden fighters shown locked, the save untouched (FrontEnd.c) */
+static int g_mate[2] = { 5, 10 };       /* MODE TAG TEAM: the partners */
+static int g_palsel[2];                 /* PALETTE's row: 0 auto, 1..6 the game's, then his custom ones */
+static int g_portscr;                   /* the port's own screens (k_portscr) */
+int PortSkinIds(long ch, int *ids);     /* FrontEnd.c */
+const char *mods_skin_title(int id);    /* mods.c */
+extern int port_xmas_hat;               /* xmas_hat.c */
+int dbg_mate(int side) { return g_mate[side & 1]; }
+
+static const struct { int task; const char *es, *en; } k_portscr[] = {
+    { 51, "EN LINEA", "ONLINE" },
+    { DBG_SCREEN_LAN, "MULTIJUGADOR LAN", "LAN MULTIPLAYER" },
+    { 56, "PALETAS PERSONALIZADAS", "CUSTOM PALETTES" },
+    { 53, "MODS", "MODS" },
+    { 54, "PACKS DE TEXTURAS", "TEXTURE PACKS" },
+    { 55, "REPETICIONES", "REPLAYS" },
+    { 52, "ENTRENADOR DE FATALITIES", "FATALITY TRAINER" },
+};
+#define N_PORTSCR (int)(sizeof k_portscr / sizeof k_portscr[0])
+
+static int fighter_of(int side) { return side ? g_p2 : g_p1; }
+
+/* PALETTE's choices for that side's fighter: AUTO, the game's six, his own */
+static int pal_choices(int side, int *uid)
+{
+    int own[32], n = cp_of(fighter_of(side), uid ? uid : own, 32);
+    return 7 + n;
+}
+
+/* the colour LoadLevelCharacters takes (DbgPalette): CP_BASE + uid, a custom one's */
+static int pal_colour(int side)
+{
+    int uid[32], n = pal_choices(side, uid), k = g_palsel[side];
+    return k < 7 ? k : k < n ? CP_BASE + uid[k - 7] : 0;
+}
+
+static const char *pal_name(int side, int k)
+{
+    static char b[64];
+    int uid[32], n = pal_choices(side, uid);
+    const CPAL *p = k >= 7 && k < n ? cp_find(uid[k - 7]) : NULL;
+
+    if (k == 0)
+        return "AUTO";
+    if (p)
+        snprintf(b, sizeof b, "%s", p->name);
+    else
+        snprintf(b, sizeof b, "%d", k);
+    return b;
+}
+
+static const char *skin_name(int side, int k)
+{
+    int ids[16], n = PortSkinIds(fighter_of(side), ids);
+    return k > 0 && k <= n ? mods_skin_title(ids[k - 1]) : tx("EL ELEGIDO EN EL JUEGO", "THE ONE PICKED IN THE GAME");
+}
+
+static const char *xmas_name(int i)
+{
+    return i == 0 ? tx("NO", "OFF") : i == 1 ? tx("SI", "ON") : tx("SOLO EN NAVIDAD", "ONLY AT CHRISTMAS");
+}
+
 /* Each fighter's colours for the next debug fight: 0 the game's own rule
  * (palette 2 only for the second of two identical fighters), 1 the first
  * palette, 2 the alternate. LoadLevelCharacters reads it only while
@@ -410,10 +477,6 @@ static int g_task;                      /* CurrentTask while open */
 int DbgPalette[2];
 int DbgFightActive;
 
-static const char *pal_name(int i)
-{
-    return i == 0 ? "AUTO" : i == 1 ? "1" : tx("2 (ALTERNA)", "2 (ALTERNATE)");
-}
 
 static const char *health_name(int i)
 {
@@ -424,13 +487,15 @@ static const char *health_name(int i)
 
 static const char *on_off(int on)
 {
-    return on ? tx("SI", "ON") : tx("NO", "OFF");
+    return on ? UI_SWITCH_ON : UI_SWITCH_OFF;   /* drawn as a switch */
 }
 
 /* Where the box and an open list went, in the menu's space, for the mouse. */
 static float g_bx, g_bw, g_top, g_rowh, g_title0, g_cw, g_gap;
 static int   g_split, g_tall;         /* the left column's rows, the taller's */
 static float g_sx, g_sw, g_stop, g_srow;    /* the side panel, if any */
+static float g_ax[2], g_ay, g_aw, g_ah;     /* the bar of actions (struct ui_extra) */
+static int   g_na;
 static struct ui_geo g_geo, g_dgeo;
 static int   g_mouse_was, g_esc_was;
 static float g_mx, g_my;                /* the pointer, in the menu's space */
@@ -494,10 +559,16 @@ static int row_enabled(int row)
         return 0;
     if (row >= ROW_WIN_ROUND && row <= ROW_LOSE_MATCH)
         return g_task == 6 && dbg_round_live();
+    if (row >= ROW_TAG1 && row <= ROW_HEAL)
+        return dbg_mode_can(row - ROW_TAG1);
     if (row == ROW_FINISHER)
         return g_task == 6 && dbg_finishing();
     if (row == ROW_MOTARO || row == ROW_SK)
         return dbg_in_arcade();
+    if (row == ROW_MATE1 || row == ROW_MATE2)
+        return g_mode >= 3;
+    if (row == ROW_PORTSCR)
+        return g_task == 3;
     if (row == ROW_SAVE)
         return dbg_state_can_save();
     if (row == ROW_LOAD)
@@ -533,39 +604,56 @@ static void head(const char *name)
 
 static void build(void)
 {
-    char a[96], b[96];
-
     g_n = 0;
     switch (g_page) {
     case PAGE_FIGHT:
+        if (g_palsel[0] >= pal_choices(0, NULL)) g_palsel[0] = 0;   /* another fighter */
+        if (g_palsel[1] >= pal_choices(1, NULL)) g_palsel[1] = 0;
+        {
+            int ids[16];
+            if (DbgSkin[0] > PortSkinIds(g_p1, ids)) DbgSkin[0] = 0;
+            if (DbgSkin[1] > PortSkinIds(g_p2, ids)) DbgSkin[1] = 0;
+        }
         head(tx("LUCHADORES", "FIGHTERS"));
         add(ROW_P1, tx("LUCHADOR 1", "FIGHTER 1"), "< %2d %s >", g_p1,
             CharacterNames[g_p1]);
-        add(ROW_PAL1, tx("PALETA 1", "PALETTE 1"), "< %s >", pal_name(DbgPalette[0]));
+        add(ROW_PAL1, tx("PALETA 1", "PALETTE 1"), "< %s >", pal_name(0, g_palsel[0]));
+        add(ROW_SKIN1, tx("TRAJE 1", "OUTFIT 1"), "< %s >", skin_name(0, DbgSkin[0]));
         add(ROW_P2, tx("LUCHADOR 2", "FIGHTER 2"), "< %2d %s >", g_p2,
             CharacterNames[g_p2]);
-        add(ROW_PAL2, tx("PALETA 2", "PALETTE 2"), "< %s >", pal_name(DbgPalette[1]));
+        add(ROW_PAL2, tx("PALETA 2", "PALETTE 2"), "< %s >", pal_name(1, g_palsel[1]));
+        add(ROW_SKIN2, tx("TRAJE 2", "OUTFIT 2"), "< %s >", skin_name(1, DbgSkin[1]));
+        head(tx("COMBATE", "MATCH"));
         add(ROW_STAGE, tx("ESCENARIO", "STAGE"), "< %2d %s >", g_stage,
             stage_name(g_stage));
         add(ROW_MODE, tx("MODO", "MODE"), "< %s >", mode_name(g_mode));
-        add(ROW_DIFF, tx("DIFICULTAD CPU (0-9)", "CPU DIFFICULTY (0-9)"), "< %s >",
+        add(ROW_MATE1, tx("COMPANERO 1", "PARTNER 1"), "< %2d %s >", g_mate[0], CharacterNames[g_mate[0]]);
+        add(ROW_MATE2, tx("COMPANERO 2", "PARTNER 2"), "< %2d %s >", g_mate[1], CharacterNames[g_mate[1]]);
+        add(ROW_DIFF, tx("DIFICULTAD DE LA CPU", "CPU DIFFICULTY"), "< %s >",
             diff_name(g_diff));
         add(ROW_FIGHT, tx("EMPEZAR PELEA", "START FIGHT"), "");
         head(tx("RONDA", "ROUND"));
         add(ROW_WIN_ROUND, tx("GANAR RONDA", "WIN ROUND"), "");
         add(ROW_LOSE_ROUND, tx("PERDER RONDA", "LOSE ROUND"), "");
-        add(ROW_WIN_MATCH, tx("GANAR COMBATE (SALTA LA PELEA)",
-                              "WIN MATCH (SKIP FIGHT)"), "");
+        add(ROW_WIN_MATCH, tx("GANAR COMBATE", "WIN MATCH"), "");
         add(ROW_LOSE_MATCH, tx("PERDER COMBATE", "LOSE MATCH"), "");
-        add(ROW_FINISHER, tx("REMATE (EN FINISH HIM)", "FINISHER (IN FINISH HIM)"),
+        add(ROW_FINISHER, tx("REMATE", "FINISHER"),
             "< %s >", tx(k_fin_es[g_fin], k_fin_en[g_fin]));
+        head(tx("TAG TEAM Y SIMUL", "TAG TEAM AND SIMUL"));
+        add(ROW_TAG1, tx("CAMBIAR COMPANERO DEL EQUIPO 1", "TEAM 1 TAGS NOW"), "");
+        add(ROW_TAG2, tx("CAMBIAR COMPANERO DEL EQUIPO 2", "TEAM 2 TAGS NOW"), "");
+        add(ROW_MATE_OUT, tx("ELIMINAR AL COMPANERO RIVAL", "KNOCK OUT THE RIVAL PARTNER"), "");
+        add(ROW_TEAMS_FULL, tx("VIDA LLENA PARA LOS CUATRO", "FULL HEALTH FOR ALL FOUR"), "");
+        head(tx("SUPERVIVENCIA", "SURVIVAL"));
+        add(ROW_STREAK, tx("SUMAR 5 VICTORIAS", "ADD 5 WINS"), "");
         head("ARCADE");
         add(ROW_MOTARO, tx("SIGUIENTE: MOTARO", "NEXT IS MOTARO"), "");
         add(ROW_SK, tx("SIGUIENTE: SHAO KAHN", "NEXT IS SHAO KAHN"), "");
         head(tx("TRUCOS", "CHEATS"));
         add(ROW_HEALTH, tx("VIDA INFINITA", "INFINITE HEALTH"), "< %s >",
             health_name(g_health));
-        add(ROW_CLOCK, tx("CONGELAR RELOJ", "FREEZE CLOCK"), "< %s >",
+        add(ROW_HEAL, tx("LLENAR TU VIDA", "FILL YOUR HEALTH"), "");
+        add(ROW_CLOCK, tx("CONGELAR RELOJ", "FREEZE CLOCK"), "%s",
             on_off(g_clock));
         break;
     case PAGE_MENUS:
@@ -573,26 +661,27 @@ static void build(void)
         add(ROW_SCREEN, tx("PANTALLA", "SCREEN"), "< %2d %s >", g_screen,
             FETaskNames[g_screen] + 8);
         add(ROW_MAIN, tx("MENU PRINCIPAL", "MAIN MENU"), "");
+        add(ROW_PORTSCR, tx("PANTALLAS DEL PORT", "THE PORT'S SCREENS"), "< %s >",
+            tx(k_portscr[g_portscr].es, k_portscr[g_portscr].en));
         head(tx("DESBLOQUEOS", "UNLOCKS"));
+        add(ROW_LOCKED, tx("VER BLOQUEADOS LOS SECRETOS", "SHOW THE HIDDEN ONES LOCKED"), "%s",
+            on_off(DbgLockPreview));
         add(ROW_UNLOCK, tx("DESBLOQUEAR TODO", "UNLOCK EVERYTHING"), "%s",
             g_unlocked || all_unlocked() ? tx("HECHO", "DONE")
                                          : tx("LUCHADORES, TESOROS, FINALES", "FIGHTERS, TREASURES, ENDINGS"));
         break;
     case PAGE_TOOLS:
         head("GENERAL");
-        plat_key_glyph(PK_DBG_KO_P2, a, sizeof a);
-        plat_key_glyph(PK_DBG_LOSE, b, sizeof b);
-        add(ROW_KEYS, tx("TECLAS DIRECTAS", "DIRECT KEYS"), "< %s >  %s-%s",
-            on_off(g_keys), a, b);
-        plat_key_glyph(PK_BACK, a, sizeof a);
-        add(ROW_INFO, tx("LINEA DE INFO", "INFO LINE"), "< %s >  %s",
-            on_off(g_info), a);
-        add(ROW_FPS, tx("FOTOGRAMAS POR SEGUNDO", "FRAMES PER SECOND"), "< %s >",
+        add(ROW_KEYS, tx("TECLAS DIRECTAS", "DIRECT KEYS"), "%s", on_off(g_keys));
+        add(ROW_INFO, tx("LINEA DE INFO", "INFO LINE"), "%s", on_off(g_info));
+        add(ROW_FPS, tx("FOTOGRAMAS POR SEGUNDO", "FRAMES PER SECOND"), "%s",
             on_off(g_fps));
         add(ROW_NET, tx("DATOS DEL ONLINE (ROLLBACK)", "ONLINE NUMBERS (ROLLBACK)"),
-            "< %s >", on_off(g_net));
+            "%s", on_off(g_net));
+        head(tx("ASPECTO", "LOOK"));
+        add(ROW_XMAS, tx("GORRO DE NAVIDAD", "CHRISTMAS HAT"), "< %s >", xmas_name(port_xmas_hat));
         head(tx("PELEA", "FIGHT"));
-        add(ROW_HITBOX, tx("CAJAS DE GOLPE", "HITBOXES"), "< %s >", on_off(g_hitbox));
+        add(ROW_HITBOX, tx("CAJAS DE GOLPE", "HITBOXES"), "%s", on_off(g_hitbox));
         {   /* AMBIENT OCCLUSION's debug views (render/rgl.h rgl_ao_debug) */
             int v = rgl_ao_debug < 0 || rgl_ao_debug > 5 ? 0 : rgl_ao_debug;
             add(ROW_AODBG, tx("VISTA DE OCLUSION AMBIENTAL", "AMBIENT OCCLUSION VIEW"), "< %s >",
@@ -611,14 +700,85 @@ static void build(void)
         add(ROW_LOAD, tx("CARGAR ESTADO", "LOAD STATE"), "");
         break;
     }
+    g_ln = g_n;                         /* the bar of actions', under the list */
     add(ROW_CLOSE, tx("VOLVER AL JUEGO", "BACK TO THE GAME"), "");
+}
+
+/* What the chosen row does: the line under the list, as in AJUSTES. */
+static const char *row_help(int row)
+{
+    static char h[320];
+    char a[96], b[96];
+
+    if (row >= ROW_WIN_ROUND && row <= ROW_LOSE_MATCH && !row_enabled(row))
+        return tx("SOLO CON UNA RONDA EN JUEGO.", "ONLY WITH A ROUND IN PLAY.");
+    switch (row) {
+    case ROW_P1: case ROW_P2: return tx("QUIEN PELEA CON EMPEZAR PELEA.", "WHO FIGHTS WITH START FIGHT.");
+    case ROW_PAL1: case ROW_PAL2: return tx("AUTO, LAS SEIS DEL JUEGO Y LAS PALETAS PERSONALIZADAS DE ESE LUCHADOR.",
+                                            "AUTO, THE GAME'S SIX AND THAT FIGHTER'S CUSTOM PALETTES.");
+    case ROW_SKIN1: case ROW_SKIN2: return tx("LAS SKINS INSTALADAS PARA ESE LUCHADOR.", "THE SKINS INSTALLED FOR THAT FIGHTER.");
+    case ROW_STAGE:   return tx("DONDE SE PELEA.", "WHERE THE FIGHT IS.");
+    case ROW_MODE:    return tx("ARCADE, ENTRENAMIENTO (EL 2 NO SE MUEVE), TAG TEAM O SIMUL (LOS CUATRO A LA VEZ).",
+                                "ARCADE, TRAINING (PLAYER 2 STANDS STILL), TAG TEAM OR SIMUL (ALL FOUR AT ONCE).");
+    case ROW_MATE1: case ROW_MATE2: return g_mode >= 3 ? tx("EL SEGUNDO LUCHADOR DE ESE EQUIPO.", "THAT TEAM'S SECOND FIGHTER.")
+                                                       : tx("ELIGE EL MODO TAG TEAM O SIMUL PARA USARLO.", "PICK THE MODE TAG TEAM OR SIMUL TO USE IT.");
+    case ROW_DIFF:    return tx("DE 0 (FACIL) A 9 (DIFICIL).", "FROM 0 (EASY) TO 9 (HARD).");
+    case ROW_FIGHT:   return tx("EMPIEZA LA PELEA CON LO ELEGIDO ARRIBA.", "STARTS THE FIGHT WITH WHAT IS CHOSEN ABOVE.");
+    case ROW_WIN_ROUND: return tx("EL JUGADOR 2 CAE YA.", "PLAYER 2 FALLS NOW.");
+    case ROW_LOSE_ROUND: return tx("EL JUGADOR 1 CAE YA.", "PLAYER 1 FALLS NOW.");
+    case ROW_WIN_MATCH: return tx("GANA EL COMBATE ENTERO Y SALTA LA PELEA.", "WINS THE WHOLE MATCH, THE FIGHT SKIPPED.");
+    case ROW_LOSE_MATCH: return tx("PIERDE EL COMBATE ENTERO.", "LOSES THE WHOLE MATCH.");
+    case ROW_FINISHER: return tx("HACE EL REMATE ELEGIDO. SOLO DURANTE FINISH HIM.", "DOES THE FINISHER CHOSEN. ONLY DURING FINISH HIM.");
+    case ROW_MOTARO: case ROW_SK: return tx("SOLO EN UN ARCADE: LA PROXIMA PELEA ES CONTRA ESE JEFE.",
+                                            "ONLY IN AN ARCADE RUN: THE NEXT FIGHT IS THAT BOSS.");
+    case ROW_TAG1: case ROW_TAG2:
+        return row_enabled(row) ? tx("ENTRA SU COMPANERO EN CUANTO ESTE LIBRE.", "THE PARTNER COMES IN AS SOON AS HE IS FREE.")
+                                : tx("SOLO EN UNA RONDA DE TAG TEAM.", "ONLY IN A TAG TEAM ROUND.");
+    case ROW_MATE_OUT: return row_enabled(row) ? tx("EL QUE ESPERA EN EL EQUIPO 2 YA NO PUEDE ENTRAR.", "TEAM 2'S WAITING FIGHTER CAN NO LONGER COME IN.")
+                                : tx("SOLO EN UNA RONDA DE TAG TEAM.", "ONLY IN A TAG TEAM ROUND.");
+    case ROW_TEAMS_FULL: return row_enabled(row) ? tx("LOS CUATRO VUELVEN A LA BARRA COMPLETA.", "ALL FOUR BACK TO A WHOLE BAR.")
+                                : tx("SOLO EN UNA RONDA DE TAG TEAM O SIMUL.", "ONLY IN A TAG TEAM OR SIMUL ROUND.");
+    case ROW_STREAK:  return row_enabled(row) ? tx("ADELANTA LA RACHA SIN PELEAR.", "MOVES THE STREAK ON WITHOUT FIGHTING.")
+                                : tx("SOLO DENTRO DE UNA SUPERVIVENCIA.", "ONLY INSIDE A SURVIVAL RUN.");
+    case ROW_HEAL:    return tx("TU LUCHADOR VUELVE A LA BARRA COMPLETA.", "YOUR FIGHTER BACK TO A WHOLE BAR.");
+    case ROW_HEALTH:  return tx("ESE LUCHADOR NO PIERDE VIDA.", "THAT FIGHTER LOSES NO LIFE.");
+    case ROW_CLOCK:   return tx("EL RELOJ DE LA RONDA NO BAJA.", "THE ROUND'S CLOCK STANDS STILL.");
+    case ROW_SCREEN:  return tx("ABRE UNA PANTALLA DEL JUEGO ORIGINAL.", "OPENS ONE OF THE ORIGINAL GAME'S SCREENS.");
+    case ROW_PORTSCR: return row_enabled(row) ? tx("ABRE UNA PANTALLA QUE EL PORT ANADE.", "OPENS A SCREEN THE PORT ADDS.")
+                                              : tx("SOLO DESDE LOS MENUS, NO EN UNA PELEA.", "FROM THE MENUS ONLY, NOT IN A FIGHT.");
+    case ROW_MAIN:    return tx("VUELVE AL MENU PRINCIPAL.", "BACK TO THE MAIN MENU.");
+    case ROW_LOCKED:  return tx("PARA VER LAS SILUETAS CON CANDADO. NO TOCA TU PARTIDA GUARDADA.",
+                                "TO SEE THE SILHOUETTES WITH THEIR PADLOCK. YOUR SAVE IS NOT TOUCHED.");
+    case ROW_UNLOCK:  return tx("LUCHADORES, TESOROS Y FINALES. SE GUARDA EN TU PARTIDA.",
+                                "FIGHTERS, TREASURES AND ENDINGS. WRITTEN TO YOUR SAVE.");
+    case ROW_KEYS:
+        plat_key_glyph(PK_DBG_KO_P2, a, sizeof a);
+        plat_key_glyph(PK_DBG_LOSE, b, sizeof b);
+        snprintf(h, sizeof h, "%s %s-%s", tx("GANAR O PERDER SIN ABRIR ESTE MENU:", "WIN OR LOSE WITHOUT THIS MENU:"), a, b);
+        return h;
+    case ROW_INFO:
+        plat_key_glyph(PK_BACK, a, sizeof a);
+        snprintf(h, sizeof h, "%s %s", tx("DATOS DE LA PELEA SOBRE LA IMAGEN. TAMBIEN CON", "THE FIGHT'S NUMBERS OVER THE PICTURE. ALSO WITH"), a);
+        return h;
+    case ROW_FPS:     return tx("LOS FOTOGRAMAS POR SEGUNDO EN UNA ESQUINA.", "THE FRAMES A SECOND IN A CORNER.");
+    case ROW_NET:     return tx("RETRASO Y ROLLBACK DE LA PELEA EN LINEA O LAN.", "THE ONLINE OR LAN FIGHT'S DELAY AND ROLLBACK.");
+    case ROW_XMAS:    return tx("PRUEBA EL GORRO SIN ESPERAR A LA FECHA. DESDE AQUI NO SE GUARDA.",
+                                "TRY THE HAT WITHOUT WAITING FOR THE DATE. NOT SAVED FROM HERE.");
+    case ROW_HITBOX:  return tx("LAS CAJAS DE GOLPE Y DE CUERPO SOBRE LOS LUCHADORES.", "THE HIT AND BODY BOXES OVER THE FIGHTERS.");
+    case ROW_AODBG:   return tx("MUESTRA POR DENTRO LA OCLUSION AMBIENTAL.", "SHOWS AMBIENT OCCLUSION'S INNER STEPS.");
+    case ROW_SPEED:   return tx("MAS LENTA O MAS RAPIDA, SOLO LA PELEA.", "SLOWER OR FASTER, THE FIGHT ONLY.");
+    case ROW_SLOT: case ROW_SAVE: case ROW_LOAD:
+        return tx("GUARDA LA PELEA TAL COMO ESTA Y VUELVE A ELLA CUANDO QUIERAS.", "KEEPS THE FIGHT AS IT IS, TO GO BACK TO IT ANY TIME.");
+    case ROW_CLOSE:   return tx("CIERRA EL MENU DEBUG.", "CLOSES THE DEBUG MENU.");
+    }
+    return "";
 }
 
 /* the rows that take Enter as a toggle, and those that open a list */
 static int is_toggle(int row)
 {
     return row == ROW_CLOCK || row == ROW_KEYS || row == ROW_INFO
-        || row == ROW_FPS || row == ROW_NET || row == ROW_HITBOX;
+        || row == ROW_LOCKED || row == ROW_FPS || row == ROW_NET || row == ROW_HITBOX;
 }
 
 /* The variable a list row sets and how many values it has. */
@@ -627,12 +787,21 @@ static int *list_var(int row, int *n)
     switch (row) {
     case ROW_P1:       *n = N_FIGHTERS;      return &g_p1;
     case ROW_P2:       *n = N_FIGHTERS;      return &g_p2;
-    case ROW_PAL1:     *n = 3;               return &DbgPalette[0];
-    case ROW_PAL2:     *n = 3;               return &DbgPalette[1];
+    case ROW_PAL1:     *n = pal_choices(0, NULL); return &g_palsel[0];
+    case ROW_PAL2:     *n = pal_choices(1, NULL); return &g_palsel[1];
+    case ROW_SKIN1: case ROW_SKIN2: {
+        int ids[16], k = row == ROW_SKIN2;
+        *n = 1 + PortSkinIds(fighter_of(k), ids);
+        return &DbgSkin[k];
+    }
+    case ROW_MATE1:    *n = N_FIGHTERS;      return &g_mate[0];
+    case ROW_MATE2:    *n = N_FIGHTERS;      return &g_mate[1];
+    case ROW_PORTSCR:  *n = N_PORTSCR;       return &g_portscr;
+    case ROW_XMAS:     *n = 3;               return &port_xmas_hat;
     case ROW_STAGE:    *n = N_STAGES;        return &g_stage;
     case ROW_SCREEN:   *n = DBG_SCREENS;     return &g_screen;
     case ROW_FINISHER: *n = 7;               return &g_fin;
-    case ROW_MODE:     *n = 3;               return &g_mode;
+    case ROW_MODE:     *n = 5;               return &g_mode;
     case ROW_DIFF:     *n = 11;              return &g_diff;
     case ROW_HEALTH:   *n = 4;               return &g_health;
     case ROW_SPEED:    *n = N_SPEEDS;        return &g_speed;
@@ -657,6 +826,7 @@ static void change(int row, int d)
     case ROW_CLOCK:  g_clock = !g_clock; break;
     case ROW_INFO:   g_info = !g_info; break;
     case ROW_FPS:    g_fps = !g_fps; break;
+    case ROW_LOCKED: DbgLockPreview = !DbgLockPreview; break;
     case ROW_NET:    g_net = !g_net; break;
     case ROW_KEYS:   g_keys = !g_keys; break;
     case ROW_HITBOX: g_hitbox = !g_hitbox; break;
@@ -680,10 +850,16 @@ static void drop_open(int row)
     for (i = 0; i < n && i < MAX_DROP; i++) {
         char *L = g_drop_lab[i];
         switch (row) {
-        case ROW_P1: case ROW_P2:
+        case ROW_P1: case ROW_P2: case ROW_MATE1: case ROW_MATE2:
             snprintf(L, 48, "%2d %s", i, CharacterNames[i]); break;
         case ROW_PAL1: case ROW_PAL2:
-            snprintf(L, 48, "%s", pal_name(i)); break;
+            snprintf(L, 48, "%s", pal_name(row == ROW_PAL2, i)); break;
+        case ROW_SKIN1: case ROW_SKIN2:
+            snprintf(L, 48, "%s", skin_name(row == ROW_SKIN2, i)); break;
+        case ROW_PORTSCR:
+            snprintf(L, 48, "%s", tx(k_portscr[i].es, k_portscr[i].en)); break;
+        case ROW_XMAS:
+            snprintf(L, 48, "%s", xmas_name(i)); break;
         case ROW_STAGE:
             snprintf(L, 48, "%2d %s", i, stage_name(i)); break;
         case ROW_SCREEN:
@@ -778,6 +954,22 @@ static void turn_page(int d)
     g_drop = 0;
     build();
     g_sel = first_on(0);
+}
+
+/* a script's page (game_main.c UMK3_DBG_PAGES): its nth row chosen */
+void dbg_menu_script(int page, int nth)
+{
+    int i;
+
+    if (page < 0 || page >= N_PAGES)
+        return;
+    g_page = page;
+    g_first = 0;
+    build();
+    g_sel = first_on(0);
+    for (i = 0; i < g_n && nth >= 0; i++)
+        if (g_rows[i].en && nth-- == 0)
+            g_sel = i;
 }
 
 static void select_row(int row)
@@ -887,10 +1079,10 @@ int dbg_menu_tick(struct dbg_request *rq)
         /* a screen or a finisher picked from its list is done at once */
         row = g_drop_kind;
         if (!drop_tick(up, down, wheel, ok, back, click)
-            || (row != ROW_SCREEN && row != ROW_FINISHER))
+            || (row != ROW_SCREEN && row != ROW_PORTSCR && row != ROW_FINISHER))
             return 0;
-        rq->what = row == ROW_SCREEN ? DBG_SCREEN : DBG_FINISHER;
-        rq->a = row == ROW_SCREEN ? g_screen : g_fin;
+        rq->what = row == ROW_FINISHER ? DBG_FINISHER : DBG_SCREEN;
+        rq->a = row == ROW_SCREEN ? g_screen : row == ROW_PORTSCR ? k_portscr[g_portscr].task : g_fin;
         g_open = 0;
         return 1;
     }
@@ -914,9 +1106,12 @@ int dbg_menu_tick(struct dbg_request *rq)
         int t = (int)((g_my - g_geo.stop) / g_geo.srow);   /* a category */
         if (t != g_page)
             turn_page(t - g_page);
+    } else if (click && ui_geo_act(&g_geo, g_mx, g_my) >= 0) {
+        g_sel = g_ln;                   /* BACK */
+        ok = 1;
     } else if (click && ui_geo_row(&g_geo, g_mx, g_my, VIS_ROWS) >= 0) {
         int i = g_first + ui_geo_row(&g_geo, g_mx, g_my, VIS_ROWS);
-        if (i < g_n && g_rows[i].en) {
+        if (i < g_ln && g_rows[i].en) {
             g_sel = i;
             ok = 1;
         }
@@ -932,9 +1127,9 @@ int dbg_menu_tick(struct dbg_request *rq)
     }
     for (; wheel; wheel += wheel > 0 ? -1 : 1) {    /* no wrap at the ends */
         int i = g_sel, d = wheel > 0 ? -1 : 1;
-        for (i += d; i >= 0 && i < g_n && !g_rows[i].en; i += d)
+        for (i += d; i >= 0 && i < g_ln && !g_rows[i].en; i += d)
             ;
-        if (i >= 0 && i < g_n)
+        if (i >= 0 && i < g_ln)
             g_sel = i;
     }
     row = g_rows[g_sel].kind;
@@ -962,6 +1157,8 @@ int dbg_menu_tick(struct dbg_request *rq)
     case ROW_FIGHT:
         rq->what = DBG_FIGHT;
         rq->a = g_p1; rq->b = g_p2; rq->c = g_stage;
+        DbgPalette[0] = pal_colour(0);
+        DbgPalette[1] = pal_colour(1);
         break;
     case ROW_MAIN:
         rq->what = DBG_SCREEN;
@@ -971,6 +1168,11 @@ int dbg_menu_tick(struct dbg_request *rq)
     case ROW_WIN_MATCH: case ROW_LOSE_MATCH:
         rq->what = DBG_FIGHT_KEY;               /* 0..3, as F9..F12 */
         rq->a = row - ROW_WIN_ROUND;
+        break;
+    case ROW_TAG1: case ROW_TAG2: case ROW_TEAMS_FULL:
+    case ROW_MATE_OUT: case ROW_STREAK: case ROW_HEAL:
+        rq->what = DBG_MODE;
+        rq->a = row - ROW_TAG1;
         break;
     case ROW_MOTARO: case ROW_SK:
         rq->what = DBG_BOSS;
@@ -992,8 +1194,7 @@ static void footer_text(char *f, size_t n, int rows)
     char p[96], q[96], c[96], o[96], pos[32];
 
     pos[0] = 0;
-    if (g_n > VIS_ROWS)
-        snprintf(pos, sizeof pos, "%d-%d / %d   ", g_first + 1, g_first + rows, g_n);
+    (void)rows;                         /* the scroll bar says where */
     if (g_using_pad) {                  /* only the pad's pictures */
         int k = plat_pad_glyph_kind(0, g_pad.kind);
         plat_pad_glyph(k, PB_L1, p, sizeof p);
@@ -1037,6 +1238,16 @@ int ui_geo_row(const struct ui_geo *g, float x, float y, int rows)
     if (c == 0)
         return r < split ? r : -1;
     return split + r < rows ? split + r : -1;
+}
+
+int ui_geo_act(const struct ui_geo *g, float x, float y)
+{
+    int i;
+
+    for (i = 0; i < g->na; i++)
+        if (x >= g->ax[i] && x < g->ax[i] + g->aw && y >= g->ay && y < g->ay + g->ah)
+            return i;
+    return -1;
 }
 
 float ui_geo_bar(const struct ui_geo *g, float x, float y, int rows)
@@ -1121,7 +1332,7 @@ static float ui_box_width(int ntabs)
 {
     float w = g_vis - 12.0f;
 
-    if (ntabs >= 0 && ui_menu_cols < 2)
+    if (ntabs >= 0)
         return 360.0f;
     return w > 464.0f ? 464.0f : w;
 }
@@ -1173,7 +1384,13 @@ static int draw_ios(const char *title, const char *const *tabs, int ntabs,
         n += snprintf(sig + n, sizeof sig - n, "%s|", tabs[i]);
     for (i = 0; i < rows && n < (int)sizeof sig - 200; i++)
         n += snprintf(sig + n, sizeof sig - n, "%s=%s%d|", lp[i], vp[i], en[i]);
-    snprintf(sig + n, sizeof sig - n, "%d %d %.3f", sel, page, s);
+    n += snprintf(sig + n, sizeof sig - n, "%d %d %.3f", sel, page, s);
+    if (ntabs < 0 && ui_menu_extra && n < (int)sizeof sig - 200)
+        snprintf(sig + n, sizeof sig - n, "|%d %d %d|%.80s|%.80s|%.300s", ui_menu_extra->first,
+                 ui_menu_extra->total, ui_menu_extra->actsel,
+                 ui_menu_extra->act[0] ? ui_menu_extra->act[0] : "",
+                 ui_menu_extra->act[1] ? ui_menu_extra->act[1] : "",
+                 ui_menu_extra->help ? ui_menu_extra->help : "");
 
     if (!tex || strcmp(sig, last) != 0) {
         int w, h;
@@ -1234,6 +1451,19 @@ static int draw_ios(const char *title, const char *const *tabs, int ntabs,
             g_sw = (UI_SIDE - 10) * f;
             g_stop = g_top + 4 * f;
             g_srow = UI_SIDE_STEP(-ntabs) * f;
+        }
+        g_na = 0;
+        if (ntabs < 0 && ui_menu_extra) {       /* the bar of actions; the scroll bar's place */
+            int k;
+            for (k = 0; k < 2; k++)
+                g_na += ui_menu_extra->act[k] != NULL;
+            g_aw = g_na ? (g_bw - (g_na - 1) * 6 * f) / g_na : 0;
+            for (k = 0; k < g_na; k++)
+                g_ax[k] = g_bx + k * (g_aw + 6 * f);
+            g_ay = g_top + (UI_VIS * 15 + 3 + UI_HELP_H + 3) * f;
+            g_ah = UI_ACT_H * f;
+            if (ui_menu_extra->total > rows)
+                g_bw -= UI_SCROLL_W * f;
         }
         g_gap = 6 * f;                  /* the columns, 6 apart */
         g_cw = g_split < rows ? (g_bw - g_gap) * 0.5f : g_bw;
@@ -1335,7 +1565,21 @@ void ui_menu_show(const char *title, const char *const *tabs, int ntabs,
             text(cx, y, px, lp[i]);
             if (vp[i][0])
                 text(cx + (g_split < rows ? 70 : 100), y, px,
-                     vp[i][0] == 3 && vp[i][1] && vp[i][2] && vp[i][3] ? vp[i] + 4 : vp[i]);
+                     vp[i][0] == 4 ? (vp[i][1] == '1' ? "ON" : "OFF")
+                     : vp[i][0] == 3 && vp[i][1] && vp[i][2] && vp[i][3] ? vp[i] + 4 : vp[i]);
+        }
+        g_na = 0;
+        if (ntabs < 0 && ui_menu_extra) {   /* the bar of actions, one line */
+            for (i = 0; i < 2 && ui_menu_extra->act[i]; i++) {
+                g_ax[i] = x0 + i * 130.0f;
+                g_aw = 126.0f;
+                g_ay = y0 + g_tall * lh - 6;
+                g_ah = 12.0f;
+                g_na = i + 1;
+                glColor4f(1.0f, i == ui_menu_extra->actsel ? 0.85f : 1.0f,
+                          i == ui_menu_extra->actsel ? 0.2f : 1.0f, 1.0f);
+                text(g_ax[i], g_ay + 2, px, ui_menu_extra->act[i]);
+            }
         }
         glColor4f(0.7f, 0.7f, 0.7f, 1.0f);
         text(x0, y0 + g_tall * lh + 6, px, footer);
@@ -1356,6 +1600,12 @@ void ui_menu_show(const char *title, const char *const *tabs, int ntabs,
         geo->cw = g_cw;
         geo->gap = g_gap;
         geo->split = g_split;
+        geo->ax[0] = g_ax[0];
+        geo->ax[1] = g_ax[1];
+        geo->ay = g_ay;
+        geo->aw = g_aw;
+        geo->ah = g_ah;
+        geo->na = ntabs < 0 ? g_na : 0;
     }
 }
 
@@ -1804,15 +2054,17 @@ void dbg_menu_draw(void)
     char footer[512];
 
     build();
-    if (g_sel < g_first)
-        g_first = g_sel;
-    if (g_sel >= g_first + VIS_ROWS)
-        g_first = g_sel - VIS_ROWS + 1;
-    if (g_first > g_n - VIS_ROWS)
-        g_first = g_n - VIS_ROWS > 0 ? g_n - VIS_ROWS : 0;
-    if (g_first > 0 && g_first == g_sel && g_rows[g_sel - 1].kind == ROW_HEAD)
-        g_first--;                      /* a row's heading stays in sight */
-    rows = g_n - g_first < VIS_ROWS ? g_n - g_first : VIS_ROWS;
+    if (g_sel < g_ln) {
+        if (g_sel < g_first)
+            g_first = g_sel;
+        if (g_first > 0 && g_first == g_sel && g_rows[g_sel - 1].kind == ROW_HEAD)
+            g_first--;                  /* a row's heading stays in sight */
+        if (g_sel >= g_first + UI_VIS)
+            g_first = g_sel - UI_VIS + 1;
+    }
+    if (g_first > g_ln - UI_VIS)
+        g_first = g_ln - UI_VIS > 0 ? g_ln - UI_VIS : 0;
+    rows = g_ln - g_first < UI_VIS ? g_ln - g_first : UI_VIS;
     for (i = 0; i < rows; i++) {
         lp[i] = g_rows[g_first + i].label;
         vp[i] = g_rows[g_first + i].value;
@@ -1823,10 +2075,20 @@ void dbg_menu_draw(void)
     tabs[PAGE_TOOLS] = tx("OPCIONES", "TOOLS");   /* fits the panel */
     footer_text(footer, sizeof footer, rows);
     /* the categories down the side panel, as the settings menu's */
-    ui_menu_cols = 2;
-    ui_menu_show(tx("MENU DEBUG", "DEBUG MENU"), tabs, -N_PAGES, g_page, lp, vp,
-                 en, rows, g_sel - g_first, footer, &g_geo);
-    ui_menu_cols = 1;
+    {
+        struct ui_extra ex;
+
+        ex.first = g_first;
+        ex.total = g_ln;
+        ex.help = row_help(g_rows[g_sel].kind);
+        ex.act[0] = g_rows[g_ln].label;
+        ex.act[1] = NULL;
+        ex.actsel = g_sel >= g_ln ? 0 : -1;
+        ui_menu_extra = &ex;
+        ui_menu_show(tx("MENU DEBUG", "DEBUG MENU"), tabs, -N_PAGES, g_page, lp, vp,
+                     en, rows, g_sel < g_ln ? g_sel - g_first : -1, footer, &g_geo);
+        ui_menu_extra = NULL;
+    }
     if (g_drop) {                       /* the open list, over the menu */
         const char *dl[VIS_DROP], *dv[VIS_DROP];
         int de[VIS_DROP], dn;
@@ -2697,8 +2959,13 @@ static void st_pic(unsigned name, float x, float y, float w, float h,
          * cut out of it */
         GLint tw = 0, th = 0;
         float src = 1.5f, box = w / h;  /* every stage picture is 3:2 (480x320, the 960x640 sheets) */
+#ifdef _WIN32
+        /* Linux links no libGL (render/rgl_front.c hands out what the port
+         * uses), and this one stopped the build there (issue 318); the
+         * shape above is the one every stage picture has */
         glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
         glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
+#endif
         if (tw > 0 && th > 0)           /* the GL can say (not every backend can) */
             src = (u1 * (float)tw) / (v1 * (float)th);
         {

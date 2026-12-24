@@ -57,6 +57,7 @@ int  simul_strike(struct MK3OBJ *obj, const uint32_t *p, long *ret);
 /* a side's partner: his object slot (-1 none), his health 0..166 */
 int  simul_slot(int side);
 int  simul_health(int side);
+void simul_dbg_full(void);              /* the debug menu: the partners still in */
 
 /* other.c: the partner's thread, and his exit when knocked out */
 long t_simul_partner(struct MK3THREAD *thread);

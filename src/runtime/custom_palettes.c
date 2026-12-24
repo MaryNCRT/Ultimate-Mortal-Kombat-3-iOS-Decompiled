@@ -58,6 +58,10 @@ static void dir_of(char *out, size_t n)
 static void file_of(char *out, size_t n)
 {
     char d[1100];
+    if (getenv("UMK3_CP_FILE")) {       /* a test aid: another list, the player's left alone */
+        snprintf(out, n, "%s", getenv("UMK3_CP_FILE"));
+        return;
+    }
     dir_of(d, sizeof d);
     snprintf(out, n, "%s/custom_palettes.ini", d);
 }
@@ -238,25 +242,26 @@ const CPAL *cp_at(int i)
     return i >= 0 && i < g_n ? &g_pal[i] : NULL;
 }
 
-static CPAL g_net;                      /* the opponent's, online */
+static CPAL g_net[4];                   /* the others', online: cp_net_set's slots */
 static int  g_net_seq;
 
-int cp_net_set(const CPAL *p)
+int cp_net_set(int slot, const CPAL *p)
 {
+    CPAL *g = &g_net[slot & 3];
     float a[CP_N], b[CP_N];
 
     /* he sends it again and again: the same one stays, its sheets with it */
-    cp_get(&g_net, a);
+    cp_get(g, a);
     cp_get(p, b);
-    if (g_net.uid >= CP_NET_UID && g_net.ch == p->ch && g_net.from == p->from % 16
+    if (g->uid >= CP_NET_UID && g->ch == p->ch && g->from == p->from % 16
         && memcmp(a, b, sizeof a) == 0)
-        return g_net.uid;
-    g_net = *p;
-    g_net.uid = CP_NET_UID + (g_net_seq++ % 900);
-    g_net.name[sizeof g_net.name - 1] = 0;
-    g_net.from %= 16;                   /* his skin: told by its own packet */
-    printf("custom palettes: the opponent's \"%s\" (%d)\n", g_net.name, g_net.uid);
-    return g_net.uid;
+        return g->uid;
+    *g = *p;
+    g->uid = CP_NET_UID + (g_net_seq++ % 225) * 4 + (slot & 3);
+    g->name[sizeof g->name - 1] = 0;
+    g->from %= 16;                      /* his skin: told by its own packet */
+    printf("custom palettes: the other side's \"%s\" (%d)\n", g->name, g->uid);
+    return g->uid;
 }
 
 const CPAL *cp_find(int uid)
@@ -264,7 +269,7 @@ const CPAL *cp_find(int uid)
     int i;
 
     if (uid >= CP_NET_UID)
-        return g_net.uid == uid ? &g_net : NULL;
+        return g_net[uid & 3].uid == uid ? &g_net[uid & 3] : NULL;
     load();
     for (i = 0; i < g_n; i++)
         if (g_pal[i].uid == uid)

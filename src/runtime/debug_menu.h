@@ -5,7 +5,14 @@
 #define DBG_SCREENS 51                  /* FETaskFunctionList's screens */
 
 enum { DBG_NONE, DBG_FIGHT, DBG_SCREEN, DBG_FIGHT_KEY, DBG_BOSS, DBG_FINISHER,
-       DBG_SAVE_STATE, DBG_LOAD_STATE };
+       DBG_SAVE_STATE, DBG_LOAD_STATE, DBG_MODE };
+/* DBG_MODE's a: what the newer modes' rows do (game_main.c debug_mode) */
+enum { DBG_M_TAG1, DBG_M_TAG2, DBG_M_TEAMS_FULL, DBG_M_MATE_OUT, DBG_M_STREAK, DBG_M_HEAL };
+int dbg_mode_can(int what);              /* that one can act now */
+
+#define DBG_SCREEN_LAN 57                /* DBG_SCREEN's a, past the port's tasks: the LAN screen */
+void dbg_menu_script(int page, int nth);
+int dbg_mate(int side);                 /* MODE TAG TEAM or SIMUL: that team's second fighter */
 
 #define DBG_STATE_SLOTS 4               /* savestate.h's ST_SLOTS */
 
@@ -44,7 +51,10 @@ void dbg_menu_draw(void);
  * (title0..top), and with the side panel its column (sx, sw), its first
  * tab (stop) and the tabs' step (srow), all in the menu's space */
 struct ui_geo { float bx, bw, title0, top, rowh, ow, sx, sw, stop, srow,
-                 cw, gap; int split; };
+                 cw, gap; int split;
+                 float ax[2], ay, aw, ah; int na; };    /* the bar of actions */
+/* the action under (x, y), -1 none */
+int ui_geo_act(const struct ui_geo *g, float x, float y);
 /* the row under (x, y), 0 the first shown: rows 0..split-1 down the left
  * column (cw wide), the rest down the right, gap further; -1 none */
 int ui_geo_row(const struct ui_geo *g, float x, float y, int rows);
@@ -57,6 +67,9 @@ int ui_geo_row(const struct ui_geo *g, float x, float y, int rows);
 #define UI_BAR_X0 0.04f
 #define UI_BAR_X1 0.96f
 #endif
+/* An on / off row: its value one of these, drawn as the iPhone's switch */
+#define UI_SWITCH_ON  "\0041"
+#define UI_SWITCH_OFF "\0040"
 float ui_geo_bar(const struct ui_geo *g, float x, float y, int rows);
 const char *ui_bar_value(char *buf, int n, float share, const char *text);
 /* where the right column starts: at a section's heading, so a section is

@@ -147,6 +147,24 @@ unsigned char *plat_ui_menu(const char *title, const char *const *tabs,
  * left, the rest down the right; a row too long for its column is drawn
  * smaller. */
 #define UI_SIDE 96
+/* The side panel's list with its parts of their own (Mary 2026-12-24: long
+ * labels ran over their values, the notes broke the list and BACK / QUIT
+ * were rows of every category). Set it before plat_ui_menu with ntab < 0,
+ * NULL for the menu as it was. The rows are UI_VIS at most, one height for
+ * every category; under them the chosen row's help, then the bar of
+ * actions, then the footer. A label too long goes on two lines, a value too
+ * long ends in dots: neither reaches the other. In points. */
+struct ui_extra {
+    int first, total;                   /* the list's first row in sight, all of them: the scroll bar */
+    const char *help;                   /* the chosen row's, two lines at most */
+    const char *act[2];                 /* the bar of actions, NULL one less */
+    int actsel;                         /* the one chosen, -1 none */
+};
+extern const struct ui_extra *ui_menu_extra;    /* ui_alert.c */
+#define UI_VIS    14
+#define UI_HELP_H 22
+#define UI_ACT_H  17
+#define UI_SCROLL_W 9                   /* kept free at the rows' right for the scroll bar */
 /* the side panel's category step, in points: closer from 7 on, so the box
  * still fits a 16:9 screen's 320 (7 since AUDIO) */
 #define UI_SIDE_STEP(n) ((n) > 6 ? 20 : 24)

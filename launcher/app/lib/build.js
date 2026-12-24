@@ -68,8 +68,10 @@ function cleanOtherVersion(buildDir, onData) {
  * failed or was cancelled starts from nothing again. Change the epoch when
  * an update must not be compiled on top of anything a player already has.
  * 2026-12-13 (Mary): Noob Saibot's curse fix (logic/port_noob.c, mk3.c,
- * Particles.c) -- the update after 0.8.1 compiles from zero. */
-const CLEAN_EPOCH = '2026-12-13-noob-curse';
+ * Particles.c) -- the update after 0.8.1 compiles from zero.
+ * 2026-12-24: 0.8.4 -- the network layer compiled under other names
+ * (mp_eos_rename.h) and shared structures grown. */
+const CLEAN_EPOCH = '2026-12-24-lan';
 const cleanEpochPath = buildDir => path.join(buildDir, 'clean-epoch.txt');
 
 function cleanForEpoch(buildDir, onData) {
