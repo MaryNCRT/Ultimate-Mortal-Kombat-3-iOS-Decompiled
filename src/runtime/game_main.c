@@ -1831,15 +1831,30 @@ int port_corner_buttons = 1;
 int port_menu_clicks = 1;           /* AUDIO: the menus' click, on (umk3.ini menu_clicks=) */
 int PortKeyTap;
 
+/* Port (Mary: "the pause button sometimes does not work"): a press is kept
+ * up to a second while the game cannot take it -- the round's fade
+ * (TogglePauseMenu and the options refuse one then), another touch in the
+ * first slot (they read that one only) or a tap in flight -- and tapped as
+ * soon as it can. Over once the screen it was for has changed. */
+#define KTAP_KEEP 60
+void PortFERightEdgeSet(int on);        /* FrontEnd.c */
+int rb_active(void);
+extern umk3_long DoIntro, PauseMenuAreYouSure;
+extern float FE_FadeAdd;
+
 static void hud_keys(void)
 {
-    static int was[2];
+    static int was[2], keep[2];
+    static umk3_long keep_paused, keep_sure;
     int k;
 
     if (g_ktap_left > 0 && --g_ktap_left == 0)
         lime_touch_ended(g_ktap_x, g_ktap_y, g_ktap_x, g_ktap_y);
     if (PortKeyTap > 0)
         PortKeyTap--;
+    if (CurrentTask != 6 || GamePaused != keep_paused
+        || PauseMenuAreYouSure != keep_sure)
+        keep[0] = keep[1] = 0;
 
     for (k = 0; k < 2; k++) {
         /* the pad: start is P, select (Back / Share / Create) is M */
@@ -1858,9 +1873,26 @@ static void hud_keys(void)
         float x = -1.0f, y = 10.0f;
 
         was[k] = down;
-        if (!hit || CurrentTask != 6 || g_ktap_left > 0)
+        if (CurrentTask != 6)
             continue;
-        g_moves_who = ((g_pad2.buttons & (k ? g_p2pad_moves : g_p2pad_pause))
+        if (hit) {
+            keep[k] = KTAP_KEEP;
+            keep[!k] = 0;               /* the last one pressed */
+            keep_paused = GamePaused;
+            keep_sure = PauseMenuAreYouSure;
+        } else if (keep[k] > 0)
+            keep[k]--;
+        if (keep[k] == 0 || g_ktap_left > 0)
+            continue;
+        /* the intro takes a tap as its skip, and an online fight has no
+         * pause: one tap, not kept */
+        if (DoIntro || rb_active())
+            keep[k] = 0;
+        else if (FE_FadeAdd != 0.0f || limeTouchScreenX[0] != -1.0f
+                 || limeLastTouchScreenX[0] != -1.0f)
+            continue;
+        if (hit)
+            g_moves_who = ((g_pad2.buttons & (k ? g_p2pad_moves : g_p2pad_pause))
                        || plat_key(PK_P2_PAUSE + k))
                       && !plat_key(PK_PAUSE + k)
                       && !(g_pad.buttons & (k ? g_pad_moves : g_pad_pause)) ? 2 : 1;
@@ -1869,7 +1901,10 @@ static void hud_keys(void)
          * x > limeScreenWidth - 80, so a tap at 470 missed it */
         if (k == 0) {
             if (GamePaused == 0 || GamePaused == 2) x = R_EDGE;
-            else if (GamePaused == 1) { x = 384.0f; y = 18.0f; }
+            else if (GamePaused == 1) {
+                x = 384.0f;
+                y = PauseMenuAreYouSure ? 244.0f : 18.0f;  /* its NO, or RESUME */
+            }
         } else {
             if (GamePaused == 0) x = 10.0f;
             else if (GamePaused == 2) x = R_EDGE;
@@ -1878,9 +1913,14 @@ static void hud_keys(void)
             continue;
         if (x == R_EDGE)
             g_ktap_x = (float)limeScreenWidth - 10.0f * g_ui_k;
-        else if (x == 384.0f)
-            g_ktap_x = FE_X(384.0f);    /* the pause panel's RESUME */
-        else
+        else if (x == 384.0f) {
+            /* the pause panel's RESUME, drawn against the right edge
+             * (UpdateInGamePauseMenu): without it the tap fell 44 units
+             * short on 16:9, beside a short word */
+            PortFERightEdgeSet(1);
+            g_ktap_x = FE_X(384.0f);
+            PortFERightEdgeSet(0);
+        } else
             g_ktap_x = x * g_ui_k;
         g_ktap_y = y * g_ui_k;
         g_ktap_left = 3;

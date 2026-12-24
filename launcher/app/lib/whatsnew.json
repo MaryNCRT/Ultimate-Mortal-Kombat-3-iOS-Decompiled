@@ -2,6 +2,26 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.6",
+      "date": "2026-12-24",
+      "ES": [
+        "TAG TEAM: tu compañero sale con la paleta, el color y el traje que elegiste para él, también en la siguiente pelea.",
+        "Cada luchador recuerda su propia paleta: al elegir a otro ya no se queda puesta la anterior, y al volver recuperas la suya. Se recuerda mientras el juego está abierto.",
+        "Paletas personalizadas: Kung Lao cambia el pantalón entero y Sonya todo el pelo, también la punta de la coleta y la zona junto a la cinta.",
+        "Botón de pausa: ya no se pierden pulsaciones, y vuelve a cerrar el menú en pantallas 16:9.",
+        "Jade's Desert: menos bloom; la arena ya no sale quemada.",
+        "Lista de movimientos de TAG TEAM: con 5 botones muestra bien cómo cambiar y cómo llamar al compañero (solo con su botón)."
+      ],
+      "EN": [
+        "TAG TEAM: your partner comes in with the palette, colour and outfit you picked for him, in the next fight too.",
+        "Every fighter remembers his own palette: choosing another no longer leaves the last one on, and coming back gives you his again. Remembered while the game is open.",
+        "Custom palettes: Kung Lao's whole trousers change, and all of Sonya's hair, the ponytail's tip and the part by the headband too.",
+        "Pause button: presses are no longer lost, and it closes the menu again on 16:9 screens.",
+        "Jade's Desert: less bloom; the sand is no longer burned out.",
+        "TAG TEAM's moves list: with 5 buttons it shows correctly how to switch and how to call the partner (his button only)."
+      ]
+    },
+    {
       "version": "0.8.5",
       "date": "2026-12-24",
       "ES": [

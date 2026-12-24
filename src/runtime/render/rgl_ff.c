@@ -1898,6 +1898,9 @@ static void point_shadows(rgl_light_block *b)
  *   fighter_lift=0.15      the fighters' own light, in place of the guess
  *   glow_power=1.0         the glows' lights (emissive draws), times this
  *   relief=1.6             the stage's relief and specular, times this
+ *   bloom=0.15             GRAPHICS QUALITY's BLOOM, times this: a stage
+ *                          bright all over has no dark for a glow to spread
+ *                          into, and burns out (Mary, JADE'S DESERT)
  *   emissive=Object015     meshes that are light themselves (lava, neon,
  *                          a lit window), by name, commas between: drawn
  *                          at their own brightness -- no shadow, no
@@ -1939,7 +1942,7 @@ typedef struct {
 static struct {
     int loaded;
     char scene[64];
-    float sky_strength, sky_col[3], fighter_lift, glow_power, relief;
+    float sky_strength, sky_col[3], fighter_lift, glow_power, relief, bloom;
     int has_sky_col, has_lift;
     char no_relief[256];                /* ",name,name," */
     char emissive[256];                 /* the same, the self-lit ones */
@@ -2018,6 +2021,7 @@ static void cfg_load(const char *scene)
     g_cfg.sky_strength = 1.0f;
     g_cfg.glow_power = 1.0f;
     g_cfg.relief = 1.0f;
+    g_cfg.bloom = 1.0f;
     snprintf(g_cfg.scene, sizeof g_cfg.scene, "%s", scene);
     {
         char *dot = strrchr(g_cfg.scene, '.');
@@ -2071,6 +2075,7 @@ static void cfg_load(const char *scene)
             if (!strcmp(k, "sky_strength")) g_cfg.sky_strength = strtof(v, NULL);
             else if (!strcmp(k, "glow_power")) g_cfg.glow_power = strtof(v, NULL);
             else if (!strcmp(k, "relief")) g_cfg.relief = strtof(v, NULL);
+            else if (!strcmp(k, "bloom")) g_cfg.bloom = strtof(v, NULL);
             else if (!strcmp(k, "fighter_lift")) { g_cfg.fighter_lift = strtof(v, NULL); g_cfg.has_lift = 1; }
             else if (!strcmp(k, "no_relief") || !strcmp(k, "emissive") || !strcmp(k, "lit")) {
                 char *dst = !strcmp(k, "emissive") ? g_cfg.emissive : !strcmp(k, "lit") ? g_cfg.lit
@@ -2107,6 +2112,13 @@ static void cfg_load(const char *scene)
     g_cfg.loaded = 1;
     printf("lighting: lighting/%s.ini, %d lights, sky x%.2f%s, glows x%.2f\n", g_cfg.scene, g_cfg.n,
            g_cfg.sky_strength, g_cfg.has_sky_col ? " (its own colour)" : "", g_cfg.glow_power);
+}
+
+/* the BLOOM the stage being fought on takes, of the player's (gfx_preset.c);
+ * the file is read with any renderer, ENHANCED LIGHTING on or off */
+float rgl_stage_bloom(void)
+{
+    return g_cfg.loaded && g_cfg.bloom >= 0.0f ? g_cfg.bloom : 1.0f;
 }
 
 /* a mesh the stage's file names self-lit (emissive) */
