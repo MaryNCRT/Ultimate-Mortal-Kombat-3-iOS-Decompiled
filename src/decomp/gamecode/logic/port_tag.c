@@ -19,6 +19,7 @@ int  PortTagStage;
 int  PortTagTeam[2][2] = { { -1, -1 }, { -1, -1 } };
 int  PortTagRegen = 1;
 int  PortTagTimeTeam = 1;
+int  PortDbgTag[2];
 
 /* Online both machines play by the same rules, so umk3.ini's two TAG TEAM
  * settings (this machine's) give way to their defaults there: one side
@@ -301,6 +302,7 @@ void tag_round_start(void)
 
     for (s = 0; s < 2; s++) {
         g_active[s] = 0;
+        PortDbgTag[s] = 0;
         g_cool[s] = 0;
         g_acool[s] = 0;
         g_aslot[s] = -1;
@@ -530,6 +532,26 @@ static int fatal_tick(long *joy, int s, long prev)
     return 1;
 }
 
+void tag_dbg_full(void)
+{
+    int s;
+
+    for (s = 0; s < 2; s++) {
+        *bar(s) = TAG_FULL;
+        g_lastbar[s] = TAG_FULL;
+        g_hp[s][0] = g_hp[s][1] = TAG_FULL;
+        g_red[s][0] = g_red[s][1] = TAG_FULL;
+    }
+    simul_dbg_full();
+}
+
+void tag_dbg_out(int side)
+{
+    int m = g_active[side & 1] ^ 1;
+
+    g_hp[side & 1][m] = g_red[side & 1][m] = 0;
+}
+
 void tag_tick(long *joy)
 {
     int s;
@@ -594,6 +616,17 @@ void tag_tick(long *joy)
 
         if (tag_log() && (w & 0x3f0) != (g_prev[s] & 0x3f0))
             printf("tag: side %d word 0x%lx\n", s, (unsigned long)w);
+        if (PortDbgTag[s] > 0) {        /* the debug menu's TAGS NOW */
+            PortDbgTag[s]--;
+            if (can_tag(s)) {
+                PortDbgTag[s] = 0;
+                g_prev[s] = w;
+                bench(s);
+                send_out(s);
+                bring_in(s);
+                continue;
+            }
+        }
         if (w & 0x400)                  /* a special-move request: not ours */
             continue;
         /* HP+HK, or the CHANGE key (PORT_JOY_TAG) */

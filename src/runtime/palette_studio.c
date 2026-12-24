@@ -24,6 +24,8 @@
 #include "custom_palettes.h"
 #include "photo_mode.h"
 #include "palettes.h"
+#include "mods.h"
+#include "xmas_hat.h"
 
 extern int   limeScreenWidth, limeScreenHeight;
 extern float FE_HeightScale, FE_WidthScale;
@@ -164,7 +166,7 @@ static int in_rect(const RECT *r, float x, float y)
 
 typedef struct {
     RECT panel, sq, strip, bar[4], sw, orig, b_save, b_new, b_load, b_orig, b_photo, b_exit, b_tl, b_tr;
-    RECT b_z1, b_z2, b_adv, skinb;
+    RECT tab[5], b_hat, b_all, b_adv, skinb;
     RECT list, l_back, l_new;
     RECT frame, p_shot, p_back, p_zin, p_zout;
 } LAYOUT;
@@ -192,16 +194,27 @@ static RECT menu_row(const RECT *box, const RECT *panel, int k)
 /* the fighter's parts (palettes.ini name1/name2: Kabal's trousers and
  * jacket, the ninjas' suit and hair), the one the hue bar turns, and
  * ADVANCED -- light and saturation, for those who know more (Mary) */
-static int  g_has2, g_zone, g_adv;
-static char g_zn[2][40];
+static int  g_has2, g_has3, g_has4, g_zone, g_adv;
+static char g_zn[4][40];   /* the third and fourth: WHITE HOOD's trousers, shoes (palettes.ini name3, name4) */
+/* the parts' numbers in cp_live: hue, sat x, light x, intensity */
+#define Z_HAT 4                        /* the Christmas hat's cloth, a part of its own (Mary) */
+static const int g_pidx[5][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 }, { 8, 9, 10, 11 }, { 12, 13, 14, 15 }, { 16, 17, 18, 19 } };
+static int nzones(void) { return g_has4 ? 4 : g_has3 ? 3 : g_has2 ? 2 : 1; }
+static int hat_on(void) { return xmas_hat_have() && xmas_hat_worn((int)cp_live[CP_HAT]); }
+/* the tabs: the sheet's parts, then the hat's while it is worn */
+static int ntabs(void) { return nzones() + hat_on(); }
+static int tab_zone(int t) { return t >= nzones() ? Z_HAT : t; }
+static int zone_tab(int z) { return z == Z_HAT ? nzones() : z; }
 
 static const char *zone_word(int z)
 {
-    const char *n = g_zn[z], *bar = strchr(n, '|');
-    static char out[2][40];
+    const char *n = g_zn[z & 3], *bar = strchr(n, '|');
+    static char out[4][40];
 
+    if (z == Z_HAT)
+        return tx("GORRO", "HAT");
     if (!n[0])
-        return z ? tx("PARTE 2", "PART 2") : tx("PARTE 1", "PART 1");
+        return z == 3 ? tx("PARTE 4", "PART 4") : z == 2 ? tx("PARTE 3", "PART 3") : z ? tx("PARTE 2", "PART 2") : tx("PARTE 1", "PART 1");
     if (!bar)
         return n;
     if (es())
@@ -229,10 +242,20 @@ static LAYOUT layout_at(float s)
     x = px + 7.0f * s;
     w = pw - 14.0f * s;
     y = py + 30.0f * s;                 /* the title and the name above */
-    if (g_has2) {                       /* the parts, one tab each */
-        L.b_z1 = (RECT){ x, y, w * 0.5f - 1.5f * s, bh };
-        L.b_z2 = (RECT){ x + w * 0.5f + 1.5f * s, y, w * 0.5f - 1.5f * s, bh };
+    if (ntabs() > 1) {                  /* the parts, a tab each */
+        int nt = ntabs(), t;
+        float tw = (w - 1.5f * s * (float)(nt - 1)) / (float)nt;
+        for (t = 0; t < nt; t++)
+            L.tab[t] = (RECT){ x + (float)t * (tw + 1.5f * s), y, tw, bh };
         y += bh + g + 1.0f * s;
+    }
+    if (ntabs() > 1) {                  /* the part's colour on every part (Mary) */
+        L.b_all = (RECT){ x, y, w, bh };
+        y += bh + g;
+    }
+    if (xmas_hat_have()) {              /* the Christmas hat, on or off (Mary) */
+        L.b_hat = (RECT){ x, y, w, bh };
+        y += bh + g;
     }
     if (g_nskins > 1) {                 /* SKIN's list (Mary) */
         L.skinb = (RECT){ x, y, w, 18.0f * s };
@@ -306,8 +329,21 @@ static LAYOUT layout(void)
 
 /* the hue bar turns the part chosen: the first's cp_live[0], the second's
  * cp_live[3] (-1, left as it is, until first turned) */
+static int zone_now(void)  { return g_zone == Z_HAT ? (hat_on() ? Z_HAT : 0) : g_zone < nzones() ? g_zone : 0; }
 static float *hue_of_zone(void)
 {
+    if (zone_now() == Z_HAT)
+        return &cp_live[16];
+    if (g_zone == 3 && g_has4) {        /* the fourth: cp_live[12] */
+        if (cp_live[12] < 0.0f)
+            cp_live[12] = cp_ref4[0];
+        return &cp_live[12];
+    }
+    if (g_zone == 2 && g_has3) {        /* the third: cp_live[8], -1 until turned */
+        if (cp_live[8] < 0.0f)
+            cp_live[8] = cp_ref3[0];
+        return &cp_live[8];
+    }
     if (g_zone == 1 && g_has2) {
         if (cp_live[3] < 0.0f)
             cp_live[3] = cp_ref2[0];
@@ -317,9 +353,80 @@ static float *hue_of_zone(void)
 }
 
 /* ADVANCED's factors of the part chosen (Mary: each part its own) */
-static int sat_idx(void)   { return g_zone == 1 && g_has2 ? 4 : 1; }
-static int light_idx(void) { return g_zone == 1 && g_has2 ? 5 : 2; }
-static int str_idx(void)   { return g_zone == 1 && g_has2 ? 7 : 6; }
+static int sat_idx(void)   { return g_pidx[zone_now()][1]; }
+static int light_idx(void) { return g_pidx[zone_now()][2]; }
+static int str_idx(void)   { return g_pidx[zone_now()][3]; }
+static const float hat_ref[3] = { 0.0f, 0.91f, 0.62f };     /* red */
+static const float *ref_of(int z) { return z == Z_HAT ? hat_ref : z == 3 ? cp_ref4 : z == 2 ? cp_ref3 : z == 1 ? cp_ref2 : cp_ref; }
+
+/* the parts of the sheet being coloured: an added skin's own palettes.ini
+ * section (NOOBSAIBOT_WHITEHOOD: hood, shirt, trousers), else the
+ * fighter's */
+static void zones_read(void)
+{
+    char sec[64];
+    int skin = cp_live_from / 16;
+
+    sec[0] = 0;
+    if (skin > 0)
+        mods_skin_stem(skin, sec, sizeof sec);
+    if (!sec[0])
+        snprintf(sec, sizeof sec, "%s", cp_live_base);
+    g_has2 = pal_zones(sec, g_zn[0], g_zn[1], sizeof g_zn[0]);
+    g_has3 = g_has2 && pal_zone3(sec, g_zn[2], sizeof g_zn[2]);
+    g_has4 = g_has3 && pal_zone4(sec, g_zn[3], sizeof g_zn[3]);
+    g_zone = zone_now();
+}
+
+/* the part chosen's colour -- hue, light, saturation, intensity -- on
+ * every part, in one go (Mary 2026-12-19) */
+static void act_all(void)
+{
+    int n = ntabs(), zn = zone_now(), z, i;
+    float c[4];
+
+    for (i = 0; i < 4; i++)
+        c[i] = cp_live[g_pidx[zn][i]];
+    if (c[0] < 0.0f)                    /* a part left as it is: its own hue */
+        c[0] = ref_of(zn)[0];
+    for (z = 0; z < n; z++)
+        for (i = 0; i < 4; i++)
+            cp_live[g_pidx[tab_zone(z)][i]] = c[i];
+    g_dirty = g_changed = 1;
+    toast(tx("MISMO COLOR EN TODAS LAS PARTES", "SAME COLOUR ON EVERY PART"));
+}
+
+/* every part as it was: the second's and third's hues left, factors 1 */
+static void parts_reset(void)
+{
+    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
+    cp_live[3] = -1.0f;
+    cp_live[6] = cp_live[7] = 0.0f;
+    cp_live[8] = -1.0f;
+    cp_live[9] = cp_live[10] = 1.0f;
+    cp_live[11] = 0.0f;
+    cp_live[12] = -1.0f;
+    cp_live[13] = cp_live[14] = 1.0f;
+    cp_live[15] = 0.0f;
+    cp_live[16] = cp_live[19] = 0.0f;   /* the hat red again, on or off as it was */
+    cp_live[17] = cp_live[18] = 1.0f;
+}
+
+/* the hat put on or taken off. Off on an ordinary day is "by the date", so
+ * it is still worn at Christmas; off at Christmas is off */
+static void act_hat(void)
+{
+    if (hat_on()) {
+        cp_live[CP_HAT] = xmas_hat_day() ? 2.0f : 0.0f;
+        g_zone = zone_now();
+    } else {
+        cp_live[CP_HAT] = 1.0f;
+        if (!hat_on())
+            return;
+        g_zone = Z_HAT;                 /* its colour next */
+    }
+    g_changed = 1;
+}
 
 static void hue_set(float h)  { *hue_of_zone() = h; }
 static void hue_turn(float d) { float *h = hue_of_zone(); *h = fmodf(*h + d + 360.0f, 360.0f); }
@@ -361,9 +468,7 @@ static void act_original(void)
     if (!cp_ref_known)
         return;
     cp_live[0] = cp_ref[0];             /* every part as it was, ADVANCED off */
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     g_dirty = g_changed = 1;
 }
 
@@ -392,10 +497,9 @@ static void act_menu_take(int k)
     g_menu = 0;
     g_base = v;
     cp_studio_rebase(skin, v >= 13 ? v - 10 : 0);
+    zones_read();                       /* the skin's own parts */
     cp_live[0] = pal_is_grey(cp_live_base) ? -1.0f : cp_ref[0];
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     if (v >= 3 && v <= 6 && pal_preset(cp_live_base, v, c)) {
         cp_live[0] = c[0];              /* that colour's hue and factors */
         cp_live[1] = c[1];
@@ -436,7 +540,7 @@ static void act_exit(void)
 }
 
 /* ---- CARGAR: a palette made before to start from, his first (Mary) */
-typedef struct { char name[40]; char who[24]; float hsl[8]; int uid; } LOADROW;
+typedef struct { char name[40]; char who[24]; float hsl[CP_N]; int uid; } LOADROW;
 static LOADROW g_rows[CP_MAX + 8];
 static int g_nrows, g_lsel, g_ltop;
 
@@ -455,14 +559,7 @@ static void load_rows(void)
             snprintf(r->name, sizeof r->name, "%s", p->name);
             snprintf(r->who, sizeof r->who, "%s", pass ? (p->ch >= 0 && p->ch < 27 ? CharacterNames[p->ch] : "") : "");
             r->uid = pass == 0 ? p->uid : 0;     /* his: OVERWRITE writes it */
-            r->hsl[0] = p->hue;
-            r->hsl[1] = p->sat;
-            r->hsl[2] = p->light;
-            r->hsl[3] = p->hue2;
-            r->hsl[4] = p->sat2;
-            r->hsl[5] = p->light2;
-            r->hsl[6] = p->str1;
-            r->hsl[7] = p->str2;
+            cp_get(p, r->hsl);
         }
     g_lsel = 0;
     g_ltop = 0;
@@ -479,9 +576,7 @@ static void act_load_new(void)
 {
     cp_studio.uid = 0;
     cp_live[0] = cp_ref_known ? cp_ref[0] : 0.0f;
-    cp_live[1] = cp_live[2] = cp_live[4] = cp_live[5] = 1.0f;
-    cp_live[3] = -1.0f;
-    cp_live[6] = cp_live[7] = 0.0f;
+    parts_reset();
     g_dirty = g_changed = 1;
     g_page = PG_COLOR;
 }
@@ -507,14 +602,26 @@ static int edge(int i, int down)
     return e;
 }
 
+static int tab_at(const LAYOUT *L, float x, float y)
+{
+    int t, n = ntabs();
+
+    for (t = 0; n > 1 && t < n; t++)
+        if (in_rect(&L->tab[t], x, y))
+            return t;
+    return -1;
+}
+
 /* FrontEnd.c, the studio's first frame */
 void ps_start(void)
 {
     g_page = PG_COLOR;
     g_row = 0;
     g_zone = 0;
-    g_adv = cp_live[1] != 1.0f || cp_live[2] != 1.0f || cp_live[4] != 1.0f || cp_live[5] != 1.0f;
-    g_has2 = pal_zones(cp_live_base, g_zn[0], g_zn[1], sizeof g_zn[0]);
+    g_adv = cp_live[1] != 1.0f || cp_live[2] != 1.0f || cp_live[4] != 1.0f || cp_live[5] != 1.0f
+         || cp_live[9] != 1.0f || cp_live[10] != 1.0f
+         || (hat_on() && (cp_live[17] != 1.0f || cp_live[18] != 1.0f));
+    zones_read();
     g_dirty = 1;
     g_changed = cp_studio.uid <= 0;     /* a new one is not in the list yet */
     g_drag = 0;
@@ -596,15 +703,17 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
          * Y the PHOTO, A SAVE, B EXIT */
         /* the rows: the parts (if two), the hue, ADVANCED's light and
          * saturation when open; up and down among them */
-        int rows[5], nr = 0, r;
-        if (g_has2) rows[nr++] = 3;
+        int rows[8], nr = 0, r;
+        if (ntabs() > 1) rows[nr++] = 3;
+        if (ntabs() > 1) rows[nr++] = 6;    /* SAME COLOUR ON ALL */
+        if (xmas_hat_have()) rows[nr++] = 7;    /* the hat */
         rows[nr++] = 0;
         rows[nr++] = 4;                 /* INTENSITY */
         if (g_adv) { rows[nr++] = 1; rows[nr++] = 2; }
         for (r = 0; r < nr && rows[r] != g_row; r++)
             ;
         if (r == nr)
-            r = g_has2 ? 1 : 0;
+            r = 0;
         if (edge(0, up))
             r = (r + nr - 1) % nr;
         if (edge(1, dn))
@@ -612,7 +721,12 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
         g_row = rows[r];
         if (g_row == 3) {
             if (edge(8, lt || rt))
-                g_zone ^= 1;
+                g_zone = tab_zone((zone_tab(zone_now()) + (rt ? 1 : ntabs() - 1)) % ntabs());
+        } else if (g_row == 6) {
+            ;                           /* a button: A */
+        } else if (g_row == 7) {
+            if (edge(8, lt || rt))
+                act_hat();
         } else if (lt || rt) {
             float d = (rt ? 1.0f : -1.0f) * dt;
             if (g_row == 0)
@@ -627,8 +741,14 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
         }
         if ((hit & (1u << PB_L3)) || edge(9, key(PK_PH_PLAY)))
             g_adv ^= 1;
-        if ((hit & (1u << PB_SOUTH)) || edge(2, key(PK_OK)))
-            act_save();
+        if ((hit & (1u << PB_SOUTH)) || edge(2, key(PK_OK))) {
+            if (g_row == 6)
+                act_all();              /* A on SAME COLOUR ON ALL */
+            else if (g_row == 7)
+                act_hat();
+            else
+                act_save();
+        }
         if ((hit & (1u << PB_WEST)) || edge(3, key(PK_PH_RESET)))
             act_menu_open(1);           /* X: the palette's list (Mary) */
         if ((hit & (1u << PB_NORTH)) || edge(4, key(PK_PH_SHOT)))
@@ -711,8 +831,9 @@ void ps_tick(const PLAT_PAD *pad, int (*key)(int))
                 else if (in_rect(&L.bar[3], px, py))  g_drag = 8;
                 else if (g_adv && in_rect(&L.bar[1], px, py)) g_drag = 4;
                 else if (g_adv && in_rect(&L.bar[2], px, py)) g_drag = 5;
-                else if (g_has2 && in_rect(&L.b_z1, px, py))  g_zone = 0;
-                else if (g_has2 && in_rect(&L.b_z2, px, py))  g_zone = 1;
+                else if (ntabs() > 1 && in_rect(&L.b_all, px, py)) act_all();
+                else if (xmas_hat_have() && in_rect(&L.b_hat, px, py)) act_hat();
+                else if (tab_at(&L, px, py) >= 0)     g_zone = tab_zone(tab_at(&L, px, py));
                 else if (in_rect(&L.b_adv, px, py))   g_adv ^= 1;
                 else if (in_rect(&L.b_save, px, py))  { if (cp_studio.uid > 0) act_save(); else act_save_new(); }
                 else if (in_rect(&L.b_new, px, py))   act_save_new();
@@ -989,25 +1110,27 @@ void ps_draw(void)
                           : tx("A CREAR NUEVA   B VOLVER", "A MAKE A NEW ONE   B BACK"));
         } else {
         /* the parts' tabs */
-        if (g_has2) {
-            const RECT *t[2] = { &L.b_z1, &L.b_z2 };
-            int z;
-            for (z = 0; z < 2; z++) {
-                int on = z == g_zone;
-                limeFillRect(t[z]->x, t[z]->y, t[z]->w, t[z]->h, on ? 0.30f : 0.07f, on ? 0.20f : 0.06f,
+        if (ntabs() > 1) {
+            int k;
+            for (k = 0; k < ntabs(); k++) {
+                const RECT *t = &L.tab[k];
+                int on = tab_zone(k) == zone_now();
+                limeFillRect(t->x, t->y, t->w, t->h, on ? 0.30f : 0.07f, on ? 0.20f : 0.06f,
                              on ? 0.08f : 0.06f, 0.95f);
-                frame_rect(t[z], (on ? 1.5f : 1.0f) * s,
+                frame_rect(t, (on ? 1.5f : 1.0f) * s,
                            on || (g_row == 3 && g_pad_last) ? C_GOLD : C_BRONZE, 0.9f);
-                ptext_mid(zone_word(z), t[z]->x + t[z]->w * 0.5f, t[z]->y + t[z]->h * 0.5f, 1, 0.22f,
-                          on ? C_GOLD : C_BONE);
+                ptext_mid(zone_word(tab_zone(k)), t->x + t->w * 0.5f, t->y + t->h * 0.5f, 1,
+                          ntabs() > 4 ? 0.15f : 0.22f, on ? C_GOLD : C_BONE);
             }
         }
 
         /* the colour: the part's own shading at the hue picked (ADVANCED's
          * factors on it), and the part as it was beside it */
         {
-            const float *rf = g_zone == 1 && g_has2 ? cp_ref2 : cp_ref;
-            float hue = g_zone == 1 && g_has2 ? (cp_live[3] >= 0.0f ? cp_live[3] : cp_ref2[0]) : cp_live[0];
+            int zn = zone_now();
+            const float *rf = ref_of(zn);
+            float hue = zn == 0 ? cp_live[0]
+                      : cp_live[g_pidx[zn][0]] >= 0.0f ? cp_live[g_pidx[zn][0]] : rf[0];
             int dark;
             float sref = rf[1] > 0.05f ? rf[1] : 0.55f;   /* a grey part: as it is tinted */
             float vref = rf[1] > 0.05f ? rf[2] : 0.18f + rf[2] * 0.9f;
@@ -1068,6 +1191,17 @@ void ps_draw(void)
         }
 
         /* ADVANCED: light and saturation, x0..x2 of the sheet's own */
+        if (xmas_hat_have()) {
+            button(&L.b_hat, hat_on() ? tx("GORRO DE NAVIDAD: SI", "CHRISTMAS HAT: ON")
+                                      : tx("GORRO DE NAVIDAD: NO", "CHRISTMAS HAT: OFF"), hat_on());
+            if (g_row == 7 && g_pad_last)
+                frame_rect(&L.b_hat, 1.5f * s, C_GOLD, 0.9f);
+        }
+        if (ntabs() > 1) {
+            button(&L.b_all, tx("MISMO COLOR EN TODAS", "SAME COLOUR ON ALL"), 0);
+            if (g_row == 6 && g_pad_last)
+                frame_rect(&L.b_all, 1.5f * s, C_GOLD, 0.9f);
+        }
         button(&L.b_adv, g_adv ? tx("AVANZADO  -", "ADVANCED  -") : tx("AVANZADO  +", "ADVANCED  +"), 0);
         if (g_adv)
             for (i = 1; i < 3; i++) {

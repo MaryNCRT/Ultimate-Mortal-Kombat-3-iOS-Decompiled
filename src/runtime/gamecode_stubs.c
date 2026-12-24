@@ -356,6 +356,8 @@ int port_online_friend_look(const char *code, int *icon, unsigned *color, int *d
         snprintf(f, sizeof f, "%s", g_of[i].look);
     else if (g_found.look[0] && !strcmp(g_found.code, code))
         snprintf(f, sizeof f, "%s", g_found.look);
+    else if (mplan_peer_look(code) && mplan_peer_look(code)[0])
+        snprintf(f, sizeof f, "%s", mplan_peer_look(code));    /* port: a player on LAN (mp_lan.c) */
     else {
         /* port: a member of the lobby this game is in (FrontEnd.c LOBBIES
          * writes the look in this same form, mp_eos.c carries it) */
@@ -661,7 +663,6 @@ void EASOC_MayhemPostStatWithData(const char *key, long value,
         return;
     if (PortDbgTainted) {
         printf("leaderboards: %s %ld not posted, the run had the debug menu's help\n", key, value);
-        PortDbgTainted = 0;
         return;
     }
     mayhem_path(path, sizeof path, "scores.txt");

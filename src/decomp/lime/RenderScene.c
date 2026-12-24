@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "lime.h"
+#include "../../runtime/xmas_hat.h"       /* port: Kung Lao throws the Christmas hat */
 #include "../../runtime/smooth_models.h"  /* port: SMOOTH MODELS, what covers a skin */
 
 
@@ -713,6 +714,7 @@ int SceneRenderAlwaysTrans;             /* 0x00171760 */
 int SkipFrame86;                        /* 0x00171774 */
 float SceneTint[4] = { 1.0f, 1.0f, 1.0f, 1.0f };  /* 0x00171764, 16 bytes */
 float m44[16];                          /* 0x002c3e88, the scratch matrix */
+int port_scene_no_hat;          /* port: Kung Lao in the Christmas hat: it is drawn where his own would be (GameCode.c) */
 
 static int name_is(const char *s, const char *prefix)
 {
@@ -753,6 +755,60 @@ static void scene_attach_to_bone(const SKINMATRIX43 *bones, int b)
  * kept from the earlier body, where an oracle run showed the list empty
  * after a flush; with every flush preceded by that clear it changes
  * nothing. */
+/* port: the meshes that are Kung Lao's hat -- on his head, in either hand,
+ * in the spin, flying */
+static int own_hat(const char *name)
+{
+    return name_is(name, "hat_head") || name_is(name, "hat_left_hand")
+        || name_is(name, "hat_hand_right") || name_is(name, "HatSpecialMove")
+        || name_is(name, "HAT_FETCHHAT2");
+}
+
+/* port: is his hat on his head in this frame of the scene? (the Christmas
+ * one comes off with it, GameCode.c) */
+int port_scene_hat_on_head(const SCENEINFO *scene, long frame)
+{
+    long n, f, node;
+
+    if (scene == NULL || (n = scene->count2) <= 0)
+        return 1;
+    f = frame % n;
+    if (f < 0)
+        f = 0;
+    for (node = 0; node < scene->nodeCount; node++) {
+        const SCENENODEKEY *keys = scene->nodeKeys[node];
+        const uint16_t *strm = scene->nodeStream[node];
+        if (keys != NULL && strm[f] != SCENE_NODE_HIDDEN
+            && name_is(scene->meshset->meshes[keys[strm[f]].meshIndex]->meshName, "hat_head"))
+            return 1;
+    }
+    return 0;
+}
+
+/* port: how his hat sits on his head bone, from the first frame that has it:
+ * the Christmas one is held and thrown the way it is worn (xmas_hat.c) */
+int port_scene_hat_seat(SCENEINFO *scene, float m[16], int *bone)
+{
+    long f, node;
+
+    for (node = 0; scene != NULL && node < scene->nodeCount; node++) {
+        const SCENENODEKEY *keys = scene->nodeKeys[node];
+        const uint16_t *strm = scene->nodeStream[node];
+        for (f = 0; keys != NULL && f < scene->count2; f++) {
+            const SCENENODEKEY *k;
+            if (strm[f] == SCENE_NODE_HIDDEN)
+                continue;
+            k = &keys[strm[f]];
+            if (!name_is(scene->meshset->meshes[k->meshIndex]->meshName, "hat_head") || !k->field05)
+                break;
+            ConvertQSTMatrixtoPCMatrix((const QSTMATRIX *)GetMatrixFromPalette(k->paletteIndex, scene), m);
+            *bone = k->field05;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void FlushTranspMeshList(TEXTURE *texture, const SKINMATRIX43 *matrix)
 {
     int i;
@@ -780,7 +836,11 @@ void FlushTranspMeshList(TEXTURE *texture, const SKINMATRIX43 *matrix)
         limeDisableDepthWrites();
 
         mesh = set->meshes[item->meshIndex];
-        if (mesh->field48 != 0)
+        if (port_scene_no_hat && own_hat(mesh->meshName)) {     /* port */
+            limeEnableAlphaBlending_Basic();
+            xmas_hat_prop(item->alpha);
+            limeEnableAlphaBlending_Additive();
+        } else if (mesh->field48 != 0)
             LIME_RenderMesh(set, (int)item->meshIndex, texture, NULL, 0);
         else
             LIME_RenderMesh(set, (int)item->meshIndex, mesh->texture, NULL, 0);
@@ -869,6 +929,7 @@ void FlushTranspMeshList(TEXTURE *texture, const SKINMATRIX43 *matrix)
  * node on (0x5f934: the register is overwritten, not a copy). */
 /* port: set by LIME_RenderEvents around a held event (Events.c) */
 int port_scene_keep_last;
+int port_scene_whole_props;     /* port: SMOOTH ANIMATIONS on (GameCode.c) */
 
 void LIME_RenderScene(long arg1, SCENEINFO *scene,
                       long frameA, long frameB, float blend,
@@ -939,7 +1000,17 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 LIME_printf((int)arg1, "", node);
                 goto restore;
             }
+            if (port_scene_no_hat && name_is(name, "hat_head"))
+                goto restore;           /* port: worn, drawn with the body (GameCode.c) */
             kb = kept ? ka : &keys[strm[fb]];
+            /* port: SMOOTH ANIMATIONS blends a fight's frames, which the
+             * binary never does. A prop held in one and holstered or loose
+             * in the other is keyed on two bones: the mean of the two keys
+             * is on neither, so it hung in the air (Stryker's gun, Mary
+             * 2026-12-19). Such a step is not blended */
+            if (port_scene_whole_props
+                && (kb->field05 != ka->field05 || kb->meshIndex != ka->meshIndex))
+                kb = ka;
             LIME_printf((int)arg1, "", node, name, (double)ka->alpha);
 
             if (ka->alpha >= SCENE_OPAQUE_ALPHA && flush == 0) {
@@ -993,7 +1064,9 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 glColor4f(SceneTint[0], SceneTint[1], SceneTint[2], ka->alpha);
                 glEnable(GL_CULL_FACE);
 
-                {
+                if (port_scene_no_hat && own_hat(name)) {
+                    xmas_hat_prop(ka->alpha);   /* port: the one he wears, taken off and thrown */
+                } else {
                     float lit;
                     TEXTURE *tex;
                     memcpy(&lit, &scene->field70, 4);

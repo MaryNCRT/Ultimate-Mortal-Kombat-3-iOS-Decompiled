@@ -1026,12 +1026,125 @@ unsigned char *plat_ui_gradient(const struct plat_grad *g, float k,
  * one in the selection blue. `s` is pixels per point of the menu's
  * 320-high space.
  * Returns RGBA8, premultiplied, *w x *h, malloc'd. */
+const struct ui_extra *ui_menu_extra;
+
+/* s cut with dots until it is no wider than w; one with a picture in it
+ * (a key, a pad's button) stays whole */
+static void al_cut(const char *s, int fontpx, int bold, float w, char *out, int n)
+{
+    int len;
+
+    snprintf(out, (size_t)n, "%s", s);
+    if (strchr(s, 1) || al_width(out, fontpx, bold) <= w)
+        return;
+    for (len = (int)strlen(out); len > 1; ) {
+        len--;
+        while (len > 1 && ((unsigned char)out[len] & 0xc0) == 0x80)
+            len--;                      /* never in the middle of a letter */
+        if (len > n - 4)
+            continue;
+        snprintf(out + len, (size_t)(n - len), "...");
+        if (al_width(out, fontpx, bold) <= w)
+            return;
+        out[len] = 0;
+    }
+}
+
+/* s on two lines at most, each no wider than w: broken at the last space
+ * that fits, the second cut with dots. How many lines. */
+static int al_wrap(const char *s, int fontpx, int bold, float w,
+                   char *l1, char *l2, int n)
+{
+    int i, best = 0;
+
+    l2[0] = 0;
+    snprintf(l1, (size_t)n, "%s", s);
+    if (strchr(s, 1) || al_width(s, fontpx, bold) <= w)
+        return 1;
+    for (i = 0; s[i] && i < n - 1; i++)
+        if (s[i] == ' ') {
+            memcpy(l1, s, (size_t)i);
+            l1[i] = 0;
+            if (al_width(l1, fontpx, bold) > w)
+                break;
+            best = i;
+        }
+    if (!best) {
+        al_cut(s, fontpx, bold, w, l1, n);
+        return 1;
+    }
+    memcpy(l1, s, (size_t)best);
+    l1[best] = 0;
+    al_cut(s + best + 1, fontpx, bold, w, l2, n);
+    return 2;
+}
+
+/* a round box, lit from above when it is the one chosen */
+static void al_pill(al_box *b, float x0, float y0, float x1, float y1, float r, int on)
+{
+    int x, y;
+
+    for (y = (int)y0 - 1; y <= (int)y1 + 1; y++)
+        for (x = (int)x0 - 1; x <= (int)x1 + 1; x++) {
+            float c = al_rr((float)x, (float)y, x0, y0, x1, y1, r);
+            float t = (y + 0.5f - y0) / (y1 - y0);
+            if (c <= 0 || x < 0 || x >= b->w || y < 0 || y >= b->h)
+                continue;
+            if (on)
+                al_over(&b->px[y * b->w + x], 0.02f + 0.03f * (1 - t),
+                        0.36f + 0.20f * (1 - t), 0.90f + 0.06f * (1 - t), c * 0.95f);
+            else
+                al_over(&b->px[y * b->w + x], 1, 1, 1, c * 0.10f);
+        }
+}
+
+/* The iPhone's switch, w x h at (x0, y0): blue with ON at the left of its
+ * knob, grey with OFF at the right. */
+static void al_switch(al_box *b, float x0, float y0, float w, float h, int on, float a)
+{
+    float s = b->s, r = h * 0.5f, kx = on ? x0 + w - r : x0 + r, ky = y0 + r, kr = r - 0.4f * s;
+    int x, y;
+
+    for (y = (int)y0 - 2; y <= (int)(y0 + h) + 2; y++)
+        for (x = (int)x0 - 2; x <= (int)(x0 + w) + 2; x++) {
+            al_px *o;
+            float c, t = (y + 0.5f - y0) / h, d;
+
+            if (x < 0 || x >= b->w || y < 0 || y >= b->h)
+                continue;
+            o = &b->px[y * b->w + x];
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            c = al_rr((float)x, (float)y, x0 - 0.7f * s, y0 - 0.7f * s, x0 + w + 0.7f * s, y0 + h + 0.7f * s, r + 0.7f * s);
+            if (c > 0)                  /* the rim: it reads on the blue row too */
+                al_over(o, 0.80f, 0.85f, 0.92f, c * 0.85f * a);
+            c = al_rr((float)x, (float)y, x0, y0, x0 + w, y0 + h, r);
+            if (c > 0) {
+                if (on)
+                    al_over(o, 0.05f + 0.20f * t, 0.32f + 0.28f * t, 0.78f + 0.20f * t, c * a);
+                else
+                    al_over(o, 0.70f + 0.24f * t, 0.70f + 0.24f * t, 0.72f + 0.24f * t, c * a);
+            }
+            d = sqrtf((x + 0.5f - kx) * (x + 0.5f - kx) + (y + 0.5f - ky) * (y + 0.5f - ky));
+            if (d < kr + 1.0f * s && c > 0)     /* the knob's shadow */
+                al_over(o, 0, 0, 0, 0.30f * a * c * (1 - (d - kr > 0 ? (d - kr) / s : 0)));
+            if (d < kr + 0.5f) {
+                float e = d > kr - 0.5f ? kr + 0.5f - d : 1.0f, l = 0.84f + 0.15f * t;
+                al_over(o, l, l, l, e * a);
+            }
+        }
+    if (on)
+        al_say(b, "ON", (int)(h * 0.72f), 1, x0 + (w - 2 * r) * 0.5f + r * 0.25f, ky, 1, 1, 1, 1, a);
+    else
+        al_say(b, "OFF", (int)(h * 0.72f), 1, x0 + 2 * r + (w - 2 * r) * 0.5f - r * 0.15f, ky, 1, 0.30f, 0.30f, 0.33f, a);
+}
+
 unsigned char *plat_ui_menu(const char *title, const char *const *tabs,
                             int ntab, int tab, const char *const *label,
                             const char *const *value, const int *enabled,
                             int n, int sel, const char *footer, float width,
                             int split, float s, int *ow, int *oh)
 {
+    const struct ui_extra *ex = ntab < 0 ? ui_menu_extra : NULL;
     al_box b;
     float m = 6 * s, top, rowh = 15 * s, x0, x1, cw, gap = 6 * s;
     int side = ntab < 0, nt = side ? -ntab : ntab;
@@ -1053,7 +1166,9 @@ unsigned char *plat_ui_menu(const char *title, const char *const *tabs,
     per = split > n - split ? split : n - split;    /* the taller column */
     fs = cols > 1 ? 10 : 11;
     b.by1 = top + per * rowh + 26 * s;
-    if (side && b.by1 < top + (nt * UI_SIDE_STEP(nt) + 8 + UI_SIDE) * s + 26 * s)
+    if (ex)
+        b.by1 = top + (UI_VIS * 15 + 3 + UI_HELP_H + 3 + UI_ACT_H + 24) * s;
+    else if (side && b.by1 < top + (nt * UI_SIDE_STEP(nt) + 8 + UI_SIDE) * s + 26 * s)
         b.by1 = top + (nt * UI_SIDE_STEP(nt) + 8 + UI_SIDE) * s + 26 * s;   /* room for the icon */
     b.w = (int)(b.bx1 + m + 1);
     b.h = (int)(b.by1 + m + 1);
@@ -1092,6 +1207,43 @@ unsigned char *plat_ui_menu(const char *title, const char *const *tabs,
         }
         x0 = b.bx0 + (UI_SIDE + 6) * s;
         nt = 0;
+        if (ex) {
+            float hy = top + (UI_VIS * 15 + 3) * s, ay = hy + (UI_HELP_H + 3) * s, rx1 = x1;
+            char l1[192], l2[192];
+            int f = (int)(8.5f * s), two, k, na = 0;
+
+            /* the chosen row's help, on a ground of its own */
+            for (y = (int)hy; y <= (int)(hy + UI_HELP_H * s); y++)
+                for (x = (int)x0; x <= (int)x1; x++) {
+                    float c = al_rr((float)x, (float)y, x0, hy, x1, hy + UI_HELP_H * s, 4 * s);
+                    if (c > 0 && x < b.w && y < b.h)
+                        al_over(&b.px[y * b.w + x], 0, 0, 0.04f, c * 0.45f);
+                }
+            if (ex->help && ex->help[0]) {
+                two = al_wrap(ex->help, f, 0, x1 - x0 - 12 * s, l1, l2, sizeof l1) == 2;
+                al_say(&b, l1, f, 0, x0 + 6 * s, hy + UI_HELP_H * s * (two ? 0.28f : 0.5f),
+                       0, 0.80f, 0.87f, 1.0f, 1);
+                if (two)
+                    al_say(&b, l2, f, 0, x0 + 6 * s, hy + UI_HELP_H * s * 0.72f,
+                           0, 0.80f, 0.87f, 1.0f, 1);
+            }
+            /* the bar of actions */
+            for (k = 0; k < 2; k++)
+                na += ex->act[k] != NULL;
+            for (k = 0; k < na; k++) {
+                float w = (x1 - x0 - (na - 1) * 6 * s) / na, bx = x0 + k * (w + 6 * s);
+                al_pill(&b, bx, ay, bx + w, ay + UI_ACT_H * s, 4 * s, ex->actsel == k);
+                al_say(&b, ex->act[k], (int)(10 * s), 1, bx + w * 0.5f, ay + UI_ACT_H * s * 0.5f,
+                       1, 1, 1, 1, ex->actsel == k ? 1.0f : 0.85f);
+            }
+            if (ex->total > n && n > 0) {   /* the scroll bar */
+                float h = n * rowh, y0 = top + h * ex->first / ex->total;
+                float y1 = top + h * (ex->first + n) / ex->total;
+                x1 -= UI_SCROLL_W * s;
+                al_pill(&b, rx1 - 3.5f * s, top, rx1, top + h, 1.7f * s, 0);
+                al_pill(&b, rx1 - 3.5f * s, y0, rx1, y1, 1.7f * s, 1);
+            }
+        }
     }
     for (i = 0; i < nt; i++) {              /* the tab strip */
         float tw = (x1 - x0) / ntab, tx0 = x0 + i * tw + 1 * s,
@@ -1194,6 +1346,41 @@ unsigned char *plat_ui_menu(const char *title, const char *const *tabs,
                     }
                 }
             al_say(&b, txt, (int)(f * s), 0, cx1 - 6 * s, ly, 2, 1, 1, 1, a);
+            continue;
+        }
+        if (value[i][0] == 4) {         /* a switch */
+            float w = 31 * s, h = 10.5f * s;
+            char l1[192];
+            while (f > 8 && al_width(label[i], (int)(f * s), 1) > cx1 - cx0 - w - 20 * s)
+                f--;
+            al_cut(label[i], (int)(f * s), 1, cx1 - cx0 - w - 20 * s, l1, sizeof l1);
+            al_say(&b, l1, (int)(f * s), 1, cx0 + 6 * s, y0 + rowh * 0.5f, 0, 1, 1, 1, a);
+            al_switch(&b, cx1 - 6 * s - w, y0 + (rowh - h) * 0.5f, w, h, value[i][1] == '1', a);
+            continue;
+        }
+        if (ex) {                       /* a place for each: no overlap */
+            char l1[192], l2[192], v[192];
+            float room = cx1 - cx0 - 12 * s, gp = 10 * s, lw, vw;
+
+            snprintf(v, sizeof v, "%s", value[i]);
+            lw = (float)al_width(label[i], (int)(f * s), 1);
+            vw = (float)al_width(v, (int)(f * s), 0);
+            if (v[0] && lw + gp + vw > room) {
+                float vmax = room * 0.45f;      /* the value's, reserved */
+                if (room - gp - lw > vmax)
+                    vmax = room - gp - lw;
+                al_cut(value[i], (int)(f * s), 0, vmax, v, sizeof v);
+                vw = (float)al_width(v, (int)(f * s), 0);
+            }
+            lw = v[0] ? room - gp - vw : room;
+            if (al_width(label[i], (int)(f * s), 1) <= lw)
+                al_say(&b, label[i], (int)(f * s), 1, cx0 + 6 * s, y0 + rowh * 0.5f, 0, 1, 1, 1, a);
+            else if (al_wrap(label[i], (int)(7 * s), 1, lw, l1, l2, sizeof l1) == 2) {
+                al_say(&b, l1, (int)(7 * s), 1, cx0 + 6 * s, y0 + rowh * 0.28f, 0, 1, 1, 1, a);
+                al_say(&b, l2, (int)(7 * s), 1, cx0 + 6 * s, y0 + rowh * 0.74f, 0, 1, 1, 1, a);
+            } else
+                al_say(&b, l1, (int)(7 * s), 1, cx0 + 6 * s, y0 + rowh * 0.5f, 0, 1, 1, 1, a);
+            al_say(&b, v, (int)(f * s), 0, cx1 - 6 * s, y0 + rowh * 0.5f, 2, 1, 1, 1, a);
             continue;
         }
         while (f > 7 && al_width(label[i], (int)(f * s), 1)       /* never */

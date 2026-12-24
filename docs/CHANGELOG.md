@@ -10,6 +10,48 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.4 beta (2026-12-24)
+
+- **Christmas hat** (xmas_hat.c, the model in ESSENTIALS 1.4): on or off and
+  its cloth's colour in EXTRAS > PALETAS PERSONALIZADAS > GORRO; everybody
+  wears it on December 24 and 25. SETTINGS > GAME > CHRISTMAS HAT: off, on, or
+  only at Christmas (`xmas_hat=`). Fitted to the head bone, one place a
+  fighter, 13 of them set by Mary in her own editor, the rest automatic.
+  Worn in the intros too. Kung Lao takes it off and throws it in place of
+  his own hat.
+- **LAN MULTIPLAYER** (PLAY's second button; mp_lan.c, [LAN.md](LAN.md)): the
+  ONLINE screen over the local network with no accounts -- the players on the
+  network, CONNECT BY IP (Radmin VPN, Hamachi), lobbies, QUICK MATCH, PARTY,
+  KING OF THE HILL. Two PCs on one network whose games took the same port now
+  hear each other. Not yet played between two PCs.
+- **TAG TEAM and SIMUL:** the OUTFIT and COLOR lists act on the partner once
+  he is picked; select screen, VERSUS screen and fight draw him in it, a copy
+  for each side when both teams have the same partner. Online too.
+- **Online looks:** custom palettes, skins, the hat and the partners' looks
+  sent to the other side and to spectators.
+- **Select screen portraits:** the background after the fighter's main
+  colour; a fighter not unlocked is his silhouette under a padlock.
+- **Noob Saibot's skins:** up to four colour parts, SAME COLOUR ON ALL, custom
+  palettes listed under the skin they were made on; the Teleport Slam face to
+  face again; the new T-poses.
+- **Online:** outfit and palette picks, the OK / BACK buttons, and the
+  guest's keys when the two sides had a different button count (Stryker's
+  punch and low kick).
+- **VS and TAG TEAM select:** the CPU's level is smaller and in the middle,
+  over OK and BACK, where it covers neither the outfits nor the colours.
+- **Settings, in the game and in the launcher:** laid out again by blocks, a
+  setting a row, its value in a column of its own; what the chosen one does in
+  a line at the foot; BACK and QUIT always in sight; on / off settings are a
+  switch. The launcher follows the game's categories and gains the Christmas
+  hat.
+- **Launcher:** the .ipa chosen once is remembered by the next version, in
+  whatever folder it is unpacked.
+- **Debug menu:** outfits and custom palettes for its fights, TAG TEAM and
+  SIMUL as modes and rows of their own, the port's screens, the hidden
+  fighters shown locked, the hat.
+- **Linux:** the link error `undefined symbol: glGetTexLevelParameteriv`
+  ([#318](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/issues/318)).
+
 ## 0.8.3 beta (2026-12-18)
 
 - **EXTRAS > PALETAS PERSONALIZADAS** (Mary, after MK4's CUSTOMIZE): a

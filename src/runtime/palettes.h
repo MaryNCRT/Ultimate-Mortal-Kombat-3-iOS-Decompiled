@@ -37,11 +37,16 @@ int  pal_apply(const char *name, int n, uint8_t *rgba, int w, int h);
 typedef struct PalLive PalLive;
 PalLive *pal_live_make(const char *name, const uint8_t *rgba, int w, int h);
 int  pal_live_ref(const PalLive *L, float ref[3], float ref2[3]);
-void pal_live_apply(const PalLive *L, const float own[8], const uint8_t *base, uint8_t *out);
+void pal_live_ref3(const PalLive *L, float ref3[3], float ref4[3]);
+/* own: custom_palettes.h's CP_N numbers */
+void pal_live_apply(const PalLive *L, const float *own, const uint8_t *base, uint8_t *out);
 int  pal_preset(const char *texBase, int n, float out[3]);
 int  pal_is_grey(const char *texBase);
 int  pal_live_parts(const PalLive *L);
 int  pal_zones(const char *name, char *n1, char *n2, size_t size);
+/* the third part's words (palettes.ini name3); 1 when the sheet has one */
+int  pal_zone3(const char *name, char *n3, size_t size);
+int  pal_zone4(const char *name, char *n4, size_t size);   /* the fourth (WHITE HOOD's shoes) */
 void pal_live_free(PalLive *L);
 
 /* 1 when palettes.ini says which part of fighter `texBase`'s sheet changes

@@ -5,6 +5,8 @@
     import { api, isWin } from '#lib/platform.js';
     import { selectBlip, hoverBlip } from '#lib/sound.js';
     import Page from '#lib/components/Page.svelte';
+    import Setting from '#lib/components/Setting.svelte';
+    import Switch from '#lib/components/Switch.svelte';
     import Bar from '#lib/components/Bar.svelte';
     import Notes from '#lib/components/Notes.svelte';
 
@@ -41,8 +43,9 @@
         </select>
     </div>
     <!-- the MOD HUB's essential mods installed with the game (lib/hub.js essentials) -->
-    <label class="chk ess"><input type="checkbox" disabled={app.build.on} checked={app.cfg.essentials !== false}
-            onchange={e => { selectBlip(); save({ essentials: e.currentTarget.checked }); }}><span>{tx('essLbl')}</span></label>
+    <Setting k="ess" id="ess" toggle>
+        <Switch id="ess" disabled={app.build.on} checked={app.cfg.essentials !== false} onchange={v => save({ essentials: v })} />
+    </Setting>
     <div class="row">
         <button class="btn hot" disabled={app.build.on || app.upd.busy} onpointerenter={hoverBlip}
                 onclick={() => startBuild(false)}>{tx(app.ready ? 'rebuild' : 'build')}</button>

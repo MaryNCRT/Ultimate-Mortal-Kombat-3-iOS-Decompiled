@@ -128,6 +128,7 @@ enum {
     R_PALT, R_PGRAD,                    /* the outfit; the gradient picker */
     R_NOOB,                             /* NOOB SAIBOT ON THE ROSTER (FrontEnd.c) */
     R_HSMOKE,                           /* HUMAN SMOKE: a cell, or the secret */
+    R_XMAS,                             /* CHRISTMAS HAT: off, on, by the date (xmas_hat.c) */
     R_TAGREGEN, R_TAGTIME,              /* TAG TEAM (logic/port_tag.c) */
     R_CORNER,                           /* the fight's INFO and PAUSE buttons (GameCode.c) */
     R_CLICKS,                           /* AUDIO: the menus' click sound (lime_menu.c) */
@@ -292,13 +293,15 @@ static int  g_del_armed;
 static int  g_icon_key = -1;                    /* icon and colour shown */
 
 #define MAX_ROWS 48
-#define VIS_ROWS 30                     /* two columns of 15 */
+#define VIS_ROWS 30                     /* CONTROLS: two columns of 15 */
+#define FR_VIS   12                     /* rows in sight in the game's own panel, over the help */
 static struct {
     int  kind, arg;
     char label[40], value[192];
     int  en;
 } g_rows[MAX_ROWS];
 static int g_n;
+static int g_ln;                        /* the list's rows: g_n less BACK and QUIT, the bar's */
 
 static int g_open, g_want, g_page, g_sel, g_first, g_player, g_dirty;
 /* Opened as the game's button setup (set_menu_open_controls): the CONTROLS
@@ -309,7 +312,8 @@ void PortControlsPanel(const char *title, const char *const *label,
                        const char *const *value, const int *enabled, int rows,
                        int sel, const char *footer, int split, float *bx,
                        float *top, float *bw, float *rowh, float *colw,
-                       float *gap);
+                       float *gap, const char *const *tabs, int ntabs, int tab,
+                       const char *help, int first, int total, float *tabx);
 extern int limeScreenHeight;
 static struct port_gfx g_gfx;           /* the menu's */
 static int g_disp_mode, g_disp_w, g_disp_h;   /* the window as applied */
@@ -317,6 +321,8 @@ static int g_disp_mon;
 static int g_capture;                   /* 1 a key, 2 a pad button */
 static int g_armed;                     /* nothing held since it began */
 static struct ui_geo g_geo;
+static float g_ftab[8];                 /* the game's own panel: its tabs' edges, in menu units */
+static float g_ftab_y0, g_ftab_y1;
 static float g_mx, g_my;
 static int   g_mdown, g_mouse_was;
 static PLAT_PAD g_pad[2], g_pad_was[2];
@@ -680,6 +686,9 @@ static void head(const char *name)
     g_rows[g_n - 1].en = 0;
 }
 
+/* an on / off row's value: a switch, drawn (Mary 2026-12-24) */
+static const char *sw(int on) { return on ? UI_SWITCH_ON : UI_SWITCH_OFF; }
+
 static int res_index(int w, int h)
 {
     int i;
@@ -736,7 +745,127 @@ static void key_row(int code)
 extern int PortTagRegen, PortTagTimeTeam;   /* logic/port_tag.c, TAG TEAM */
 
 extern int port_noob_saibot;
+extern int port_xmas_hat;               /* xmas_hat.c: 0 off, 1 on, 2 on December 24 and 25 */
 extern int port_human_smoke_cell;       /* FrontEnd.c: HUMAN SMOKE, a cell or the secret */
+static int g_dlss_st = -1;              /* neural_dlss5_status, read now and then */
+
+/* What the chosen row does and when it takes effect: the line under the
+ * list (Mary 2026-12-24: the notes were rows among the settings). */
+static const char *row_help(int kind)
+{
+    static char b[320];
+
+    switch (kind) {
+    case R_DISPLAY: return tx("VENTANA, SIN BORDES O PANTALLA COMPLETA. SE CAMBIA CON APLICAR PANTALLA.",
+                              "WINDOW, BORDERLESS OR FULLSCREEN. APPLY DISPLAY MAKES THE CHANGE.");
+    case R_MONITOR: return tx("EN QUE MONITOR SE ABRE EL JUEGO. SE CAMBIA CON APLICAR PANTALLA.",
+                              "THE MONITOR THE GAME OPENS ON. APPLY DISPLAY MAKES THE CHANGE.");
+    case R_RES:     return g_gfx.mode == 1
+                         ? tx("SIN BORDES USA SIEMPRE EL TAMANO DEL MONITOR.", "BORDERLESS ALWAYS HAS THE MONITOR'S SIZE.")
+                         : tx("EL TAMANO DE LA VENTANA. SE CAMBIA CON APLICAR PANTALLA.",
+                              "THE WINDOW'S SIZE. APPLY DISPLAY MAKES THE CHANGE.");
+    case R_APPLY:   return tx("APLICA EL MODO, EL MONITOR Y LA RESOLUCION ELEGIDOS.",
+                              "APPLIES THE MODE, MONITOR AND RESOLUTION CHOSEN.");
+    case R_RRES:    return tx("A QUE TAMANO SE DIBUJA LA PELEA. MENOS RESOLUCION, MAS FOTOGRAMAS.",
+                              "THE SIZE THE FIGHT IS DRAWN AT. LOWER IS FASTER.");
+    case R_REND:    return port_renderer() != rgl_renderer
+                         ? tx("PENDIENTE: SE USARA AL REINICIAR EL JUEGO.", "PENDING: USED FROM THE NEXT START.")
+                         : tx("CON QUE SE DIBUJA EL JUEGO. EL CAMBIO SE VE AL REINICIAR.",
+                              "WHAT DRAWS THE GAME. A CHANGE SHOWS AT THE NEXT START.");
+    case R_VSYNC:   return tx("SIN CORTES EN LA IMAGEN, CON ALGO MAS DE RETRASO EN LOS BOTONES.",
+                              "NO TEARING, WITH A LITTLE MORE DELAY ON THE BUTTONS.");
+    case R_LOWLAT:  return tx("LOS BOTONES RESPONDEN ANTES.", "THE BUTTONS ANSWER SOONER.");
+    case R_GQ:      return tx("ORIGINAL O MEJORADA CAMBIAN DE GOLPE TODO LO DE ABAJO. PERSONALIZADA: LO TUYO.",
+                              "ORIGINAL OR ENHANCED SETS EVERYTHING BELOW. CUSTOM IS YOUR OWN MIX.");
+    case R_AA:      return tx("SUAVIZA LOS BORDES DE LOS LUCHADORES Y EL ESCENARIO.",
+                              "SMOOTHS THE EDGES OF THE FIGHTERS AND THE STAGE.");
+    case R_SMOOTH:  return tx("PASOS INTERMEDIOS ENTRE LOS FOTOGRAMAS ORIGINALES.",
+                              "STEPS BETWEEN THE ORIGINAL ANIMATION'S FRAMES.");
+    case R_GPU:     return tx("QUE TARJETA DIBUJA EL JUEGO (VULKAN Y DIRECT3D 12). CAMBIA AL REINICIAR.",
+                              "THE CARD THAT DRAWS THE GAME (VULKAN, DIRECT3D 12). CHANGES AT THE NEXT START.");
+    case R_SMODEL:  return tx("REDONDEA LOS MODELOS. EL NIVEL 2 PONE MAS POLIGONOS.",
+                              "ROUNDS THE MODELS. LEVEL 2 ADDS MORE POLYGONS.");
+    case R_SHARPA:  return port_smooth_models ? tx("DESDE QUE ANGULO SE RESPETA UN BORDE AL SUAVIZAR.",
+                                                   "FROM WHAT ANGLE AN EDGE IS KEPT WHEN SMOOTHING.")
+                                              : tx("ACTIVA SUAVIZAR MODELOS PARA USARLO.", "TURN ON SMOOTH MODELS TO USE IT.");
+    case R_SHARPS:  return port_smooth_models ? tx("CUANTO SE CONSERVAN ESOS BORDES.", "HOW MUCH THOSE EDGES ARE KEPT.")
+                                              : tx("ACTIVA SUAVIZAR MODELOS PARA USARLO.", "TURN ON SMOOTH MODELS TO USE IT.");
+    case R_RTSHADOW: return rgl_renderer == RGL_OPENGL
+                         ? tx("NECESITA VULKAN O DIRECT3D 12 (VIDEO, RENDERIZADOR).", "NEEDS VULKAN OR DIRECT3D 12 (VIDEO, RENDERER).")
+                         : tx("EXPERIMENTAL. SOMBRAS REALES Y RELIEVE EN LUCHADORES Y ESCENARIOS.",
+                              "EXPERIMENTAL. REAL SHADOWS AND RELIEF ON FIGHTERS AND STAGES.");
+    case R_AO:      return rgl_shadows ? tx("EXPERIMENTAL. OSCURECE LOS RINCONES DONDE LLEGA MENOS LUZ.",
+                                            "EXPERIMENTAL. DARKENS THE CORNERS LESS LIGHT REACHES.")
+                                       : tx("ACTIVA ILUMINACION MEJORADA PARA USARLA.", "TURN ON ENHANCED LIGHTING TO USE IT.");
+    case R_CONTACT: return rgl_shadows && rgl_ao
+                         ? tx("EXPERIMENTAL. SOMBRAS PEQUENAS DONDE DOS COSAS SE TOCAN.",
+                              "EXPERIMENTAL. SMALL SHADOWS WHERE THINGS TOUCH.")
+                         : tx("NECESITA ILUMINACION MEJORADA Y OCLUSION AMBIENTAL.", "NEEDS ENHANCED LIGHTING AND AMBIENT OCCLUSION.");
+    case R_RTX:     return !rgl_shadows ? tx("ACTIVA ILUMINACION MEJORADA PARA USARLO.", "TURN ON ENHANCED LIGHTING TO USE IT.")
+                         : rgl_renderer != RGL_D3D12 ? tx("SOMBRAS CON RAY TRACING. SOLO CON DIRECT3D 12 (VIDEO, RENDERIZADOR).",
+                                                          "RAY-TRACED SHADOWS. DIRECT3D 12 ONLY (VIDEO, RENDERER).")
+                         : rgl_rt_tier < 0xb ? tx("ESTA TARJETA GRAFICA NO TIENE DXR 1.1.", "THIS GRAPHICS CARD HAS NO DXR 1.1.")
+                         : rgl_rt && !rgl_rt_live ? tx("PENDIENTE: SE USARA AL REINICIAR EL JUEGO.", "PENDING: USED FROM THE NEXT START.")
+                         : tx("EXPERIMENTAL. SOMBRAS CON RAY TRACING. CAMBIA AL REINICIAR.",
+                              "EXPERIMENTAL. RAY-TRACED SHADOWS. CHANGES AT THE NEXT START.");
+    case R_BLOOM: case R_TONEMAP:
+        if (!rgl_post_available())
+            return tx("NO DISPONIBLE CON ESTE CONTROLADOR GRAFICO.", "NOT AVAILABLE WITH THIS GRAPHICS DRIVER.");
+        return kind == R_BLOOM ? tx("RESPLANDOR EN LAS PARTES BRILLANTES DE LA PELEA.", "A GLOW ROUND THE FIGHT'S BRIGHT PARTS.")
+                               : tx("REPARTE MEJOR LAS LUCES FUERTES Y LAS SOMBRAS.", "BALANCES BRIGHT LIGHTS AND SHADOWS.");
+    case R_DLSS5: {
+        const char *n = dlss5_note(g_dlss_st);
+        while (*n == ' ')
+            n++;
+        snprintf(b, sizeof b, "%s %s.", tx("CAMBIA AL REINICIAR. ESTADO:", "CHANGES AT THE NEXT START. STATUS:"), n);
+        return b;
+    }
+    case R_DLSS5_NR: case R_DLSS5_SCALE: case R_DLSS5_PRESET: case R_DLSS5_STAGE: case R_DLSS5_FIGHT:
+        if (!neural_dlss5)
+            return tx("ACTIVA DLSS 5 PARA USARLO.", "TURN ON DLSS 5 TO USE IT.");
+        return kind == R_DLSS5_NR ? tx("LA IMAGEN REHECHA POR LA RED NEURONAL, O SOLO EL ANTIALIASING DLAA.",
+                                       "THE PICTURE REDONE BY THE NEURAL NETWORK, OR DLAA'S ANTIALIASING ALONE.")
+             : kind == R_DLSS5_SCALE ? tx("DIBUJA MAS PEQUENO Y AMPLIA: MAS FOTOGRAMAS.", "DRAWS SMALLER AND SCALES UP: FASTER.")
+             : kind == R_DLSS5_PRESET ? tx("EL ESTILO QUE BUSCA LA RED NEURONAL.", "THE LOOK THE NEURAL NETWORK GOES FOR.")
+             : !neural_layers ? tx("NECESITA LAS CAPAS DE DLSS 5 (NEURAL_LAYERS EN UMK3.INI).", "NEEDS DLSS 5'S LAYERS (NEURAL_LAYERS IN UMK3.INI).")
+             : kind == R_DLSS5_STAGE ? tx("CUANTO DEL EFECTO RECIBE EL ESCENARIO.", "HOW MUCH OF IT THE STAGE GETS.")
+             : tx("CUANTO DEL EFECTO RECIBEN LOS LUCHADORES.", "HOW MUCH OF IT THE FIGHTERS GET.");
+    case R_TEXQ:    return tx("TAMANO MAXIMO DE LAS TEXTURAS. SIN LIMITE USA LAS HD DE LOS MODS.",
+                              "THE LARGEST TEXTURES USED. NO LIMIT TAKES THE MODS' HD ONES.");
+    case R_MUSIC:   return tx("VOLUMEN DE LA MUSICA.", "THE MUSIC'S VOLUME.");
+    case R_SFX:     return tx("VOLUMEN DE LOS GOLPES, LAS VOCES Y EL PUBLICO.", "THE VOLUME OF HITS, VOICES AND CROWD.");
+    case R_CLICKS:  return tx("EL SONIDO DE CADA PULSACION EN LOS MENUS.", "THE SOUND OF EACH PRESS IN THE MENUS.");
+    case R_AUDIODEV: return tx("POR DONDE SUENA EL JUEGO. CAMBIA AL REINICIAR.", "WHERE THE SOUND COMES OUT. CHANGES AT THE NEXT START.");
+    case R_LANG:    return tx("EL IDIOMA DE LOS TEXTOS DEL JUEGO.", "THE LANGUAGE OF THE GAME'S TEXT.");
+    case R_ASPECT:  return tx("LA FORMA DE LA IMAGEN: PANTALLA ANCHA O LA DEL IPHONE.", "THE PICTURE'S SHAPE: WIDESCREEN OR THE IPHONE'S.");
+    case R_UI:      return tx("EL TAMANO DE LAS BARRAS Y LOS TEXTOS DE LA PELEA.", "THE SIZE OF THE FIGHT'S BARS AND TEXT.");
+    case R_HIDE:    return tx("LOS BOTONES TACTILES DEL IPHONE SOBRE LA PELEA.", "THE IPHONE'S TOUCH BUTTONS OVER THE FIGHT.");
+    case R_CORNER:  return tx("LOS DOS BOTONES DE LAS ESQUINAS DURANTE LA PELEA.", "THE TWO BUTTONS IN THE FIGHT'S CORNERS.");
+    case R_HSMOKE:  return tx("COMO SE ELIGE A HUMAN SMOKE. SOLO SIN CONEXION: EN LINEA NO CAMBIA NADA.",
+                              "HOW HUMAN SMOKE IS PICKED. OFFLINE ONLY: ONLINE FIGHTS KEEP THEIR OWN RULE.");
+    case R_SLIDE:   return tx("EL DESLIZAMIENTO DEL IPHONE AL HACER KOMBOS. SOLO SIN CONEXION.",
+                              "THE IPHONE GAME'S SLIDE DURING KOMBOS. OFFLINE ONLY.");
+    case R_XMAS:    return tx("EL GORRO DE LOS LUCHADORES. SOLO EN NAVIDAD: EL 24 Y 25 DE DICIEMBRE.",
+                              "THE FIGHTERS' HAT. ONLY AT CHRISTMAS: DECEMBER 24 AND 25.");
+    case R_TAGREGEN: return tx("EL COMPANERO QUE ESPERA RECUPERA LA PARTE ROJA DE SU VIDA.",
+                               "THE PARTNER WAITING HEALS THE RED PART OF THEIR LIFE.");
+    case R_TAGTIME: return tx("QUIEN GANA LA RONDA DE TAG TEAM CUANDO EL RELOJ LLEGA A CERO.",
+                              "WHO WINS A TAG TEAM ROUND WHEN THE CLOCK REACHES ZERO.");
+    case R_CSUB:    return tx("LAS TECLAS O LOS BOTONES DEL MANDO.", "THE KEYBOARD'S KEYS OR THE GAMEPAD'S BUTTONS.");
+    case R_PLAYER:  return tx("DE QUE JUGADOR SON LOS CONTROLES DE ABAJO.", "WHOSE CONTROLS ARE BELOW.");
+    case R_LAYOUT:  return tx("5 BOTONES COMO EN EL IPHONE, O 6 COMO EN ARCADE.", "5 BUTTONS AS ON THE IPHONE, OR 6 AS IN THE ARCADE.");
+    case R_KEY:     return tx("ELIGE Y PULSA LA TECLA NUEVA.", "PICK IT, THEN PRESS THE NEW KEY.");
+    case R_PADB:    return tx("ELIGE Y PULSA EL BOTON NUEVO.", "PICK IT, THEN PRESS THE NEW BUTTON.");
+    case R_KRESET: case R_PRESET:
+        return tx("VUELVE A LOS CONTROLES DE FABRICA DE ESTE JUGADOR.", "THIS PLAYER'S CONTROLS AS THEY CAME.");
+    case R_DEVICE:  return tx("QUE MANDO USA ESTE JUGADOR.", "THE GAMEPAD THIS PLAYER USES.");
+    case R_PICONS:  return tx("QUE DIBUJOS DE BOTONES SE MUESTRAN.", "WHICH BUTTON PICTURES ARE SHOWN.");
+    case R_CLOSE:   return tx("CIERRA LOS AJUSTES. LOS CAMBIOS YA ESTAN GUARDADOS.", "CLOSES THE SETTINGS. THE CHANGES ARE ALREADY SAVED.");
+    case R_QUIT:    return tx("CIERRA EL JUEGO Y VUELVE AL ESCRITORIO.", "CLOSES THE GAME, BACK TO THE DESKTOP.");
+    }
+    return "";
+}
+
 static void build(void)
 {
     char v[64];
@@ -745,15 +874,14 @@ static void build(void)
     g_n = 0;
     switch (g_page) {
     case PAGE_VIDEO: case PAGE_GFX: case PAGE_TEX: case PAGE_AUDIO: case PAGE_GAME: {
-        int all = g_framed && g_page == PAGE_VIDEO;     /* VIDEO SETTINGS: all but AUDIO */
         static const char *mode_es[3] = { "VENTANA", "SIN BORDES", "PANTALLA COMPLETA" };
         static const char *mode_en[3] = { "WINDOW", "BORDERLESS", "FULLSCREEN" };
         static const char *tq_es[3] = { "IPHONE", "IPAD", "SIN LIMITE" };
         static const char *tq_en[3] = { "IPHONE", "IPAD", "NO LIMIT" };
 
-        if (all || g_page == PAGE_VIDEO) {
-        head("VIDEO");
-        add(R_DISPLAY, 0, tx("PANTALLA", "DISPLAY"), "< %s >",
+        if (g_page == PAGE_VIDEO) {
+        head(tx("PANTALLA", "DISPLAY"));
+        add(R_DISPLAY, 0, tx("MODO DE PANTALLA", "DISPLAY MODE"), "< %s >",
             tx(mode_es[g_gfx.mode], mode_en[g_gfx.mode]));
         if (g_gfx.monitor) {
             plat_monitor_name(g_gfx.monitor, v, sizeof v);
@@ -774,16 +902,14 @@ static void build(void)
         else
             add(R_RRES, 0, tx("RESOLUCION 3D", "3D RESOLUTION"), "< %s >",
                 tx("LA DE LA VENTANA", "THE WINDOW'S"));
-        add(R_REND, 0, tx("RENDERIZADOR", "RENDERER"), "< %s >%s",
-            rend_name(port_renderer()),
-            port_renderer() != rgl_renderer ? tx("  AL REINICIAR", "  AFTER A RESTART") : "");
-        add(R_VSYNC, 0, "VSYNC", "< %s >",
-            rgl_vsync ? tx("ACTIVADO", "ON") : tx("DESACTIVADO", "OFF"));
-        add(R_LOWLAT, 0, tx("BAJA LATENCIA", "LOW LATENCY"), "< %s >",
-            rgl_low_latency ? tx("ACTIVADA", "ON") : tx("DESACTIVADA", "OFF"));
+        head(tx("RENDIMIENTO", "PERFORMANCE"));
+        add(R_REND, 0, tx("RENDERIZADOR", "RENDERER"), "< %s >",
+            rend_name(port_renderer()));
+        add(R_VSYNC, 0, "VSYNC", "%s", sw(rgl_vsync));
+        add(R_LOWLAT, 0, tx("BAJA LATENCIA", "LOW LATENCY"), "%s", sw(rgl_low_latency));
         }
-        if (all || g_page == PAGE_GFX) {
-        head(tx("GRAFICOS", "GRAPHICS"));
+        if (g_page == PAGE_GFX) {
+        head(tx("CALIDAD", "QUALITY"));
         /* GRAPHICS QUALITY (gfx_preset.c): ORIGINAL or ENHANCED sets the
          * switches below; moving one by hand shows CUSTOM */
         add(R_GQ, 0, tx("CALIDAD GRAFICA", "GRAPHICS QUALITY"), "< %s >", gq_name(gfx_preset()));
@@ -791,8 +917,11 @@ static void build(void)
             add(R_AA, 0, "ANTIALIASING", "< X%d >", g_gfx.aa);
         else
             add(R_AA, 0, "ANTIALIASING", "< %s >", tx("DESACTIVADO", "OFF"));
-        add(R_SMOOTH, 0, tx("ANIMACIONES SUAVES", "SMOOTH ANIMATIONS"), "< %s >",
-            port_smooth_anims ? tx("ACTIVADAS", "ON") : tx("DESACTIVADAS", "OFF"));
+        add(R_SMOOTH, 0, tx("ANIMACIONES SUAVES", "SMOOTH ANIMATIONS"), "%s", sw(port_smooth_anims));
+        devices_read();
+        add(R_GPU, 0, tx("TARJETA GRAFICA", "GRAPHICS CARD"), "< %s >",
+            gpu_index() ? g_gpus[gpu_index() - 1] : tx("AUTOMATICA (LA MAS POTENTE)", "AUTOMATIC (THE MOST POWERFUL)"));
+        head(tx("MODELOS", "MODELS"));
         if (port_smooth_models)
             add(R_SMODEL, 0, tx("SUAVIZAR MODELOS", "SMOOTH MODELS"), "< %s %d >",
                 tx("NIVEL", "LEVEL"), port_smooth_models);
@@ -810,91 +939,66 @@ static void build(void)
                          (snprintf(g_bar_txt, sizeof g_bar_txt, "%d%%", (int)(port_sharp_strength * 100.0f + 0.5f)), g_bar_txt)));
         g_rows[g_n - 1].en = port_smooth_models != 0;
         /* REAL-TIME SHADOWS, experimental: drawn with Vulkan and Direct3D
-         * 12; with them on the flattened shadow under a fighter goes. The
-         * note is a row of its own, shown, not chosen: beside the value it
-         * ran over the label */
-        devices_read();
-        add(R_GPU, 0, tx("TARJETA GRAFICA", "GRAPHICS CARD"), "< %s >",
-            gpu_index() ? g_gpus[gpu_index() - 1] : tx("AUTOMATICA (LA MAS POTENTE)", "AUTOMATIC (THE MOST POWERFUL)"));
-        add(R_HEAD, 0, tx("  AL REINICIAR (VULKAN Y DIRECT3D 12)",
-                          "  AT THE NEXT START (VULKAN, DIRECT3D 12)"), "");
-        g_rows[g_n - 1].en = 0;
-        add(R_RTSHADOW, 0, tx("ILUMINACION MEJORADA", "ENHANCED LIGHTING"), "< %s >",
-            rgl_shadows ? tx("ACTIVADAS", "ON") : tx("DESACTIVADAS", "OFF"));
+         * 12; with them on the flattened shadow under a fighter goes */
+        head(tx("LUZ Y SOMBRAS", "LIGHT AND SHADOWS"));
+        add(R_RTSHADOW, 0, tx("ILUMINACION MEJORADA", "ENHANCED LIGHTING"), "%s", sw(rgl_shadows));
         /* AMBIENT OCCLUSION, a part of it: off with it. On or off only
          * (Mary); on is HBAO, ao= in umk3.ini can still pick another */
-        add(R_AO, 0, tx("OCLUSION AMBIENTAL", "AMBIENT OCCLUSION"), "< %s >",
-            rgl_ao ? tx("ACTIVADA", "ON") : tx("DESACTIVADA", "OFF"));
+        add(R_AO, 0, tx("OCLUSION AMBIENTAL", "AMBIENT OCCLUSION"), "%s", sw(rgl_ao));
         g_rows[g_n - 1].en = rgl_shadows != 0;
         /* CONTACT SHADOWS march through the occlusion's distances: on
          * with both (render/rgl.h rgl_contact_shadows) */
-        add(R_CONTACT, 0, tx("SOMBRAS DE CONTACTO", "CONTACT SHADOWS"), "< %s >",
-            rgl_contact_shadows ? tx("ACTIVADAS", "ON") : tx("DESACTIVADAS", "OFF"));
+        add(R_CONTACT, 0, tx("SOMBRAS DE CONTACTO", "CONTACT SHADOWS"), "%s", sw(rgl_contact_shadows));
         g_rows[g_n - 1].en = rgl_shadows && rgl_ao;
         /* RTX (render/rgl.h rgl_rt): the sun's shadows ray traced, Direct3D
          * 12 with DXR 1.1; at the next start, the shaders differ */
-        add(R_RTX, 0, tx("RTX: SOMBRAS CON RAY TRACING", "RTX: RAY-TRACED SHADOWS"), "< %s >",
-            !rgl_rt ? tx("DESACTIVADAS", "OFF")
-            : rgl_rt_live ? tx("ACTIVADAS", "ON")
-            : rgl_renderer != RGL_D3D12 ? tx("ACTIVADAS (SOLO DIRECT3D 12)", "ON (DIRECT3D 12 ONLY)")
-            : rgl_rt_tier < 0xb ? tx("ACTIVADAS (ESTA GPU NO TIENE DXR 1.1)", "ON (THIS GPU HAS NO DXR 1.1)")
-            : tx("ACTIVADAS (AL REINICIAR)", "ON (AT THE NEXT START)"));
+        add(R_RTX, 0, tx("RTX: SOMBRAS POR TRAZADO", "RTX: RAY-TRACED SHADOWS"), "%s", sw(rgl_rt));
         g_rows[g_n - 1].en = rgl_shadows != 0;
         /* its debug views are in the debug menu (debug_menu.c ROW_AODBG) */
-        add(R_HEAD, 0, rgl_renderer == RGL_OPENGL
-                           ? tx("  SOLO CON VULKAN O DIRECT3D 12", "  ONLY WITH VULKAN OR DIRECT3D 12")
-                           : tx("  EXPERIMENTALES", "  EXPERIMENTAL"), "");
-        g_rows[g_n - 1].en = 0;
+        head(tx("EFECTOS", "EFFECTS"));
         /* the picture's pass over the fight, the HUD left out: every
          * renderer (gfx_preset.c gfx_scene_post) */
         add(R_BLOOM, 0, "BLOOM", "< %s >", bloom_name(bloom_index()));
-        add(R_TONEMAP, 0, tx("MAPEO DE TONOS", "TONEMAPPING"), "< %s >",
-            gfx_tonemap ? tx("ACTIVADO", "ON") : tx("DESACTIVADO", "OFF"));
-        if (!rgl_post_available()) {
+        add(R_TONEMAP, 0, tx("MAPEO DE TONOS", "TONEMAPPING"), "%s", sw(gfx_tonemap));
+        if (!rgl_post_available())
             g_rows[g_n - 1].en = g_rows[g_n - 2].en = 0;
-            add(R_HEAD, 0, tx("  NO DISPONIBLES CON ESTE CONTROLADOR", "  NOT AVAILABLE WITH THIS DRIVER"), "");
-            g_rows[g_n - 1].en = 0;
-        }
         /* DLSS 5 (neural_mod.c): at the next start; what stands in its way
          * said under it, read quietly from graphics\dlss5 */
         {
             /* the check enumerates the adapters and verifies signatures:
              * once a second or so, and when the renderer changes, not
              * every time the rows are laid out */
-            static int st = -1, st_rend = -1;
+            static int st_rend = -1;
             static unsigned st_age;
-            if (st < 0 || st_rend != port_renderer() || ++st_age % 60 == 0) {
+            if (g_dlss_st < 0 || st_rend != port_renderer() || ++st_age % 60 == 0) {
                 st_rend = port_renderer();
-                st = neural_dlss5_status(rgl_dir, st_rend == RGL_D3D12);
+                g_dlss_st = neural_dlss5_status(rgl_dir, st_rend == RGL_D3D12);
             }
-            add(R_DLSS5, 0, "DLSS 5", "< %s >",
-                neural_dlss5 ? tx("ACTIVADO", "ON") : tx("DESACTIVADO", "OFF"));
-            add(R_HEAD, 0, dlss5_note(st), "");
-            g_rows[g_n - 1].en = 0;
+            head("DLSS 5");
+            add(R_DLSS5, 0, "DLSS 5", "%s", sw(neural_dlss5));
             /* its layers (DLSS5_AIO_Feed.fx): how much of the neural
              * pass each gets; the HUD and menus never any */
-            add(R_DLSS5_NR, 0, tx("  DLSS 5: RENDERIZADO NEURONAL", "  DLSS 5: NEURAL RENDERING"), "< %s >",
-                neural_nr ? tx("ACTIVADO", "ON") : tx("DESACTIVADO (SOLO DLAA)", "OFF (DLAA ONLY)"));
+            add(R_DLSS5_NR, 0, tx("RENDERIZADO NEURONAL", "NEURAL RENDERING"), "%s", sw(neural_nr));
             g_rows[g_n - 1].en = neural_dlss5;
             {
                 static const char *const sc_es[4] = { "DLAA (NATIVO)", "CALIDAD", "EQUILIBRADO", "RENDIMIENTO" };
                 static const char *const sc_en[4] = { "DLAA (NATIVE)", "QUALITY", "BALANCED", "PERFORMANCE" };
-                add(R_DLSS5_SCALE, 0, tx("  DLSS 5: ESCALADO", "  DLSS 5: SCALING"), "< %s >",
+                add(R_DLSS5_SCALE, 0, tx("ESCALADO", "SCALING"), "< %s >",
                     tx(sc_es[neural_scale & 3], sc_en[neural_scale & 3]));
                 g_rows[g_n - 1].en = neural_dlss5;
             }
-            add(R_DLSS5_PRESET, 0, tx("  DLSS 5: PRESET", "  DLSS 5: PRESET"), "< %s >",
+            add(R_DLSS5_PRESET, 0, tx("PRESET", "PRESET"), "< %s >",
                 tx(neural_presets[neural_preset_index].es, neural_presets[neural_preset_index].en));
             g_rows[g_n - 1].en = neural_dlss5;
-            add(R_DLSS5_STAGE, 0, tx("  DLSS 5: ESCENARIO", "  DLSS 5: STAGE"), "< %d%% >",
+            add(R_DLSS5_STAGE, 0, tx("ESCENARIO", "STAGE"), "< %d%% >",
                 (int)(neural_stage * 100.0f + 0.5f));
             g_rows[g_n - 1].en = neural_dlss5 && neural_layers;
-            add(R_DLSS5_FIGHT, 0, tx("  DLSS 5: LUCHADORES", "  DLSS 5: FIGHTERS"), "< %d%% >",
+            add(R_DLSS5_FIGHT, 0, tx("LUCHADORES", "FIGHTERS"), "< %d%% >",
                 (int)(neural_fighters * 100.0f + 0.5f));
             g_rows[g_n - 1].en = neural_dlss5 && neural_layers;
         }
         }
-        if (all || g_page == PAGE_TEX) {
+        if (g_page == PAGE_TEX) {
         head(tx("TEXTURAS", "TEXTURES"));
         add(R_TEXQ, 0, tx("CALIDAD", "QUALITY"), "< %s >",
             tx(tq_es[g_gfx.texq], tq_en[g_gfx.texq]));
@@ -902,25 +1006,21 @@ static void build(void)
         if (g_page == PAGE_AUDIO) {     /* VIDEO SETTINGS' next page (Mary) */
         char pc[12];
         devices_read();
-        head("AUDIO");
+        head(tx("VOLUMEN", "VOLUME"));
         snprintf(pc, sizeof pc, "%d%%", port_music_pct);
         add(R_MUSIC, 0, tx("MUSICA", "MUSIC"), "%s",
             ui_bar_value(v, sizeof v, port_music_pct / 100.0f, pc));
         snprintf(pc, sizeof pc, "%d%%", port_sfx_pct);
         add(R_SFX, 0, tx("EFECTOS Y VOCES", "EFFECTS AND VOICES"), "%s",
             ui_bar_value(v, sizeof v, port_sfx_pct / 100.0f, pc));
+        head(tx("SONIDO", "SOUND"));
         /* Mary: a press in the menus can be silenced */
-        add(R_CLICKS, 0, tx("SONIDO AL PULSAR EN MENUS", "MENU CLICK SOUND"), "< %s >",
-            port_menu_clicks ? tx("ACTIVADO", "ON") : tx("SILENCIADO", "MUTED"));
+        add(R_CLICKS, 0, tx("SONIDO AL PULSAR EN MENUS", "MENU CLICK SOUND"), "%s", sw(port_menu_clicks));
         add(R_AUDIODEV, 0, tx("SALIDA DE SONIDO", "SOUND OUTPUT"), "< %s >",
             aud_index() ? g_auds[aud_index() - 1] : tx("LA DEL SISTEMA", "THE SYSTEM'S"));
-        add(R_HEAD, 0, tx("  SALIDA: AL REINICIAR EL JUEGO", "  OUTPUT: AT THE NEXT START"), "");
-        g_rows[g_n - 1].en = 0;
         }
-        if (!all && g_page != PAGE_GAME)
+        if (g_page != PAGE_GAME)
             break;
-        /* VIDEO SETTINGS has the categories in the tabs' order: VIDEO,
-         * GRAPHICS, TEXTURES, INTERFACE, GAME; AUDIO is its next page */
         head(tx("INTERFAZ", "INTERFACE"));
         add(R_LANG, 0, tx("IDIOMA", "LANGUAGE"), "< %s >",
             tx(k_lang[lang_index()].es, k_lang[lang_index()].en));
@@ -928,10 +1028,8 @@ static void build(void)
             g_gfx.aspect);
         add(R_UI, 0, tx("TAMANO DE LA INTERFAZ", "INTERFACE SIZE"), "< %s >",
             g_gfx.ui ? "IPAD" : "IPHONE");
-        add(R_HIDE, 0, tx("CONTROLES EN PANTALLA", "ON-SCREEN CONTROLS"), "< %s >",
-            g_gfx.hidectl ? tx("OCULTOS", "HIDDEN") : tx("VISIBLES", "SHOWN"));
-        add(R_CORNER, 0, tx("BOTONES DE INFO Y PAUSA", "INFO AND PAUSE BUTTONS"), "< %s >",
-            port_corner_buttons ? tx("VISIBLES", "SHOWN") : tx("OCULTOS", "HIDDEN"));
+        add(R_HIDE, 0, tx("CONTROLES EN PANTALLA", "ON-SCREEN CONTROLS"), "%s", sw(!g_gfx.hidectl));
+        add(R_CORNER, 0, tx("BOTONES DE INFO Y PAUSA", "INFO AND PAUSE BUTTONS"), "%s", sw(port_corner_buttons));
         /* what changes the game: offline only, an online fight keeps the
          * game as it ships whatever is set here */
         head(tx("JUEGO", "GAME"));
@@ -940,22 +1038,22 @@ static void build(void)
         add(R_HSMOKE, 0, tx("HUMAN SMOKE", "HUMAN SMOKE"), "< %s >",
             port_human_smoke_cell ? tx("CASILLA PROPIA", "OWN CELL")
                                   : tx("SECRETO (MANTENER SMOKE)", "SECRET (HOLD SMOKE)"));
-        add(R_SLIDE, 0, tx("DESLIZAMIENTO EN KOMBOS", "KOMBO SLIDE"), "< %s >",
-            port_kombo_slide ? tx("EL ORIGINAL", "THE ORIGINAL'S") : tx("NO", "OFF"));
-        add(R_HEAD, 0, tx("  SOLO OFFLINE: NUNCA EN EL ONLINE", "  OFFLINE ONLY: NEVER ONLINE"), "");
+        add(R_SLIDE, 0, tx("DESLIZAMIENTO EN KOMBOS", "KOMBO SLIDE"), "%s", sw(port_kombo_slide));
+        add(R_XMAS, 0, tx("GORRO DE NAVIDAD", "CHRISTMAS HAT"), "< %s >",
+            port_xmas_hat == 0 ? tx("NO", "OFF") : port_xmas_hat == 1 ? tx("SI", "ON")
+                               : tx("SOLO EN NAVIDAD", "ONLY AT CHRISTMAS"));
         head("TAG TEAM");
-        add(R_TAGREGEN, 0, tx("RECUPERAR VIDA EN EL BANQUILLO", "BENCH HEALS RED LIFE"), "< %s >",
-            PortTagRegen ? tx("SI", "ON") : tx("NO", "OFF"));
-        add(R_TAGTIME, 0, tx("TIEMPO AGOTADO: GANA", "TIME-OUT GOES TO"), "< %s >",
-            PortTagTimeTeam ? tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM")
-                            : tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
+        add(R_TAGREGEN, 0, tx("RECUPERAR VIDA EN EL BANQUILLO", "BENCH HEALS RED LIFE"), "%s", sw(PortTagRegen));
+        add(R_TAGTIME, 0, tx("SI SE ACABA EL TIEMPO", "WHEN TIME RUNS OUT"), "< %s >",
+            PortTagTimeTeam ? tx("GANA EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM WINS")
+                            : tx("GANA EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER WINS"));
         g_rows[g_n - 1].en = 0;
         break;
     }
     case PAGE_CTL: {
         int five = port_buttons() == 5;
         const struct kdef *d = five ? k_pad5 : k_pad6;
-        int nd = five ? 11 : 13;
+        int nd = five ? 11 : 13, nf, j;
         const char *dev = port_pad_device(g_player);
         const PLAT_PAD *p = &g_pad[g_player];
 
@@ -969,18 +1067,6 @@ static void build(void)
             goto pad;
         /* the fight's keys and the menus' under headings of their own,
          * so each keeps to one column */
-        head(tx("TECLADO - PELEA", "KEYBOARD - FIGHT"));
-        for (i = 0; i < 4; i++)
-            key_row(k_dirs[i].code);
-        if (five)
-            for (i = 0; i < 4; i++)
-                key_row(k_five[i].code);
-        else
-            for (i = 0; i < 6; i++)
-                key_row(k_six[i].code);
-        key_row(PK_SPECIAL);
-        key_row(PK_TAG);                /* TAG TEAM's two */
-        key_row(PK_ASSIST);
         head(tx("TECLADO - MENU", "KEYBOARD - MENU"));
         key_row(PK_PAUSE);              /* player two's too */
         key_row(PK_MOVES);
@@ -993,6 +1079,18 @@ static void build(void)
             key_row(PK_COLOR);
         }
         add(R_KRESET, 0, tx("RESTABLECER TECLAS", "RESET KEYS"), "");
+        head(tx("TECLADO - PELEA", "KEYBOARD - FIGHT"));
+        for (i = 0; i < 4; i++)
+            key_row(k_dirs[i].code);
+        if (five)
+            for (i = 0; i < 4; i++)
+                key_row(k_five[i].code);
+        else
+            for (i = 0; i < 6; i++)
+                key_row(k_six[i].code);
+        key_row(PK_SPECIAL);
+        key_row(PK_TAG);                /* TAG TEAM's two */
+        key_row(PK_ASSIST);
         break;                          /* the keys' page ends here */
 pad:
         head(tx("MANDO", "GAMEPAD"));
@@ -1012,11 +1110,19 @@ pad:
             add(R_PICONS, 0, tx("ICONOS DE BOTONES", "BUTTON ICONS"), "< %s >",
                 tx(st_es[st], st_en[st]));
         }
-        for (i = 0; i < nd; i++) {
-            if (d[i].code == 14)            /* PAUSE: the menus' rows start */
+        /* the menus' rows first (from PAUSE, 14, on), under the pad's own;
+         * then the fight's, a column to themselves */
+        for (i = 0; i < nd && d[i].code != 14; i++)
+            ;
+        nf = i;
+        for (j = nf; j < nd + nf; j++) {
+            i = j < nd ? j : j - nd;
+            if (j == nf && nf < nd)
                 head(tx("MANDO - MENU", "GAMEPAD - MENU"));
-            else if (i == 0)
+            if (j == nd) {
+                add(R_PRESET, 0, tx("RESTABLECER MANDO", "RESET GAMEPAD"), "");
                 head(tx("MANDO - PELEA", "GAMEPAD - FIGHT"));
+            }
             if (g_capture == 2 && g_sel == g_n)
                 snprintf(v, sizeof v, "%s",
                          tx("PULSA UN BOTON...", "PRESS A BUTTON..."));
@@ -1027,7 +1133,6 @@ pad:
             }
             add(R_PADB, d[i].code, tx(d[i].es, d[i].en), "%s", v);
         }
-        add(R_PRESET, 0, tx("RESTABLECER MANDO", "RESET GAMEPAD"), "");
         break;
     }
     case PAGE_PROF: {
@@ -1057,8 +1162,10 @@ pad:
         break;
     }
     }
+    g_ln = g_n;
     if (g_framed)                       /* the button setup: BACK leaves */
         return;
+    /* the bar of actions under the list, of no category (set_menu_draw) */
     add(R_CLOSE, 0, tx("VOLVER AL JUEGO", "BACK TO THE GAME"), "");
     add(R_QUIT, 0, tx("SALIR DEL JUEGO", "QUIT THE GAME"), "");
 }
@@ -1069,7 +1176,7 @@ static int has_value(int kind)
 {
     switch (kind) {
     case R_DISPLAY: case R_MONITOR: case R_RES: case R_RRES: case R_AA: case R_TEXQ:
-    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_HSMOKE: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
+    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_HSMOKE: case R_XMAS: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
     case R_GQ: case R_CONTACT: case R_RTX: case R_BLOOM: case R_TONEMAP: case R_DLSS5: case R_DLSS5_STAGE: case R_DLSS5_FIGHT: case R_DLSS5_PRESET: case R_DLSS5_NR: case R_DLSS5_SCALE:
     case R_RTSHADOW: case R_AO: case R_AODBG: case R_DEVICE: case R_PICON: case R_PCOLOR: case R_PSHADE: case R_PCOLOR2:
     case R_PICONS:
@@ -1346,6 +1453,10 @@ static void change(int kind, int d)
         return;
     case R_HSMOKE:                      /* at the next select screen */
         port_human_smoke_cell = !port_human_smoke_cell;
+        g_dirty = 1;
+        return;
+    case R_XMAS:                        /* at once */
+        port_xmas_hat = ((port_xmas_hat + d) % 3 + 3) % 3;
         g_dirty = 1;
         return;
     case R_TAGREGEN:                    /* TAG TEAM, at once */
@@ -1637,6 +1748,13 @@ static int drop_fill(int kind)
         n = 2;
         g_drop_cur = port_human_smoke_cell ? 1 : 0;
         break;
+    case R_XMAS:
+        snprintf(L[0], 48, "%s", tx("NO", "OFF"));
+        snprintf(L[1], 48, "%s", tx("SI", "ON"));
+        snprintf(L[2], 48, "%s", tx("SOLO EN NAVIDAD", "ONLY AT CHRISTMAS"));
+        n = 3;
+        g_drop_cur = port_xmas_hat;
+        break;
     case R_TAGREGEN:
         snprintf(L[0], 48, "%s", tx("NO", "OFF"));
         snprintf(L[1], 48, "%s", tx("SI", "ON"));
@@ -1644,8 +1762,8 @@ static int drop_fill(int kind)
         g_drop_cur = PortTagRegen ? 1 : 0;
         break;
     case R_TAGTIME:
-        snprintf(L[0], 48, "%s", tx("EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER"));
-        snprintf(L[1], 48, "%s", tx("EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM"));
+        snprintf(L[0], 48, "%s", tx("GANA EL LUCHADOR CON MAS VIDA", "THE HEALTHIER FIGHTER WINS"));
+        snprintf(L[1], 48, "%s", tx("GANA EL EQUIPO CON MAS VIDA", "THE HEALTHIER TEAM WINS"));
         n = 2;
         g_drop_cur = PortTagTimeTeam ? 1 : 0;
         break;
@@ -1723,7 +1841,7 @@ static int drop_fill(int kind)
         g_drop_cur = neural_dlss5 ? 1 : 0;
         break;
     case R_DLSS5_NR:
-        snprintf(L[0], 48, "%s", tx("DESACTIVADO (SOLO DLAA)", "OFF (DLAA ONLY)"));
+        snprintf(L[0], 48, "%s", tx("DESACTIVADO", "OFF"));
         snprintf(L[1], 48, "%s", tx("ACTIVADO", "ON"));
         n = 2;
         g_drop_cur = neural_nr ? 1 : 0;
@@ -2225,11 +2343,12 @@ static void capture(void)
 
 static void turn_page(int d)
 {
-    if (g_framed && g_page != PAGE_CTL) {   /* VIDEO SETTINGS <-> AUDIO SETTINGS */
-        g_page = g_page == PAGE_AUDIO ? PAGE_VIDEO : PAGE_AUDIO;
-        g_sel = 1;
+    if (g_framed && g_page != PAGE_CTL) {   /* the settings' categories, the controls apart */
+        g_page = wrap(g_page + d, PAGE_CTL);
         g_first = 0;
         build();
+        for (g_sel = 0; g_sel < g_n - 1 && !g_rows[g_sel].en; )
+            g_sel++;
         return;
     }
     if (g_framed) {                     /* the button setup: keys, pad */
@@ -2316,7 +2435,7 @@ void set_menu_tick(void)
     if (g_mdown && ui_geo_bar(&g_geo, g_mx, g_my, VIS_ROWS) >= 0) {
         int i = g_first + ui_geo_row(&g_geo, g_mx, g_my, VIS_ROWS);
         float f = ui_geo_bar(&g_geo, g_mx, g_my, VIS_ROWS);
-        if (i < g_n && g_rows[i].en && is_bar(g_rows[i].kind)) {
+        if (i < g_ln && g_rows[i].en && is_bar(g_rows[i].kind)) {
             g_sel = i;
             bar_set(g_rows[i].kind, f);
             click = 0;
@@ -2329,14 +2448,31 @@ void set_menu_tick(void)
             turn_page(t - g_page);
             build();
         }
+    } else if (click && g_framed && g_page != PAGE_CTL && g_my >= g_ftab_y0 && g_my < g_ftab_y1) {
+        int t;
+        for (t = 0; t < PAGE_CTL; t++)  /* the game's own panel: a tab */
+            if (g_mx >= g_ftab[t] && g_mx < g_ftab[t + 1] && t != g_page) {
+                turn_page(t - g_page);
+                break;
+            }
+    } else if (click && !g_framed && ui_geo_act(&g_geo, g_mx, g_my) >= 0) {
+        g_sel = g_ln + ui_geo_act(&g_geo, g_mx, g_my);  /* BACK, QUIT */
+        ok = 1;
     } else if (click && ui_geo_row(&g_geo, g_mx, g_my, VIS_ROWS) >= 0) {
         int i = g_first + ui_geo_row(&g_geo, g_mx, g_my, VIS_ROWS);
-        if (i < g_n && g_rows[i].en) {
+        if (i < g_ln && g_rows[i].en) {
             g_sel = i;
             ok = 1;                     /* a row with values opens its list */
         }
     }
 
+    if ((left || right) && g_sel >= g_ln) {     /* along the bar of actions */
+        if (g_n - g_ln > 1)
+            g_sel = g_ln + (right != 0);
+        left = right = 0;
+    }
+    if ((up || down) && g_sel >= g_ln && g_ln > 0)  /* and off it, to the list's end or top */
+        g_sel = up ? g_ln : g_n - 1;
     if (up || down) {
         int i;
         for (i = 0; i < g_n; i++) {     /* skip the greyed rows */
@@ -2344,18 +2480,24 @@ void set_menu_tick(void)
             if (g_rows[g_sel].en)
                 break;
         }
+        if (up && g_sel > g_ln)         /* up from the top: BACK, not QUIT */
+            g_sel = g_ln;
     }
     for (; wheel; wheel += wheel > 0 ? -1 : 1) {    /* no wrap at the ends */
         int i, d = wheel > 0 ? -1 : 1;
-        for (i = g_sel + d; i >= 0 && i < g_n && !g_rows[i].en; i += d)
+        for (i = g_sel + d; i >= 0 && i < g_ln && !g_rows[i].en; i += d)
             ;
-        if (i >= 0 && i < g_n)
+        if (i >= 0 && i < g_ln)
             g_sel = i;
     }
     if (left || right)
         change(g_rows[g_sel].kind, right ? 1 : -1);
-    if (ok && g_rows[g_sel].en)
-        pick(g_rows[g_sel].kind);
+    if (ok && g_rows[g_sel].en) {
+        if (g_rows[g_sel].value[0] == 4)
+            change(g_rows[g_sel].kind, 1);      /* a switch: no list */
+        else
+            pick(g_rows[g_sel].kind);
+    }
     if (g_dirty) {                      /* umk3.ini at once: a window */
         save_ini();                     /* closed now loses nothing */
         g_dirty = 0;
@@ -2401,24 +2543,29 @@ void limeFillRect(float x, float y, float w, float h, float r, float g, float b,
 void set_menu_draw(void)
 {
     const char *tabs[N_PAGES], *lp[VIS_ROWS], *vp[VIS_ROWS];
-    int en[VIS_ROWS], i, rows;
+    int en[VIS_ROWS], i, rows, vis;
     char footer[384], k[96], ok[96], pa[96], pb[96], ta[96], tb[96];
 
-    if (g_sel < g_first)
-        g_first = g_sel;
-    if (g_sel >= g_first + VIS_ROWS)
-        g_first = g_sel - VIS_ROWS + 1;
-    if (g_first > g_n - VIS_ROWS)
-        g_first = g_n - VIS_ROWS > 0 ? g_n - VIS_ROWS : 0;
-    rows = g_n - g_first < VIS_ROWS ? g_n - g_first : VIS_ROWS;
+    /* the list's window: CONTROLS in two columns, whole; the rest one
+     * column, the chosen row and its heading in sight */
+    vis = g_page == PAGE_CTL ? VIS_ROWS : g_framed ? FR_VIS : UI_VIS;
+    if (g_sel < g_ln) {
+        if (g_sel < g_first)
+            g_first = g_sel;
+        if (g_first > 0 && g_first == g_sel && g_rows[g_sel - 1].kind == R_HEAD)
+            g_first--;                  /* a row's heading stays in sight */
+        if (g_sel >= g_first + vis)
+            g_first = g_sel - vis + 1;
+    }
+    if (g_first > g_ln - vis)
+        g_first = g_ln - vis > 0 ? g_ln - vis : 0;
+    rows = g_ln - g_first < vis ? g_ln - g_first : vis;
     tabs[PAGE_VIDEO] = "VIDEO";
     tabs[PAGE_GFX] = tx("GRAFICOS", "GRAPHICS");
     tabs[PAGE_TEX] = tx("TEXTURAS", "TEXTURES");
     tabs[PAGE_AUDIO] = "AUDIO";
     tabs[PAGE_GAME] = tx("INTERFAZ", "INTERFACE");     /* the launcher's name; GAME is its second part */
     tabs[PAGE_CTL] = tx("CONTROLES", "CONTROLS");
-    if (g_first > 0 && g_first == g_sel && g_rows[g_sel - 1].kind == R_HEAD)
-        g_first--;                      /* a row's heading stays in sight */
     for (i = 0; i < rows; i++) {
         lp[i] = g_rows[g_first + i].label;
         vp[i] = g_rows[g_first + i].value;
@@ -2443,10 +2590,6 @@ void set_menu_draw(void)
                  ok, tx("GUARDA", "KEEPS IT"), k, tx("CANCELA", "CANCELS"));
     else if (g_capture)
         snprintf(footer, sizeof footer, "%s %s", k, tx("CANCELA", "CANCELS"));
-    else if (g_n > VIS_ROWS)
-        snprintf(footer, sizeof footer, "%d-%d / %d   %s%s %s   %s %s   %s %s",
-                 g_first + 1, g_first + rows, g_n, ta, tb, tx("CATEGORIA", "CATEGORY"),
-                 ok, tx("ELIGE", "PICK"), k, tx("CIERRA", "CLOSES"));
     else
         snprintf(footer, sizeof footer, "%s%s %s   %s %s   %s %s",
                  ta, tb, tx("CATEGORIA", "CATEGORY"), ok, tx("ELIGE", "PICK"),
@@ -2457,14 +2600,19 @@ void set_menu_draw(void)
             int split, cs[64], nc = framed_columns(cs, 63), c = 0, left;
             char ff[384];
 
-            while (c + 1 < nc && cs[c + 1] <= g_sel)
-                c++;
-            left = c & ~1;              /* the pair (0 1), (2 3), ... */
-            g_first = cs[left];
-            split = cs[left + 1 <= nc ? left + 1 : nc] - g_first;
-            rows = cs[left + 2 <= nc ? left + 2 : nc] - g_first;
-            if (rows > VIS_ROWS)
-                rows = VIS_ROWS;
+            left = 0;
+            split = rows;               /* a category: one column, its window above */
+            if (g_page == PAGE_CTL) {
+                while (c + 1 < nc && cs[c + 1] <= g_sel)
+                    c++;
+                left = c & ~1;          /* the pair (0 1), (2 3), ... */
+                g_first = cs[left];
+                split = cs[left + 1 <= nc ? left + 1 : nc] - g_first;
+                rows = cs[left + 2 <= nc ? left + 2 : nc] - g_first;
+                if (rows > VIS_ROWS)
+                    rows = VIS_ROWS;
+            } else
+                nc = 1;
             for (i = 0; i < rows; i++) {
                 lp[i] = g_rows[g_first + i].label;
                 vp[i] = g_rows[g_first + i].value;
@@ -2477,21 +2625,26 @@ void set_menu_draw(void)
                 snprintf(ff, sizeof ff, "%s", footer);
             else if (g_page != PAGE_CTL)
                 snprintf(ff, sizeof ff, "%s%s %s   %s %s   %s %s", ta, tb,
-                         g_page == PAGE_AUDIO ? "VIDEO" : "AUDIO",
+                         tx("CATEGORIA", "CATEGORY"),
                          ok, tx("ELIGE", "PICK"), k, tx("VUELVE", "BACK"));
             else
                 snprintf(ff, sizeof ff, "%s%s %s   %s %s   %s %s", ta, tb,
                          g_fsub ? tx("TECLADO", "KEYBOARD") : tx("MANDO", "GAMEPAD"),
                          ok, tx("ELIGE", "PICK"), k, tx("VUELVE", "BACK"));
-            if (g_page == PAGE_VIDEO)
-                snprintf(ft, sizeof ft, "%s", tx("AJUSTES DE VIDEO", "VIDEO SETTINGS"));
-            else if (g_page == PAGE_AUDIO)
-                snprintf(ft, sizeof ft, "%s", tx("AJUSTES DE AUDIO", "AUDIO SETTINGS"));
+            if (g_page != PAGE_CTL)
+                snprintf(ft, sizeof ft, "%s", tx("AJUSTES", "SETTINGS"));
             else
                 snprintf(ft, sizeof ft, "%s - %s", tx("CONFIG. BOTONES", "BUTTON SETUP"),
                          g_fsub ? tx("MANDO", "GAMEPAD") : tx("TECLADO", "KEYBOARD"));
             PortControlsPanel(ft, lp, vp, en, rows, g_sel - g_first, ff, split,
-                              &bx, &top, &bw, &rh, &cw, &gap);
+                              &bx, &top, &bw, &rh, &cw, &gap, tabs,
+                              g_page == PAGE_CTL ? 0 : PAGE_CTL, g_page,
+                              g_page == PAGE_CTL ? NULL : row_help(g_rows[g_sel].kind),
+                              g_first, g_page == PAGE_CTL ? rows : g_ln, g_ftab);
+            for (i = 0; i <= PAGE_CTL; i++)
+                g_ftab[i] *= km;
+            g_ftab_y0 = (top - rh * 1.4f) * km;
+            g_ftab_y1 = top * km;
             g_geo.bx = bx * km;          /* the mouse's rows, in menu units */
             g_geo.bw = bw * km;
             g_geo.top = top * km;
@@ -2511,10 +2664,22 @@ void set_menu_draw(void)
         }
         /* the categories down the side panel, and under them the player's
          * banner, as the game shows it now (Mary, 0.4.2) */
-        ui_menu_cols = 2;
-        ui_menu_show(tx("AJUSTES", "SETTINGS"), tabs, -N_PAGES, g_page, lp, vp,
-                     en, rows, g_sel - g_first, footer, &g_geo);
-        ui_menu_cols = 1;
+        {
+            struct ui_extra ex;
+
+            ex.first = g_first;
+            ex.total = g_ln;
+            ex.help = row_help(g_rows[g_sel].kind);
+            for (i = 0; i < 2; i++)
+                ex.act[i] = g_ln + i < g_n ? g_rows[g_ln + i].label : NULL;
+            ex.actsel = g_sel >= g_ln ? g_sel - g_ln : -1;
+            ui_menu_extra = &ex;
+            ui_menu_cols = g_page == PAGE_CTL ? 2 : 1;
+            ui_menu_show(tx("AJUSTES", "SETTINGS"), tabs, -N_PAGES, g_page, lp, vp,
+                         en, rows, g_sel < g_ln ? g_sel - g_first : -1, footer, &g_geo);
+            ui_menu_cols = 1;
+            ui_menu_extra = NULL;
+        }
         if (prof_get() && g_geo.srow > 0)
             ui_profile_banner(g_geo.sx + 4.0f, g_geo.stop + N_PAGES * g_geo.srow + 22.0f,
                               g_geo.sw - 8.0f, 26.0f);
@@ -2733,6 +2898,7 @@ static void save_ini(void)
     put("smooth_anims", "%d", port_smooth_anims);
     put("noob_saibot", "%d", port_noob_saibot);
     put("human_smoke_cell", "%d", port_human_smoke_cell);
+    put("xmas_hat", "%d", port_xmas_hat);
     put("tag_regen", "%d", PortTagRegen);
     put("tag_time_team", "%d", PortTagTimeTeam);
     put("corner_buttons", "%d", port_corner_buttons);
@@ -2875,6 +3041,20 @@ static void write_kv(const char *path)
 
 /* UMK3_SETTINGS="tick[:page]" (game_main.c): the menu open at that page,
  * for a script's screenshot */
+void set_menu_page(int page);
+
+/* a script's page, its nth row that can be chosen (game_main.c UMK3_SETTINGS) */
+void set_menu_script(int page, int nth)
+{
+    int i;
+
+    set_menu_page(page);
+    build();
+    for (i = 0; i < g_n && nth >= 0; i++)
+        if (g_rows[i].en && nth-- == 0)
+            g_sel = i;
+}
+
 void set_menu_page(int page)
 {
     if (page >= 0 && page < N_PAGES && page != g_page) {

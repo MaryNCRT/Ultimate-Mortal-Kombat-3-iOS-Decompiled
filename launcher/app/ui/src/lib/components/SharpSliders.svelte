@@ -30,14 +30,14 @@
 
 <div class="sharp" class:off={disabled}>
     <label class="slider" title={tx('sharpAngleTip')}>
-        <span class="lbl">{tx('sharpAngle')}</span>
+        <span class="nm">{tx('sharpAngle')}</span>
         <input type="range" min="0" max="180" step="1" value={angle} {disabled}
                oninput={e => live('sharpAngle', e.currentTarget.value)}
                onchange={e => keep('sharpAngle', e.currentTarget.value)}>
         <span class="val">{angle}°</span>
     </label>
     <label class="slider" title={tx('sharpStrengthTip')}>
-        <span class="lbl">{tx('sharpStrength')}</span>
+        <span class="nm">{tx('sharpStrength')}</span>
         <input type="range" min="0" max="100" step="1" value={strength} {disabled}
                oninput={e => live('sharpStrength', e.currentTarget.value)}
                onchange={e => keep('sharpStrength', e.currentTarget.value)}>
@@ -48,11 +48,12 @@
 </div>
 
 <style>
-    .sharp { display: grid; gap: calc(var(--u) * .5); }
+    .sharp { display: grid; gap: calc(var(--u) * .5); padding: calc(var(--u) * .6) calc(var(--u) * 1); }
     .sharp.off { opacity: .45; }
-    .slider { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) calc(var(--u) * 4.5); align-items: center; gap: calc(var(--u) * .8); }
+    .slider { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--u) * 34.7)) calc(var(--u) * 4.5); align-items: center; gap: calc(var(--u) * .8); min-height: calc(var(--u) * 3); }
     .slider input { width: 100%; accent-color: var(--blue, #7d8fab); }
     .val { font-family: var(--font-mono, monospace); text-align: right; }
-    .hint { margin: 0; font-size: calc(var(--t) * 1.2); opacity: .75; }
+    .nm { font-size: calc(var(--t) * 1.65); line-height: 1.2; }
+    .hint { margin: 0; font-size: calc(var(--t) * 1.4); }
     .btn { justify-self: start; }
 </style>

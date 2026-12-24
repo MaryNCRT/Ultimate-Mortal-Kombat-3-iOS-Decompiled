@@ -255,6 +255,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/gamecode_stubs.c'),
         path.join(rootDir, 'src/runtime/mp_net.c'),
         path.join(rootDir, 'src/runtime/mp_eos.c'),
+        path.join(rootDir, 'src/runtime/mp_lan.c'),
         path.join(rootDir, 'src/runtime/online_ui.c'),
         path.join(rootDir, 'src/runtime/online_rules.c'),
         path.join(rootDir, 'src/runtime/discord_presence.c'),
@@ -272,6 +273,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/palettes.c'),
         path.join(rootDir, 'src/runtime/custom_palettes.c'),
         path.join(rootDir, 'src/runtime/palette_studio.c'),
+        path.join(rootDir, 'src/runtime/xmas_hat.c'),
     ];
 
     if (isWindows) {

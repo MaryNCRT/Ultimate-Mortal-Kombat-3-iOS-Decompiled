@@ -78,6 +78,13 @@ async function make() {
                 const png = await one(renderer, canvas, out, t, loaded);
                 if (png) {
                     await api.portraitPut(t.name + '_T', await towerSheet(out), sig);
+                    if (!t.pal && t.layer === '*') {
+                        /* not unlocked yet: his silhouette under a padlock
+                         * (Mary, for the binary's "?" card), <ID>_S */
+                        const shut = locked(canvas);
+                        await api.portraitPut(t.name + '_S_T', await towerSheet(shut), sig);
+                        await api.portraitPut(t.name + '_S', new Uint8Array(await (await shut.convertToBlob({ type: 'image/png' })).arrayBuffer()), sig);
+                    }
                     await api.portraitPut(t.name, png, sig);
                 }
             } catch (e) {
@@ -183,7 +190,7 @@ async function one(renderer, canvas, out, t, loaded) {
 
     /* the background behind him, then him */
     const g = out.getContext('2d');
-    background(g);
+    background(g, mainColour(canvas) || own.bg);
     g.drawImage(canvas, 0, 0);
     return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
 }
@@ -208,28 +215,69 @@ const TUNE = { fov: 25, fill: 0.5, margin: 0.1, turn: 0, dx: 0, head: 'head', l:
 /* Each fighter's own (Mary: "mejora cada uno individualmente"): turn,
  * degrees about his up; dx, the picture moved sideways, of its height;
  * light, the lamps brighter; head, l, r, the bones where the rig has no
- * names. Sindel's picture is hers, kept as it was. */
+ * names; bg, the background's colour where his clothes have none. Sindel's picture is hers, kept as it was. */
 const PER = {
-    MOTARO: { head: 'bone_09', l: 'bone_11', r: 'bone_19', fill: 0.45 },
+    MOTARO: { head: 'bone_09', l: 'bone_11', r: 'bone_19', fill: 0.45, bg: [0.85, 0.42, 0.12] },
     KUNGLAO: { turn: 55, fill: 0.3, margin: 0.05 },
     OLDSMOKE: { turn: 50 },
     KANO: { turn: 45 },
     ERMAC: { turn: 55 },
     OLDSUBZERO: { turn: 55 },
     SONYA: { turn: 45 },
-    JAX: { turn: 35 },
+    JAX: { turn: 35, bg: [0.3, 0.6, 0.85] },
+    KABAL: { bg: [0.5, 0.6, 0.22] },
     NOOBSAIBOT: { turn: 50, light: 4 },
-    SHANGTSUNG: { turn: 50 },
+    SHANGTSUNG: { turn: 50, bg: [0.9, 0.62, 0.12] },
 };
 
-/* Mortal Kombat X's cells: a dark stone grey, lit from the middle, darker
- * to the edges and the foot */
-function background(g) {
+/* The colour he wears most, as [r, g, b] 0..1 (Mary: the background after
+ * his main colour): the hues of the picture's saturated pixels, his skin's
+ * left out, the fullest thirty degrees of them. null when he wears none:
+ * PER's `bg`, or the stone grey (Noob Saibot, Smoke). */
+function mainColour(canvas) {
+    const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(canvas, 0, 0);
+    const d = g.getImageData(0, 0, SIZE, SIZE).data, w = new Float64Array(36);
+    let body = 0;
+    for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        body++;
+        const R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255;
+        const hi = Math.max(R, G, B), lo = Math.min(R, G, B), sat = hi ? (hi - lo) / hi : 0;
+        if (sat < 0.4 || hi < 0.18) continue;
+        const k = hi - lo;
+        let h = hi === R ? ((G - B) / k + 6) % 6 : hi === G ? (B - R) / k + 2 : (R - G) / k + 4;
+        h *= 60;
+        if (h > 6 && h < 40 && sat < 0.78) continue;     /* skin, leather */
+        w[Math.floor(h / 10) % 36] += sat;
+    }
+    let best = 0, sum = 0;
+    for (let b = 0; b < 36; b++) {
+        const n = w[b] + w[(b + 1) % 36] + w[(b + 2) % 36];
+        if (n > sum) { sum = n; best = b; }
+    }
+    if (!body || sum < body * 0.03) return null;
+    let h = 0;
+    for (let k = 0; k < 3; k++) h += w[(best + k) % 36] / sum * ((best + k) * 10 + 5);
+    const col = new THREE.Color().setHSL((h % 360) / 360, 0.75, 0.5, THREE.SRGBColorSpace);
+    const o = col.getRGB({}, THREE.SRGBColorSpace);
+    return [o.r, o.g, o.b];
+}
+
+/* Mortal Kombat X's cells: a dark stone, lit from the middle, darker to the
+ * edges and the foot; `rgb`, the fighter's colour, in the light */
+function background(g, rgb) {
     const s = SIZE;
+    /* the stone's grey at three places, and the colour as bright as it */
+    const at = (grey, k) => {
+        if (!rgb) return `rgb(${grey},${grey + 1},${grey + 4})`;
+        return 'rgb(' + rgb.map(v => Math.round(Math.min(255, (0.12 + 0.88 * v) * k))).join(',') + ')';
+    };
     const r = g.createRadialGradient(s * 0.5, s * 0.42, s * 0.05, s * 0.5, s * 0.5, s * 0.75);
-    r.addColorStop(0, '#5d5f66');
-    r.addColorStop(0.55, '#2c2e33');
-    r.addColorStop(1, '#0b0b0d');
+    r.addColorStop(0, at(0x5d, 165));
+    r.addColorStop(0.55, at(0x2c, 88));
+    r.addColorStop(1, at(0x0b, 22));
+    g.globalCompositeOperation = 'source-over';
     g.fillStyle = r;
     g.fillRect(0, 0, s, s);
     const v = g.createLinearGradient(0, s * 0.6, 0, s);
@@ -237,6 +285,75 @@ function background(g) {
     v.addColorStop(1, 'rgba(0,0,0,0.55)');
     g.fillStyle = v;
     g.fillRect(0, 0, s, s);
+}
+
+/* a fighter not unlocked: all black on the grey stone, a padlock over him */
+function locked(canvas) {
+    const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext('2d'), s = SIZE;
+    const m = new OffscreenCanvas(SIZE, SIZE), q = m.getContext('2d');
+    q.drawImage(canvas, 0, 0);
+    q.globalCompositeOperation = 'source-in';
+    q.fillStyle = '#000';
+    q.fillRect(0, 0, s, s);
+    background(g, null);
+    g.save();
+    g.shadowColor = 'rgba(190,200,220,0.55)';           /* a thin light round him */
+    g.shadowBlur = s * 0.035;
+    g.drawImage(m, 0, 0);
+    g.restore();
+    g.drawImage(m, 0, 0);
+
+    const x = s * 0.5, y = s * 0.60, w = s * 0.30, h = s * 0.235;
+    const metal = (x0, y0, x1, y1, a) => {
+        const l = g.createLinearGradient(x0, y0, x1, y1);
+        a.forEach(([k, v]) => l.addColorStop(k, v));
+        return l;
+    };
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.9)';
+    g.shadowBlur = s * 0.04;
+    g.lineCap = 'butt';
+    /* the shackle */
+    const arc = () => {
+        g.beginPath();
+        g.moveTo(x - w * 0.31, y + s * 0.01);
+        g.lineTo(x - w * 0.31, y - s * 0.07);
+        g.arc(x, y - s * 0.07, w * 0.31, Math.PI, 0);
+        g.lineTo(x + w * 0.31, y + s * 0.01);
+    };
+    arc();
+    g.lineWidth = s * 0.052;
+    g.strokeStyle = '#17181b';
+    g.stroke();
+    g.shadowBlur = 0;
+    arc();
+    g.lineWidth = s * 0.034;
+    g.strokeStyle = metal(x - w * 0.4, 0, x + w * 0.4, 0, [[0, '#8d929b'], [0.25, '#f1f3f6'], [0.6, '#8a8f98'], [1, '#5b6069']]);
+    g.stroke();
+    /* the body, gold as the game's frames */
+    g.shadowBlur = s * 0.04;
+    g.beginPath();
+    g.roundRect(x - w / 2, y, w, h, s * 0.026);
+    g.fillStyle = metal(0, y, 0, y + h, [[0, '#ffe08a'], [0.35, '#d99a25'], [1, '#7a4a0c']]);
+    g.fill();
+    g.shadowBlur = 0;
+    g.lineWidth = s * 0.011;
+    g.strokeStyle = '#2a1703';
+    g.stroke();
+    /* the keyhole */
+    g.fillStyle = '#1b0f02';
+    g.beginPath();
+    g.arc(x, y + h * 0.40, s * 0.025, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(x - s * 0.011, y + h * 0.42);
+    g.lineTo(x + s * 0.011, y + h * 0.42);
+    g.lineTo(x + s * 0.019, y + h * 0.76);
+    g.lineTo(x - s * 0.019, y + h * 0.76);
+    g.closePath();
+    g.fill();
+    g.restore();
+    return c;
 }
 
 function top(desc) {

@@ -2192,6 +2192,8 @@ extern int  TreasureGained[10];         /* 0x00101164 */
  * save's own ErmacUnlocked and JadeUnlocked are outputs of this function, not
  * inputs to it.
  */
+extern int DbgLockPreview;              /* runtime/debug_menu.c */
+
 void SetupLockedCharacters(void)
 {
     int i;
@@ -2224,6 +2226,8 @@ void SetupLockedCharacters(void)
         CharacterAvailable[0x14] = 2;
     if (JadeUnlocked)
         CharacterAvailable[0x10] = 2;
+    if (DbgLockPreview)                 /* port: the debug menu's SHOW THE HIDDEN ONES LOCKED */
+        CharacterAvailable[0x14] = CharacterAvailable[0x10] = 0;
 
     CharacterAvailable[0x00] = 2;
     CharacterAvailable[0x06] = 2;
@@ -4847,7 +4851,8 @@ extern void *TowerPortraitTexture[29];  /* 0x00183e88; 28 in the binary */
  * `sheet`, <ID>_T.png, laid out as the game's IPAD...PORTRAIT sheets (the
  * face in the top left 48 x 59 of 64), for the towers' brick faces. The
  * outfit `skin` has on its own, <CHARACTER>@<its folder>; else his own;
- * colour `pal` 2 .. 6 with _C<pal> (1 is none).
+ * colour `pal` 2 .. 6 with _C<pal> (1 is none); `pal` -1, his silhouette
+ * under a padlock, _S: not unlocked yet.
  * Loaded once each; NULL when the launcher has made none. */
 int  PortPaletteOf(int side, long c1, long c2);   /* below */
 void mods_skin_portrait(int id, char *out, size_t n);
@@ -4876,6 +4881,8 @@ void *PortFace(long c, int skin, int sheet, int pal)
         snprintf(file, sizeof file, "portraits/%s.png", id[c]);
     if (pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 8 < sizeof file)
         snprintf(dot, 8, "_C%d.png", pal);      /* his COLOR (Mary) */
+    if (pal == -1 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 7 < sizeof file)
+        memcpy(dot, "_S.png", 7);
     if (sheet && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 7 < sizeof file)
         memcpy(dot, "_T.png", 7);
     for (i = 0; i < nseen; i++)
@@ -5269,9 +5276,15 @@ void *limeLoadTexture(const char *name, long a, long b);   /* as below */
 /* the same for `side`'s fighter in an added outfit: its own colour 3..6
  * sheet (mods.c), colour 1 past what it has. `art` the versus portrait,
  * which an outfit has none of: the game's, colour 1. */
+static int skin_of(int side, int mem, long ch);         /* below */
+static int partner_pal_fe(int side);
+int  PortPartnerFightPal(int side);
+void PortSendPartnerLook(void);
+static int fe_mem;                      /* port: TAG TEAM's partner is the one drawn */
+
 static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int art)
 {
-    int skin = ch >= 0 && ch < 27 ? PortSkinOf(side, ch) : 0;
+    int skin = ch >= 0 && ch < 27 ? skin_of(side, fe_mem, ch) : 0;
 
     if (skin) {
         char name[96], pre[16];
@@ -5281,7 +5294,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             if (cp_from_of(pal) % 16 >= 3) {
                 mods_skin_prefix(skin, pre, sizeof pre);
                 snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
-                         PlayerDefs[ch == 0x17 ? 0 : ch].texBase, cp_from_of(pal) % 16);
+                         PlayerDefs[ch].texBase, cp_from_of(pal) % 16);
                 t = limeLoadTexture(name, 0, 0);
             }
             return port_pal_texture((TEXTURE *)(t ? t : one), pal);
@@ -5292,7 +5305,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return pal == 2 ? two : one;
         mods_skin_prefix(skin, pre, sizeof pre);
         snprintf(name, sizeof name, "%s%s_DIFFUSE%d.PNG", pre,
-                 PlayerDefs[ch == 0x17 ? 0 : ch].texBase, pal);
+                 PlayerDefs[ch].texBase, pal);
         {
             void *t = limeLoadTexture(name, 0, 0);
             return t ? t : one;
@@ -5307,7 +5320,7 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
             return port_pal_texture((TEXTURE *)t, pal);
     }
     if (pal >= 3 && ch >= 0 && ch < 27)
-        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
+        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
 }
@@ -5315,12 +5328,15 @@ static void *pal_sheet_of(int side, int pal, long ch, void *one, void *two, int 
 static void *pal_sheet(int pal, long ch, void *one, void *two)
 {
     if (pal >= 3 && ch >= 0 && ch < 27)
-        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch == 0x17 ? 0 : ch].texBase) == 1
+        return port_pal_texture((TEXTURE *)(pal_base(PlayerDefs[ch].texBase) == 1
                                             ? one : two), pal);
     return pal == 2 ? two : one;
 }
 int  PortNetPaletteOf(int local, long c_this, long c_other);   /* port */
 extern int PortNetPalette[2];
+extern int PortNetPartnerPal[2];       /* TAG TEAM: the partners' */
+void PortNetPicksReset(void);          /* port, below */
+void xmas_hat_net_day(int day);         /* runtime/xmas_hat.c, port */
 void sendPalettePacket(int pick);       /* limeMPGameSpecific.c, port */
 void PortSendMySkin(void);              /* port: below, the SKIN box */
 
@@ -5374,6 +5390,9 @@ void RenderFECharacters(long slot0, long slot1)
              * each other */
             static long last[2] = { -1, -1 };
             static float off[2];
+            int pskin = skin_of(i, 1, PortTagTeam[i][1]);
+            if (pskin && PortFESkinAnim(PortTagTeam[i][1], pskin) == NULL)
+                pskin = 0;
             if (last[i] != PortTagTeam[i][1])
                 off[i] = i == 0 ? 4.0f : -4.0f;     /* CS_SLIDE_START */
             last[i] = PortTagTeam[i][1];
@@ -5381,11 +5400,13 @@ void RenderFECharacters(long slot0, long slot1)
             if (i == 0 ? off[i] < 0.0f : off[i] > 0.0f)
                 off[i] = 0.0f;
             tag_fe_back = TAG_FE_BACK;
+            fe_mem = 1;
             render_fe_slot(i, PortTagTeam[i][1],
                            i == 0 ? FE_CAMPOS_X + TAG_FE_SPREAD + off[i]
                                   : -FE_CAMPOS_X - TAG_FE_SPREAD + off[i],
                            i == 0 ? PortTagTeam[0][1] : slot0,
-                           i == 0 ? slot1 : PortTagTeam[1][1], 0);
+                           i == 0 ? slot1 : PortTagTeam[1][1], pskin);
+            fe_mem = 0;
             tag_fe_back = 0.0f;
             glClear(0x0100);            /* GL_DEPTH_BUFFER_BIT */
         }
@@ -5484,7 +5505,7 @@ static void render_fe_slot(int i, long which, float camx, long slot0, long slot1
             /* Port, not in the binary: the two sides' colour picks; slot 0
              * is this machine's fighter. Nothing picked: the line above. */
             *(void *P32 *)(ch + 0x528) =
-                pal_sheet_of(i, PortNetPaletteOf(i == 0, i == 0 ? slot0 : slot1,
+                pal_sheet_of(i, fe_mem ? partner_pal_fe(i) : PortNetPaletteOf(i == 0, i == 0 ? slot0 : slot1,
                                                  i == 0 ? slot1 : slot0),
                              i == 0 ? slot0 : slot1, anim[0x14 / 4], anim[0x24 / 4], 0);
         } else {
@@ -5493,7 +5514,7 @@ static void render_fe_slot(int i, long which, float camx, long slot0, long slot1
             /* Port, not in the binary: the select screen's colour picker.
              * With nothing picked it gives the same answer as above. */
             *(void *P32 *)(ch + 0x528) =
-                pal_sheet_of(i, PortPaletteOf(i, slot0, slot1), i == 0 ? slot0 : slot1,
+                pal_sheet_of(i, fe_mem ? partner_pal_fe(i) : PortPaletteOf(i, slot0, slot1), i == 0 ? slot0 : slot1,
                              anim[0x14 / 4], anim[0x24 / 4], 0);
         }
 
@@ -7303,11 +7324,15 @@ extern int PortPractice, PortVsCpu;     /* below, and GameCode.c */
  * the partners were still picked) */
 int PortTagFought;
 
+void PortPartnerPalReset(int side);     /* below: his colour, chosen again */
+
 void tag_select_reset(void)
 {
     PortTagStage = 0;
     PortTagTeam[0][0] = PortTagTeam[0][1] = -1;
     PortTagTeam[1][0] = PortTagTeam[1][1] = -1;
+    PortPartnerPalReset(0);
+    PortPartnerPalReset(1);
 }
 
 static int tag_count(int side)
@@ -7338,14 +7363,19 @@ static void tag_pick(int pad, long c)
         side = tag_count(0) < 2 ? 0 : 1;
     k = tag_count(side);
     if (k >= 2) {                       /* both in: the partner changes */
-        if (c != PortTagTeam[side][0])
+        if (c != PortTagTeam[side][0]) {
+            if (c != PortTagTeam[side][1])
+                PortPartnerPalReset(side);
             PortTagTeam[side][1] = c;
+        }
         tag_sync();
         return;
     }
     if (k == 1 && c == PortTagTeam[side][0])
         return;                         /* the same fighter twice: no */
     PortTagTeam[side][k] = c;
+    if (k == 1)
+        PortPartnerPalReset(side);
     if (PortTagStage < 4)
         tag_order[PortTagStage++] = side;
     tag_sync();
@@ -7499,14 +7529,16 @@ static float cs_ok_rect[4], cs_back_rect[4];
 static void cs_frame(const float *r, float t, float cr, float cg, float cb, float ca);
 
 /* a button there: the rect set for DrawButtonNew, the label in the middle */
-static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+/* its label in col (the online screen dims PLAY once pressed) */
+static long cs_button_col(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label,
+                          const float *col)
 {
     long hit;
 
     if (r[2] <= 0.0f) {
         hit = DrawButtonNew(b, x, y, inter);
         limeDrawFONT(&GameFont, label, (float)FE_X((float)(b == &BUTTON_BACK ? 423 : 240)),
-                     (float)FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+                     (float)FE_Y(296.0f), 1, FE_WidthScale, col);
         return hit;
     }
     /* Mary: a look of its own, the grid's -- the portraits' stone grey,
@@ -7534,8 +7566,13 @@ static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, co
     PortBtnRect[3] = r[3];
     hit = DrawButtonNew(b, x, y, inter);
     PortBtnRect[2] = 0.0f;
-    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, fontcol);
+    limeDrawFONT(&GameFont, label, r[0] + r[2] * 0.6f, r[1] + r[3] * 0.2f, 1, r[3] / 34.0f, col);
     return hit;
+}
+
+static long cs_button(BUTTONNEW *b, int x, int y, long inter, const float *r, const char *label)
+{
+    return cs_button_col(b, x, y, inter, r, label, fontcol);
 }
 
 static void start_glyph(void)
@@ -9449,6 +9486,8 @@ void FE_Task_Multiplayer_Character_Select(void)
         } else if (point == -1)
             point = playerCharacter;
         else if (playerCharacter != point && !pressedPlay) {
+            if (PortNetPartner[0] != playerCharacter)
+                PortPartnerPalReset(0);
             PortNetPartner[0] = playerCharacter;
             CharacterSelected = CharacterConfirmed = playerCharacter = (int)point;
             sendCharacterPacket(point);
@@ -9471,13 +9510,15 @@ void FE_Task_Multiplayer_Character_Select(void)
     }
 
     PortFERightEdge = 1;
-    back = DrawButtonNew(&BUTTON_BACK, 0x1a7, 0x130, 1);
-    limeDrawFONT(&GameFont, GameText(7),
-                 FE_X(423.0f), FE_Y(296.0f), 1, FE_WidthScale, fontcol);
+    /* port: OK and BACK small over the rows, as the other modes' select
+     * screens have them (Mary 2026-12-19: online they still covered the
+     * portraits) */
+    back = cs_button(&BUTTON_BACK, 0x1a7, 0x130, 1, cs_back_rect, GameText(7));
     PortFERightEdge = 0;
 
     if (back) {
         /* ---- tear the session down, start a new one, keep drawing ---- */
+        PortNetPicksReset();            /* port */
         PopFETaskDeferred();
         Character_SelectWait = 0;
         CharacterConfirmed   = -1;
@@ -9495,16 +9536,15 @@ void FE_Task_Multiplayer_Character_Select(void)
         /* ---- both picked: the Play button ---- */
         /* Port: START (or the pause key) presses it too, as in VS and
          * Arcade (Mary: the pad's START did nothing online) */
-        if (DrawButtonNew(&BUTTON_PLAY, 0xf0, 0x130,
-                          (int)(pressedPlay <= 1 ? 1 - pressedPlay : 0))
+        PortNavSkip = 1;                /* as VS: START presses it, its picture inside */
+        if (cs_button_col(&BUTTON_PLAY, 0xf0, 0x130,
+                          (int)(pressedPlay <= 1 ? 1 - pressedPlay : 0), cs_ok_rect, GameText(0xc),
+                          pressedPlay ? dimcol : fontcol)
             | (pressedPlay == 0 && PortStartPress())) {
             sel = MPCS_PLAY_SENTINEL;
             charSelectButtonPressed = MPCS_PRESS_FRAMES;
         }
-
-        limeDrawFONT(&GameFont, GameText(0xc),
-                     FE_X(240.0f), FE_Y(296.0f), 1, FE_WidthScale,
-                     pressedPlay ? dimcol : fontcol);
+        PortNavSkip = 0;
         if (!pressedPlay)
             start_glyph();              /* port: START's picture, as in VS */
 
@@ -9545,6 +9585,17 @@ void FE_Task_Multiplayer_Character_Select(void)
             sendPartnerPacket(q);
             printf("lobby test: partner %ld picked online\n", q);
         }
+        if (getenv("UMK3_NET_PAL") && playerCharacter != -1) {
+            /* this side's n-th custom palette for its fighter; none made
+             * for him, colour n + 1. The same for the partner */
+            int u[32], k = atoi(getenv("UMK3_NET_PAL")), m = cp_of((int)playerCharacter, u, 32);
+            if (!PortNetPalette[0])
+                PortNetPalette[0] = k < m ? CP_BASE + u[k] : k + 1;
+            if (PortTag && PortNetPartner[0] >= 0 && !PortNetPartnerPal[0]) {
+                m = cp_of((int)PortNetPartner[0], u, 32);
+                PortNetPartnerPal[0] = k < m ? CP_BASE + u[k] : k + 1;
+            }
+        }
         if (PortTick - since > 300 && playerCharacter != -1 && opponentCharacter != -1
             && (!PortTag || (PortNetPartner[0] != -1 && PortNetPartner[1] != -1))
             && pressedPlay == 0 && sel != MPCS_PLAY_SENTINEL) {
@@ -9584,6 +9635,7 @@ void FE_Task_Multiplayer_Character_Select(void)
         PortSendMySkin();                       /* port: the added skin */
         if (PortTag)
             sendPartnerPacket(PortNetPartner[0]);   /* port: TAG TEAM's partner */
+        PortSendPartnerLook();
         if ((unsigned long)(syncCharacters - 1) <= 3)
             syncCharacters++;
         puts("sending character packet");
@@ -11233,6 +11285,12 @@ static long Touch_PlaySimul, LastTouch_PlaySimul;
 static long Touch_PlayOnline, LastTouch_PlayOnline;
 char *PortOnlineTitle(void);            /* FE_Task_Online's file part */
 #define PORT_TASK_ONLINE   51           /* after the binary's 51 screens */
+/* Port, not in the binary: MULTIPLAYER is LAN -- the ONLINE screen over the
+ * local network, no accounts (runtime/mp_lan.c). 1 while it is the LAN
+ * screen. */
+int   PortLan;
+void  PortLanOpen(void);
+char *PortLanTitle(void);
 
 void FE_Task_Play(void)
 {
@@ -11307,7 +11365,8 @@ void FE_Task_Play(void)
         sel = 1;
 
     LastTouch_PlayMultiPlayer = Touch_PlayMultiPlayer;
-    Touch_PlayMultiPlayer = DrawOptionAsButton(GameText(0xc0),
+    /* port: MULTIPLAYER is LAN (PortLan): named so */
+    Touch_PlayMultiPlayer = DrawOptionAsButton(PortLanTitle(),
                                                FESlideOffset * PLAY_SLIDE_SPAN
                                                    + PLAY_OPTION_X,
                                                PLAY_ROW0 + PLAY_ROW_PITCH,
@@ -11438,6 +11497,8 @@ void FE_Task_Play(void)
             PortPractice = 0;
             GameMode = PLAY_MODE_ARCADE;
             PushFETaskDeferred(PORT_TASK_ONLINE);
+            PortLan = 0;                /* port: the internet's, not LAN's */
+            mponline_set_lan(0);
             mpnet_set_lan_only(0);      /* port: EOS and the local network */
             startMP();
         } else if (sel == 1) {
@@ -11453,15 +11514,12 @@ void FE_Task_Play(void)
                                              15, getStageName(Destiny, Stage));
             }
         } else if (sel == 2) {
-            GameMode           = PLAY_MODE_ARCADE;
-            mpLobbyCurrentPage = 0;
-            lobbyInfoFade      = 0;
-            PushFETaskDeferred(PLAY_TASK_LOBBY);
+            /* Port, not in the binary: the binary pushed its Bluetooth lobby
+             * here (PLAY_TASK_LOBBY, FE_Task_Multiplayer, kept below); the
+             * PC's MULTIPLAYER is LAN, the ONLINE screen's features over the
+             * local network with no accounts (PortLanOpen) */
             EASDK_LogEvent(0xc35e, 15, "PLAY", 15, "MULTIPLAYER");
-            resetPeerNames();
-            /* Port, not in the binary: the local network alone (mp_net.c) */
-            mpnet_set_lan_only(1);
-            startMP();                  /* the radio is up before the screen */
+            PortLanOpen();
         } else if (sel == 3) {
             if (SurvivalStage != 0) {
                 GameMode = PLAY_MODE_SURVIVAL;
@@ -12249,7 +12307,11 @@ int PortVsGate(void)
             static const float dim[4] = { 0.62f, 0.62f, 0.62f, 1.0f };
             if (c < 0 || c >= VS_BOSS_FIRST)
                 continue;
-            limeDrawSprite((TEXTURE *)CharacterVSTexture[c], x,
+            fe_mem = 1;
+            pic = pal_sheet_of(side, PortPartnerFightPal(side), c, CharacterVSTexture[c],
+                               CharacterVSTexture2[c] ? CharacterVSTexture2[c] : CharacterVSTexture[c], 1);
+            fe_mem = 0;
+            limeDrawSprite((TEXTURE *)pic, x,
                            (float)limeScreenHeight + FE_HeightScale * -(w * 0.86f),   /* lower: clear of VS */
                            FE_WidthScale * w, FE_HeightScale * w,
                            side == 0 ? VS_EDGE : 1.0f - VS_EDGE, 0.0f,
@@ -13147,6 +13209,7 @@ void FE_Task_Multiplayer(void)
 
     if (GameMode != 1 && isMPConnected()) {
         GameMode = 1;
+        PortNetPicksReset();            /* port: a new opponent, nothing of the last one */
         PushFETask(0x2a);
 
         Character_SelectWait  = 0;
@@ -13449,6 +13512,9 @@ enum { OB_TAB0, OB_SUB0 = OB_TAB0 + OS_N, OB_COPY = OB_SUB0 + PS_N, OB_BOX, OB_F
        OB_XPTAB0, OB_XPTAB_END = OB_XPTAB0 + 3,
        OB_PVIEW, OB_VEDIT, OB_VMSG, OB_VBACK, OB_VCOPY, OB_MEDONE,   /* PROFILE's view */
        OB_CP0, OB_CP_END = OB_CP0 + 96,  /* PALETAS PERSONALIZADAS */
+       /* LAN's HOME: the players on the network, an address typed */
+       OB_LANFIGHT0, OB_LANFIGHT_END = OB_LANFIGHT0 + 4, OB_LANUP = OB_LANFIGHT_END, OB_LANDN,
+       OB_LANIP, OB_LANADD, OB_LANDROP0, OB_LANDROP_END = OB_LANDROP0 + 3, OB_LANCOPY = OB_LANDROP_END,
        OB_N };
 static long  PortOnlineWas[OB_N];
 static float PortOnlineLit[OB_N];       /* each button's light, eased */
@@ -14992,6 +15058,18 @@ static int PortOnlineList(int kind, char code[][16], char name[][32], int max)
     char c[16], nm[32];
     int i, n = 0, k;
 
+    if (PortLan) {
+        /* LAN: no account, no friends -- the players on the network stand
+         * for them (PARTY's INVITE, the room's invites) */
+        struct mplan_peer pl[24];
+        int np = kind == FK_FRIEND ? mplan_peers(pl, 24) : 0;
+        for (i = 0; i < np && n < max; i++) {
+            snprintf(code[n], 16, "%s", pl[i].code);
+            snprintf(name[n], 32, "%s", pl[i].name[0] ? pl[i].name : pl[i].code);
+            n++;
+        }
+        return n;
+    }
     for (i = 0; n < max && port_online_friend(i, c, nm, &k); i++) {
         if (k != kind || PortOnlineIsDropped(c))
             continue;
@@ -15143,7 +15221,8 @@ static void OnTypeCode(char *buf, int c)
  * profile's separator), a player ID, a colour's hex (#RRGGBB, upper case),
  * digits, or a CSS gradient (MY PROFILE's advanced options) */
 enum { TB_NAME, TB_ID, TB_HEX, TB_NUM, TB_CSS,
-       TB_FIND };                        /* a search: upper case, the pad's keys too */
+       TB_FIND,                         /* a search: upper case, the pad's keys too */
+       TB_IP };                         /* LAN: an address, digits and dots */
 static int PortOskKind, PortOskMax;     /* the box the pad's keys type in: its kind, its length */
 
 /* the character a box of this kind stores for c, 0 none */
@@ -15156,6 +15235,8 @@ static int OnBoxTakes(int kind, int c)
         return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || c == '#' ? c : 0;
     case TB_NUM:
         return c >= '0' && c <= '9' ? c : 0;
+    case TB_IP:
+        return (c >= '0' && c <= '9') || c == '.' || c == ':' ? c : 0;
     case TB_FIND:
         if (c >= 'a' && c <= 'z')
             c -= 32;
@@ -15447,6 +15528,111 @@ static void PortOnlineOpenSub(int sub)
     PortViewCode[0] = 0;
 }
 
+/* ---------------------------------------------------------- LAN's HOME
+ *
+ * Port (runtime/mp_lan.c): where ONLINE's HOME finds a player by their code,
+ * LAN's lists the games on the network with the LAN screen open -- each a
+ * card with FIGHT -- and, right, this computer's addresses and a box for
+ * the other's: a virtual LAN (Radmin VPN, Hamachi) or a network that drops
+ * broadcasts is reached by typing it once (kept in lan_hosts.txt). */
+static char  PortLanIp[24];
+static int   PortLanPage;
+static float PortLanCopied;
+
+static void PortLanPanels(float cx, float cw, float a, int searching)
+{
+    struct mplan_peer pl[24];
+    char mine[4][24], hosts[4][24], line[112];
+    float fw = cw * 0.60f, rx = cx + fw + 8.0f, rw = cw - fw - 8.0f, y;
+    int n = mplan_peers(pl, 24), rows = 2, pages = (n + rows - 1) / rows, i, nm, nh;
+    int busy = searching || isMPConnected() || mplobby_state() != MPLOBBY_NONE;
+
+    /* ---- the players on the network, FIGHT each ---- */
+    OnPanel(cx, 170.0f, fw, 106.0f, a, 1);
+    OnHeading(PortFrTx("EN LA RED", "ON THE NETWORK"), n, cx + 10.0f, 175.0f, fw - 20.0f, a);
+    if (PortLanPage >= pages)
+        PortLanPage = pages ? pages - 1 : 0;
+    if (pages > 1) {
+        snprintf(line, sizeof line, "%d/%d", PortLanPage + 1, pages);
+        if (OnButton(OB_LANUP, "<", cx + fw - 74.0f, 175.0f, 18.0f, 14.0f, PortLanPage > 0 ? BT_NORMAL : BT_OFF, a))
+            PortLanPage--;
+        OnText(line, cx + fw - 42.0f, 176.0f, 1, 0.36f, 28.0f, OnDim, a);
+        if (OnButton(OB_LANDN, ">", cx + fw - 28.0f, 175.0f, 18.0f, 14.0f,
+                     PortLanPage < pages - 1 ? BT_NORMAL : BT_OFF, a))
+            PortLanPage++;
+    }
+    if (!n) {
+        float p = 0.55f + 0.45f * sinf(PortOnlineT * 3.0f);
+        OnStatus(PortFrTx("BUSCANDO JUGADORES EN LA RED...", "LOOKING FOR PLAYERS ON THE NETWORK..."), OnGold,
+                 cx + 16.0f, 200.0f, fw - 32.0f, a * p, 1);
+        OnText(PortFrTx("EN EL OTRO PC: JUGAR > MULTIJUGADOR LAN", "ON THE OTHER PC: PLAY > LAN MULTIPLAYER"),
+               cx + fw * 0.5f, 222.0f, 1, 0.38f, fw - 24.0f, OnPale, a);
+        OnText(PortFrTx("\xc2\xbFOTRA RED, RADMIN VPN O HAMACHI? ESCRIBE SU IP A LA DERECHA",
+                        "ANOTHER NETWORK, RADMIN VPN OR HAMACHI? TYPE ITS IP ON THE RIGHT"),
+               cx + fw * 0.5f, 240.0f, 1, 0.32f, fw - 24.0f, OnDim, a);
+        OnText(PortFrTx("SIN CUENTAS: CADA UNO ES SU PERFIL", "NO ACCOUNTS: EACH PLAYER IS THEIR PROFILE"),
+               cx + fw * 0.5f, 254.0f, 1, 0.30f, fw - 24.0f, OnDim, a);
+    }
+    for (i = 0, y = 195.0f; i < rows && PortLanPage * rows + i < n; i++, y += 36.0f) {
+        const struct mplan_peer *q = &pl[PortLanPage * rows + i];
+        float dx, t = OnEnter(i, &dx);
+        snprintf(line, sizeof line, "%s", q->in_lobby ? PortFrTx("EN UNA SALA", "IN A LOBBY") : q->addr);
+        OnCard(OB_CARD0 + i, q->code, q->name, line, q->in_lobby ? OnAmber : OnGreen, 0,
+               cx + 10.0f + dx, y, fw - 20.0f, 31.0f, 0.0f, a * t);
+        if (OnButton(OB_LANFIGHT0 + i, PortFrTx("PELEAR", "FIGHT"), cx + fw - 84.0f + dx, y + 6.0f, 68.0f, 19.0f,
+                     busy ? BT_OFF : BT_MAIN, a * t)) {
+            snprintf(line, sizeof line, PortFrTx("RETANDO A %s...", "CHALLENGING %s..."), OnName(q->name));
+            PortLobbySay(line);
+            mpnet_find(q->code);
+        }
+    }
+
+    /* ---- this computer's addresses, the other's typed ---- */
+    OnPanel(rx, 170.0f, rw, 106.0f, a, 0);
+    OnHeading(PortFrTx("CONEXI\xc3\x93N POR IP", "CONNECT BY IP"), -1, rx + 10.0f, 175.0f, rw - 20.0f, a);
+    nm = mplan_my_addrs(mine, 4);
+    OnText(PortFrTx("TU IP", "YOUR IP"), rx + 12.0f, 193.0f, 0, 0.30f, 60.0f, OnDim, a);
+    line[0] = 0;
+    for (i = 0; i < nm && i < 3; i++) {
+        size_t k = strlen(line);
+        snprintf(line + k, sizeof line - k, "%s%s", i ? "  " : "", mine[i]);
+    }
+    OnText(nm ? line : "-", rx + 12.0f, 202.0f, 0, 0.42f, rw - 70.0f, OnGold, a);
+    if (OnButton(OB_LANCOPY, PortOnlineWord(PortLanCopied > 0.0f ? OT_COPIED : OT_COPY), rx + rw - 56.0f, 196.0f,
+                 46.0f, 14.0f, nm ? BT_NORMAL : BT_OFF, a) && nm) {
+        plat_clipboard_set(line);
+        PortLanCopied = 120.0f;
+    }
+    if (PortLanCopied > 0.0f)
+        PortLanCopied -= 1.0f / limeFPSScaleFactor;
+    if (OnTextBox(OB_LANIP, PortLanIp, 21, TB_IP, rx + 10.0f, 216.0f, rw - 70.0f, 18.0f,
+                  PortFrTx("IP DEL OTRO PC", "THE OTHER PC'S IP"), a) == 2
+        || OnButton(OB_LANADD, PortFrTx("A\xc3\x91" "ADIR", "ADD"), rx + rw - 56.0f, 216.0f, 46.0f, 18.0f,
+                    PortLanIp[0] ? BT_MAIN : BT_OFF, a)) {
+        if (mplan_add_host(PortLanIp)) {
+            snprintf(line, sizeof line, PortFrTx("%s A\xc3\x91" "ADIDA: BUSCANDO AH\xc3\x8d", "%s ADDED: LOOKING THERE"),
+                     PortLanIp);
+            OnSay(line, 0);
+            PortLanIp[0] = 0;
+            PortOnlineEdit = 0;
+        } else if (PortLanIp[0])
+            OnSay(PortFrTx("ESO NO ES UNA IP (EJ. 26.12.34.56)", "THAT IS NOT AN IP (E.G. 26.12.34.56)"), 1);
+    }
+    nh = mplan_hosts(hosts, 3);
+    for (i = 0; i < nh && i < 2; i++) {
+        float yy = 239.0f + 12.0f * (float)i;
+        snprintf(line, sizeof line, "%s %s", PortFrTx("BUSCANDO EN", "LOOKING AT"), hosts[i]);
+        OnText(line, rx + 12.0f, yy, 0, 0.32f, rw - 50.0f, OnPale, a);
+        if (OnButton(OB_LANDROP0 + i, "X", rx + rw - 30.0f, yy - 1.0f, 20.0f, 11.0f, BT_NORMAL, a))
+            mplan_drop_host(i);
+    }
+    if (nh < 2)
+        OnText(PortFrTx("RADMIN VPN: 26.X.X.X   HAMACHI: 25.X.X.X", "RADMIN VPN: 26.X.X.X   HAMACHI: 25.X.X.X"),
+               rx + 12.0f, 239.0f + 12.0f * (float)nh, 0, 0.30f, rw - 24.0f, OnDim, a);
+    OnText(PortFrTx("BASTA CON QUE UNO ESCRIBA LA DEL OTRO", "ONE SIDE TYPING THE OTHER'S IS ENOUGH"),
+           rx + rw * 0.5f, 264.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
+}
+
 static void PortOnlineHome(float cx, float cw, float a, int searching, int nfr, int nreq)
 {
     const struct profile *me = prof_get();
@@ -15468,7 +15654,11 @@ static void PortOnlineHome(float cx, float cw, float a, int searching, int nfr, 
         static const float r0[4] = { 1.0f, 0.18f, 0.10f, 0.95f }, r1[4] = { 1.0f, 0.18f, 0.10f, 0.0f };
         OnHGrad(tx, by + 29.0f, (sx - tx) * 0.8f, 1.2f, r0, r1, a);
     }
-    if (net == 2)
+    if (PortLan)                        /* LAN: the local network, nothing more */
+        OnStatus(net == 2 ? PortFrTx("EN RED LOCAL", "ON THE LOCAL NETWORK")
+                          : PortFrTx("SIN RED LOCAL", "NO LOCAL NETWORK"), net == 2 ? OnGreen : OnRed,
+                 tx, by + 34.0f, 160.0f, a, 0);
+    else if (net == 2)
         OnStatus(PortFrTx("EN L\xc3\x8dNEA", "ONLINE"), OnGreen, tx, by + 34.0f, 120.0f, a, 0);
     else
         OnStatus(PortFrTx("SOLO RED LOCAL", "LOCAL NETWORK ONLY"), OnDim, tx, by + 34.0f, 140.0f,
@@ -15518,6 +15708,11 @@ static void PortOnlineHome(float cx, float cw, float a, int searching, int nfr, 
                 OnText(line, x, y + 10.0f, 0, 0.72f, colw - 6.0f, OnWhite, a);
             }
         }
+    }
+
+    if (PortLan) {                      /* LAN: the network's players, an address */
+        PortLanPanels(cx, cw, a, searching);
+        return;
     }
 
     /* ---- FIND BY CODE ---- */
@@ -16415,8 +16610,9 @@ static void PortDraftSave(void)
         if (PortDraftBg != prof_rec()->bg)
             prof_rec_set_bg(PortDraftBg);   /* the banner's stage: the record's */
         PortOnlineEdit = 0;
-        if (renamed) {
-            /* one name a player: the account's server says */
+        if (renamed && !PortLan) {
+            /* one name a player: the account's server says (LAN has no
+             * account: the name is the profile's alone) */
             port_online_tell("rename", nm);
             PortDraftWaitName = 600;
         } else
@@ -16908,10 +17104,13 @@ static void PortOnlineProfile(float cx, float cw, float a, int searching, int ni
                                           "SOLICITUDES ENVIADAS" };
     static const char *const en[PS_N] = { "MY PROFILE", "MY RECORD", "FRIENDS", "REQUESTS RECEIVED", "REQUESTS SENT" };
     static float sub_lit[PS_N];
-    float sw = cw / (float)PS_N, y0 = 86.0f;
+    int nsub = PortLan ? PS_FRIENDS : PS_N;   /* LAN: no account, no friends */
+    float sw = cw / (float)nsub, y0 = 86.0f;
     int i, st;
 
-    for (i = 0; i < PS_N; i++) {
+    if (PortOnlineSub >= nsub)
+        PortOnlineSub = PS_ME;
+    for (i = 0; i < nsub; i++) {
         float x = cx + sw * (float)i;
         int on = PortOnlineSub == i;
         char t[48];
@@ -20056,7 +20255,8 @@ static void PortOnlineParty(float cx, float cw, float a)
 
     /* the friends, INVITE each */
     OnPanel(rx, 64.0f, rw, 212.0f, a, 0);
-    OnHeading(PortFrTx("AMIGOS", "FRIENDS"), -1, rx + 10.0f, 69.0f, rw - 20.0f, a);
+    OnHeading(PortLan ? PortFrTx("EN LA RED", "ON THE NETWORK") : PortFrTx("AMIGOS", "FRIENDS"), -1,
+              rx + 10.0f, 69.0f, rw - 20.0f, a);
     nf = PortOnlineList(FK_FRIEND, fc, fn, 24);
     pages = (nf + rows - 1) / rows;
     if (PortPartyPage >= pages)
@@ -20070,7 +20270,11 @@ static void PortOnlineParty(float cx, float cw, float a)
                      PortPartyPage < pages - 1 ? BT_NORMAL : BT_OFF, a))
             PortPartyPage++;
     }
-    if (!nf)
+    if (!nf && PortLan)
+        PortOnlineEmpty(PortFrTx("NADIE EN LA RED", "NOBODY ON THE NETWORK"),
+                        PortFrTx("DEBEN ABRIR MULTIJUGADOR LAN", "THEY MUST OPEN LAN MULTIPLAYER"),
+                        rx, 150.0f, rw, a);
+    else if (!nf)
         PortOnlineEmpty(PortFrTx("SIN AMIGOS A\xc3\x9aN", "NO FRIENDS YET"),
                         PortFrTx("A\xc3\x91\xc3\x81" "DELOS EN PERFIL > AMIGOS", "ADD THEM IN PROFILE > FRIENDS"),
                         rx, 150.0f, rw, a);
@@ -20090,7 +20294,8 @@ static void PortOnlineParty(float cx, float cw, float a)
             PortLobbySay(line);
         }
     }
-    OnText(PortFrTx("DEBEN TENER ABIERTA SU PANTALLA EN L\xc3\x8dNEA", "THEIR ONLINE SCREEN MUST BE OPEN"),
+    OnText(PortLan ? PortFrTx("DEBEN TENER ABIERTA SU PANTALLA LAN", "THEIR LAN SCREEN MUST BE OPEN")
+                   : PortFrTx("DEBEN TENER ABIERTA SU PANTALLA EN L\xc3\x8dNEA", "THEIR ONLINE SCREEN MUST BE OPEN"),
            rx + rw * 0.5f, 258.0f, 1, 0.28f, rw - 20.0f, OnDim, a);
 }
 
@@ -20881,7 +21086,7 @@ static void PortOnlineHeader(float vw)
     OnMetalV(hx + hw, hy, 3.0f, hh, MT_BRONZE, 1.0f);
     OnGoldBar(hx - 6.0f, hy + hh, hw + 12.0f, 2.6f, 1.0f);
     OnFrame(hx + 3.0f, hy + 4.0f, hw - 6.0f, hh - 6.5f, 0.4f, 0.80f, 0.62f, 0.30f, 0.45f);
-    OnGoldText(PortOnlineWord(OT_ONLINE), vw * 0.5f, 1.0f, 1, 1.05f, hw - 70.0f, 1.0f);
+    OnGoldText(PortLan ? "LAN" : PortOnlineWord(OT_ONLINE), vw * 0.5f, 1.0f, 1, 1.05f, hw - 70.0f, 1.0f);
     OnMedal(hx - 4.0f, 13.0f, 18.0f, 1.0f);
     OnMedal(hx + hw + 4.0f, 13.0f, 18.0f, 1.0f);
 }
@@ -20974,7 +21179,13 @@ static int PortOnlineFooter(float vw)
         OnHint(0, 0, IC_MOUSE, wclick, x, y, NULL);
     }
 
-    if (net == 0) {
+    if (PortLan) {
+        /* LAN: the local network, no server */
+        word = eos == MPEOS_READY ? PortFrTx("RED LOCAL", "LOCAL NETWORK")
+                                  : PortFrTx("SIN RED LOCAL", "NO LOCAL NETWORK");
+        rgb = eos == MPEOS_READY ? OnGreen : OnRed;
+        bars = eos == MPEOS_READY ? 4 : 0;
+    } else if (net == 0) {
         word = PortFrTx("DESCONECTADO", "OFFLINE");
         rgb = OnRed;
         bars = 0;
@@ -21076,7 +21287,7 @@ void FE_Task_Online(void)
         }
         /* port: a friend's invite, taken in the launcher (the game started
          * for it has UMK3_ONLINE_FIND; one already running, this file) */
-        if (mpnet_session_exists() && !searching && port_online_join_code(code, sizeof code)) {
+        if (mpnet_session_exists() && !searching && !PortLan && port_online_join_code(code, sizeof code)) {
             strcpy(PortOnlineCode, code);
             PortOnlineFind();
             PortOnlineSection = OS_HOME;
@@ -21172,7 +21383,8 @@ void FE_Task_Online(void)
         char line[48];
         float room = (vw - 216.0f) * 0.5f - 30.0f - cx;
         snprintf(line, sizeof line, "%d%s %s", players, players >= 200 ? "+" : "",
-                 PortFrTx("JUGADORES EN L\xc3\x8dNEA", "PLAYERS ONLINE"));
+                 PortLan ? PortFrTx("JUGADORES EN LA RED", "PLAYERS ON THE NETWORK")
+                         : PortFrTx("JUGADORES EN L\xc3\x8dNEA", "PLAYERS ONLINE"));
         OnStatus(line, OnGreen, cx + 2.0f, 9.0f, room < 150.0f ? room : 150.0f, 1.0f, 0);
     }
     for (i = 0; i < OS_N; i++) {
@@ -21228,7 +21440,10 @@ room_drawn:
         static int was_eos = -2, was_inv = -1;
         struct mplobby_invite li[8];
         int e = mpeos_state(), ni = mplobby_invites(li, 8);
-        if (was_eos != -2 && e != was_eos)
+        if (was_eos != -2 && e != was_eos && PortLan)
+            PortLobbySay(e == MPEOS_READY ? PortFrTx("RED LOCAL LISTA", "LOCAL NETWORK READY")
+                         : PortFrTx("SIN RED LOCAL", "NO LOCAL NETWORK"));
+        else if (was_eos != -2 && e != was_eos)
             PortLobbySay(e == MPEOS_READY ? PortFrTx("CONECTADO AL SERVIDOR", "CONNECTED TO THE SERVER")
                          : e == MPEOS_FAILED ? PortFrTx("ERROR DE CONEXI\xc3\x93N", "CONNECTION ERROR")
                          : PortFrTx("CONECTANDO...", "CONNECTING..."));
@@ -21291,6 +21506,8 @@ room_drawn:
         mplobby_leave();                /* out of the screen, out of the lobby */
         mpnet_cancel_find();
         endMP();
+        if (PortLan)
+            mponline_set_lan(0);        /* LAN: the network let go */
         PopFETaskDeferred();
         PortOnlineLeaving = 1;
         PortOnlineBGFree();
@@ -21307,6 +21524,7 @@ room_drawn:
     syncCharactersOpponent = 0;
     if (GameMode != 1 && isMPConnected()) {
         GameMode = 1;
+        PortNetPicksReset();            /* port: a new opponent, nothing of the last one */
         PushFETask(0x2a);
         PortOnlineBGFree();
     }
@@ -21321,6 +21539,8 @@ void PortOnlineOpenLobbies(void)
     PortOnlineSection = OS_LOBBIES;
     PortOnlineFade = 0.0f;
     PushFETaskDeferred(PORT_TASK_ONLINE);
+    PortLan = 0;
+    mponline_set_lan(0);
     mpnet_set_lan_only(0);
     startMP();
 }
@@ -21338,8 +21558,34 @@ void PortOnlineOpenProfile(void)
     PortViewCode[0] = 0;
     PortOnlineFade = 0.0f;
     PushFETaskDeferred(PORT_TASK_ONLINE);
+    PortLan = 0;
+    mponline_set_lan(0);
     mpnet_set_lan_only(0);
     startMP();
+}
+
+/* PLAY > MULTIPLAYER (port): the LAN screen -- the ONLINE screen with LAN
+ * on (runtime/mp_lan.c), opened on HOME, where the players on the network
+ * and the address box are. */
+void PortLanOpen(void)
+{
+    PortPractice = 0;
+    GameMode = PLAY_MODE_ARCADE;
+    PortLan = 1;
+    mponline_set_lan(1);
+    PortOnlineSection = OS_HOME;
+    PortOnlineSub = PS_ME;
+    PortViewCode[0] = 0;
+    PortOnlineFade = 0.0f;
+    PushFETaskDeferred(PORT_TASK_ONLINE);
+    mpnet_set_lan_only(0);              /* the ONLINE screen's session, over LAN */
+    startMP();
+}
+
+/* The PLAY menu's MULTIPLAYER, LAN's name (FE_Task_Play) */
+char *PortLanTitle(void)
+{
+    return PortUC(PortFrTx("MULTIJUGADOR LAN", "LAN MULTIPLAYER"));
 }
 
 /* The main menu's player banner, top right, where the badge was: the
@@ -21354,6 +21600,15 @@ void PortMainBanner(void)
     PortOnlinePicN = 0;
     if (!me || FESlideOffset != 0.0f)
         return;
+    {
+        /* a test aid: UMK3_LAN_OPEN=1 opens the LAN screen once, from the
+         * main menu (two games on one PC, scripted) */
+        static int opened;
+        if (!opened && getenv("UMK3_LAN_OPEN") && FE_FadeAdd == 0.0f) {
+            opened = 1;
+            PortLanOpen();
+        }
+    }
     PortOnlineT += (1.0f / 60.0f) / limeFPSScaleFactor;
     limeEnableAlphaBlending_Basic();
     if (OnArea(OB_MAINBAN, x, y, w, h, &st) && FE_FadeAdd == 0.0f)
@@ -21666,10 +21921,209 @@ int PortPaletteOf(int side, long c1, long c2)
     return c1 == c2 ? (p0 == 2 ? 1 : 2) : 1;
 }
 
+/* A watched fight (rollback.c, spectators): what each side wears, as its
+ * host has it -- the watcher saw the two in the binary's own colours. */
+int  rb_watching(void);
+int  xmas_hat_worn(int flag);           /* runtime/xmas_hat.c */
+int  PortFightPalette(int side, long c1, long c2);
+int  PortFightSkin(int side, long c1, long c2);
+int  PortPartnerFightPal(int side);
+int  PortPartnerFightSkin(int side);
+static int skin_of(int side, int mem, long ch);
+static int skin_by_key_of(long ch, const char *key);
+static struct { int on, pal[4]; char skin[4][60]; } g_looks;     /* the points, then the partners */
+
+typedef struct { int32_t pal, ch, from; float c[CP_N]; char skin[60]; } PORTLOOK;
+typedef struct { int32_t day; PORTLOOK s[4]; } PORTLOOKS;
+typedef char port_looks_fit[sizeof(PORTLOOKS) <= PORT_LOOKS ? 1 : -1];
+
+static void look_put(PORTLOOK *k, int pal, int skin)
+{
+    const CPAL *p;
+
+    memset(k, 0, sizeof *k);
+    k->pal = pal;
+    mods_skin_key(skin, k->skin, sizeof k->skin);
+    if (pal >= CP_BASE && (p = cp_find(pal - CP_BASE)) != NULL) {
+        k->ch = p->ch;
+        k->from = p->from;
+        cp_get(p, k->c);
+    }
+}
+
+/* the palette here (a custom one kept in cp_net_set's slot), the skin's name */
+static int look_get(const PORTLOOK *k, int slot, char skin[60])
+{
+    memcpy(skin, k->skin, 60);
+    skin[59] = 0;
+    if (k->pal >= CP_BASE) {
+        CPAL p;
+        memset(&p, 0, sizeof p);
+        p.ch = k->ch;
+        p.from = k->from;
+        cp_put(&p, k->c);
+        snprintf(p.name, sizeof p.name, "ONLINE %d", slot + 1);
+        return CP_BASE + cp_net_set(slot, &p);
+    }
+    return k->pal >= 0 && k->pal <= 6 ? k->pal : 1;
+}
+
+void PortLooksPack(unsigned char *b, int c1, int c2)
+{
+    PORTLOOKS k;
+    int i;
+
+    memset(&k, 0, sizeof k);
+    k.day = xmas_hat_worn(0);
+    for (i = 0; i < 2; i++) {
+        look_put(&k.s[i], PortFightPalette(i, c1, c2), PortFightSkin(i, c1, c2));
+        if (PortTag && PortTagTeam[i][1] >= 0)
+            look_put(&k.s[2 + i], PortPartnerFightPal(i), PortPartnerFightSkin(i));
+    }
+    memset(b, 0, PORT_LOOKS);
+    memcpy(b, &k, sizeof k);
+}
+
+void PortLooksUnpack(const unsigned char *b)
+{
+    PORTLOOKS k;
+    int i;
+
+    memset(&g_looks, 0, sizeof g_looks);
+    if (!b)
+        return;
+    memcpy(&k, b, sizeof k);
+    xmas_hat_net_day(k.day != 0);
+    for (i = 0; i < 4; i++)
+        g_looks.pal[i] = look_get(&k.s[i], i, g_looks.skin[i]);
+    g_looks.on = 1;
+    printf("spectators: they wear %d \"%s\" and %d \"%s\"\n", g_looks.pal[0], g_looks.skin[0],
+           g_looks.pal[1], g_looks.skin[1]);
+}
+
+/* ---- TAG TEAM / SIMUL: the partner's own colour, palette and outfit
+ * (Mary 2026-12-24: they could not be picked, and the select screen drew
+ * him in the point fighter's). Side 0 and 1 as the select screen has them:
+ * online 0 is this machine's, 1 the other's (PORT_PKT_LOOK). */
+static int PortPartnerPal[2];
+int PortNetPartnerPal[2];
+static char PortNetPartnerSkin[60];
+static long PortNetPartnerChar = -1;
+
+static int *pal_slot(int side, int mem)
+{
+    if (GameMode == 1)
+        return mem ? &PortNetPartnerPal[side] : &PortNetPalette[side];
+    if (GameMode == 6)
+        return mem ? &PortPartnerPal[side] : &PortPalette[side];
+    return &PortSoloPalette;
+}
+
+/* what was picked for partner c, a palette made for another fighter none */
+static int partner_pick(int side, long c)
+{
+    int pal = *pal_slot(side, 1);
+    const CPAL *p;
+
+    if (pal >= CP_BASE && ((p = cp_find(pal - CP_BASE)) == NULL || p->ch != c))
+        pal = 0;
+    return pal;
+}
+
+/* `side`'s partner c against the other side's point fighter (in colour
+ * ppal) and partner: never their very look, the second side's one gives way */
+static int partner_pal(int side, long c, long point, int ppal, long partner)
+{
+    int second = GameMode == 1 ? (side == 0) == !isParent() : side == 1;
+    int pal = partner_pick(side, c), o;
+
+    if (!pal)
+        pal = 1;
+    if (second && c == partner) {
+        o = partner_pick(side ^ 1, partner);
+        if (pal == (o ? o : 1))
+            pal = pal == 1 ? 2 : 1;
+    }
+    if (c == point && pal == ppal)
+        pal = pal == 1 ? 2 : 1;
+    return pal;
+}
+
+/* on the select screen, PortTagTeam in its layout */
+static int partner_pal_fe(int side)
+{
+    long p0 = PortTagTeam[side][0], q0 = PortTagTeam[side ^ 1][0];
+    int  qp = GameMode == 1 ? PortNetPaletteOf(side == 1, q0, p0)
+                            : PortPaletteOf(side ^ 1, side ? q0 : p0, side ? p0 : q0);
+
+    return partner_pal(side, PortTagTeam[side][1], q0, qp, PortTagTeam[side ^ 1][1]);
+}
+
+static int fight_to_fe(int side)
+{
+    return GameMode == 1 ? ((side == 0) == (rb_local_p1() != 0) ? 0 : 1) : side;
+}
+
+int PortPartnerFightPal(int side)
+{
+    side &= 1;
+    if (GameMode == 1 && rb_watching())
+        return g_looks.on && g_looks.pal[2 + side] ? g_looks.pal[2 + side] : 1;
+    return partner_pal(fight_to_fe(side), PortTagTeam[side][1], PortTagTeam[side ^ 1][0],
+                       PortFightPalette(side ^ 1, PortTagTeam[0][0], PortTagTeam[1][0]),
+                       PortTagTeam[side ^ 1][1]);
+}
+
+int PortPartnerFightSkin(int side)
+{
+    side &= 1;
+    if (GameMode == 1 && rb_watching())
+        return g_looks.on ? skin_by_key_of(PortTagTeam[side][1], g_looks.skin[2 + side]) : 0;
+    return skin_of(fight_to_fe(side), 1, PortTagTeam[side][1]);
+}
+
+void PortPartnerPalReset(int side)
+{
+    if (GameMode == 1)
+        PortNetPartnerPal[side] = 0;
+    else
+        PortPartnerPal[side] = 0;
+}
+
+typedef struct { int32_t who; PORTLOOK k; } PARTNERLOOK;
+void sendLookPacket(const void *p, int n);      /* limeMPGameSpecific.c */
+
+void PortSendPartnerLook(void)
+{
+    PARTNERLOOK p;
+
+    if (GameMode != 1 || !PortTag || PortNetPartner[0] < 0 || PortNetPartner[0] >= 27)
+        return;
+    p.who = (int32_t)PortNetPartner[0];
+    look_put(&p.k, partner_pick(0, p.who), skin_of(0, 1, p.who));
+    sendLookPacket(&p, (int)sizeof p);
+}
+
+void PortPartnerLookGot(const void *b, int n)
+{
+    PARTNERLOOK p;
+
+    if (n != (int)sizeof p)
+        return;
+    memcpy(&p, b, sizeof p);
+    if (p.who < 0 || p.who >= 27)
+        return;
+    PortNetPartnerChar = p.who;
+    PortNetPartnerPal[1] = look_get(&p.k, 2, PortNetPartnerSkin);
+}
+
 /* The same for a fight: in Arcade, the palette its ladder began with. */
 int PortFightPalette(int side, long c1, long c2)
 {
     int p0;
+
+    if (GameMode == 1 && rb_watching() && g_looks.on)
+        return g_looks.pal[side & 1];
 
     if (GameMode != 0 || PortArcadePalette == 0)
         return PortPaletteOf(side, c1, c2);
@@ -21681,9 +22135,12 @@ int PortFightPalette(int side, long c1, long c2)
 
 /* the COLOR picked on `side`: by hand (VS), this machine's (online), or
  * player one's alone (the rest) */
-static void set_palette(int side, int to)
+static void set_palette(int side, int mem, int to)
 {
-    if (GameMode == 1) {
+    if (mem) {                          /* TAG TEAM: the partner's */
+        *pal_slot(side, 1) = to;
+        PortSendPartnerLook();
+    } else if (GameMode == 1) {
         PortNetPalette[0] = to;
         sendPalettePacket(to);
     } else if (GameMode == 6)
@@ -21723,15 +22180,20 @@ static void p2_slot(void)
     float mid;
     float T = FE_Y(290.0f), H = FE_H(22.0f);
     float tx = limeTouchScreenX[0];
-    float dy = 0.0f;                    /* port: moved, with everything in it */
+    float k = 1.0f, ty = FE_Y(293.0f), th = FE_Y(276.0f);  /* the text: scale, its line, the hint's */
     int hit;
 
-    /* the MKX rows fill the foot of the screen: player two's box goes up,
-     * to the top right, on his side (Mary) */
+    /* the MKX rows fill the foot of the screen, and the top right is his
+     * OUTFIT and COLOR lists', which the box covered (Mary 2026-12-24): a
+     * small one in the middle, over OK and BACK, where nothing else is */
     if (port_select_mkx) {
-        L = (float)limeScreenWidth - w - FE_W(12.0f);
-        dy = FE_Y(52.0f) - T;
-        T += dy;
+        w = (float)FE_W(58.0f);
+        L = ((float)limeScreenWidth - w) * 0.5f;
+        T = FE_Y(206.0f);
+        H = FE_H(14.0f);
+        k = 0.6f;
+        ty = T + FE_H(2.6f);
+        th = T - FE_H(8.5f);
     }
     mid = L + w * 0.5f;
 
@@ -21756,15 +22218,16 @@ static void p2_slot(void)
     }
     if (PortVsCpu) {
         snprintf(buf, sizeof buf, "CPU %d", PortVsCpuLevel);
-        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, buf, mid, (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
-        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f), (FE_Y(293.0f) + dy), 1, FE_WidthScale, fontcol);
+        limeDrawFONT(&GameFont, "<", L + FE_W(8.0f) * k, ty, 1, FE_WidthScale * k, fontcol);
+        limeDrawFONT(&GameFont, buf, mid, ty, 1, FE_WidthScale * k, fontcol);
+        limeDrawFONT(&GameFont, ">", L + w - FE_W(8.0f) * k, ty, 1, FE_WidthScale * k, fontcol);
         /* above it: player two's way in */
-        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, (FE_Y(276.0f) + dy), 1,
-                     FE_WidthScale * 0.8f, fontcol);
+        limeDrawFONT(&GameFont, es ? "J2: START" : "P2: START", mid, th, 1,
+                     FE_WidthScale * (port_select_mkx ? 0.45f : 0.8f), fontcol);
     } else
-        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid, (FE_Y(294.0f) + dy), 1,
-                     FE_WidthScale * 0.8f, fontcol);
+        limeDrawFONT(&GameFont, es ? "JUGADOR 2" : "PLAYER 2", mid,
+                     port_select_mkx ? ty : FE_Y(294.0f), 1,
+                     FE_WidthScale * (port_select_mkx ? 0.55f : 0.8f), fontcol);
 
     PortNavTarget(L, T, w, H, 0);
     hit = FE_FadeAdd == 0.0f && limeLastTouchScreenX[0] == -1.0f
@@ -21809,6 +22272,9 @@ static int skins_of(long ch, int *ids)
     return mods_skin_list(ch == 0x17 ? "NOOBSAIBOT" : PlayerDefs[ch].texBase, ids, SKINS_MAX);
 }
 
+int PortSkinIds(long ch, int *ids) { return skins_of(ch, ids); }     /* the debug menu's OUTFIT rows */
+extern int DbgSkin[2], DbgFightActive;
+
 /* the mods.c id of the skin `side` shows fighter `ch` in, 0 the game's */
 /* Online: the other machine's skin for its fighter, as it named it
  * (packet 26, limeMPGameSpecific.c). Shown when this machine has the same
@@ -21816,6 +22282,20 @@ static int skins_of(long ch, int *ids)
  * the fight is the same either way, a skin only changes what is drawn. */
 static char PortNetSkin[60];
 static long PortNetSkinChar = -1;
+
+/* a new online session, or BACK out of one: the last opponent's colour and
+ * outfit, and this side's colour, forgotten (Mary 2026-12-19: a new
+ * opponent was drawn in the last one's until his first packet) */
+void PortNetPicksReset(void)
+{
+    PortNetPalette[0] = PortNetPalette[1] = 0;
+    PortNetSkin[0] = 0;
+    PortNetSkinChar = -1;
+    PortNetPartnerPal[0] = PortNetPartnerPal[1] = 0;
+    PortNetPartnerSkin[0] = 0;
+    PortNetPartnerChar = -1;
+    xmas_hat_net_day(0);
+}
 
 void PortNetSkinGot(long who, const char *key)
 {
@@ -21828,17 +22308,22 @@ void PortNetSkinGot(long who, const char *key)
                who, key, mods_skin_by_key(key) ? "shown" : "not");
 }
 
-static int net_skin_of(long ch)
+static int skin_by_key_of(long ch, const char *key)
 {
     int ids[SKINS_MAX], n, i, id;
 
-    if (ch != PortNetSkinChar || !(id = mods_skin_by_key(PortNetSkin)))
+    if (!(id = mods_skin_by_key(key)))
         return 0;
     n = skins_of(ch, ids);
     for (i = 0; i < n; i++)
         if (ids[i] == id)
             return id;
     return 0;                           /* another fighter's skin */
+}
+
+static int net_skin_of(long ch)
+{
+    return ch == PortNetSkinChar ? skin_by_key_of(ch, PortNetSkin) : 0;
 }
 
 /* The computer's look for fighter ch, drawn once per opponent: his colour
@@ -21860,7 +22345,7 @@ static int cpu_look(long ch, int *slot)
         seed = seed * 1103515245u + 12345u;
         last = ch;
         if (ch >= 0 && ch < 27) {
-            int pc = pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
+            int pc = pal_count(PlayerDefs[ch].texBase);
             own = pc > 2 ? pc : 2;
             n = skins_of(ch, ids);
         }
@@ -21902,17 +22387,30 @@ static int cpu_skin(long ch, const int *ids, int n)
 
 int PortSkinOf(int side, long ch)
 {
+    return skin_of(side, 0, ch);
+}
+
+/* mem 1: TAG TEAM's partner */
+static int skin_of(int side, int mem, long ch)
+{
     int ids[SKINS_MAX], n, k;
 
     if (ch < 0 || ch >= 27)
         return 0;
     if (GameMode == 1 && side == 1)
-        return net_skin_of(ch);
+        return mem ? (ch == PortNetPartnerChar ? skin_by_key_of(ch, PortNetPartnerSkin) : 0)
+                   : net_skin_of(ch);
     n = skins_of(ch, ids);
     k = PortSkinPick[side][ch];
     {   /* port: a custom palette made on one of his skins wears it (Mary) */
-        int pal = GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
-        int f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
+        /* online: this machine's own pick, not the solo one (a palette
+         * from ARCADE held the outfit, Mary 2026-12-19) */
+        int pal = GameMode == 1 ? (side == 0 ? PortNetPalette[0] : 0)
+                : GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
+        int f;
+        if (mem)
+            pal = partner_pick(side, ch);
+        f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
         if (f > 0)
             for (k = 0; k < n; k++)
                 if (ids[k] == f)
@@ -21921,7 +22419,8 @@ int PortSkinOf(int side, long ch)
     }
     /* a test aid: UMK3_SKIN="p1,p2", each side's skin by its place in the
      * fighter's list (0 the game's), over the picks and for a --fight */
-    if (getenv("UMK3_SKIN") && GameMode != 1) {
+    if (mem) {                          /* no chance for the CPU's: its own pick or the game's */
+    } else if (getenv("UMK3_SKIN") && GameMode != 1) {
         const char *e = getenv("UMK3_SKIN");
         k = side == 0 ? atoi(e) : (strchr(e, ',') ? atoi(strchr(e, ',') + 1) : 0);
     } else if (side == 1 && (GameMode != 6 || (PortVsCpu && !PortSkinTouched[1][ch])))
@@ -21931,6 +22430,13 @@ int PortSkinOf(int side, long ch)
 
 int PortFightSkin(int side, long c1, long c2)
 {
+    if (DbgFightActive && DbgSkin[side & 1] > 0) {     /* the debug menu's OUTFIT */
+        int ids[SKINS_MAX], n = skins_of(side == 0 ? c1 : c2, ids);
+        if (DbgSkin[side & 1] <= n)
+            return ids[DbgSkin[side & 1] - 1];
+    }
+    if (GameMode == 1 && rb_watching() && g_looks.on)
+        return skin_by_key_of(side == 0 ? c1 : c2, g_looks.skin[side & 1]);
     /* online, side 0 is the host's fighter: this machine's own skin or
      * the other's (as PortPaletteOf, rb_local_p1) */
     if (GameMode == 1)
@@ -21994,13 +22500,20 @@ typedef struct {
 } DropList;
 
 /* which sides show their pictures, and for which fighter */
+static int drop_mem[2];                 /* TAG TEAM: the lists are the partner's, once he is in */
+
 static int drop_side(int side, long *ch, long *c1, long *c2)
 {
     long p1 = (CharacterConfirmed != -1) ? CharacterConfirmed : CharacterSelected;
 
+    drop_mem[side] = 0;
     if (GameMode == 1) {                /* online: this machine's fighter only */
         *ch = *c1 = playerCharacter;
         *c2 = opponentCharacter;
+        if (side == 0 && PortTag && playerCharacter >= 0 && PortNetPartner[0] >= 0) {
+            *ch = PortNetPartner[0];
+            drop_mem[0] = 1;
+        }
         return side == 0 && playerCharacter >= 0 && playerCharacter < 27;
     }
     *c1 = p1;
@@ -22008,6 +22521,10 @@ static int drop_side(int side, long *ch, long *c1, long *c2)
     *ch = side == 0 ? p1 : opponentCharacter;
     if (side == 1 && GameMode != 6)
         return 0;
+    if (GameMode == 6 && PortTag && PortTagTeam[side][0] >= 0 && PortTagTeam[side][1] >= 0) {
+        *ch = PortTagTeam[side][1];
+        drop_mem[side] = 1;
+    }
     return *ch >= 0 && *ch < 27;
 }
 
@@ -22017,10 +22534,24 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
 
     memset(L, 0, sizeof *L);
     if (what == DROP_COLOR || what == DROP_CUSTOM) {
-        int shown = GameMode == 1 ? PortNetPaletteOf(1, c1, c2) : PortPaletteOf(side, c1, c2);
+        int shown = drop_mem[side] ? partner_pal_fe(side)
+                  : GameMode == 1 ? PortNetPaletteOf(1, c1, c2) : PortPaletteOf(side, c1, c2);
         int uids[SKINS_MAX];
-        int made = GameMode == 1 || PortSkinOf(side, ch) ? 0
-                   : cp_of((int)ch, uids, SKINS_MAX);
+        /* online too: it is sent whole (PORT_PKT_CPAL) and the other side
+         * sees it (Mary 2026-12-24) */
+        int made = cp_of((int)ch, uids, SKINS_MAX);
+
+        {   /* only the palettes made on the outfit worn (Mary 2026-12-19:
+             * Noob's skins' palettes under their own skin, CUSTOM there
+             * too; the game's model's under ORIGINAL) */
+            int worn = skin_of(side, drop_mem[side], ch), j = 0;
+            for (i = 0; i < made; i++) {
+                const CPAL *p = cp_find(uids[i]);
+                if (p && p->from / 16 == worn)
+                    uids[j++] = uids[i];
+            }
+            made = j;
+        }
 
         if (what == DROP_CUSTOM) {      /* the palettes made for him */
             L->n = made;
@@ -22034,8 +22565,8 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
             return;
         }
         /* colours past 2 (palettes.c): not for an added outfit */
-        L->n = PortSkinOf(side, ch) ? mods_skin_colors(PortSkinOf(side, ch))
-                                    : pal_count(PlayerDefs[ch == 0x17 ? 0 : ch].texBase);
+        L->n = skin_of(side, drop_mem[side], ch) ? mods_skin_colors(skin_of(side, drop_mem[side], ch))
+                                    : pal_count(PlayerDefs[ch].texBase);
         for (i = 0; i < L->n; i++)
             snprintf(L->item[i], sizeof L->item[i], "COLOR %d", i + 1);
         L->chosen = shown >= 1 && shown <= L->n ? shown - 1 : 0;
@@ -22075,20 +22606,29 @@ static void drop_take(int side, int what, long ch, const DropList *L, int row)
 {
     if (what == DROP_COLOR && row >= 2 && strcmp(L->item[row], "PERSONALIZADA") != 0
         && strcmp(L->item[row], "CUSTOM") != 0)
-        set_palette(side, row + 1);
+        set_palette(side, drop_mem[side], row + 1);
     else if (what == DROP_COLOR && row >= 2)
         drop_reopen[side] = 1;          /* PERSONALIZADA: its list */
     else if (what == DROP_COLOR)
-        set_palette(side, row + 1);
+        set_palette(side, drop_mem[side], row + 1);
     else if (what == DROP_CUSTOM) {
         if (row >= 0 && row < L->n) {
-            set_palette(side, CP_BASE + L->ids[row]);
+            set_palette(side, drop_mem[side], CP_BASE + L->ids[row]);
+            PortSendMySkin();           /* online: it may wear a skin */
+            PortSendPartnerLook();
             printf("select: side %d, custom palette %d (%s)\n", side, L->ids[row], L->item[row]);
         }
     } else {
+        int pal = *pal_slot(side, drop_mem[side]);
+
+        /* a custom palette holds the outfit it was made on: another outfit
+         * lets go of it, or the pick did nothing */
+        if (pal >= CP_BASE && cp_from_of(pal) / 16 != (row ? L->ids[row - 1] : 0))
+            set_palette(side, drop_mem[side], 1);
         PortSkinPick[side][ch] = row;
         PortSkinTouched[side][ch] = 1;
         PortSendMySkin();               /* online: the other sees it */
+        PortSendPartnerLook();
         printf("select: side %d, %s in %s\n", side, PlayerDefs[ch].texBase,
                row ? mods_skin_title(L->ids[row - 1]) : "the game's skin");
     }
@@ -22606,10 +23146,10 @@ static void cs_draw_grid(long left, long right)
                 int pal = c == CharacterSelected ? PortPaletteOf(0, c, opponentCharacter)
                         : c == opponentCharacter ? PortPaletteOf(1, CharacterSelected, c) : 1;
                 int sk = c == opponentCharacter && c != CharacterSelected ? PortSkinOf(1, c) : PortSkinOf(0, c);
-                TEXTURE *pic = avail ? cs_portrait(c, sk, pal) : NULL;
+                TEXTURE *pic = avail ? cs_portrait(c, sk, pal) : cs_portrait(c, 0, -1);  /* locked: silhouette, padlock */
                 if (pic)
                     limeDrawSprite(pic, r[0], r[1], r[2], r[3], 0.0f, 0.0f, 1.0f, 1.0f,
-                                   avail == 2 ? col : midcol);
+                                   avail == 1 ? midcol : col);
                 drawn[row][cx] = pic != NULL;
             }
             if (!drawn[row][cx]) {
@@ -22730,8 +23270,10 @@ long drawCharacterSelection(long sel)
                 portrait = TowerPortraitTexture[PORT_PORTRAIT(c)];
                 colour   = midcol;
             } else {
-                portrait = TowerPortraitTexture[CS_UNKNOWN];
-                colour   = midcol;
+                portrait = PortFace(c, 0, 1, -1);   /* port: his silhouette, a padlock */
+                colour   = portrait ? col : midcol;
+                if (!portrait)
+                    portrait = TowerPortraitTexture[CS_UNKNOWN];
             }
 
             if (port_select_mkx)
@@ -25547,11 +26089,60 @@ void PortNavDrawLine(const char *s, int right)
               0.7f * k, fontcol);
 }
 
+/* s cut with dots until it is no wider than w; one with a picture stays whole */
+static void rich_cut(const char *s, float h, float sc, float w, char *out, size_t n)
+{
+    size_t len;
+
+    snprintf(out, n, "%s", s);
+    if (strchr(s, 1) || rich_width(out, h, sc) <= w)
+        return;
+    for (len = strlen(out); len > 1; ) {
+        out[--len] = 0;
+        if (len > n - 4)
+            continue;
+        strcpy(out + len, "...");
+        if (rich_width(out, h, sc) <= w)
+            return;
+        out[len] = 0;
+    }
+}
+
+/* the iPhone's switch (settings_menu.c, UI_SWITCH_ON), in lines of rects */
+static void panel_switch(float x, float y, float w, float h, int on, float a)
+{
+    static const float white[4] = { 1, 1, 1, 1 }, dark[4] = { 0.3f, 0.3f, 0.33f, 1 };
+    int n = (int)h, i, pass;
+    float r = h * 0.5f, m = h * 0.09f, sc;
+
+    if (n < 6)
+        n = 6;
+    for (pass = 0; pass < 3; pass++) {          /* the rim, the ground, the knob */
+        float gx = pass == 0 ? x - m : pass == 1 ? x : on ? x + w - h : x;
+        float gw = pass == 0 ? w + 2 * m : pass == 1 ? w : h;
+        float gy = pass == 0 ? y - m : y, gh = pass == 0 ? h + 2 * m : h, gr = gh * 0.5f;
+        for (i = 0; i < n; i++) {
+            float t = (i + 0.5f) / n, d = (t - 0.5f) * gh, in = gr - sqrtf(gr * gr - d * d);
+            float cr, cg, cb;
+            if (pass == 0)      { cr = 0.80f; cg = 0.85f; cb = 0.92f; }
+            else if (pass == 2) { cr = cg = cb = 0.84f + 0.15f * t; }
+            else if (on)        { cr = 0.05f + 0.20f * t; cg = 0.32f + 0.28f * t; cb = 0.78f + 0.20f * t; }
+            else                { cr = cg = 0.70f + 0.24f * t; cb = 0.72f + 0.24f * t; }
+            limeFillRect(gx + in, gy + gh * i / n, gw - 2 * in, gh / n + 0.5f, cr, cg, cb, a);
+        }
+    }
+    sc = 0.36f * FE_WidthScale;
+    rich_draw(on ? "ON" : "OFF", on ? x + (w - h) * 0.5f + r * 0.2f - rich_width("ON", h, sc) * 0.5f
+                                    : x + h + (w - h) * 0.5f - r * 0.2f - rich_width("OFF", h, sc) * 0.5f,
+              y + h * 0.12f, h * 0.8f, sc, on ? white : dark);
+}
+
 void PortControlsPanel(const char *title, const char *const *label,
                        const char *const *value, const int *enabled, int rows,
                        int sel, const char *footer, int split, float *bx,
                        float *top, float *bw, float *rowh, float *colw,
-                       float *gap)
+                       float *gap, const char *const *tabs, int ntabs, int tab,
+                       const char *help, int first, int total, float *tabx)
 {
     static TEXTURE *bg, *frame;
     static const float yellow[4] = { 1.0f, 1.0f, 0.0f, 1.0f };
@@ -25566,6 +26157,10 @@ void PortControlsPanel(const char *title, const char *const *label,
 
     if (split <= 0 || split >= rows)
         split = rows;                   /* one column */
+    if (ntabs > 0)                      /* the categories over the rows */
+        y0 += rh * 1.35f;
+    if (total > rows)                   /* the scroll bar's place */
+        r -= FE_WidthScale * 10.0f;
     cw = split < rows ? (r - l - g) * 0.5f : r - l;
     if (split < rows)
         sc *= 0.92f;
@@ -25585,6 +26180,55 @@ void PortControlsPanel(const char *title, const char *const *label,
     limeDrawFONT(&GameFont, title, (float)(int)(FE_WidthScale * 240.0f + FE_XC),
                  (float)(int)(FE_HeightScale * 12.0f), 1, FE_WidthScale, col);
 
+    if (ntabs > 0) {                    /* Mary 2026-12-24: the Esc menu's categories */
+        float s2 = sc * 0.95f, tw = 0.0f, pad, x = fx + FE_WidthScale * 24.0f;
+        float full = fw - FE_WidthScale * 48.0f;
+        for (i = 0; i < ntabs; i++)
+            tw += rich_width(tabs[i], rh * 0.8f, s2);
+        pad = (full - tw) / (ntabs * 2);
+        for (i = 0; i < ntabs; i++) {
+            float w = rich_width(tabs[i], rh * 0.8f, s2) + 2 * pad;
+            tabx[i] = x;
+            if (i == tab)
+                limeFillRect(x, y0 - rh * 1.35f, w, rh * 1.05f, 0.65f, 0.05f, 0.03f, 0.75f);
+            rich_draw(tabs[i], x + pad, y0 - rh * 1.2f, rh * 0.8f, s2, i == tab ? yellow : fontcol);
+            x += w;
+        }
+        tabx[ntabs] = x;
+        limeFillRect(fx + FE_WidthScale * 24.0f, y0 - rh * 0.30f, full, FE_HeightScale,
+                     0.65f, 0.05f, 0.03f, 0.9f);
+    }
+    if (help && help[0]) {              /* the chosen row's help, two lines at most */
+        float s2 = sc * 0.85f, hy = fy + fh - rh * 2.25f, full = r - l;
+        char l1[256], l2[256];
+        int k, best = 0;
+        limeFillRect(l, hy - rh * 0.25f, full, rh * 1.9f, 0.0f, 0.0f, 0.0f, 0.45f);
+        full -= FE_WidthScale * 16.0f;
+        snprintf(l1, sizeof l1, "%s", help);
+        l2[0] = 0;
+        if (rich_width(l1, rh * 0.7f, s2) > full) {
+            for (k = 0; help[k] && k < (int)sizeof l1 - 1; k++)
+                if (help[k] == ' ') {
+                    memcpy(l1, help, (size_t)k);
+                    l1[k] = 0;
+                    if (rich_width(l1, rh * 0.7f, s2) > full)
+                        break;
+                    best = k;
+                }
+            memcpy(l1, help, (size_t)best);
+            l1[best] = 0;
+            rich_cut(help + best + 1, rh * 0.7f, s2, full, l2, sizeof l2);
+        }
+        rich_draw(l1, l + FE_WidthScale * 8.0f, hy + (l2[0] ? 0.0f : rh * 0.4f), rh * 0.7f, s2, fontcol);
+        if (l2[0])
+            rich_draw(l2, l + FE_WidthScale * 8.0f, hy + rh * 0.8f, rh * 0.7f, s2, fontcol);
+    }
+    if (total > rows && rows > 0) {
+        float h = rh * rows, x = r + FE_WidthScale * 6.0f;
+        limeFillRect(x, y0, FE_WidthScale * 3.0f, h, 0.0f, 0.0f, 0.0f, 0.6f);
+        limeFillRect(x, y0 + h * first / total, FE_WidthScale * 3.0f, h * rows / total,
+                     1.0f, 0.85f, 0.2f, 0.95f);
+    }
     for (i = 0; i < rows; i++) {
         const char *lab = label[i];
         const float *c = !enabled[i] ? grey : i == sel ? yellow : fontcol;
@@ -25636,21 +26280,33 @@ void PortControlsPanel(const char *title, const char *const *label,
                          i == sel ? 0.2f : 0.85f, enabled[i] ? 1.0f : 0.4f);
             continue;
         }
-        while (s > sc * 0.6f            /* label and value never overlap */
+        if (value[i][0] == 4) {         /* a switch */
+            float h = rh * 0.70f, w = h * 2.9f;
+            while (s > sc * 0.6f && rich_width(lab, rh * 0.8f, s) + w + FE_WidthScale * 16.0f > cw)
+                s *= 0.94f;
+            rich_draw(lab, cl + FE_WidthScale * 8.0f, y, rh * 0.8f, s, c);
+            panel_switch(cl + cw - w - FE_WidthScale, y + rh * 0.04f, w, h, value[i][1] == '1',
+                         enabled[i] ? 1.0f : 0.4f);
+            continue;
+        }
+        while (s > sc * 0.7f            /* label and value never overlap */
                && rich_width(lab, rh * 0.8f, s) + rich_width(value[i], rh * 0.8f, s)
                   + FE_WidthScale * 16.0f > cw)
             s *= 0.94f;
         rich_draw(lab, cl + FE_WidthScale * 8.0f, y, rh * 0.8f, s, c);
-        if (value[i][0])
-            rich_draw(value[i], cl + cw - rich_width(value[i], rh * 0.8f, s), y,
-                      rh * 0.8f, s, c);
+        if (value[i][0]) {              /* still too long: the value ends in dots */
+            char v[256];
+            rich_cut(value[i], rh * 0.8f, s, cw - FE_WidthScale * 16.0f - rich_width(lab, rh * 0.8f, s),
+                     v, sizeof v);
+            rich_draw(v, cl + cw - rich_width(v, rh * 0.8f, s), y, rh * 0.8f, s, c);
+        }
     }
     if (footer && footer[0])
         rich_draw(footer, FE_X(240.0f) - rich_width(footer, rh * 0.8f, sc) * 0.5f,
                   fy + fh + FE_HeightScale * 10.0f, rh * 0.8f, sc, fontcol);
     *bx = l;
     *bw = r - l;
-    *top = fy + FE_HeightScale * 14.0f;
+    *top = y0;
     *rowh = rh;
     *colw = cw;
     *gap = g;
@@ -26609,6 +27265,14 @@ static void cp_studio_begin(void)
     cp_live[3] = -1.0f;
     cp_live[4] = cp_live[5] = 1.0f;     /* the second part's factors, the intensities */
     cp_live[6] = cp_live[7] = 0.0f;
+    cp_live[8] = -1.0f;                 /* the third part's: left */
+    cp_live[9] = cp_live[10] = 1.0f;
+    cp_live[11] = 0.0f;
+    cp_live[12] = -1.0f;                /* the fourth's: left */
+    cp_live[13] = cp_live[14] = 1.0f;
+    cp_live[15] = 0.0f;
+    cp_live[16] = cp_live[19] = cp_live[CP_HAT] = 0.0f;     /* the hat: by the date, red */
+    cp_live[17] = cp_live[18] = 1.0f;
     if (sheet)
         port_pal_texture((TEXTURE *)sheet, CP_LIVE);
     {                                   /* Sindel's hair: her second part's sheet */
@@ -26619,21 +27283,17 @@ static void cp_studio_begin(void)
     }
     port_pal_refresh(CP_LIVE);          /* measured again if it was loaded */
     if (p) {
-        cp_live[0] = p->hue;
-        cp_live[1] = p->sat;
-        cp_live[2] = p->light;
-        cp_live[3] = p->hue2;
-        cp_live[4] = p->sat2;
-        cp_live[5] = p->light2;
-        cp_live[6] = p->str1;
-        cp_live[7] = p->str2;
+        cp_get(p, cp_live);
     } else if (pal_is_grey(cp_live_base))
         cp_live[0] = -1.0f;             /* a grey cloth: no tint yet */
     else if (cp_ref_known)
         cp_live[0] = cp_ref[0];         /* the cloth's own hue: nothing changed yet */
     if (getenv("UMK3_CP_LIVE"))         /* a test aid: the colour to start with */
-        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
-               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7]);
+        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
+               &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7],
+               &cp_live[8], &cp_live[9], &cp_live[10], &cp_live[11],
+               &cp_live[12], &cp_live[13], &cp_live[14], &cp_live[15],
+               &cp_live[16], &cp_live[17], &cp_live[18], &cp_live[19], &cp_live[20]);
     port_pal_refresh(CP_LIVE);
     printf("palette studio: cloth %.0f %.2f %.2f (%s), colour %.0f %.2f %.2f\n",
            cp_ref[0], cp_ref[1], cp_ref[2], cp_ref_known ? "measured" : "unknown",

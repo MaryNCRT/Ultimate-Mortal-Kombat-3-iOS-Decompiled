@@ -34,7 +34,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.8.3 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN (MULTIPLAYER, Radmin VPN too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.8.4 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -123,10 +123,18 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.8.3 beta)
+## Known problems (0.8.4 beta)
 
-- **Custom palettes are not sent online yet:** other players see a
-  fighter's normal colours.
+- **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
+  Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
+  between two.
+- **TAG TEAM: a fighter can show with another's textures** (seen on a
+  tagged-in partner), and one fight stopped for good. To be fixed in 0.8.5.
+- **The Christmas hat** sits by an automatic fit on 15 of the 28 heads (Mary
+  placed the other 13), and his glow nearly hides it when Kung Lao throws it
+  (left so by Mary).
+- **Noob Saibot's added outfits' legs** still bend with hard steps at the knee
+  and the ankle.
 - **Rain** is on the roster but unfinished: he uses Scorpion's moves.
 - **Liu Kang's hair** kept out of the trousers' tint in the palette studio:
   fixed in 0.8.3, not yet seen by Mary in the game.
@@ -135,7 +143,12 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   blades, the tube) only on the frames that carry them (231..250, 272..277,
   283..294, 308..313), and the throw's frames carry none. It is not a port
   bug. Mary decided to leave it as it is.
-
+- **Noob Saibot's Teleport Slam was worse in 0.8.3** (Mary, 2026-12-19): the
+  catch looked flipped. Back to face to face in 0.8.4 (port_noob.c
+  `noob_tele_face`), not yet confirmed in play.
+- **Stryker's gun in the air** in one online fight (Mary, 2026-12-19): a
+  guard is in 0.8.4, its cause is not proven. The guest's lost LP/LK with a
+  different button count is fixed there, not yet seen between two PCs.
 - **A crash at the end of some online fights** (watched ones) and
   **friends' fights missing from the PROFILE record**: fixed in 0.8.2,
   not yet confirmed in play.

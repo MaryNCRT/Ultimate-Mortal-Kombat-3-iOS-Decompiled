@@ -31,6 +31,11 @@ extern int  PortTagTeam[2][2];
 /* umk3.ini, the TAG TEAM settings: the bench heals red life (tag_regen=),
  * the combined health decides a time-out (tag_time_team=) */
 extern int  PortTagRegen, PortTagTimeTeam;
+/* the debug menu: frames left in which that side tags as soon as it can;
+ * every bar full; the partner waiting on `side` out of the round */
+extern int  PortDbgTag[2];
+void tag_dbg_full(void);
+void tag_dbg_out(int side);
 
 #define TAG_FULL  0xa6                  /* a full bar: recharge_bars' 166 */
 

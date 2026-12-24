@@ -215,4 +215,32 @@ void mplobby_vote(int stage);
 void mplobby_call(const char *a, const char *b, int stage);
 int  mplobby_take_call(char *code, int cn, char *who, int wn);
 
+/* ---- LAN (mp_lan.c): everything above over the local network ----
+ *
+ * With LAN on, every mpeos_* and mplobby_* call is answered by mp_lan.c from
+ * the games on the local network (or a virtual one: Radmin VPN, Hamachi,
+ * ZeroTier), with no login and no account: a player is their profile. The
+ * LAN screen (FrontEnd.c, PortLanOpen) turns it on, ONLINE turns it off. */
+void mponline_set_lan(int on);
+int  mponline_lan(void);
+/* the games on the network with the LAN screen open */
+struct mplan_peer {
+    char who[16];                       /* the game's id (mpeos_send's `who`) */
+    char code[16];                      /* profiles.ini's */
+    char name[64];
+    char look[48];                      /* FrontEnd.c PortLobbyMe's form */
+    char addr[24];                      /* where it was heard, "a.b.c.d" */
+    int  in_lobby;
+};
+int  mplan_peers(struct mplan_peer *out, int max);
+const char *mplan_peer_look(const char *code);  /* NULL when not on the network */
+/* this computer's addresses, for the other player to type */
+int  mplan_my_addrs(char out[][24], int max);
+/* An address typed by the player ("a.b.c.d"): every beacon goes to it as
+ * well, for the networks that drop broadcasts; kept in lan_hosts.txt.
+ * 0 when the text is not an address. */
+int  mplan_add_host(const char *text);
+int  mplan_hosts(char out[][24], int max);
+void mplan_drop_host(int i);
+
 #endif

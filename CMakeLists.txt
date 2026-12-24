@@ -247,6 +247,8 @@ if(UMK3_BINARY)
                 ${UMK3_GAMECODE_GLOBALS}
                 src/runtime/gamecode_stubs.c
                 src/runtime/mp_net.c
+                src/runtime/mp_eos.c
+                src/runtime/mp_lan.c
                 src/runtime/online_ui.c
                 src/runtime/online_rules.c
                 src/runtime/discord_presence.c
@@ -264,6 +266,7 @@ if(UMK3_BINARY)
                 src/runtime/palettes.c
                 src/runtime/custom_palettes.c
                 src/runtime/palette_studio.c
+                src/runtime/xmas_hat.c
                 ${UMK3_GAME_BLENDER}
                 ${UMK3_GAME_GAMECODE}
                 ${UMK3_GAME_LIME}

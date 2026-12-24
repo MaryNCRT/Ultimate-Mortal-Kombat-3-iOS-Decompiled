@@ -4,14 +4,18 @@
      * bronze down the sides and along the foot, the cast gold brackets in the
      * corners (materials.css). The frame stays put; what is inside scrolls
      * when it is long. */
-    let { children, class: cls = '', bare = false } = $props();
+    /* head: stays over what scrolls (a page's tabs); foot: under it (the
+     * chosen setting's help) */
+    let { children, class: cls = '', bare = false, head = null, foot = null } = $props();
 </script>
 
 <!-- bare: inside another page (SETTINGS' CONTROLS), no frame or scroll of its own -->
 {#if bare}{@render children()}{:else}
     <section class="page {cls}">
         <i class="orn tl"></i><i class="orn tr"></i><i class="orn bl"></i><i class="orn br"></i>
-        <div class="scroll">{@render children()}</div>
+        {#if head}<div class="head">{@render head()}</div>{/if}
+        <div class="scroll" class:under={head}>{@render children()}</div>
+        {#if foot}<div class="foot">{@render foot()}</div>{/if}
     </section>
 {/if}
 
@@ -49,6 +53,9 @@
     .orn.br { right: calc(var(--u) * -.7); bottom: calc(var(--u) * -.6); background-image: var(--orn-br); filter: sepia(.5) brightness(.8); }
     /* tight: MODS, whose pages want every pixel */
     .page.tight .scroll { padding: calc(var(--u) * 1) calc(var(--u) * 1.2); }
+    .head { flex: none; padding: calc(var(--u) * 1.6) calc(var(--u) * 2.6) 0; }
+    .foot { flex: none; padding: calc(var(--u) * .9) calc(var(--u) * 2.6) calc(var(--u) * 1.2); background: rgba(0, 0, 0, .38); border-top: 1px solid rgba(120, 140, 170, .3); }
+    .scroll.under { padding-top: 0; scrollbar-gutter: stable; }
     .scroll {
         display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
         overflow-x: hidden; overflow-y: auto;

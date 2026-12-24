@@ -191,6 +191,7 @@ function defaultConfig() {
         dlss5: false,                /* dlss5=1: DLSS 5 at the next start (neural_mod.c) */
         noobSaibot: false,           /* noob_saibot=1: Noob Saibot on the select grid (offline only) */
         humanSmokeCell: true,        /* human_smoke_cell=0: Human Smoke the original's secret (Smoke held) */
+        xmasHat: 2,                  /* xmas_hat=: the Christmas hat, 0 off, 1 on, 2 on December 24 and 25 */
         komboSlide: true,            /* kombo_slide=0: no push apart mid-kombo (offline only) */
         netLogs: true,               /* net_logs=0: the online sessions' logs are not sent (lib/netlogs.js) */
         language: 0,                 /* "" = follow Windows */
@@ -281,6 +282,7 @@ function load(p) {
         else if (key === 'dlss5') cfg.dlss5 = num === 1;
         else if (key === 'noob_saibot') cfg.noobSaibot = num === 1;
         else if (key === 'human_smoke_cell') cfg.humanSmokeCell = num !== 0;
+        else if (key === 'xmas_hat') cfg.xmasHat = num >= 0 && num <= 2 ? num : 2;
         else if (key === 'kombo_slide') cfg.komboSlide = num !== 0;
         else if (key === 'net_logs') cfg.netLogs = num !== 0;
         else if (key === 'language') {
@@ -409,6 +411,7 @@ function save(p, cfg) {
         'graphics_preset=' + graphicsPreset(cfg),
         'noob_saibot=' + (cfg.noobSaibot ? 1 : 0),
         'human_smoke_cell=' + (cfg.humanSmokeCell === false ? 0 : 1),
+        'xmas_hat=' + (cfg.xmasHat ?? 2),
         'kombo_slide=' + (cfg.komboSlide === false ? 0 : 1),
         'net_logs=' + (cfg.netLogs === false ? 0 : 1),
         'buttons=' + (cfg.buttons === 6 ? 6 : 5),

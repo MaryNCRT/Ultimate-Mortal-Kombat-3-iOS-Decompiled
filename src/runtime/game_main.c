@@ -444,6 +444,8 @@ static unsigned g_p2pad5[7] = {
 static unsigned g_p2pad_pause = 1u << PB_START;
 static unsigned g_p2pad_moves = 1u << PB_SELECT;
 
+int rb_active(void);                    /* rollback.c */
+
 static void keyboard_buttons(void)
 {
     static const int keys6[7][2] = {    /* button index 0..6, two keys each */
@@ -460,16 +462,22 @@ static void keyboard_buttons(void)
     static const int dial[3][3] = {     /* [dy + 1][dx + 1] */
         { 8, 1, 2 }, { 7, 0, 3 }, { 6, 5, 4 },
     };
-    const int (*keys)[2] = (Player1NumButtons == 6) ? keys6 : keys5;
+    /* The layout this machine's player plays with. Online (rollback.c,
+     * rb_game_buttons) Player1NumButtons is the host's on both machines, so
+     * a guest with 6 buttons and a host with 5 had his keys read with the 5
+     * layout -- no LP, no LK (Mary, 2026-12-19: Stryker's low punch and low
+     * kick did nothing); his own setting is what he presses. */
+    int mine = rb_active() ? (Settings[4] == 5 ? 5 : 6) : (int)Player1NumButtons;
+    const int (*keys)[2] = (mine == 6) ? keys6 : keys5;
     const int (*keys2)[2] = (Player2NumButtons == 6) ? keys6 : keys5;
-    const unsigned *padb = (Player1NumButtons == 6) ? g_pad6 : g_pad5;
+    const unsigned *padb = (mine == 6) ? g_pad6 : g_pad5;
     int dx, dy, b, live = CurrentTask == 6;
     /* GameMode 6 (DUELO, two players on one device): player one has the
      * first key set and the first pad, player two the second set and the
      * second pad. Otherwise both sets and both pads drive player one. */
     int duel = GameMode == 6, two = !duel;
     const unsigned *padb2 =
-        ((duel ? Player2NumButtons : Player1NumButtons) == 6)
+        ((duel ? (int)Player2NumButtons : mine) == 6)
         ? g_p2pad6 : g_p2pad5;
     PLAT_PAD p2 = g_pad2;
 
@@ -1301,6 +1309,10 @@ static void read_config(const char *dir)
         else if (strcmp(line, "select_grid") == 0) {  /* FrontEnd.c: 1 MKX's rows, 0 the game's 7 x 4 */
             extern int port_select_mkx;
             port_select_mkx = atoi(v) != 0;
+        }
+        else if (strcmp(line, "xmas_hat") == 0) {      /* xmas_hat.c: 0 off, 1 on, 2 by the date */
+            extern int port_xmas_hat;
+            port_xmas_hat = atoi(v) >= 0 && atoi(v) <= 2 ? atoi(v) : 2;
         }
         else if (strcmp(line, "human_smoke_cell") == 0) {  /* FrontEnd.c */
             extern int port_human_smoke_cell;
@@ -2427,6 +2439,7 @@ static void clear_frame(int ww, int wh, int vx, int vy, int vw, int vh)
 
 /* the run had the debug menu's help (dbg_taint_watch below) */
 int PortDbgTainted;
+static int g_taint_loaded;              /* a save state just loaded (state_load) */
 
 static void fight_key(int k)
 {
@@ -2676,6 +2689,7 @@ static void state_load(int slot)
     plat_audio_stop_all();
     plat_music_stop();
     limeRestartPlayTune();
+    g_taint_loaded = 1;
     printf("debug: state %d loaded, task %d\n", slot + 1, CurrentTask);
 }
 
@@ -2975,23 +2989,74 @@ static double fight_speed(void)
  * -- a pick from it other than SAVE STATE, a direct fight key, INFINITE
  * HEALTH, FREEZE CLOCK or another FIGHT SPEED during a fight -- is not
  * posted to the leaderboards (gamecode_stubs.c). Having the menu, or its
- * display options, on is fine. It is cleared when the mode changes and when
- * a run starts: each Karnage fight, and Survival's first. */
+ * display options, on is fine. It is cleared when a run starts: each
+ * Karnage fight, and Survival's first. */
+
+/* the Survival run in the save had the menu's help: 1 or 0 written, -1 read */
+static int surv_mark(int set)
+{
+    extern void port_save_path(char *out, size_t n, const char *file);
+    static int now = -1;
+    char p[1200];
+    FILE *f;
+
+    if (now < 0) {
+        port_save_path(p, sizeof p, "survival_dbg");
+        f = fopen(p, "rb");
+        now = f && fgetc(f) == '1';
+        if (f)
+            fclose(f);
+    }
+    if (set >= 0 && set != now) {
+        now = set;
+        port_save_path(p, sizeof p, "survival_dbg");
+        f = fopen(p, "wb");
+        if (f) {
+            fputc('0' + set, f);
+            fclose(f);
+        }
+    }
+    return now;
+}
 
 static void dbg_taint_watch(void)
 {
     extern int PortDbgClock, PortDbgHealth;
     extern umk3_long SurvivalStage;
-    static long mode = -1;
-    static int task = -1;
+    static int task = -1, said;
 
-    if (GameMode != mode
-        || (CurrentTask == 6 && task != 6
-            && (GameMode == 3 || (GameMode == 4 && SurvivalStage == 0))))
-        PortDbgTainted = 0;
+    if (g_taint_loaded) {               /* a state: its own run, from the menu */
+        g_taint_loaded = 0;
+        PortDbgTainted = 1;
+        said = 0;
+        task = CurrentTask;
+    }
+    if (CurrentTask == 6 && task != 6) {
+        /* a fight starts: a Karnage is a run of its own, a Survival goes on
+         * with what it had (it may have been left halfway and resumed). Only
+         * here: the summary posts after the fight, with the mode put back */
+        if (GameMode == 4 && SurvivalStage == 0)
+            surv_mark(0);               /* a new run */
+        PortDbgTainted = said = GameMode == 4 && surv_mark(-1);
+        if (DbgFightActive && (GameMode == 3 || GameMode == 4))
+            PortDbgTainted = 1;         /* the debug menu's own fight */
+    }
     if (CurrentTask == 6 && (PortDbgHealth || PortDbgClock || fight_speed() != 1.0))
         PortDbgTainted = 1;
-    mode = GameMode;
+    if (!PortDbgTainted)
+        said = 0;
+    else if (CurrentTask == 6 && (GameMode == 3 || GameMode == 4)) {
+        if (GameMode == 4)
+            surv_mark(1);
+        if (!said) {                    /* Shao Kahn's word on it (Mary) */
+            long lime_port_sound(const char *name);
+            void limePlaySound(long h, float v, float p, long f);
+
+            said = 1;
+            if (Settings[3] != 0)
+                limePlaySound(lime_port_sound("Skpathet"), 1.0f, 1.0f, 0);
+        }
+    }
     task = CurrentTask;
 }
 
@@ -3407,9 +3472,56 @@ const char *PortFTRawLine(int i, int *dirs, int *frames, int *n)
     return g_raw[i].file[0];
 }
 
+/* the rows of the newer modes: TAG TEAM, SIMUL, SURVIVAL; never online */
+int dbg_mode_can(int what)
+{
+    extern int PortTag, PortSimul;
+
+    if (CurrentTask != 6 || GameMode == 1 || !dbg_round_live())
+        return 0;
+    switch (what) {
+    case DBG_M_TAG1: case DBG_M_TAG2: case DBG_M_MATE_OUT: return PortTag && !PortSimul;
+    case DBG_M_TEAMS_FULL: return PortTag;
+    case DBG_M_STREAK:     return GameMode == 4;
+    }
+    return 1;                           /* DBG_M_HEAL */
+}
+
+static void debug_mode(int what)
+{
+    extern umk3_long SurvivalStage, survivalWinStreak;
+    extern int PortDbgTag[2];
+    void tag_dbg_full(void), tag_dbg_out(int side);
+
+    if (!dbg_mode_can(what))
+        return;
+    printf("debug: mode row %d\n", what);
+    switch (what) {
+    case DBG_M_TAG1: case DBG_M_TAG2:
+        PortDbgTag[what - DBG_M_TAG1] = 180;    /* three seconds to be free */
+        break;
+    case DBG_M_MATE_OUT:
+        tag_dbg_out(1);
+        break;
+    case DBG_M_STREAK:
+        SurvivalStage += 5;
+        survivalWinStreak += 5;
+        break;
+    case DBG_M_TEAMS_FULL:
+        tag_dbg_full();
+        Health[1] = 100;
+        /* fall through */
+    case DBG_M_HEAL:                    /* the engine's bar and the HUD's copy */
+        *(unsigned int *)((char *)G + 0x368) = 0xa6;
+        Health[0] = 100;
+        break;
+    }
+}
+
 static void debug_request(const struct dbg_request *rq)
 {
-    if (rq->what != DBG_SAVE_STATE)
+    /* a screen opened from the menus gives a run nothing */
+    if (rq->what != DBG_SAVE_STATE && !(rq->what == DBG_SCREEN && CurrentTask != 6))
         PortDbgTainted = 1;
     switch (rq->what) {
     case DBG_SAVE_STATE:
@@ -3445,10 +3557,23 @@ static void debug_request(const struct dbg_request *rq)
             leave_fight(0);
         break;
     case DBG_SCREEN:
+        if (rq->a == DBG_SCREEN_LAN || rq->a == 51) {   /* the menu's row: from the menus only */
+            void PortLanOpen(void), PortOnlineOpenLobbies(void);
+            if (CurrentTask == 3) {
+                if (rq->a == 51)
+                    PortOnlineOpenLobbies();
+                else
+                    PortLanOpen();
+            }
+            break;
+        }
         jump_screen(rq->a);
         break;
     case DBG_FIGHT_KEY:
         fight_key(rq->a);
+        break;
+    case DBG_MODE:
+        debug_mode(rq->a);
         break;
     case DBG_BOSS:
         /* PopulateTower puts Motaro at rung Destiny + 6 and Shao Kahn at
@@ -4472,12 +4597,41 @@ int main(int argc, char **argv)
             if (getenv("UMK3_MOVES") && CurrentTask == 6  /* the moves list, a script's */
                 && ticks == atol(getenv("UMK3_MOVES")))
                 GamePaused = 2;
-            if (getenv("UMK3_SETTINGS")                 /* "tick[:page]", a script's */
-                && ticks == atol(getenv("UMK3_SETTINGS")) && !set_menu_is_open()) {
-                const char *c = strchr(getenv("UMK3_SETTINGS"), ':');
-                set_menu_toggle();
-                if (c)
-                    set_menu_page(atoi(c + 1));
+            {   /* scripts': "tick[:page[.n]];tick:page..." -- the settings menu
+                 * open at that page, its nth row chosen; "v" before the page:
+                 * the game's own panel; "x": closed. UMK3_DBG_PAGES the debug
+                 * menu's, the same way. One game shows every page. */
+                static const char *const e[2] = { "UMK3_SETTINGS", "UMK3_DBG_PAGES" };
+                int m;
+                for (m = 0; m < 2; m++) {
+                    const char *q = getenv(e[m]);
+                    int open = m ? dbg_menu_is_open() : set_menu_is_open();
+                    for (; q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : "") {
+                        const char *c = q + strspn(q, "0123456789");
+                        if (atol(q) != ticks)
+                            continue;
+                        if (c[0] == ':' && c[1] == 'x') {
+                            if (open && m)
+                                dbg_menu_toggle();
+                            else if (open)
+                                set_menu_toggle();
+                            continue;
+                        }
+                        if (!open) {
+                            if (m)
+                                dbg_menu_toggle();
+                            else if (c[0] == ':' && c[1] == 'v')
+                                set_menu_open_video();
+                            else
+                                set_menu_toggle();
+                        }
+                        if (c[0] == ':') {
+                            c += 1 + (c[1] == 'v');
+                            (m ? dbg_menu_script : set_menu_script)(atoi(c),
+                                c[1] == '.' ? atoi(c + 2) : -1);
+                        }
+                    }
+                }
             }
             if (g_cfg_debug_keys && getenv("UMK3_DBG_STATE")) {
                 /* "tick:s1;tick:l1" -- save / load state slot 1..4 */
@@ -4494,6 +4648,16 @@ int main(int argc, char **argv)
                     if (q)
                         q++;
                 }
+            }
+            if (g_cfg_debug_keys && getenv("UMK3_DBG_MODE")) {
+                /* "tick:n;..." -- the newer modes' rows, DBG_M_* */
+                const char *q;
+                for (q = getenv("UMK3_DBG_MODE"); q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : "")
+                    if (atol(q) == ticks && strchr(q, ':')) {
+                        struct dbg_request rq = { DBG_MODE, 0, 0, 0 };
+                        rq.a = atoi(strchr(q, ':') + 1);
+                        debug_request(&rq);
+                    }
             }
             if (g_cfg_debug_keys && getenv("UMK3_DBG_KEY")) {
                 /* "tick:k;tick:k" -- F9..F12 (k = 0..3) pressed by script */
@@ -5086,6 +5250,10 @@ int main(int argc, char **argv)
                     if (strchr(getenv("UMK3_ARCADE"), ','))
                         Stage = atoi(strchr(getenv("UMK3_ARCADE"), ',') + 1);
                 }
+                /* UMK3_MODE=3 / 4: the fight as a Karnage or a Survival
+                 * run's first, for the runs' own rules */
+                if (getenv("UMK3_MODE"))
+                    GameMode = atoi(getenv("UMK3_MODE")), DbgFightActive = 0;
                 /* UMK3_PRACTICE=1: the fight as TRAINING (player two
                  * stands still), so a test can land a kombo */
                 if (getenv("UMK3_PRACTICE") || dbg_fight_mode() == 2 || PortFT) {
@@ -5119,6 +5287,17 @@ int main(int argc, char **argv)
                             PortSimul = getenv("UMK3_SIMUL") != NULL;
                         }
                     }
+                }
+                /* the debug menu's MODE: TAG TEAM, SIMUL */
+                if (dbg_fight_mode() >= 3 && !getenv("UMK3_TAG") && !PortFT && !g_watch_start) {
+                    extern int PortTag, PortSimul, PortTagTeam[2][2];
+                    PortTagTeam[0][0] = g_fight_p1;
+                    PortTagTeam[1][0] = g_fight_p2;
+                    PortTagTeam[0][1] = dbg_mate(0);
+                    PortTagTeam[1][1] = dbg_mate(1);
+                    GameMode = 6;
+                    PortTag = 1;
+                    PortSimul = dbg_fight_mode() == 4;
                 }
                 /* UMK3_VS_SCREEN=1: the local versus' VERSUS screen
                  * first (FrontEnd.c PortVsGate), a capture aid */
@@ -5162,6 +5341,10 @@ int main(int argc, char **argv)
                     printf("debug: fight over, %s vs %s and the mode put back\n",
                            char_name(Character1),
                            char_name(Character2));
+                }
+                if (dbg_fight_mode() >= 3) {    /* the debug menu's TAG TEAM ends with its fight */
+                    extern int PortTag, PortSimul;
+                    PortTag = PortSimul = 0;
                 }
                 g_dbg_saved.on = 0;
                 DbgFightActive = 0;

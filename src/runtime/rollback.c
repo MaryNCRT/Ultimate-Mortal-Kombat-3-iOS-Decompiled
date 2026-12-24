@@ -829,7 +829,7 @@ static void sp_put(unsigned char *p, uint32_t v) { put32(p, v); }
 
 static void sp_send_setup(const char *who)
 {
-    unsigned char b[1 + 24 + ONLINE_RULES_TEXT + 8];
+    unsigned char b[1 + 24 + ONLINE_RULES_TEXT + 8 + PORT_LOOKS];
     extern int PortTagTeam[2][2];       /* logic/port_tag.h: the fight's teams */
     extern int PortTag;
 
@@ -846,6 +846,8 @@ static void sp_send_setup(const char *who)
      * reads the packet's first part, as before) */
     sp_put(b + 25 + ONLINE_RULES_TEXT, (uint32_t)(PortTag ? PortTagTeam[0][1] : -1));
     sp_put(b + 29 + ONLINE_RULES_TEXT, (uint32_t)(PortTag ? PortTagTeam[1][1] : -1));
+    /* and what the two sides wear: colour, custom palette, outfit, hat */
+    PortLooksPack(b + 33 + ONLINE_RULES_TEXT, g_setup[0], g_setup[1]);
     mpnet_spec_send(who, b, (int)sizeof b);
 }
 
@@ -1076,6 +1078,7 @@ void rb_spec_packet(const char *who, const unsigned char *b, int n)
                 g_watch_partner[0] = (int32_t)get32(b + 25 + ONLINE_RULES_TEXT);
                 g_watch_partner[1] = (int32_t)get32(b + 29 + ONLINE_RULES_TEXT);
             }
+            PortLooksUnpack(n >= 33 + ONLINE_RULES_TEXT + PORT_LOOKS ? b + 33 + ONLINE_RULES_TEXT : NULL);
             if (!g_watch_hist)
                 g_watch_hist = (uint32_t *)calloc(SP_FRAMES, sizeof *g_watch_hist);
             g_watch_upto = 0;

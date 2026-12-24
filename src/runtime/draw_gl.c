@@ -1857,6 +1857,53 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n)
     return t;
 }
 
+/* xmas_hat.c: a picture's pixels, pixels into a GL texture, and the colour
+ * number a sheet was loaded as (0 the game's own) */
+int port_image_load(const char *path, unsigned char **rgba, int *w, int *h)
+{
+    LimeImage img;
+
+    memset(&img, 0, sizeof img);
+    if (!try_one(path, &img))
+        return 0;
+    *rgba = img.rgba;
+    *w = img.width;
+    *h = img.height;
+    return 1;
+}
+
+void port_image_to_gl(unsigned name, unsigned char *rgba, int w, int h)
+{
+    LimeImage img;
+
+    memset(&img, 0, sizeof img);
+    img.rgba = rgba;
+    img.width = w;
+    img.height = h;
+    tex_upload(name, &img);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+int port_pal_of_texture(const void *tex)
+{
+    static struct { const void *t; int n; } memo[16];
+    static int next;
+    TexEntry *e;
+    const char *rest;
+    int i;
+
+    for (i = 0; i < 16; i++)
+        if (memo[i].t == tex)
+            return memo[i].n;
+    for (e = g_textures; e; e = e->next)
+        if ((const void *)&e->tex == tex)
+            break;
+    i = next++ % 16;
+    memo[i].t = tex;
+    memo[i].n = e && e->path ? pal_strip(e->path, &rest) : 0;
+    return memo[i].n;
+}
+
 /* Port (custom_palettes.h): every sheet loaded as colour n made again --
  * the studio's colour (CP_LIVE) each time the player moves it, a saved
  * palette once it is saved over. The sheet before the colour is kept for
@@ -1888,7 +1935,7 @@ void port_pal_refresh(int n)
     /* the studio's sheets: the base, the copy recoloured, and its changing
      * pixels (palettes.c pal_live_make) -- only those touched as the colour
      * moves; six kept, the oldest given up for a seventh */
-    static struct { char *path; LimeImage base, work, hbase, hwork; PalLive *live, *hlive; float last[8]; int done, rough; } keep[6];
+    static struct { char *path; LimeImage base, work, hbase, hwork; PalLive *live, *hlive; float last[CP_N]; int done, rough; } keep[6];
     static int keep_n, keep_next;
     TexEntry *e;
 
@@ -1903,7 +1950,7 @@ void port_pal_refresh(int n)
             continue;                   /* another fighter's, from before */
         memset(&img, 0, sizeof img);
         if (n == CP_LIVE) {
-            float own[8];
+            float own[CP_N];
 
             for (k = 0; k < keep_n; k++)
                 if (strcmp(keep[k].path, rest) == 0)
@@ -1941,13 +1988,15 @@ void port_pal_refresh(int n)
                 cp_ref_known = pal_live_ref(keep[k].live, cp_ref, cp_ref2);
             else
                 pal_live_ref(keep[k].live, (float[3]){ 0 }, cp_ref2);
+            pal_live_ref3(keep[k].live, cp_ref3, cp_ref4);
             cp_colour(CP_LIVE, own);
             {
                 /* only a sheet whose part changed (Mary: the lag): Sindel's
                  * hair's sheet not as her suit moves */
-                static const int idx[2][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 } };
+                static const int idx[4][4] = { { 0, 1, 2, 6 }, { 3, 4, 5, 7 }, { 8, 9, 10, 11 },
+                                               { 12, 13, 14, 15 } };
                 int parts = pal_live_parts(keep[k].live), z, i, same = keep[k].done;
-                for (z = 0; z < 2 && same; z++)
+                for (z = 0; z < 4 && same; z++)
                     if (parts & (1 << z))
                         for (i = 0; i < 4; i++)
                             if (keep[k].last[idx[z][i]] != own[idx[z][i]])

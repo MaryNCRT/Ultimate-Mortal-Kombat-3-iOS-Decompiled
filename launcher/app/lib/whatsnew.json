@@ -2,6 +2,32 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.4",
+      "date": "2026-12-24",
+      "ES": [
+        "¡Gorros de Navidad! Actívalos en PALETAS PERSONALIZADAS > GORRO, con el color que quieras; el 24 y el 25 de diciembre los llevan todos. Si Kung Lao lleva el suyo, se lo quita y lo lanza en vez de su sombrero.",
+        "MULTIJUGADOR LAN: juega en tu red local, o con Radmin VPN o Hamachi, sin cuentas y con todo lo del modo en línea: salas, partida rápida, grupo y rey de la colina.",
+        "TAG TEAM y SIMUL: al elegir a tu compañero ya puedes escoger su color, su skin y su paleta, también en línea.",
+        "En línea se ven ya las paletas personalizadas, las skins y los gorros de los dos jugadores.",
+        "Selección de personaje: el fondo de cada retrato lleva el color del luchador, y los que faltan por desbloquear son una silueta con candado.",
+        "Noob Saibot: más partes para recolorear en sus skins y T-poses nuevas.",
+        "Ajustes ordenados por bloques, en el juego y en el launcher: cada opción en su fila, interruptores ON / OFF y una línea que explica qué hace cada una.",
+        "El launcher recuerda tu .ipa: al pasar a una versión nueva ya no hay que volver a elegirlo.",
+        "Menú debug con skins, paletas, TAG TEAM y SIMUL. En Linux, arreglado el error al compilar."
+      ],
+      "EN": [
+        "Christmas hats! Turn them on in CUSTOM PALETTES > HAT, in any colour; on December 24 and 25 everybody wears one. When Kung Lao has his on, he takes it off and throws it instead of his own.",
+        "LAN MULTIPLAYER: play on your local network, or over Radmin VPN or Hamachi, with no accounts and everything the online mode has: lobbies, quick match, party and king of the hill.",
+        "TAG TEAM and SIMUL: once your partner is picked you can choose his colour, skin and palette, online too.",
+        "Online now shows both players' custom palettes, skins and hats.",
+        "Character select: each portrait's background takes the fighter's colour, and the ones still locked are a silhouette under a padlock.",
+        "Noob Saibot: more parts to recolour in his skins, and new T-poses.",
+        "Settings sorted into blocks, in the game and in the launcher: one option a row, ON / OFF switches and a line saying what each one does.",
+        "The launcher remembers your .ipa: a new version no longer asks for it again.",
+        "Debug menu with skins, palettes, TAG TEAM and SIMUL. On Linux, the compile error is fixed."
+      ]
+    },
+    {
       "version": "0.8.3",
       "date": "2026-12-18",
       "ES": [

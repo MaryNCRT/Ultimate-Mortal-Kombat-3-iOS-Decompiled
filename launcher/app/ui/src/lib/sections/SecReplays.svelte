@@ -8,6 +8,8 @@
     import { api } from '#lib/platform.js';
     import { selectBlip, hoverBlip } from '#lib/sound.js';
     import Page from '#lib/components/Page.svelte';
+    import Setting from '#lib/components/Setting.svelte';
+    import Switch from '#lib/components/Switch.svelte';
 
     let lists = $state({ recent: [], saved: [] });
     /* the game's EXTRAS > REPLAYS pages: one each, TAG TEAM, SIMUL */
@@ -90,8 +92,9 @@
 {/snippet}
 
 <Page>
-    <label class="chk"><input type="checkbox" checked={app.cfg.replays !== false}
-        onchange={e => save({ replays: e.currentTarget.checked })}><span>{tx('rpKeepOn')}</span></label>
+    <Setting k="replays" id="replays" toggle>
+        <Switch id="replays" checked={app.cfg.replays !== false} onchange={v => save({ replays: v })} />
+    </Setting>
 
     <div class="kinds">
         {#each KINDS as k}

@@ -69,6 +69,8 @@ extern int port_smooth_anims;
 extern int port_corner_buttons;        /* GameCode.c: umk3.ini corner_buttons= */
 extern int port_menu_clicks;           /* lime_menu.c: umk3.ini menu_clicks= */
 extern int port_noob_saibot;          /* FrontEnd.c: umk3.ini noob_saibot= */
+void set_menu_script(int page, int nth);
+void set_menu_open_video(void);
 void set_menu_page(int page);           /* a page by number (scripts) */
 extern int port_kombo_slide;          /* game_main.c: umk3.ini kombo_slide= */
 /* smooth_models=: 0 off, 1 or 2 the subdivision level (smooth_models.c) */

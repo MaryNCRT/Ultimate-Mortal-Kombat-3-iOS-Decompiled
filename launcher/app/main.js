@@ -334,6 +334,30 @@ function screenPixels() {
     }
 }
 
+/* The .ipa, remembered for every copy of the launcher (Mary 2026-12-24): a
+ * new version unpacked in a folder of its own started with no .ipa chosen.
+ * Kept beside root.json; used only while the file is still there, and never
+ * over one this folder's umk3.ini names. */
+const ipaFile = () => path.join(app.getPath('appData'), 'umk3-launcher', 'ipa.json');
+
+function rememberIpa(p) {
+    if (!p || !fs.existsSync(p) || savedIpa() === p)
+        return;
+    try {
+        fs.mkdirSync(path.dirname(ipaFile()), { recursive: true });
+        fs.writeFileSync(ipaFile(), JSON.stringify({ ipa: p }));
+    } catch (err) { /* non-fatal */ }
+}
+
+function savedIpa() {
+    try {
+        const p = JSON.parse(fs.readFileSync(ipaFile(), 'utf8')).ipa;
+        return typeof p === 'string' && p && fs.existsSync(p) ? p : '';
+    } catch (err) {
+        return '';
+    }
+}
+
 /* umk3.ini did not exist when the launcher opened: the first start's
  * preset window offers no KEEP MY SETTINGS (0.4.4) */
 let g_freshIni = null;
@@ -348,6 +372,12 @@ ipcMain.handle('config:load', () => {
         ini.save(p, ini.fitScreen(ini.defaultConfig(), screenPixels()));
     }
     g_cfg = ini.load(p);
+    if (g_cfg.ipa && fs.existsSync(g_cfg.ipa))
+        rememberIpa(g_cfg.ipa);
+    else if (savedIpa()) {              /* none here, or it was moved: the last one */
+        g_cfg.ipa = savedIpa();
+        ini.save(p, g_cfg);
+    }
     return JSON.parse(JSON.stringify(g_cfg));
 });
 
@@ -396,6 +426,8 @@ ipcMain.handle('config:save', (_ev, delta) => {
         }
     }
     ini.save(path.join(g_root, 'umk3.ini'), g_cfg);
+    if ('ipa' in delta)
+        rememberIpa(g_cfg.ipa);
     return JSON.parse(JSON.stringify(g_cfg));
 });
 
@@ -1326,7 +1358,7 @@ ipcMain.handle('stagepics:put', (_ev, id, bytes) => {
  * cs_portrait). The list: the player's own pictures and the launcher's
  * renders of this version (a `.p<version>` mark beside each); older renders
  * are made again. */
-const PORTRAIT_VERSION = 3;
+const PORTRAIT_VERSION = 5;
 const portraitDir = () => path.join(g_root, 'aditional textures', 'portraits');
 /* `sig` names the mods that were on (ui portraits.js): a render made
  * with others -- a pack switched on or off -- is made again */

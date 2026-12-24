@@ -62,6 +62,15 @@ static MK3OBJ *plyr(int slot) { return (MK3OBJ *)(void *)(Plyr + slot * PLYR_STR
 int simul_slot(int side) { return PortSimul ? g_slot[side & 1] : -1; }
 int simul_health(int side) { return g_hp[side & 1]; }
 
+void simul_dbg_full(void)
+{
+    int s;
+
+    for (s = 0; s < 2; s++)
+        if (g_hp[s] > 0)
+            g_hp[s] = TAG_FULL;
+}
+
 void simul_round_start(void)
 {
     g_slot[0] = g_slot[1] = -1;
