@@ -138,6 +138,46 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-24 -- 0.8.5, in progress: TAG TEAM's partner, the time-out that never ended
+
+**Not played yet.** Mary asked for no more test runs: the causes come from the
+log of a scripted LAN fight already recorded (SHANG TSUNG + SONYA vs SUB-ZERO +
+CYRAX), the code and the binary. It compiles and is built into Test.
+
+- **The partner became Shang Tsung.** `t_tag_in` (logic/other.c) put back the
+  whole Pp flag word after `Endurance_ClearPlayer`, and with it 0x200, "I am
+  Shang Tsung" (`shang_begin`). Sonya landed, `t_back_to_shang_check` found him
+  "in another form" and wrote 12 into her character: the morph sound right
+  after the tag, in the log. Endurance's `t_spawn_wingman` leaves the word
+  cleared. Now only bit 0 (who drives) is kept, and `ochar_begin_calls` sets
+  Shang's bit for the one coming in. The same bit is cleared on an assist's and
+  a SIMUL partner's clone.
+- **The model that was not swapped, and the invisible fighter.**
+  `PortTagSetModel` (Players.c) told who was drawn by the PLAYER's first word,
+  which the renderer overwrites with the object's character. With that word
+  already the incoming one's it did nothing: one fighter's frames on another's
+  model, -1 for most (not drawn). It goes by the model held now, and
+  `PortTagSync` sets each side's model from the tag state every frame.
+- **Shang Tsung's forms.** The binary's `LightPlayers` (0x1c0a6-0x1c0c0,
+  0x1c336-0x1c34a) takes the sheet from player two's record when player one
+  is in his form; the port described it and did not do it, so a copied body
+  wore Shang's sheet, in every mode. Written now. TAG TEAM also draws a form
+  on either side and of any of the four (`PortTagForm`): with player two, or
+  once the copied fighter had gone out, the binary's rule finds no model.
+- **The softlock: a round lost on time by player one never ended**, in every
+  mode. The HUD's time-out (GameCode.c) called `RoundEndedAgainst(0)`, the
+  knock-out's, which asks for a bar at 0. The binary (0x2a1be-0x2a1fc) counts
+  the round with no such test; so does the port now. In TAG TEAM the engine
+  gives the round to the team with more health while the HUD compared the two
+  bars, so they could name different winners; the HUD asks
+  `tag_timeout_winner` too.
+- **Rollback:** the snapshots hold the program's data and heap, the tag's state
+  included, and the recorded fight counted no desync: these faults were the
+  same on every machine. No change there.
+- **Online, both players need the same version:** the fight's logic changed.
+- Ruled out: the palette memo of draw_gl.c returning a freed sheet (textures
+  are never freed).
+
 ### 2026-12-24 -- 0.8.4 beta: LAN, partners' looks, portraits, the hat
 
 - **LAN MULTIPLAYER** ([LAN.md](LAN.md)) was written on 2026-12-06 and never
@@ -173,16 +213,8 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   has no loader entry for it, so it takes the 3:2 shape there. Checked by
   cross-compiling and linking for x86_64-linux-gnu with an empty SDL2: only
   SDL's own names are missing. Not run on a Linux PC.
-- **OPEN, for 0.8.5 (Mary, 2026-12-24): TAG TEAM draws a fighter with
-  another's textures, and a fight softlocked.** Her picture: a fighter on THE
-  STREET in black, green and white patches, with the hat, crouched. The same
-  in a scripted LAN fight as the spectator saw it (SONYA + SHANG TSUNG vs
-  SUB-ZERO + CYRAX, partners in palettes 9016 / 9020 / 9025): the first
-  player's fighter in the wrong textures while SUB-ZERO sits. Shang Tsung was
-  in that fight, so his morphs are one suspect; the partners' own models
-  (Players.c `tag_load`, `g_tag_model`, `PortTagAnimFor`) another. Neither is
-  proven. That run counted no desync up to its last report. Not looked into
-  further: Mary asked for the release first.
+- **TAG TEAM's wrong textures and softlock** (Mary's picture): fixed for 0.8.5,
+  the section above.
 - **The CPU's level** (FrontEnd.c `p2_slot`): small, in the middle over OK and
   BACK; seen in 16:9 Spanish and 4:3 English.
 - **Released**: v0.8.4-beta (Windows zip, Linux tar.gz) and ESSENTIALS 1.4 on the

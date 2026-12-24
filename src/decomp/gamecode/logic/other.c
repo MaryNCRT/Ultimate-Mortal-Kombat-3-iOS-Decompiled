@@ -11800,13 +11800,20 @@ long t_spawn_wingman(MK3THREAD *thread)
  *   - The slot keeps who drives it. `Endurance_ClearPlayer` clears the Pp
  *     entry from 0x0c on, and with it 0x10's bit 0 -- the "a human drives
  *     me" bit `t_local_reaction_exit` hands the fighter back to `plyrthread`
- *     on. Endurance only ever swaps the CPU; a tag swaps people too, so the
- *     word is put back (all but 0x40, the collapse bit).
+ *     on. Endurance only ever swaps the CPU; a tag swaps people too, so that
+ *     ONE bit is put back and the rest stays cleared, as endurance leaves
+ *     it. The whole word came back before, and with it 0x200, "I am Shang
+ *     Tsung" (shang_begin): Shang's partner landed, t_back_to_shang_check
+ *     found him in "another form" and turned him into Shang Tsung, on the
+ *     partner's model -- wrong sheets, and an invisible fighter from the
+ *     next swap on. `ochar_begin_calls`, the engine's own, sets it again
+ *     when the one coming in is Shang.
  *   - He comes in from his own side of the opponent -- the side the fighter
  *     going out stood on -- where the wingman always lands behind.
  *   - He has control after 6 frames of stance, not 128.
  */
 long t_do_flip(MK3THREAD *thread);    /* joy.c */
+void ochar_begin_calls(MK3OBJ *obj);  /* joy.c */
 
 long t_tag_in(MK3THREAD *thread)
 {
@@ -11857,7 +11864,7 @@ long t_tag_in(MK3THREAD *thread)
     mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
     his  = (int32_t)(int16_t)MK3_FIELD0E(
                (MK3OBJ *)(uintptr_t)obj->field00->him);
-    keep = obj->field00->field10 & ~0x40u;
+    keep = obj->field00->field10 & 1u;
 
     Endurance_ClearPlayer(i);
     obj->field00->field10 = keep;
@@ -11886,6 +11893,7 @@ long t_tag_in(MK3THREAD *thread)
     MK3_SET_FIELD0E(obj->field08, (uint32_t)x);
     obj->field08->field28 = facing;
     obj->field08->field24 = c;
+    ochar_begin_calls(obj);             /* Shang Tsung's bit, his alone */
 
     ground_ochar(obj);
     tsound_func(obj, c + 0x28);         /* his name, as the wingman's */
@@ -11930,7 +11938,8 @@ long t_simul_partner(MK3THREAD *thread)
         return -3;
 
     obj->field08->field24 = obj->field30;
-    obj->field00->field10 &= ~1u;                       /* the CPU drives him */
+    obj->field00->field10 &= ~0x201u;                   /* the CPU drives him, and he is not
+                                                         * Shang unless t_drone_begin says so */
     *(uint32_t *)((char *)obj->field00 + 0x64) = 0;
     mine = (int32_t)(int16_t)MK3_FIELD0E(obj->field08);
     his  = (int32_t)(int16_t)MK3_FIELD0E((MK3OBJ *)(uintptr_t)obj->field00->him);
@@ -12083,7 +12092,8 @@ long t_tag_assist(MK3THREAD *thread)
      * the point fighter's, as tl_do_sz_decoy hands its decoy */
     obj->field08->field2c = ((MK3OBJ *)(void *)(Plyr + side * PLYR_STRIDE))
                                 ->field08->field2c;
-    obj->field00->field10 &= ~1u;                       /* nobody drives it */
+    obj->field00->field10 &= ~0x201u;                   /* nobody drives it, and it is
+                                                         * not Shang (t_tag_in's note) */
     *(uint32_t *)((char *)obj->field00 + 0x64) = 0;     /* no projectile yet */
 
     /* from outside the screen on the point fighter's side, as t_tag_in */

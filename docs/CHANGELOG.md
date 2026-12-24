@@ -10,6 +10,16 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+For 0.8.5, built and not played yet:
+
+- **TAG TEAM:** a partner who came in for Shang Tsung turned into him, with
+  the wrong textures or invisible; each side now always shows the fighter
+  who is in. Shang Tsung's forms are drawn right on both sides.
+- **A round lost on time by player one never ended**, in any mode: fixed. In
+  TAG TEAM the round goes to the team with more health.
+- **Shang Tsung as player one** wears the copied fighter's own textures, as in
+  the original.
+
 ## 0.8.4 beta (2026-12-24)
 
 - **Christmas hat** (xmas_hat.c, the model in ESSENTIALS 1.4): on or off and

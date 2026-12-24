@@ -5055,12 +5055,18 @@ float fabsf(float x);
  *
  * ### One slot is skipped by identity
  *
- * When `CurrentScene` is non-zero and the slot is index 0, it compares a signed
+ * When `GameObjects` is there and the slot is index 0, it compares a signed
  * byte at `GameObjects + 0x0c` against the same byte at `GameObjects + 0x1c`;
- * equal means the two fighters are the same object and the lighting for that
- * slot is derived from `Players[0].anim[8]` instead. A mirror-match guard, in
- * the lighting.
+ * equal, and not `Players[0].anim[8]`, player one's own character, means he is
+ * Shang Tsung in player two's form: the sheet (0x528, 0x52c and the tints') is
+ * then taken from player TWO's record (0x1c0a6-0x1c0c0, 0x1c336-0x1c34a), as
+ * `RenderLevelPlayers` takes the model. It was described here and not written:
+ * the copied body wore Shang's own sheet.
  */
+void PortTagSync(void);                                         /* Players.c, port */
+int  PortTagForm(int side, long chr, long **anim, long *alt);
+long PortTagAltOf(const long *a);
+
 void LightPlayers(void)
 {
     long lvl = *LevelSelectPtr;
@@ -5069,6 +5075,10 @@ void LightPlayers(void)
     float ref8 = 120.0f / WorldScaleAdjust;
     char *p = Players;
     long i;
+    int  tag = PortTag && (GameMode == 6 || GameMode == 1);     /* port */
+
+    if (tag)
+        PortTagSync();                  /* port: TAG TEAM, each side's model */
 
     for (i = 0; i < PLAYER_SLOTS; i++, p += 0x5f0) {
         float *bright = (float *)(p + 0x5d4);
@@ -5126,6 +5136,19 @@ void LightPlayers(void)
             long *pw = (long *)p;
             const long *anim = (const long *)(uintptr_t)
                                (unsigned long)pw[1];
+            long alt = pw[0x530 / 4];
+            const signed char *go = (const signed char *)GameObjects;
+
+            if (go != NULL && tag && i < 2) {
+                long *form;             /* port: any of the four's */
+                if (PortTagForm((int)i, go[i * 0x10 + 0xc], &form, &alt))
+                    anim = form;
+            } else if (go != NULL && i == 0 && go[0x1c] == go[0xc]
+                       && anim != 0 && go[0x1c] != anim[8 / 4]) {
+                const long *two = (const long *)(p + 0x5f0);
+                anim = (const long *)(uintptr_t)(unsigned long)two[1];
+                alt  = two[0x530 / 4];
+            }
 
             /* 0x1c0d8-0x1c100 and 0x1c2d8: with a character loaded the
              * texture is ALWAYS written -- the alternate costume at +0x530
@@ -5135,8 +5158,7 @@ void LightPlayers(void)
              * reached IntroCamCount 2), and LIME_RenderMeshSingleIndexed
              * drew the fighter with no texture: solid black. */
             if (anim != 0) {
-                pw[0x528 / 4] = (pw[0x530 / 4] != 0) ? pw[0x530 / 4]
-                                                     : anim[0x14 / 4];
+                pw[0x528 / 4] = (alt != 0) ? alt : anim[0x14 / 4];
                 pw[0x52c / 4] = anim[0x28 / 4];
             }
             if (pw[0x538 / 4] != 0) {
@@ -11145,15 +11167,34 @@ void DrawHUD(void)
     if (GameTime <= 0.0f) {
         /* Time out: the higher health takes the round, an exact tie neither. */
         GameTime = 0.0f;
-        if (Health[1] > Health[0]) {
-            RoundEndedAgainst(0);
-        } else if (Health[1] < Health[0] && RoundSummary == 0) {
+        /* port: TAG TEAM, the team the engine gives it to (port_tag.c
+         * tag_timeout_winner), not the two bars of the ones in */
+        long h0 = Health[0], h1 = Health[1];
+        int  tw = PortTag && !PortSimul && (GameMode == 6 || GameMode == 1)
+                  ? tag_timeout_winner() : -1;
+        if (tw >= 0) {
+            h0 = tw == 0;
+            h1 = tw == 1;
+        }
+        if (h1 > h0) {
+            /* 0x2a1be-0x2a1fc: player two takes it with player one still
+             * standing. This called RoundEndedAgainst(0), the knock-out's,
+             * which asks for a bar at 0: the round never ended and the
+             * fight stood on a clock at 0 for good. */
+            if (RoundSummary == 0) {
+                RoundSummary = 1;
+                RoundWins[1]++;
+                Round++;
+                flawlessVictories = 0;
+                playerLostRound   = 1;
+            }
+        } else if (h1 < h0 && RoundSummary == 0) {
             RoundSummary = 1;
             RoundWins[0]++;
             Round++;
             if (Health[0] != 100)
                 flawlessVictories = 0;
-        } else if (Health[1] == Health[0] && RoundSummary == 0) {
+        } else if (h1 == h0 && RoundSummary == 0) {
             /* Port, not in the binary: an exact tie on time. The binary
              * started no summary here, and the fight stood still on a
              * clock at 0 for good (Mary saw it online, one round, 30 s).
@@ -13896,6 +13937,23 @@ void RenderLevelPlayers(void)
                 ovrActive = 1;
                 owner     = RLP_PLAYER(g0u[GOBJ_STRIDE + GOBJ_WHO] & 1);
             }
+            if (slot >= 0 && slot <= 1 && PortTag && (GameMode == 6 || GameMode == 1)) {
+                /* port: TAG TEAM, the form of any of the four, on either
+                 * side (Players.c PortTagForm); LightPlayers has its sheet */
+                static long form_owner[2][ARCADE_PLAYER_STRIDE / 4];
+                long *form, alt;
+
+                ovr       = NULL;
+                ovrActive = 0;
+                owner     = RLP_PLAYER(side);
+                if (PortTagForm((int)side, chr, &form, &alt)) {
+                    memcpy(form_owner[slot], owner, ARCADE_PLAYER_STRIDE);
+                    form_owner[slot][4 / 4] = (long)(uintptr_t)form;
+                    ovr       = form;
+                    ovrActive = 1;
+                    owner     = form_owner[slot];
+                }
+            }
 
             ArcadePosTo3dPos(obj, &pf[0x5c8 / 4], &os[GOBJ_CHR]);
             {
@@ -14215,7 +14273,12 @@ void RenderLevelPlayers(void)
                 if (pre != NULL) {
                     w[4 / 4]     = (long)(uintptr_t)pre;
                     w[0x528 / 4] = pre[0x14 / 4];
-                    w[0x530 / 4] = pre[0x14 / 4];
+                    if (PortTag && (GameMode == 6 || GameMode == 1)) {
+                        long alt = PortTagAltOf(pre);       /* port: in his own colours */
+                        if (alt != 0)
+                            w[0x528 / 4] = alt;
+                    }
+                    w[0x530 / 4] = w[0x528 / 4];
                     w[0x14 / 4]  = ((const short *)RLP_PTR(pre[0x2c / 4]))
                                    [oi[GOBJ_FRAME / 2]];
                 }

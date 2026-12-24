@@ -128,8 +128,9 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
   Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
   between two.
-- **TAG TEAM: a fighter can show with another's textures** (seen on a
-  tagged-in partner), and one fight stopped for good. To be fixed in 0.8.5.
+- **TAG TEAM: a fighter can show with another's textures or not at all**
+  after a tag with Shang Tsung, and a round lost on time by player one never
+  ends. Fixed in the code for 0.8.5, not played yet.
 - **The Christmas hat** sits by an automatic fit on 15 of the 28 heads (Mary
   placed the other 13), and his glow nearly hides it when Kung Lao throws it
   (left so by Mary).
