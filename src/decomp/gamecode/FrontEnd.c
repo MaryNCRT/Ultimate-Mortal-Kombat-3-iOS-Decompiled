@@ -5334,7 +5334,7 @@ static void *pal_sheet(int pal, long ch, void *one, void *two)
 }
 int  PortNetPaletteOf(int local, long c_this, long c_other);   /* port */
 extern int PortNetPalette[2];
-extern int PortNetPartnerPal[2];       /* TAG TEAM: the partners' */
+static int *pick_of(int side, long c); /* the colours picked for fighter c */
 void PortNetPicksReset(void);          /* port, below */
 void xmas_hat_net_day(int day);         /* runtime/xmas_hat.c, port */
 void sendPalettePacket(int pick);       /* limeMPGameSpecific.c, port */
@@ -7324,15 +7324,11 @@ extern int PortPractice, PortVsCpu;     /* below, and GameCode.c */
  * the partners were still picked) */
 int PortTagFought;
 
-void PortPartnerPalReset(int side);     /* below: his colour, chosen again */
-
 void tag_select_reset(void)
 {
     PortTagStage = 0;
     PortTagTeam[0][0] = PortTagTeam[0][1] = -1;
     PortTagTeam[1][0] = PortTagTeam[1][1] = -1;
-    PortPartnerPalReset(0);
-    PortPartnerPalReset(1);
 }
 
 static int tag_count(int side)
@@ -7363,19 +7359,14 @@ static void tag_pick(int pad, long c)
         side = tag_count(0) < 2 ? 0 : 1;
     k = tag_count(side);
     if (k >= 2) {                       /* both in: the partner changes */
-        if (c != PortTagTeam[side][0]) {
-            if (c != PortTagTeam[side][1])
-                PortPartnerPalReset(side);
+        if (c != PortTagTeam[side][0])
             PortTagTeam[side][1] = c;
-        }
         tag_sync();
         return;
     }
     if (k == 1 && c == PortTagTeam[side][0])
         return;                         /* the same fighter twice: no */
     PortTagTeam[side][k] = c;
-    if (k == 1)
-        PortPartnerPalReset(side);
     if (PortTagStage < 4)
         tag_order[PortTagStage++] = side;
     tag_sync();
@@ -9486,12 +9477,11 @@ void FE_Task_Multiplayer_Character_Select(void)
         } else if (point == -1)
             point = playerCharacter;
         else if (playerCharacter != point && !pressedPlay) {
-            if (PortNetPartner[0] != playerCharacter)
-                PortPartnerPalReset(0);
             PortNetPartner[0] = playerCharacter;
             CharacterSelected = CharacterConfirmed = playerCharacter = (int)point;
             sendCharacterPacket(point);
             sendPartnerPacket(PortNetPartner[0]);
+            PortSendPartnerLook();      /* the colours he was given before */
             printf("online: TAG TEAM partner %ld\n", PortNetPartner[0]);
         }
         if (opponentCharacter == -1)
@@ -9591,9 +9581,9 @@ void FE_Task_Multiplayer_Character_Select(void)
             int u[32], k = atoi(getenv("UMK3_NET_PAL")), m = cp_of((int)playerCharacter, u, 32);
             if (!PortNetPalette[0])
                 PortNetPalette[0] = k < m ? CP_BASE + u[k] : k + 1;
-            if (PortTag && PortNetPartner[0] >= 0 && !PortNetPartnerPal[0]) {
+            if (PortTag && PortNetPartner[0] >= 0 && !*pick_of(0, PortNetPartner[0])) {
                 m = cp_of((int)PortNetPartner[0], u, 32);
-                PortNetPartnerPal[0] = k < m ? CP_BASE + u[k] : k + 1;
+                *pick_of(0, PortNetPartner[0]) = k < m ? CP_BASE + u[k] : k + 1;
             }
         }
         if (PortTick - since > 300 && playerCharacter != -1 && opponentCharacter != -1
@@ -21878,13 +21868,16 @@ void PortOnlineTeams(int fight)
  * takes the second palette in a mirror match. Two equal picks in a mirror
  * match leave the guest the other one. */
 int PortNetPalette[2];
+static int own_pick(int pal, long c);   /* below */
 
 /* The palette of this machine's fighter (local) or the other's, c_this
  * against c_other. */
 int PortNetPaletteOf(int local, long c_this, long c_other)
 {
-    int host_pick = isParent() ? PortNetPalette[0] : PortNetPalette[1];
-    int guest_pick = isParent() ? PortNetPalette[1] : PortNetPalette[0];
+    long c_host = (local ? isParent() : !isParent()) ? c_this : c_other;
+    long c_guest = c_host == c_this ? c_other : c_this;
+    int host_pick = own_pick(isParent() ? PortNetPalette[0] : PortNetPalette[1], c_host);
+    int guest_pick = own_pick(isParent() ? PortNetPalette[1] : PortNetPalette[0], c_guest);
     int mirror = c_this == c_other;
     int host = host_pick ? host_pick : 1;
     int guest = guest_pick ? guest_pick : (mirror ? 2 : 1);
@@ -21900,24 +21893,37 @@ int PortNetPaletteOf(int local, long c_this, long c_other)
  * save/palette.txt with the picks. */
 int PortArcadePalette;
 
+/* a pick for fighter c: a custom palette made for another fighter is none
+ * (Mary 2026-12-24: it stayed on after changing the fighter) */
+static int own_pick(int pal, long c)
+{
+    const CPAL *p;
+
+    if (pal >= CP_BASE && ((p = cp_find(pal - CP_BASE)) == NULL || p->ch != c))
+        return 0;
+    return pal;
+}
+
 /* 1 or 2: the palette `side` gets with characters c1 against c2. */
 int PortPaletteOf(int side, long c1, long c2)
 {
-    int p0 = PortPalette[0] ? PortPalette[0] : 1;
+    int p0 = own_pick(PortPalette[0], c1), p1;
 
+    p0 = p0 ? p0 : 1;
     /* side 0 is the host's fighter, unless HOST ADVANTAGE OFF drew the
      * host onto the right for the fight (rollback.c rb_local_p1) */
     if (GameMode == 1)
         return PortNetPaletteOf((side == 0) == (rb_local_p1() != 0),
                            side == 0 ? c1 : c2, side == 0 ? c2 : c1);
     if (GameMode != 6) {
-        p0 = PortSoloPalette ? PortSoloPalette : 1;
+        p0 = own_pick(PortSoloPalette, c1);
+        p0 = p0 ? p0 : 1;
         return side == 0 ? p0 : cpu_palette(c1, c2, p0);
     }
     if (side == 0)
         return p0;
-    if (PortPalette[1])
-        return PortPalette[1];
+    if ((p1 = own_pick(PortPalette[1], c2)) != 0)
+        return p1;
     return c1 == c2 ? (p0 == 2 ? 1 : 2) : 1;
 }
 
@@ -22005,29 +22011,42 @@ void PortLooksUnpack(const unsigned char *b)
  * (Mary 2026-12-24: they could not be picked, and the select screen drew
  * him in the point fighter's). Side 0 and 1 as the select screen has them:
  * online 0 is this machine's, 1 the other's (PORT_PKT_LOOK). */
-static int PortPartnerPal[2];
-int PortNetPartnerPal[2];
+static int g_net_partner_pal;           /* the other machine's, received */
 static char PortNetPartnerSkin[60];
 static long PortNetPartnerChar = -1;
 
-static int *pal_slot(int side, int mem)
+/* The colours picked for each fighter, kept by side and by kind of fight
+ * (alone, online, VS) while the game runs: every fighter has his own, as
+ * point fighter or as TAG TEAM's partner, and gets them back when he is
+ * chosen again (Mary 2026-12-24: the partner always came in in his default
+ * ones). 0 none, 1..6, CP_BASE + a custom palette. */
+static int g_pick[3][2][27];
+
+static int *pick_of(int side, long c)
 {
+    static int none;
+
+    none = 0;
+    if (c < 0 || c >= 27)
+        return &none;
+    return &g_pick[GameMode == 1 ? 1 : GameMode == 6 ? 2 : 0][side & 1][c];
+}
+
+static int *pal_slot(int side, int mem, long c)
+{
+    if (mem)
+        return GameMode == 1 && side == 1 ? &g_net_partner_pal : pick_of(side, c);
     if (GameMode == 1)
-        return mem ? &PortNetPartnerPal[side] : &PortNetPalette[side];
+        return &PortNetPalette[side];
     if (GameMode == 6)
-        return mem ? &PortPartnerPal[side] : &PortPalette[side];
+        return &PortPalette[side];
     return &PortSoloPalette;
 }
 
 /* what was picked for partner c, a palette made for another fighter none */
 static int partner_pick(int side, long c)
 {
-    int pal = *pal_slot(side, 1);
-    const CPAL *p;
-
-    if (pal >= CP_BASE && ((p = cp_find(pal - CP_BASE)) == NULL || p->ch != c))
-        pal = 0;
-    return pal;
+    return own_pick(*pal_slot(side, 1, c), c);
 }
 
 /* `side`'s partner c against the other side's point fighter (in colour
@@ -22082,14 +22101,6 @@ int PortPartnerFightSkin(int side)
     return skin_of(fight_to_fe(side), 1, PortTagTeam[side][1]);
 }
 
-void PortPartnerPalReset(int side)
-{
-    if (GameMode == 1)
-        PortNetPartnerPal[side] = 0;
-    else
-        PortPartnerPal[side] = 0;
-}
-
 typedef struct { int32_t who; PORTLOOK k; } PARTNERLOOK;
 void sendLookPacket(const void *p, int n);      /* limeMPGameSpecific.c */
 
@@ -22114,7 +22125,7 @@ void PortPartnerLookGot(const void *b, int n)
     if (p.who < 0 || p.who >= 27)
         return;
     PortNetPartnerChar = p.who;
-    PortNetPartnerPal[1] = look_get(&p.k, 2, PortNetPartnerSkin);
+    g_net_partner_pal = look_get(&p.k, 2, PortNetPartnerSkin);
 }
 
 /* The same for a fight: in Arcade, the palette its ladder began with. */
@@ -22127,7 +22138,8 @@ int PortFightPalette(int side, long c1, long c2)
 
     if (GameMode != 0 || PortArcadePalette == 0)
         return PortPaletteOf(side, c1, c2);
-    p0 = PortArcadePalette;
+    p0 = own_pick(PortArcadePalette, c1);
+    p0 = p0 ? p0 : 1;
     if (side == 0)
         return p0;
     return cpu_palette(c1, c2, p0);
@@ -22135,10 +22147,11 @@ int PortFightPalette(int side, long c1, long c2)
 
 /* the COLOR picked on `side`: by hand (VS), this machine's (online), or
  * player one's alone (the rest) */
-static void set_palette(int side, int mem, int to)
+static void set_palette(int side, int mem, long c, int to)
 {
+    if (!(GameMode == 1 && side == 1))
+        *pick_of(side, c) = to;         /* remembered as his */
     if (mem) {                          /* TAG TEAM: the partner's */
-        *pal_slot(side, 1) = to;
         PortSendPartnerLook();
     } else if (GameMode == 1) {
         PortNetPalette[0] = to;
@@ -22291,7 +22304,8 @@ void PortNetPicksReset(void)
     PortNetPalette[0] = PortNetPalette[1] = 0;
     PortNetSkin[0] = 0;
     PortNetSkinChar = -1;
-    PortNetPartnerPal[0] = PortNetPartnerPal[1] = 0;
+    memset(g_pick[1], 0, sizeof g_pick[1]);
+    g_net_partner_pal = 0;
     PortNetPartnerSkin[0] = 0;
     PortNetPartnerChar = -1;
     xmas_hat_net_day(0);
@@ -22408,8 +22422,7 @@ static int skin_of(int side, int mem, long ch)
         int pal = GameMode == 1 ? (side == 0 ? PortNetPalette[0] : 0)
                 : GameMode == 6 ? PortPalette[side] : side == 0 ? PortSoloPalette : 0;
         int f;
-        if (mem)
-            pal = partner_pick(side, ch);
+        pal = mem ? partner_pick(side, ch) : own_pick(pal, ch);
         f = pal >= CP_BASE ? cp_from_of(pal) / 16 : 0;
         if (f > 0)
             for (k = 0; k < n; k++)
@@ -22606,25 +22619,25 @@ static void drop_take(int side, int what, long ch, const DropList *L, int row)
 {
     if (what == DROP_COLOR && row >= 2 && strcmp(L->item[row], "PERSONALIZADA") != 0
         && strcmp(L->item[row], "CUSTOM") != 0)
-        set_palette(side, drop_mem[side], row + 1);
+        set_palette(side, drop_mem[side], ch, row + 1);
     else if (what == DROP_COLOR && row >= 2)
         drop_reopen[side] = 1;          /* PERSONALIZADA: its list */
     else if (what == DROP_COLOR)
-        set_palette(side, drop_mem[side], row + 1);
+        set_palette(side, drop_mem[side], ch, row + 1);
     else if (what == DROP_CUSTOM) {
         if (row >= 0 && row < L->n) {
-            set_palette(side, drop_mem[side], CP_BASE + L->ids[row]);
+            set_palette(side, drop_mem[side], ch, CP_BASE + L->ids[row]);
             PortSendMySkin();           /* online: it may wear a skin */
             PortSendPartnerLook();
             printf("select: side %d, custom palette %d (%s)\n", side, L->ids[row], L->item[row]);
         }
     } else {
-        int pal = *pal_slot(side, drop_mem[side]);
+        int pal = *pal_slot(side, drop_mem[side], ch);
 
         /* a custom palette holds the outfit it was made on: another outfit
          * lets go of it, or the pick did nothing */
         if (pal >= CP_BASE && cp_from_of(pal) / 16 != (row ? L->ids[row - 1] : 0))
-            set_palette(side, drop_mem[side], 1);
+            set_palette(side, drop_mem[side], ch, 1);
         PortSkinPick[side][ch] = row;
         PortSkinTouched[side][ch] = 1;
         PortSendMySkin();               /* online: the other sees it */
@@ -22814,6 +22827,29 @@ static TEXTURE *drop_photo(int uid, long ch)
     return (TEXTURE *)PortFace(ch, 0, 0, 1);
 }
 
+/* The colour picked is that fighter's (Mary 2026-12-24): another one chosen
+ * on the same side starts in his own, or in what was picked for him before
+ * (pick_of). The first one seen keeps what was picked before (save/palette.txt).
+ * The partner's needs nothing: his slot is pick_of's own. */
+static void pick_follows(int side, long ch)
+{
+    static long whose[3][2] = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    long *w = &whose[GameMode == 1 ? 1 : GameMode == 6 ? 2 : 0][side];
+    int now, to;
+
+    if (drop_mem[side] || *w == ch)
+        return;
+    now = *pal_slot(side, 0, ch);
+    to = own_pick(*w < 0 && now ? now : *pick_of(side, ch), ch);
+    *w = ch;
+    if (to != now) {
+        set_palette(side, 0, ch, to);
+        printf("select: side %d, another fighter (%s): palette %d\n", side,
+               PlayerDefs[ch].texBase, to);
+    } else
+        *pick_of(side, ch) = to;
+}
+
 static void drop_one(int side)
 {
     static const float txt[4] = { 0.80f, 0.80f, 0.84f, 1.0f };
@@ -22832,6 +22868,7 @@ static void drop_one(int side)
     if (ch != drop_ch[side])            /* another fighter: the list shuts */
         PortDropOpen[side] = 0;
     drop_ch[side] = ch;
+    pick_follows(side, ch);
     if (FE_FadeAdd != 0.0f)
         in = 0;
 

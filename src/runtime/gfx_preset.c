@@ -87,7 +87,7 @@ void gfx_scene_post(void)
     prm[2] = 1.0f;                      /* contrast */
     prm[3] = 1.0f;                      /* saturation */
     prm[6] = 1.0f;                      /* gamma */
-    prm[13] = (float)gfx_bloom / 100.0f;
+    prm[13] = (float)gfx_bloom / 100.0f * rgl_stage_bloom();
     prm[19] = gfx_tonemap ? 1.0f : 0.0f;
     rgl_post_apply(prm);
 }

@@ -354,6 +354,7 @@ extern int rgl_post_want_depth;
 int  rgl_post_available(void);
 int  rgl_post_apply(const float *prm);
 void rgl_post_scene(void);
+float rgl_stage_bloom(void);                /* rgl_ff.c: the stage's file's bloom=, 1 without */
 int  rgl_ff_post(const float *prm);         /* rgl_ff.c, Vulkan and Direct3D 12 */
 /* DLSS 5's interface mask, before each present (rgl_front.c): any pixel the
  * interface touched -- a letter's soft edge too -- and the pixel round it

@@ -9463,14 +9463,20 @@ static void PortMvAllPage(long character, int p2)
 /* Port: the foot of TAG TEAM's and SIMUL's moves list -- the mode, the
  * page, and the switch and the assist drawn with the list's own icons:
  * HP + HK / the TAG button, LP + LK / the ASSIST button (the key or the
- * pad's picture bound). Measured first, then drawn centred. */
+ * pad's picture bound). Measured first, then drawn centred.
+ * With 5 buttons PUNCH and KICK are HP and HK (game_main.c, keys5): the two
+ * together switch, and nothing makes LP + LK, so the assist is its button
+ * alone (Mary 2026-12-24: the row gave both the same two). */
 static void PortMvTagRow(int side, long page, int es, float y)
 {
     static const int sw[] = { 6, 15, 8, 20, 30, -1 };
-    static const int as[] = { 7, 15, 9, 20, 31, -1 };
+    static const int as6[] = { 7, 15, 9, 20, 31, -1 }, as5[] = { 31, -1 };
+    int buttons = rb_active() ? (int)Settings[4]
+                              : (int)(side ? Player2NumButtons : Player1NumButtons);
+    const int *as = buttons == 6 ? as6 : as5;
     char head[96], buf[128];
     const char *l1 = es ? "  CAMBIAR:  " : "  SWITCH:  ";
-    const char *l2 = es ? "   LLAMAR AL COMPANERO:  " : "   CALL PARTNER:  ";
+    const char *l2 = es ? "   LLAMAR AL COMPA\xd1" "ERO:  " : "   CALL PARTNER:  ";
     float sc = 0.42f * FE_WidthScale, x, total;
     long  cur, i, pass;
 

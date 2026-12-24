@@ -19,6 +19,8 @@ Every key is optional; ";" starts a comment.
                          the guess made on a dark stage
   glow_power=1.0         the glows' lights (fire, projectiles), times this
   relief=1.6             the stage's relief and specular, times this
+  bloom=0.15             the BLOOM setting, times this, on this stage: one
+                         bright all over burns out with all of it
   emissive=Object015     meshes that are light themselves (lava, fire,
                          neon, a lit window), by name, commas between:
                          drawn at their own brightness (no shadow, no

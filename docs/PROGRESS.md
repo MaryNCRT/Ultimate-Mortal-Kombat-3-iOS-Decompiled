@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-24 (release 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-24 (release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -137,6 +137,37 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-24 -- 0.8.6 beta: palettes by fighter, the pause button, a bloom by stage
+
+All of it port code; the fight's logic is not touched, so `RB_VERSION` stays 4.
+
+- **A palette stayed on after changing fighter; TAG TEAM's partner lost his.**
+  Mary's log: KABAL picked as partner after wearing KABAL 1, loaded with
+  "palette 1". `tag_pick` cleared the partner's colour at every pick. Now
+  `g_pick` (FrontEnd.c, `pick_of`) keeps the pick of each fighter by side and
+  kind of fight (alone, online, VS); the partner reads it directly, the point
+  fighter gets it in `pick_follows`; `own_pick` ignores a custom palette made
+  for another fighter. Not saved between sessions. The first version (a plain
+  reset) was seen working in the select screen; this one compiles, and its
+  scripted select test was not completed. Not tested online nor in TAG TEAM.
+- **Kung Lao's trousers:** palettes.ini's two `keep` boxes covered 5% of them;
+  they are `keep2` now (the red only). **Sonya's hair:** `rect2` cut the
+  ponytail's tip and `soft2` reached over the hair by the headband; boxes and
+  ovals measured again on her HD sheet, the ears and the neck kept out. Both
+  seen in a fight.
+- **The pause button** (game_main.c `hud_keys`): a press is kept up to 60 ticks
+  while a fade, another touch or a tap is on (the game dropped it); RESUME's
+  tap was 44 units short on 16:9; at ARE YOU SURE the key answers NO. Opened
+  and closed every time in training and a fight; the fade and the ARE YOU SURE
+  cases were not reached by the tests.
+- **Jade's Desert:** `bloom=0.15` in its lighting file, a new key (rgl_ff.c
+  `rgl_stage_bloom`, multiplied in gfx_preset.c), 1 where a stage has none.
+- **TAG TEAM's moves list** (GameCode.c `PortMvTagRow`): it gave PUNCH + KICK
+  for both the switch and the assist with 5 buttons. That layout has no LP nor
+  LK (game_main.c `keys5`: HP, BL, HK, RUN), and the word comes through
+  `GetArcadeJoyBits` as HP + HK, the switch; the assist is its button alone.
+  Read in the code and its tables, not looked at on screen.
 
 ### 2026-12-24 -- 0.8.5 beta: TAG TEAM's partner, the time-out that never ended
 

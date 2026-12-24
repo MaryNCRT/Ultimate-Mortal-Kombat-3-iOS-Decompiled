@@ -10,6 +10,21 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.6 beta (2026-12-24)
+
+- **Palettes:** each fighter keeps the one picked for him, by side, while the
+  game is open: another fighter no longer starts in the last one's, and TAG
+  TEAM's partner no longer goes back to his default (not played yet in TAG TEAM).
+- **Custom palettes:** Kung Lao's whole trousers and all of Sonya's hair are
+  recoloured (both seen in a fight).
+- **Pause button:** a press during a fade or another tap is kept, and RESUME is
+  reached on 16:9. Checked opening and closing it in training and a fight; a
+  press during a fade was not.
+- **Jade's Desert:** less bloom (`bloom=` in a stage's lighting file).
+- **TAG TEAM's moves list:** with 5 buttons, PUNCH + KICK is the switch only;
+  the partner is called with his own button.
+- **Online:** 0.8.6 and 0.8.5 can fight each other.
+
 ## 0.8.5 beta (2026-12-24)
 
 Built and checked in the code and against the binary; not played yet:
