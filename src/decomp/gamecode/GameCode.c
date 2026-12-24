@@ -17,6 +17,7 @@ void PortTagLoad(void);                 /* Players.c */
 void PortTagRoundStart(void);
 int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
+#include "../../runtime/xmas_hat.h"            /* port */
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
 void rgl_shadow_caster(int on);         /* port: REAL-TIME SHADOWS, render/rgl.h */
 
@@ -3652,6 +3653,8 @@ void LIME_GLAPI glMultMatrixf(const float *m);
  * game itself cuts. IsLiaProblem is not asked: see the end of
  * port_smooth_pose. */
 int port_smooth_anims;
+extern int port_scene_no_hat;           /* RenderScene.c, port */
+extern int port_scene_whole_props;      /* RenderScene.c, port */
 extern unsigned long port_frame_no;     /* runtime/lime_menu.c, limeBegin */
 extern int PortSimul;                   /* logic/port_simul.h */
 int simul_slot(int side);
@@ -3827,6 +3830,53 @@ static void port_smooth_pose(long *w)
  *
  * Returns `p->anim->[0x34][1]`, read after everything else is done.
  */
+/* port: the Christmas hat (runtime/xmas_hat.c) on a fighter just drawn --
+ * not on a frame with no body, a baby, or a silhouette */
+static int port_hat_on(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c)
+{
+    long *w = (long *)p;
+    void *tex = (void *)(uintptr_t)(unsigned long)w[0x528 / 4];
+
+    if (PortSkipFighter || PortFlatGrey >= 0.0f || tex == NULL || tex == ((void *P32 *)c)[0x1c / 4])
+        return 0;
+    return xmas_hat_wears(p, def->skin, ((void *P32 *)c)[0x30 / 4], tex, ((void *P32 *)c)[0x18 / 4]);
+}
+
+int port_scene_hat_on_head(const void *scene, long frame);      /* RenderScene.c, port */
+
+static void port_hat(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c, float alpha)
+{
+    const long *w = (const long *)p, *a = (const long *)c;
+    long f = w[0x51c / 4], n = a[0] - 2;
+    const long *frame;
+
+    if (f < 0)
+        f = 0;
+    if (f >= n)
+        f = n;
+    frame = (const long *)(uintptr_t)(unsigned long)a[1] + f * (88 / 4);   /* Players.c */
+    /* Kung Lao's comes off when his own does (he throws it) */
+    if (w[0] == 9 && !port_scene_hat_on_head(((void *P32 *)c)[0x10 / 4], w[0x51c / 4]))
+        return;
+    if (frame[0x18 / 4] == 1 && port_hat_on(p, def, c))
+        xmas_hat_draw(p, def->skin, ((void *P32 *)c)[0x30 / 4], (const float *)MatrixPalette2,
+                      (const float *)&w[0x5d8 / 4], alpha);
+}
+
+/* 1 when it takes the place of Kung Lao's own hat */
+static int port_hat_hides(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c)
+{
+    const long *w = (const long *)p;
+
+    if (w[0] != 9 || !port_hat_on(p, def, c)) {
+        xmas_hat_prop_none(p);
+        return 0;
+    }
+    xmas_hat_prop_for(p, def->skin, ((void *P32 *)c)[0x30 / 4], (void *)(uintptr_t)(unsigned long)w[0x528 / 4],
+                      ((void *P32 *)c)[0x10 / 4], (const float *)&w[0x5d8 / 4]);
+    return 1;
+}
+
 long RenderPlayer(PLAYER *p, long attach, long flag)
 {
     long *w = (long *)p;
@@ -3880,8 +3930,11 @@ long RenderPlayer(PLAYER *p, long attach, long flag)
                                     flag ? 0 : 1);
         }
 
+        if (!flag)
+            port_hat(p, def, c, grey);        /* port: the Christmas hat */
         if (attach != 0) {
             memcpy(AttachTransforms, MatrixPalette2, 0x1c20);
+            port_scene_no_hat = port_hat_hides(p, def, c);      /* port */
             /* port: what the scene hangs on the bones covers this skin
              * (SMOOTH MODELS, smooth_models.c port_smooth_cover_mesh) */
             port_smooth_cover_owner(((void *P32 *)c)[0x30 / 4]);
@@ -3891,6 +3944,7 @@ long RenderPlayer(PLAYER *p, long attach, long flag)
                              ((float *)w)[0x524 / 4], 0, 0, 0,
                              (void *)(uintptr_t)(unsigned long) w[0x528 / 4],
                              w[0x52c / 4], AttachTransforms);
+            port_scene_no_hat = 0;
             port_smooth_cover_owner(NULL);
         }
     }
@@ -5815,6 +5869,9 @@ void RenderIntroCharacterPlayer(void)
                                 (void *)(uintptr_t)(unsigned long)
                                     p0[0x528 / 4], 1);
 
+        /* port: the Christmas hat, in the intro too (Mary) */
+        port_hat((PLAYER *)p0, &PlayerDefs[p0[0]], (ANIMATEDCHARACTER *)anim, 1.0f);
+        port_scene_no_hat = port_hat_hides((PLAYER *)p0, &PlayerDefs[p0[0]], (ANIMATEDCHARACTER *)anim);
         memcpy(AttachTransforms, MatrixPalette2, 0x1c20);
         /* port: the hat covers the smoothed head here too (RenderPlayer) */
         port_smooth_cover_owner((void *)(uintptr_t)(unsigned long) anim[0x30 / 4]);
@@ -5824,6 +5881,7 @@ void RenderIntroCharacterPlayer(void)
                          ((float *)p0)[0x524 / 4], 0, 0, 0,
                          (void *)(uintptr_t)(unsigned long) p0[0x528 / 4],
                          p0[0x52c / 4], AttachTransforms);
+        port_scene_no_hat = 0;
         port_smooth_cover_owner(NULL);   /* port */
         rgl_shadow_caster(0);           /* port */
     }
@@ -5873,6 +5931,9 @@ void RenderIntroCharacterPlayer(void)
                                 (void *)(uintptr_t)(unsigned long)
                                     p1[0x528 / 4], 1);
 
+        /* port: the Christmas hat, in the intro too (Mary) */
+        port_hat((PLAYER *)p1, &PlayerDefs[p1[0]], (ANIMATEDCHARACTER *)anim, 1.0f);
+        port_scene_no_hat = port_hat_hides((PLAYER *)p1, &PlayerDefs[p1[0]], (ANIMATEDCHARACTER *)anim);
         memcpy(AttachTransforms, MatrixPalette2, 0x1c20);
         /* port: the hat covers the smoothed head here too (RenderPlayer) */
         port_smooth_cover_owner((void *)(uintptr_t)(unsigned long) anim[0x30 / 4]);
@@ -5882,6 +5943,7 @@ void RenderIntroCharacterPlayer(void)
                          ((float *)p1)[0x524 / 4], 0, 0, 0,
                          (void *)(uintptr_t)(unsigned long) p1[0x528 / 4],
                          p1[0x52c / 4], AttachTransforms);
+        port_scene_no_hat = 0;
         port_smooth_cover_owner(NULL);   /* port */
         rgl_shadow_caster(0);           /* port */
     }
@@ -14228,19 +14290,27 @@ void RenderLevelPlayers(void)
                     /* port: what the scene hangs on the bones covers this
                      * fighter's skin (SMOOTH MODELS, Kung Lao's hat) */
                     port_smooth_cover_owner(RLP_PTR(RLP_PTR(owner[4 / 4])[0x30 / 4]));
+                    port_scene_whole_props = port_smooth_anims;   /* port */
+                    port_scene_no_hat = port_hat_hides((PLAYER *)w, &PlayerDefs[w[0]],
+                                                       (ANIMATEDCHARACTER *)RLP_PTR(owner[4 / 4]));
                     LIME_RenderScene(slot + RLP_SCENE_BASE,
                                      RLP_PTR(RLP_PTR(owner[4 / 4])[0x10 / 4]),
                                      w[0x51c / 4], w[0x520 / 4], pf[0x524 / 4],
                                      0, 0, pass,
                                      RLP_PTR(w[0x528 / 4]), w[0x52c / 4], att);
+                    port_scene_whole_props = 0;
+                    port_scene_no_hat = 0;
                     port_smooth_cover_owner(NULL);   /* port */
                     SkipFrame86 = 0;
                 } else if (flags100 == 0) {
+                    /* port: Kung Lao's hat in the air, the Christmas one */
+                    port_scene_no_hat = xmas_hat_prop_of(RLP_PTR(w[0x528 / 4]));
                     LIME_RenderScene(slot + RLP_SCENE_BASE,
                                      RLP_PTR(RLP_PTR(rlp_scene_anim(slot, w, owner))[0x10 / 4]),
                                      w[0x14 / 4], w[0x14 / 4], 0.0f,
                                      flags100, flags100, pass,
                                      RLP_PTR(w[0x528 / 4]), w[0x52c / 4], att);
+                    port_scene_no_hat = 0;                              /* port */
                 }
                 LIME_PopMatrix(1);
             }

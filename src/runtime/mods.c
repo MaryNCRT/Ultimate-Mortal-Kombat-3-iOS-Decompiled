@@ -1157,6 +1157,8 @@ static int online_essential(const char *key, const char *hit)
     char folder[NAME_MAX_];
     const char *a, *b;
 
+    if (strcmp(key, "xmas_hat.obj") == 0 || strcmp(key, "xmas_hat.ini") == 0)
+        return 1;                       /* only drawn (xmas_hat.c) */
     if (!dot || (strcmp(dot, ".wav") != 0 && strcmp(dot, ".mp3") != 0 && strcmp(dot, ".txt") != 0))
         return 0;
     if (!lr || strncmp(hit, g_root, lr) != 0 || (hit[lr] != '/' && hit[lr] != '\\'))

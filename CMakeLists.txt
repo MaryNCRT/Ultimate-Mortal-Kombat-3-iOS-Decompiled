@@ -264,6 +264,7 @@ if(UMK3_BINARY)
                 src/runtime/palettes.c
                 src/runtime/custom_palettes.c
                 src/runtime/palette_studio.c
+                src/runtime/xmas_hat.c
                 ${UMK3_GAME_BLENDER}
                 ${UMK3_GAME_GAMECODE}
                 ${UMK3_GAME_LIME}

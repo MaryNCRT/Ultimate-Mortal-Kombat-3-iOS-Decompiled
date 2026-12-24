@@ -1857,6 +1857,53 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n)
     return t;
 }
 
+/* xmas_hat.c: a picture's pixels, pixels into a GL texture, and the colour
+ * number a sheet was loaded as (0 the game's own) */
+int port_image_load(const char *path, unsigned char **rgba, int *w, int *h)
+{
+    LimeImage img;
+
+    memset(&img, 0, sizeof img);
+    if (!try_one(path, &img))
+        return 0;
+    *rgba = img.rgba;
+    *w = img.width;
+    *h = img.height;
+    return 1;
+}
+
+void port_image_to_gl(unsigned name, unsigned char *rgba, int w, int h)
+{
+    LimeImage img;
+
+    memset(&img, 0, sizeof img);
+    img.rgba = rgba;
+    img.width = w;
+    img.height = h;
+    tex_upload(name, &img);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+int port_pal_of_texture(const void *tex)
+{
+    static struct { const void *t; int n; } memo[16];
+    static int next;
+    TexEntry *e;
+    const char *rest;
+    int i;
+
+    for (i = 0; i < 16; i++)
+        if (memo[i].t == tex)
+            return memo[i].n;
+    for (e = g_textures; e; e = e->next)
+        if ((const void *)&e->tex == tex)
+            break;
+    i = next++ % 16;
+    memo[i].t = tex;
+    memo[i].n = e && e->path ? pal_strip(e->path, &rest) : 0;
+    return memo[i].n;
+}
+
 /* Port (custom_palettes.h): every sheet loaded as colour n made again --
  * the studio's colour (CP_LIVE) each time the player moves it, a saved
  * palette once it is saved over. The sheet before the colour is kept for

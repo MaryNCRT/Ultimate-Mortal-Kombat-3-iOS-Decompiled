@@ -14,6 +14,7 @@
 #define RB_PKT_SETUP  25                /* reliable, once a fight: the fighters and the level */
 #define PORT_PKT_SKIN 26                /* reliable: a side's added skin (FrontEnd.c) */
 #define PORT_PKT_CPAL 28                /* reliable: a side's custom palette, whole (FrontEnd.c) */
+#define PORT_PKT_XMAS 29                /* reliable: a side's day of Christmas hats (xmas_hat.c) */
 #define PORT_PKT_PARTNER 27             /* reliable: TAG TEAM / SIMUL, a side's partner (FrontEnd.c) */
 
 /* 1 from an online fight's Task_GameInit to its Task_GameDestroy: both

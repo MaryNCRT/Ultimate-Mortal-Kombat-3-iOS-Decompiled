@@ -19,7 +19,7 @@ const char *lime_platform_asset_root(void);
 
 int   cp_live_from;
 float cp_live[CP_N] = { 0.0f, 1.0f, 1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, -1.0f, 1.0f, 1.0f, 0.0f,
-                        -1.0f, 1.0f, 1.0f, 0.0f };
+                        -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f };
 float cp_ref[3]  = { 0.0f, 0.8f, 0.6f };
 float cp_ref2[3] = { 0.0f, 0.8f, 0.6f };
 float cp_ref3[3] = { 0.0f, 0.8f, 0.6f };
@@ -130,6 +130,8 @@ static void load(void)
                 p->hue4 = -1.0f;
                 p->sat4 = 1.0f;
                 p->light4 = 1.0f;
+                p->sath = 1.0f;
+                p->lighth = 1.0f;
                 if (uid >= g_next)
                     g_next = uid + 1;
             }
@@ -178,6 +180,16 @@ static void load(void)
                 p->light4 = (float)atof(v);
             else if (_stricmp(k, "strength4") == 0)
                 p->str4 = (float)atof(v);
+            else if (_stricmp(k, "hat") == 0)
+                p->hat = atoi(v);
+            else if (_stricmp(k, "hueh") == 0)
+                p->hueh = (float)atof(v);
+            else if (_stricmp(k, "satxh") == 0)
+                p->sath = (float)atof(v);
+            else if (_stricmp(k, "lightxh") == 0)
+                p->lighth = (float)atof(v);
+            else if (_stricmp(k, "strengthh") == 0)
+                p->strh = (float)atof(v);
         }
     }
     fclose(f);
@@ -207,9 +219,9 @@ static void save(void)
     fprintf(f, "; EXTRAS > PALETAS PERSONALIZADAS -- the game writes this file\n");
     for (i = 0; i < g_n; i++) {
         const CPAL *p = &g_pal[i];
-        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsatx = %.3f\nlightx = %.3f\nhue2 = %.1f\nsatx2 = %.3f\nlightx2 = %.3f\nstrength = %.3f\nstrength2 = %.3f\nhue3 = %.1f\nsatx3 = %.3f\nlightx3 = %.3f\nstrength3 = %.3f\nhue4 = %.1f\nsatx4 = %.3f\nlightx4 = %.3f\nstrength4 = %.3f\nfrom = %d\n",
+        fprintf(f, "\n[palette %d]\nname = %s\nfighter = %d\nhue = %.1f\nsatx = %.3f\nlightx = %.3f\nhue2 = %.1f\nsatx2 = %.3f\nlightx2 = %.3f\nstrength = %.3f\nstrength2 = %.3f\nhue3 = %.1f\nsatx3 = %.3f\nlightx3 = %.3f\nstrength3 = %.3f\nhue4 = %.1f\nsatx4 = %.3f\nlightx4 = %.3f\nstrength4 = %.3f\nhat = %d\nhueh = %.1f\nsatxh = %.3f\nlightxh = %.3f\nstrengthh = %.3f\nfrom = %d\n",
                 p->uid, p->name, p->ch, p->hue, p->sat, p->light, p->hue2, p->sat2, p->light2, p->str1, p->str2,
-                p->hue3, p->sat3, p->light3, p->str3, p->hue4, p->sat4, p->light4, p->str4, p->from);
+                p->hue3, p->sat3, p->light3, p->str3, p->hue4, p->sat4, p->light4, p->str4, p->hat, p->hueh, p->sath, p->lighth, p->strh, p->from);
     }
     fclose(f);
 }
@@ -231,6 +243,14 @@ static int  g_net_seq;
 
 int cp_net_set(const CPAL *p)
 {
+    float a[CP_N], b[CP_N];
+
+    /* he sends it again and again: the same one stays, its sheets with it */
+    cp_get(&g_net, a);
+    cp_get(p, b);
+    if (g_net.uid >= CP_NET_UID && g_net.ch == p->ch && g_net.from == p->from % 16
+        && memcmp(a, b, sizeof a) == 0)
+        return g_net.uid;
     g_net = *p;
     g_net.uid = CP_NET_UID + (g_net_seq++ % 900);
     g_net.name[sizeof g_net.name - 1] = 0;
@@ -275,6 +295,56 @@ static void name_clean(char *out, size_t n, const char *s)
         out[--i] = 0;
 }
 
+void cp_put(CPAL *p, const float c[CP_N])
+{
+    p->hue = c[0];
+    p->sat = c[1];
+    p->light = c[2];
+    p->hue2 = c[3];
+    p->sat2 = c[4];
+    p->light2 = c[5];
+    p->str1 = c[6];
+    p->str2 = c[7];
+    p->hue3 = c[8];
+    p->sat3 = c[9];
+    p->light3 = c[10];
+    p->str3 = c[11];
+    p->hue4 = c[12];
+    p->sat4 = c[13];
+    p->light4 = c[14];
+    p->str4 = c[15];
+    p->hueh = c[16];
+    p->sath = c[17];
+    p->lighth = c[18];
+    p->strh = c[19];
+    p->hat = (int)c[CP_HAT];
+}
+
+void cp_get(const CPAL *p, float out[CP_N])
+{
+    out[0] = p->hue;
+    out[1] = p->sat;
+    out[2] = p->light;
+    out[3] = p->hue2;
+    out[4] = p->sat2;
+    out[5] = p->light2;
+    out[6] = p->str1;
+    out[7] = p->str2;
+    out[8] = p->hue3;
+    out[9] = p->sat3;
+    out[10] = p->light3;
+    out[11] = p->str3;
+    out[12] = p->hue4;
+    out[13] = p->sat4;
+    out[14] = p->light4;
+    out[15] = p->str4;
+    out[16] = p->hueh;
+    out[17] = p->sath;
+    out[18] = p->lighth;
+    out[19] = p->strh;
+    out[CP_HAT] = (float)p->hat;
+}
+
 int cp_add(int ch, const char *name, const float c[CP_N])
 {
     CPAL *p;
@@ -289,22 +359,7 @@ int cp_add(int ch, const char *name, const float c[CP_N])
     name_clean(p->name, sizeof p->name, name);
     if (!p->name[0])
         snprintf(p->name, sizeof p->name, "PALETTE %d", p->uid);
-    p->hue = c[0];
-    p->sat = c[1];
-    p->light = c[2];
-    p->hue2 = c[3];
-    p->sat2 = c[4];
-    p->light2 = c[5];
-    p->str1 = c[6];
-    p->str2 = c[7];
-    p->hue3 = c[8];
-    p->sat3 = c[9];
-    p->light3 = c[10];
-    p->str3 = c[11];
-    p->hue4 = c[12];
-    p->sat4 = c[13];
-    p->light4 = c[14];
-    p->str4 = c[15];
+    cp_put(p, c);
     p->from = cp_live_from;
     save();
     printf("custom palettes: %d \"%s\" made for fighter %d\n", p->uid, p->name, ch);
@@ -317,22 +372,7 @@ void cp_set(int uid, const float c[CP_N])
 
     if (!p)
         return;
-    p->hue = c[0];
-    p->sat = c[1];
-    p->light = c[2];
-    p->hue2 = c[3];
-    p->sat2 = c[4];
-    p->light2 = c[5];
-    p->str1 = c[6];
-    p->str2 = c[7];
-    p->hue3 = c[8];
-    p->sat3 = c[9];
-    p->light3 = c[10];
-    p->str3 = c[11];
-    p->hue4 = c[12];
-    p->sat4 = c[13];
-    p->light4 = c[14];
-    p->str4 = c[15];
+    cp_put(p, c);
     p->from = cp_live_from;
     save();
 }
@@ -391,22 +431,7 @@ int cp_colour(int n, float out[CP_N])
     }
     if (n < CP_BASE || (p = cp_find(n - CP_BASE)) == NULL)
         return 0;
-    out[0] = p->hue;
-    out[1] = p->sat;
-    out[2] = p->light;
-    out[3] = p->hue2;
-    out[4] = p->sat2;
-    out[5] = p->light2;
-    out[6] = p->str1;
-    out[7] = p->str2;
-    out[8] = p->hue3;
-    out[9] = p->sat3;
-    out[10] = p->light3;
-    out[11] = p->str3;
-    out[12] = p->hue4;
-    out[13] = p->sat4;
-    out[14] = p->light4;
-    out[15] = p->str4;
+    cp_get(p, out);
     return 1;
 }
 

@@ -50,6 +50,7 @@
 
 #include "mp_net.h"
 #include "rollback.h"
+#include "../../runtime/xmas_hat.h"          /* port: PORT_PKT_XMAS */
 #include "../../runtime/custom_palettes.h"   /* port: PORT_PKT_CPAL */
 
 /* ---- the file's own data, 0x0017c920 onward ---- */
@@ -584,6 +585,10 @@ void sendPalettePacket(int pick)
 
     if (!mpnet_session_exists())
         return;
+    {                                   /* the Christmas hats' day */
+        int32_t d = xmas_hat_day();
+        mpnet_send(PORT_PKT_XMAS, &d, 4, 1);
+    }
     if (pick >= CP_BASE) {              /* a custom palette: sent whole (Mary 2026-12-19) */
         const CPAL *p = cp_find(pick - CP_BASE);
         struct { int32_t ch, from; float c[CP_N]; char name[32]; } k;
@@ -1121,15 +1126,15 @@ void processPacket(const void *payload, long len, long type)
         memset(&p, 0, sizeof p);
         p.ch = k.ch;
         p.from = k.from;
-        p.hue = k.c[0]; p.sat = k.c[1]; p.light = k.c[2];
-        p.hue2 = k.c[3]; p.sat2 = k.c[4]; p.light2 = k.c[5];
-        p.str1 = k.c[6]; p.str2 = k.c[7];
-        p.hue3 = k.c[8]; p.sat3 = k.c[9]; p.light3 = k.c[10]; p.str3 = k.c[11];
-        p.hue4 = k.c[12]; p.sat4 = k.c[13]; p.light4 = k.c[14]; p.str4 = k.c[15];
+        cp_put(&p, k.c);
         memcpy(p.name, k.name, sizeof p.name);
         PortNetPalette[1] = CP_BASE + cp_net_set(&p);
         break;
     }
+    case PORT_PKT_XMAS:                 /* port: the other side's day of hats */
+        if (len == 4)
+            xmas_hat_net_day(w[0] != 0);
+        break;
     case PORT_PKT_PARTNER: {            /* port: the other side's TAG TEAM partner */
         extern long PortNetPartner[2];
         if (len == 4 && w[0] >= -1 && w[0] < 27)

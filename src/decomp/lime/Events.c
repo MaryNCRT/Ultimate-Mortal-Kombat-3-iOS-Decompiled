@@ -34,6 +34,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "lime.h"
+#include "../../runtime/xmas_hat.h"       /* port */
 
 /* EVENT_SLOTS and EVENT_STRIDE now live in lime.h */
 
@@ -1277,6 +1278,7 @@ void LIME_RenderEvents(long group)
         port_scene_keep_last = port_ev_hold[i];     /* port */
         /* arg1 is the literal 26; the second pass (flush = 1) collects the
          * translucent meshes and flushes them. */
+        port_scene_no_hat = xmas_hat_prop_of(ev->flushTexture);     /* port: Kung Lao's, thrown */
         LIME_RenderScene(26, ev->scene, ev->frameA, ev->frameA, 0.0f, 0, 0,
                          0, ev->flushTexture, ev->fieldEC, NULL);
         LIME_RenderScene(26, ev->scene, ev->frameA, ev->frameA, 0.0f, 0, 0,
@@ -1285,6 +1287,7 @@ void LIME_RenderEvents(long group)
         SceneTint[1] = 1.0f;
         SceneTint[2] = 1.0f;
         port_scene_keep_last = 0;
+        port_scene_no_hat = 0;
 
         LIME_PopMatrix(1);
     }

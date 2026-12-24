@@ -272,6 +272,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/palettes.c'),
         path.join(rootDir, 'src/runtime/custom_palettes.c'),
         path.join(rootDir, 'src/runtime/palette_studio.c'),
+        path.join(rootDir, 'src/runtime/xmas_hat.c'),
     ];
 
     if (isWindows) {

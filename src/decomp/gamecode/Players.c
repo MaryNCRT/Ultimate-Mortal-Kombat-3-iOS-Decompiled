@@ -15,6 +15,7 @@
 #include "../../runtime/skin_mats.h"       /* port: a modded skin's textures */
 #include "../../runtime/mods.h"            /* port: skins that add */
 #include "../../runtime/custom_palettes.h" /* port: CP_BASE, a player's own palette */
+#include "../../runtime/xmas_hat.h"        /* port */
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -4008,6 +4009,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     }
 
     c->skin = LIME_LoadSkin(skinFile);
+    xmas_hat_skin(c->skin, skinFile, PortSkinLoad);     /* port: whose head it is */
     /* port: the game's model only -- an added skin (its "@S<n>@" name
      * holds the same words) has its own weights, its joints sealed by
      * tools/mods/gold_skin.py, which this would undo */

@@ -18,6 +18,8 @@
  *     satx2, lightx2       the second part's (Mary: each its own)
  *     strength, strength2  INTENSITY: how much the colour takes, 0..1
  *     hue4, satx4, lightx4, strength4   the fourth's (the shoes)
+ *     hat                  the Christmas hat: 0 by the date, 1 on, 2 off;
+ *                          hueh, satxh, lightxh, strengthh its colour
  *     hue3, satx3, lightx3, strength3   the third part's (palettes.ini
  *                          name3: WHITE HOOD's trousers, Mary 2026-12-19)
  *
@@ -40,7 +42,8 @@
 #define CP_BASE 10                      /* a saved one's: CP_BASE + uid */
 /* a colour's numbers: hue, sat x, light x; the second part's; the
  * intensities 1, 2; the third part's hue, sat x, light x, intensity */
-#define CP_N    16                      /* and the fourth's: 12..15 */
+#define CP_N    21                      /* the fourth's: 12..15; the Christmas hat's: 16..19 */
+#define CP_HAT  20                      /* the hat: 0 by the date (24, 25 December), 1 on, 2 off */
 
 typedef struct {
     int   uid;
@@ -51,6 +54,8 @@ typedef struct {
     float str1, str2;                   /* each part's INTENSITY, 0..1 */
     float hue3, sat3, light3, str3;     /* the third part's (hue -1 left) */
     float hue4, sat4, light4, str4;     /* the fourth's (WHITE HOOD's shoes) */
+    float hueh, sath, lighth, strh;     /* the Christmas hat's cloth (xmas_hat.c) */
+    int   hat;                          /* CP_HAT's */
     int   from;                         /* made from colour n's own sheet (3..6), 0 the fighter's */
 } CPAL;
 
@@ -72,6 +77,9 @@ int         cp_of(int ch, int *uid, int max);
  * light x (cp_live's) */
 int         cp_add(int ch, const char *name, const float c[CP_N]);
 void        cp_set(int uid, const float c[CP_N]);
+/* a palette's numbers, in cp_live's order */
+void        cp_get(const CPAL *p, float out[CP_N]);
+void        cp_put(CPAL *p, const float c[CP_N]);
 void        cp_rename(int uid, const char *name);
 /* gone from the list; its photo is kept, renamed .deleted (Mary: never
  * delete the player's files without asking -- the list asked) */

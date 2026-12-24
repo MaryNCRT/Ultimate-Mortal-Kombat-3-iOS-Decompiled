@@ -5322,6 +5322,7 @@ static void *pal_sheet(int pal, long ch, void *one, void *two)
 int  PortNetPaletteOf(int local, long c_this, long c_other);   /* port */
 extern int PortNetPalette[2];
 void PortNetPicksReset(void);          /* port, below */
+void xmas_hat_net_day(int day);         /* runtime/xmas_hat.c, port */
 void sendPalettePacket(int pick);       /* limeMPGameSpecific.c, port */
 void PortSendMySkin(void);              /* port: below, the SKIN box */
 
@@ -13156,6 +13157,7 @@ void FE_Task_Multiplayer(void)
 
     if (GameMode != 1 && isMPConnected()) {
         GameMode = 1;
+        PortNetPicksReset();            /* port: a new opponent, nothing of the last one */
         PushFETask(0x2a);
 
         Character_SelectWait  = 0;
@@ -21316,6 +21318,7 @@ room_drawn:
     syncCharactersOpponent = 0;
     if (GameMode != 1 && isMPConnected()) {
         GameMode = 1;
+        PortNetPicksReset();            /* port: a new opponent, nothing of the last one */
         PushFETask(0x2a);
         PortOnlineBGFree();
     }
@@ -21834,6 +21837,7 @@ void PortNetPicksReset(void)
     PortNetPalette[0] = PortNetPalette[1] = 0;
     PortNetSkin[0] = 0;
     PortNetSkinChar = -1;
+    xmas_hat_net_day(0);
 }
 
 void PortNetSkinGot(long who, const char *key)
@@ -22041,7 +22045,9 @@ static void drop_items(int side, int what, long ch, long c1, long c2, DropList *
     if (what == DROP_COLOR || what == DROP_CUSTOM) {
         int shown = GameMode == 1 ? PortNetPaletteOf(1, c1, c2) : PortPaletteOf(side, c1, c2);
         int uids[SKINS_MAX];
-        int made = GameMode == 1 ? 0 : cp_of((int)ch, uids, SKINS_MAX);
+        /* online too: it is sent whole (PORT_PKT_CPAL) and the other side
+         * sees it (Mary 2026-12-24) */
+        int made = cp_of((int)ch, uids, SKINS_MAX);
 
         {   /* only the palettes made on the outfit worn (Mary 2026-12-19:
              * Noob's skins' palettes under their own skin, CUSTOM there
@@ -22116,9 +22122,16 @@ static void drop_take(int side, int what, long ch, const DropList *L, int row)
     else if (what == DROP_CUSTOM) {
         if (row >= 0 && row < L->n) {
             set_palette(side, CP_BASE + L->ids[row]);
+            PortSendMySkin();           /* online: it may wear a skin */
             printf("select: side %d, custom palette %d (%s)\n", side, L->ids[row], L->item[row]);
         }
     } else {
+        int pal = GameMode == 1 ? PortNetPalette[0] : GameMode == 6 ? PortPalette[side] : PortSoloPalette;
+
+        /* a custom palette holds the outfit it was made on: another outfit
+         * lets go of it, or the pick did nothing */
+        if (pal >= CP_BASE && cp_from_of(pal) / 16 != (row ? L->ids[row - 1] : 0))
+            set_palette(side, 1);
         PortSkinPick[side][ch] = row;
         PortSkinTouched[side][ch] = 1;
         PortSendMySkin();               /* online: the other sees it */
@@ -26648,6 +26661,8 @@ static void cp_studio_begin(void)
     cp_live[12] = -1.0f;                /* the fourth's: left */
     cp_live[13] = cp_live[14] = 1.0f;
     cp_live[15] = 0.0f;
+    cp_live[16] = cp_live[19] = cp_live[CP_HAT] = 0.0f;     /* the hat: by the date, red */
+    cp_live[17] = cp_live[18] = 1.0f;
     if (sheet)
         port_pal_texture((TEXTURE *)sheet, CP_LIVE);
     {                                   /* Sindel's hair: her second part's sheet */
@@ -26658,31 +26673,17 @@ static void cp_studio_begin(void)
     }
     port_pal_refresh(CP_LIVE);          /* measured again if it was loaded */
     if (p) {
-        cp_live[0] = p->hue;
-        cp_live[1] = p->sat;
-        cp_live[2] = p->light;
-        cp_live[3] = p->hue2;
-        cp_live[4] = p->sat2;
-        cp_live[5] = p->light2;
-        cp_live[6] = p->str1;
-        cp_live[7] = p->str2;
-        cp_live[8] = p->hue3;
-        cp_live[9] = p->sat3;
-        cp_live[10] = p->light3;
-        cp_live[11] = p->str3;
-        cp_live[12] = p->hue4;
-        cp_live[13] = p->sat4;
-        cp_live[14] = p->light4;
-        cp_live[15] = p->str4;
+        cp_get(p, cp_live);
     } else if (pal_is_grey(cp_live_base))
         cp_live[0] = -1.0f;             /* a grey cloth: no tint yet */
     else if (cp_ref_known)
         cp_live[0] = cp_ref[0];         /* the cloth's own hue: nothing changed yet */
     if (getenv("UMK3_CP_LIVE"))         /* a test aid: the colour to start with */
-        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
+        sscanf(getenv("UMK3_CP_LIVE"), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &cp_live[0], &cp_live[1], &cp_live[2],
                &cp_live[3], &cp_live[4], &cp_live[5], &cp_live[6], &cp_live[7],
                &cp_live[8], &cp_live[9], &cp_live[10], &cp_live[11],
-               &cp_live[12], &cp_live[13], &cp_live[14], &cp_live[15]);
+               &cp_live[12], &cp_live[13], &cp_live[14], &cp_live[15],
+               &cp_live[16], &cp_live[17], &cp_live[18], &cp_live[19], &cp_live[20]);
     port_pal_refresh(CP_LIVE);
     printf("palette studio: cloth %.0f %.2f %.2f (%s), colour %.0f %.2f %.2f\n",
            cp_ref[0], cp_ref[1], cp_ref[2], cp_ref_known ? "measured" : "unknown",
