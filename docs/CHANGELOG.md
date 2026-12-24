@@ -170,7 +170,7 @@ as they were made; this package itself has not been played yet.
   (`lib/crashmap.js`: the build's objects, in link order), so it says which
   function crashed. The account server keeps them seven days (deployed
   2026-12-10). A box on PLAY turns it off.
-- **The patrons listed:** CryoSting520 and Javlonbeck Rustamoff (Supporters),
+- **The patrons listed:** Javlonbeck Rustamoff (Fighter) and CryoSting520 (Supporter),
   in SPONSORS.md, which the launcher, its start screen and the game's ABOUT >
   PC PORT read while the account server has no Patreon token (the live server
   never got the Patreon update: `/v1/patreon` answers `not_found`).

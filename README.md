@@ -166,8 +166,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   MANAGER does not list them as skins.
 - **Noob Saibot online** is not yet played between two PCs.
 - **Patrons:** listed by hand in SPONSORS.md (MaryNCRT/.github) by Mary's
-  decision (2026-12-10: no Patreon token on the server). Now: CryoSting520,
-  Javlonbeck Rustamoff.
+  decision (2026-12-10: no Patreon token on the server). Now: Javlonbeck
+  Rustamoff (Fighter), CryoSting520 (Supporter).
 - **Crashes from before 0.7.9** (2026-12-05 at exit with DLSS 5 loaded;
   2026-12-06 in the menu, a build of that afternoon) could not be traced:
   those builds are gone and had no symbols. 0.7.9 sends crash reports with
@@ -295,7 +295,7 @@ If you would like to help, you can support the work on Patreon: **[patreon.com/M
 
 Contributions fund research and reverse engineering, new ports and features, the preservation of games from discontinued platforms, and the maintenance of the ports already released, including the AI tools used in development, which shortens the wait between updates. Members vote on which planned feature comes next; see the [Patreon page](https://www.patreon.com/cw/MaryNCRTProjects) for the tiers. Supporters are acknowledged in [SPONSORS.md](https://github.com/MaryNCRT/.github/blob/main/SPONSORS.md), only with their permission.
 
-**Patrons — thank you:** CryoSting520 · Javlonbeck Rustamoff (Supporters)
+**Patrons — thank you:** Javlonbeck Rustamoff (Fighter) · CryoSting520 (Supporter)
 
 ## Legal & credits
 

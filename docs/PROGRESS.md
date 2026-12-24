@@ -185,6 +185,8 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   further: Mary asked for the release first.
 - **The CPU's level** (FrontEnd.c `p2_slot`): small, in the middle over OK and
   BACK; seen in 16:9 Spanish and 4:3 English.
+- **Released**: v0.8.4-beta (Windows zip, Linux tar.gz) and ESSENTIALS 1.4 on the
+  MOD HUB (the hat, Rain's pictures, Noob's outfits), PR #324.
 - **LAN checked** with games on one PC: two TAG TEAM fights in a row, no
   desync; between two PCs not yet.
 - **Checked**: two games on one PC in a TAG TEAM fight online, custom palettes,
@@ -1133,8 +1135,8 @@ two-handed push pose made by hand (no such frame of his exists).
   and has no `PATREON_TOKEN` secret; SPONSORS.md has no names. Fix: the
   deploy above plus `npx wrangler secret put PATREON_TOKEN` (Mary). The
   member list is not public on Patreon (and patreon.com cannot be opened in
-  the agent's built-in browser): Mary gave the names, CryoSting520 and
-  Javlonbeck Rustamoff (Supporters), put in SPONSORS.md of MaryNCRT/.github
+  the agent's built-in browser): Mary gave the names, CryoSting520 (Supporter)
+  and Javlonbeck Rustamoff (Fighter; listed as Supporter until 2026-12-24), put in SPONSORS.md of MaryNCRT/.github
   (commit 92d4e27) and in the README.
 - **The logs we have:** the test folder's online sessions (latest
   2026-11-19, 0.5.3) show 0 desyncs; December sessions only repeat EOS's
