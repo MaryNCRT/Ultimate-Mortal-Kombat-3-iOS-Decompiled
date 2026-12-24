@@ -174,7 +174,9 @@ CYRAX), the code and the binary. It compiles and is built into Test.
 - **Rollback:** the snapshots hold the program's data and heap, the tag's state
   included, and the recorded fight counted no desync: these faults were the
   same on every machine. No change there.
-- **Online, both players need the same version:** the fight's logic changed.
+- **Online, both players need the same version:** the fight's logic changed, so
+  `RB_VERSION` (rollback.c) went from 3 to 4 (Mary's decision): a fight between
+  0.8.4 and 0.8.5 is refused before it starts instead of drifting apart.
 - Ruled out: the palette memo of draw_gl.c returning a freed sheet (textures
   are never freed).
 

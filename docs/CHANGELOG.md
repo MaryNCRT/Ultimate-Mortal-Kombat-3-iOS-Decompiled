@@ -19,6 +19,7 @@ For 0.8.5, built and not played yet:
   TAG TEAM the round goes to the team with more health.
 - **Shang Tsung as player one** wears the copied fighter's own textures, as in
   the original.
+- **Online:** 0.8.5 does not fight 0.8.4; both players need the same version.
 
 ## 0.8.4 beta (2026-12-24)
 
