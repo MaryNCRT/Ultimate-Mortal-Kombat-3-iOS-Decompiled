@@ -10,6 +10,19 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+## 0.8.5 beta (2026-12-24)
+
+Built and checked in the code and against the binary; not played yet:
+
+- **TAG TEAM:** a partner who came in for Shang Tsung turned into him, with
+  the wrong textures or invisible; each side now always shows the fighter
+  who is in. Shang Tsung's forms are drawn right on both sides.
+- **A round lost on time by player one never ended**, in any mode: fixed. In
+  TAG TEAM the round goes to the team with more health.
+- **Shang Tsung as player one** wears the copied fighter's own textures, as in
+  the original.
+- **Online:** 0.8.5 does not fight 0.8.4; both players need the same version.
+
 ## 0.8.4 beta (2026-12-24)
 
 - **Christmas hat** (xmas_hat.c, the model in ESSENTIALS 1.4): on or off and
@@ -170,7 +183,7 @@ as they were made; this package itself has not been played yet.
   (`lib/crashmap.js`: the build's objects, in link order), so it says which
   function crashed. The account server keeps them seven days (deployed
   2026-12-10). A box on PLAY turns it off.
-- **The patrons listed:** CryoSting520 and Javlonbeck Rustamoff (Supporters),
+- **The patrons listed:** Javlonbeck Rustamoff (Fighter) and CryoSting520 (Supporter),
   in SPONSORS.md, which the launcher, its start screen and the game's ABOUT >
   PC PORT read while the account server has no Patreon token (the live server
   never got the Patreon update: `/v1/patreon` answers `not_found`).

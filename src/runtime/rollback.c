@@ -75,8 +75,10 @@ extern umk3_long  SpeedNormal;               /* GameCode.c: 0 slow motion */
 void     disconnected(void);            /* limeMPGameSpecific.c */
 void     endMP(void);                   /* limeMPGameSpecific.c */
 
-#define RB_VERSION      3               /* 2: the hello carries the rules and a draw's number;
-                                         * 3: and a lobby room's stage */
+#define RB_VERSION      4               /* 2: the hello carries the rules and a draw's number;
+                                         * 3: and a lobby room's stage;
+                                         * 4: 0.8.5's fight logic (TAG TEAM's partner, the
+                                         *    time-out): 0.8.4 would part from it */
 #define RB_DELAY        2               /* frames at the start; UMK3_RB_DELAY 0..6 fixes it */
 #define RB_DELAY_MAX    6
 #define RB_DEPTH        3               /* the rollback adapt_delay aims at */

@@ -34,7 +34,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.8.4 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
+| **PC port** (`src/runtime/`) | **Playable — v0.8.5 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -123,13 +123,14 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.8.4 beta)
+## Known problems (0.8.5 beta)
 
 - **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
   Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
   between two.
-- **TAG TEAM: a fighter can show with another's textures** (seen on a
-  tagged-in partner), and one fight stopped for good. To be fixed in 0.8.5.
+- **TAG TEAM's wrong or invisible fighters** and **the round that never ended
+  on time** were fixed in 0.8.5 from a recorded fight's log and the binary;
+  the fixes have not been played yet.
 - **The Christmas hat** sits by an automatic fit on 15 of the 28 heads (Mary
   placed the other 13), and his glow nearly hides it when Kung Lao throws it
   (left so by Mary).
@@ -166,8 +167,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   MANAGER does not list them as skins.
 - **Noob Saibot online** is not yet played between two PCs.
 - **Patrons:** listed by hand in SPONSORS.md (MaryNCRT/.github) by Mary's
-  decision (2026-12-10: no Patreon token on the server). Now: CryoSting520,
-  Javlonbeck Rustamoff.
+  decision (2026-12-10: no Patreon token on the server). Now: Javlonbeck
+  Rustamoff (Fighter), CryoSting520 (Supporter).
 - **Crashes from before 0.7.9** (2026-12-05 at exit with DLSS 5 loaded;
   2026-12-06 in the menu, a build of that afternoon) could not be traced:
   those builds are gone and had no symbols. 0.7.9 sends crash reports with
@@ -295,7 +296,7 @@ If you would like to help, you can support the work on Patreon: **[patreon.com/M
 
 Contributions fund research and reverse engineering, new ports and features, the preservation of games from discontinued platforms, and the maintenance of the ports already released, including the AI tools used in development, which shortens the wait between updates. Members vote on which planned feature comes next; see the [Patreon page](https://www.patreon.com/cw/MaryNCRTProjects) for the tiers. Supporters are acknowledged in [SPONSORS.md](https://github.com/MaryNCRT/.github/blob/main/SPONSORS.md), only with their permission.
 
-**Patrons — thank you:** CryoSting520 · Javlonbeck Rustamoff (Supporters)
+**Patrons — thank you:** Javlonbeck Rustamoff (Fighter) · CryoSting520 (Supporter)
 
 ## Legal & credits
 

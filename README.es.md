@@ -44,7 +44,7 @@ Los patrons votan el orden: personajes restaurados por completo (Noob Saibot, Ra
 
 Si quieres ayudar: **[patreon.com/MaryNCRTProjects](https://www.patreon.com/cw/MaryNCRTProjects)**. Las aportaciones financian la investigación, el desarrollo, la preservación y el mantenimiento, incluidas las herramientas de IA que se usan en el desarrollo.
 
-**Patrons — gracias:** CryoSting520 · Javlonbeck Rustamoff (Supporters)
+**Patrons — gracias:** Javlonbeck Rustamoff (Fighter) · CryoSting520 (Supporter)
 
 ## Legal
 

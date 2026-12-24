@@ -4392,6 +4392,8 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
 
 extern long PLAYER2MODEL;               /* 0x0014e1b8 */
 static TEXTURE *g_tag_alt[2][2];
+long *PortTagAnimFor(int side, long c);
+long PortTagAltOf(const long *a);
 
 static ANIMATEDCHARACTER *g_tag_model[2];       /* each side's partner, in his own look */
 int PortPartnerFightPal(int side);              /* FrontEnd.c */
@@ -4439,42 +4441,120 @@ void PortTagLoad(void)
            (long)PortTagTeam[0][1], (long)PortTagTeam[1][0], (long)PortTagTeam[1][1]);
 }
 
-void PortTagSetModel(int side, long c)
+/* The model of a side's member: 0 the point fighter's, loaded as the
+ * fight's original, 1 the partner's. */
+static ANIMATEDCHARACTER *tag_member_model(int side, int m)
 {
-    PLAYER *p = (PLAYER *)(Players + (side & 1) * PLAYER_STRIDE);
-    long *pw = (long *)p;
-    ANIMATEDCHARACTER *a = NULL;
-    int out = pw[0] == PortTagTeam[side][0] ? 0 : 1;
-    int in = c == PortTagTeam[side][0] ? 0 : 1;
+    long c = PortTagTeam[side][m];
+    ANIMATEDCHARACTER *a = m ? g_tag_model[side] : OrigLoadedPlayers[side];
 
-    side &= 1;
-    if (pw[0] == c)
-        return;
-    if (OrigLoadedPlayers[side] && OrigLoadedPlayers[side]->id == c)
-        a = OrigLoadedPlayers[side];
-    if (!a && c == PortTagTeam[side][1])
-        a = g_tag_model[side];
-    if (!a)
+    if (!a || a->id != c)
         a = HavePreloadedCharacter((EPLAYER)c);
     if (!a && OrigLoadedPlayers[side ^ 1] && OrigLoadedPlayers[side ^ 1]->id == c)
         a = OrigLoadedPlayers[side ^ 1];
+    return a;
+}
+
+/* Which member is drawn is told by the MODEL the side's PLAYER holds. It was
+ * told by its first word, but the renderer writes there the character the
+ * object is right now -- the one coming in, already, or Shang Tsung's form --
+ * so the swap could be taken for done and the model stayed the other one's. */
+void PortTagSetModel(int side, long c)
+{
+    PLAYER *p;
+    long *pw;
+    ANIMATEDCHARACTER *a;
+    int in, out;
+
+    side &= 1;
+    p = (PLAYER *)(Players + side * PLAYER_STRIDE);
+    pw = (long *)p;
+    in = c == PortTagTeam[side][0] ? 0 : 1;
+    a = tag_member_model(side, in);
     if (!a) {
         printf("tag team: fighter %ld is not loaded\n", c);
         return;
     }
+    if (side)
+        PLAYER2MODEL = c;
+    else
+        PLAYER1MODEL = c;
+    if (pw[1] == (long)(uintptr_t)a)
+        return;
 
-    g_tag_alt[side][out] = p->altCostume;
-    p->altCostume = g_tag_alt[side][in];
-    g_tag_alt[side][in] = NULL;
+    out = pw[1] == (long)(uintptr_t)tag_member_model(side, 0) ? 0 : 1;
+    if (out != in) {
+        g_tag_alt[side][out] = p->altCostume;
+        p->altCostume = g_tag_alt[side][in];
+        g_tag_alt[side][in] = NULL;
+    }
 
     pw[1]         = (long)(uintptr_t)a;
     pw[0x5e8 / 4] = 0;
     pw[0]         = c;
     pw[0x5ec / 4] = -1;
-    if (side)
-        PLAYER2MODEL = c;
-    else
-        PLAYER1MODEL = c;
+}
+
+/* Every frame, before anything is lit or drawn: each side's model is the
+ * member the fight's own state has in (port_tag.c), whatever became of the
+ * event that announced him. */
+void PortTagSync(void)
+{
+    int s;
+
+    if (!PortTag || PortSimul)
+        return;
+    for (s = 0; s < 2; s++) {
+        const long *pw = (const long *)(Players + s * PLAYER_STRIDE);
+        long c = PortTagTeam[s][tag_active(s) & 1];
+
+        if (pw[1] != 0 && c >= 0 && OrigLoadedPlayers[s])
+            PortTagSetModel(s, c);
+    }
+}
+
+/* A point fighter who is NOT the character of his side's model: Shang Tsung
+ * in another's form. The binary draws player one so with player two's model
+ * (RenderLevelPlayers' override, and LightPlayers for the sheet); with four
+ * fighters it is whoever that form belongs to, on either side, also after
+ * the one he copied has gone out. 0 when his own model is the right one. */
+int PortTagForm(int side, long chr, long **anim, long *alt)
+{
+    const long *pw = (const long *)(Players + (side & 1) * PLAYER_STRIDE);
+    const long *ow = (const long *)(Players + ((side & 1) ^ 1) * PLAYER_STRIDE);
+    long *a;
+
+    if (!PortTag || pw[1] == 0 || ((const ANIMATEDCHARACTER *)(uintptr_t)(unsigned long)pw[1])->id == chr)
+        return 0;
+    if (ow[1] != 0 && ((const ANIMATEDCHARACTER *)(uintptr_t)(unsigned long)ow[1])->id == chr) {
+        *anim = (long *)(uintptr_t)(unsigned long)ow[1];
+        *alt  = ow[0x530 / 4];
+        return 1;
+    }
+    a = PortTagAnimFor(side, chr);
+    if (!a)
+        return 0;
+    *anim = a;
+    *alt  = PortTagAltOf(a);
+    return 1;
+}
+
+/* the second colours a loaded model wears: on its side's PLAYER while it is
+ * the one in, kept in g_tag_alt while it is not */
+long PortTagAltOf(const long *a)
+{
+    int s, m;
+
+    for (s = 0; s < 2; s++) {
+        const long *pw = (const long *)(Players + s * PLAYER_STRIDE);
+
+        if (pw[1] == (long)(uintptr_t)a)
+            return pw[0x530 / 4];
+        for (m = 0; m < 2; m++)
+            if ((const long *)(m ? g_tag_model[s] : OrigLoadedPlayers[s]) == a)
+                return (long)(uintptr_t)g_tag_alt[s][m];
+    }
+    return 0;
 }
 
 void PortTagRoundStart(void)

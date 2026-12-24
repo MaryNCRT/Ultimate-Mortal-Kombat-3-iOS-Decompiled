@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-24 (release 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-24 (release 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -138,6 +138,50 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-24 -- 0.8.5 beta: TAG TEAM's partner, the time-out that never ended
+
+**Not played yet.** Mary asked for no more test runs: the causes come from the
+log of a scripted LAN fight already recorded (SHANG TSUNG + SONYA vs SUB-ZERO +
+CYRAX), the code and the binary. It compiles and is built into Test.
+
+- **The partner became Shang Tsung.** `t_tag_in` (logic/other.c) put back the
+  whole Pp flag word after `Endurance_ClearPlayer`, and with it 0x200, "I am
+  Shang Tsung" (`shang_begin`). Sonya landed, `t_back_to_shang_check` found him
+  "in another form" and wrote 12 into her character: the morph sound right
+  after the tag, in the log. Endurance's `t_spawn_wingman` leaves the word
+  cleared. Now only bit 0 (who drives) is kept, and `ochar_begin_calls` sets
+  Shang's bit for the one coming in. The same bit is cleared on an assist's and
+  a SIMUL partner's clone.
+- **The model that was not swapped, and the invisible fighter.**
+  `PortTagSetModel` (Players.c) told who was drawn by the PLAYER's first word,
+  which the renderer overwrites with the object's character. With that word
+  already the incoming one's it did nothing: one fighter's frames on another's
+  model, -1 for most (not drawn). It goes by the model held now, and
+  `PortTagSync` sets each side's model from the tag state every frame.
+- **Shang Tsung's forms.** The binary's `LightPlayers` (0x1c0a6-0x1c0c0,
+  0x1c336-0x1c34a) takes the sheet from player two's record when player one
+  is in his form; the port described it and did not do it, so a copied body
+  wore Shang's sheet, in every mode. Written now. TAG TEAM also draws a form
+  on either side and of any of the four (`PortTagForm`): with player two, or
+  once the copied fighter had gone out, the binary's rule finds no model.
+- **The softlock: a round lost on time by player one never ended**, in every
+  mode. The HUD's time-out (GameCode.c) called `RoundEndedAgainst(0)`, the
+  knock-out's, which asks for a bar at 0. The binary (0x2a1be-0x2a1fc) counts
+  the round with no such test; so does the port now. In TAG TEAM the engine
+  gives the round to the team with more health while the HUD compared the two
+  bars, so they could name different winners; the HUD asks
+  `tag_timeout_winner` too.
+- **Rollback:** the snapshots hold the program's data and heap, the tag's state
+  included, and the recorded fight counted no desync: these faults were the
+  same on every machine. No change there.
+- **Online, both players need the same version:** the fight's logic changed, so
+  `RB_VERSION` (rollback.c) went from 3 to 4 (Mary's decision): a fight between
+  0.8.4 and 0.8.5 is refused before it starts instead of drifting apart.
+- **Released** as v0.8.5-beta, a full GitHub release and no longer a
+  pre-release (Mary).
+- Ruled out: the palette memo of draw_gl.c returning a freed sheet (textures
+  are never freed).
+
 ### 2026-12-24 -- 0.8.4 beta: LAN, partners' looks, portraits, the hat
 
 - **LAN MULTIPLAYER** ([LAN.md](LAN.md)) was written on 2026-12-06 and never
@@ -173,18 +217,12 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
   has no loader entry for it, so it takes the 3:2 shape there. Checked by
   cross-compiling and linking for x86_64-linux-gnu with an empty SDL2: only
   SDL's own names are missing. Not run on a Linux PC.
-- **OPEN, for 0.8.5 (Mary, 2026-12-24): TAG TEAM draws a fighter with
-  another's textures, and a fight softlocked.** Her picture: a fighter on THE
-  STREET in black, green and white patches, with the hat, crouched. The same
-  in a scripted LAN fight as the spectator saw it (SONYA + SHANG TSUNG vs
-  SUB-ZERO + CYRAX, partners in palettes 9016 / 9020 / 9025): the first
-  player's fighter in the wrong textures while SUB-ZERO sits. Shang Tsung was
-  in that fight, so his morphs are one suspect; the partners' own models
-  (Players.c `tag_load`, `g_tag_model`, `PortTagAnimFor`) another. Neither is
-  proven. That run counted no desync up to its last report. Not looked into
-  further: Mary asked for the release first.
+- **TAG TEAM's wrong textures and softlock** (Mary's picture): fixed for 0.8.5,
+  the section above.
 - **The CPU's level** (FrontEnd.c `p2_slot`): small, in the middle over OK and
   BACK; seen in 16:9 Spanish and 4:3 English.
+- **Released**: v0.8.4-beta (Windows zip, Linux tar.gz) and ESSENTIALS 1.4 on the
+  MOD HUB (the hat, Rain's pictures, Noob's outfits), PR #324.
 - **LAN checked** with games on one PC: two TAG TEAM fights in a row, no
   desync; between two PCs not yet.
 - **Checked**: two games on one PC in a TAG TEAM fight online, custom palettes,
@@ -1133,8 +1171,8 @@ two-handed push pose made by hand (no such frame of his exists).
   and has no `PATREON_TOKEN` secret; SPONSORS.md has no names. Fix: the
   deploy above plus `npx wrangler secret put PATREON_TOKEN` (Mary). The
   member list is not public on Patreon (and patreon.com cannot be opened in
-  the agent's built-in browser): Mary gave the names, CryoSting520 and
-  Javlonbeck Rustamoff (Supporters), put in SPONSORS.md of MaryNCRT/.github
+  the agent's built-in browser): Mary gave the names, CryoSting520 (Supporter)
+  and Javlonbeck Rustamoff (Fighter; listed as Supporter until 2026-12-24), put in SPONSORS.md of MaryNCRT/.github
   (commit 92d4e27) and in the README.
 - **The logs we have:** the test folder's online sessions (latest
   2026-11-19, 0.5.3) show 0 desyncs; December sessions only repeat EOS's
