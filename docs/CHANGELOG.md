@@ -10,7 +10,9 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
-For 0.8.5, built and not played yet:
+## 0.8.5 beta (2026-12-24)
+
+Built and checked in the code and against the binary; not played yet:
 
 - **TAG TEAM:** a partner who came in for Shang Tsung turned into him, with
   the wrong textures or invisible; each side now always shows the fighter

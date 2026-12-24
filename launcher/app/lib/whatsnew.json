@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "0.8.5",
+      "date": "2026-12-24",
+      "ES": [
+        "TAG TEAM: al cambiar de compañero aparece siempre el luchador correcto, con sus propias texturas. Antes, el compañero de Shang Tsung podía convertirse en él, salir con las texturas de otro o volverse invisible.",
+        "Arreglado el bloqueo al terminar el tiempo: si el jugador 1 perdía por tiempo, la ronda no acababa nunca. Pasaba en todos los modos. En TAG TEAM gana el equipo con más vida.",
+        "Shang Tsung, al transformarse como jugador 1, lleva las texturas del luchador que copia.",
+        "En línea: los dos jugadores necesitan la 0.8.5; no se puede pelear contra la 0.8.4."
+      ],
+      "EN": [
+        "TAG TEAM: tagging always brings in the right fighter, in his own textures. Before, Shang Tsung's partner could turn into him, wear another's textures or become invisible.",
+        "Fixed the freeze when time runs out: if player one lost on time, the round never ended. It happened in every mode. In TAG TEAM the team with more health wins.",
+        "Shang Tsung as player one, when he morphs, wears the textures of the fighter he copies.",
+        "Online: both players need 0.8.5; it cannot fight 0.8.4."
+      ]
+    },
+    {
       "version": "0.8.4",
       "date": "2026-12-24",
       "ES": [
