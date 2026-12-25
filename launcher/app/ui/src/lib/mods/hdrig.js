@@ -92,7 +92,8 @@ const sub = (a, b) => a.map((x, i) => x - b[i]);
 const add = (a, b) => a.map((x, i) => x + b[i]);
 const from = (w, p) => ({ R: mul3(w.R, tr3(p.R)), T: vmul(sub(w.T, p.T), tr3(p.R)) });
 
-/* f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
+/* clips.eyes: his head is turned to the opponent as he stands and walks.
+ * f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
  * faces: { name: sequence } of FACES; shade: hdshade.js's, a mesh each;
  * { stance, cloth, face, ahead, back, run }: mkxanim.js readSequence's, any may
  * be missing; moves: { sequence name: readSequence's } of MOVES */
@@ -136,14 +137,35 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     const out = [], runs = [];
     const over = new Set();
     for (let i = hips; i >= 0; i = mdl.bones[i].parent) if (i !== hips) over.add(i);
+    /* clips.eyes: he looks at the opponent. That game turns the head to him
+     * as it plays; the animation alone has it down. Half the way is the neck's */
+    const turnTo = (a, b) => {          /* rows, the way a goes to b */
+        const x = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = 1 / (1 + c);
+        return [c + x[0] * x[0] * k, x[0] * x[1] * k + x[2], x[0] * x[2] * k - x[1], x[1] * x[0] * k - x[2], c + x[1] * x[1] * k, x[1] * x[2] * k + x[0], x[2] * x[0] * k + x[1], x[2] * x[1] * k - x[0], c + x[2] * x[2] * k];
+    };
+    const unit3 = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+    const gaze = w => {
+        const [l, r, b, m] = ['lefteye', 'righteye', 'centerbrow', 'centerlowerlip'].map(n => w[at.get(n)].T), s = sub(r, l), u = sub(b, m);
+        const f = unit3([s[1] * u[2] - s[2] * u[1], s[2] * u[0] - s[0] * u[2], s[0] * u[1] - s[1] * u[0]]), n = sub(w[at.get('centernosetip')].T, w[head].T);
+        return f[0] * n[0] + f[1] * n[1] + f[2] * n[2] < 0 ? f.map(x => -x) : f;
+    };
+    const under = (i, top) => { for (; i >= 0; i = mdl.bones[i].parent) if (i === top) return true; return false; };
+    const looks = first => {
+        const from_ = gaze(first), to = unit3([1, -0.08, 0.08]), half = unit3(from_.map((x, i) => x + to[i])), turn = turnTo(from_, half);
+        return w => [at.get('neck'), head].reduce((w, top) => {
+            const p = w[top].T;
+            return w.map((x, i) => (under(i, top) ? { R: mul3(x.R, turn), T: add(vmul(sub(x.T, p), turn), p) } : x));
+        }, w);
+    };
     const bake = (kind, seqs, which, place, travel = 0, once = null) => {
+        const up = clips.eyes && (kind === 0 || kind === 2 || kind === 3) ? looks(pose(seqs, 0)) : w => w;
         const s = seqs[seqs.length - 1], named = new Set(seqs.flatMap(x => [...x.tracks.keys()].map(n => n.toLowerCase())));
         const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && which(i, named.has(mdl.bones[i].name.toLowerCase())));
         const frames = once ? once.of.length : s.frames;
         const data = new Float32Array(frames * bones.length * 7);
         for (let n = 0; n < frames; n++) {
             /* what he covers is the game's to move */
-            const w = pose(seqs, once ? once.of[n] : n).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
+            const w = up(pose(seqs, once ? once.of[n] : n)).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
             if (once && once.way) for (let i = 0, x = w[hips].T[0] - once.way(w[hips].T[0], n / (frames - 1)); i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
             if (once && once.up === false) for (let i = 0, y = w[hips].T[1]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0], w[i].T[1] - y, w[i].T[2]] };
             bones.forEach((i, j) => {
@@ -190,7 +212,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 for (let n = 0; n < last; n++) a += (mid(pose(l, n), ...mine)[0] - travel * n / last) / last;
                 for (let k = own.from; k <= own.to; k++) b += mid(framePose(f.rig, k), ...feet)[0] / (own.to - own.from + 1);
                 bake(kind, l, body, x => ({ R: x.R, T: add(x.T, [b - a, move[1], move[2]]) }), travel);
-                if (kind !== 3) runs.push([out.length - 1, own.from, own.to]);
+                if (kind !== 3) for (const c of f.clips.filter(c => c === own || (kind === 2 && /WALKLEGS$/i.test(c.name)))) runs.push([out.length - 1, c.from, c.to]);     /* Sub-Zero's legs alone */
             }
 
             for (const m of MOVES) {

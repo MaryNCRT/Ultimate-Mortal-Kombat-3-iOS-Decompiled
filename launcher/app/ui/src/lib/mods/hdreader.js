@@ -55,9 +55,10 @@ export async function reader(look, files) {
             const mat = await text(n + '.mat') || await text(m.name + '.mat');
             const d = await picture(matDiffuse(mat)), p = params(await text(n + '.props.txt'));
             const maskName = (/=\s*(\w+_P[ms]{2}k)\s*$/mi.exec(mat) || [])[1], mask = await picture(maskName);
+            if (/beard/i.test(n) && p.Diffuse_Tint && !p.Highlight_Tint) p.Highlight_Tint = p.Diffuse_Tint.map(c => c * 2);     /* as his hair's is */
             m.alpha = false;
             if (!d) { m.image = null; continue; }
-            const isHair = /hair/i.test(n), solid = /opaque/i.test(n), isEyes = /eyes/i.test(n);
+            const isHair = /hair|beard/i.test(n), solid = /opaque/i.test(n), isEyes = /eyes/i.test(n);
             const kind = /skin|head|face(?!mask)|body/i.test(n) && !look.armour ? 'skin' : /metal/i.test(n) && !look.armour ? 'metal' : 'cloth';
             /* two materials of one picture and one kind share it */
             const key = isHair || isEyes || look.set ? n : matDiffuse(mat) + kind;

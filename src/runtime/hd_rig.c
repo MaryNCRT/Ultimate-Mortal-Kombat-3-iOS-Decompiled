@@ -26,6 +26,9 @@
 
 #include "../decomp/lime/lime.h"
 #include "hd_rig.h"
+#include "hd_cloth.h"
+
+extern float ShadowOffset;             /* the stage's floor */
 #include "mods.h"
 
 double plat_time(void);
@@ -76,6 +79,7 @@ typedef struct {
     int walk;                           /* which g_walk */
     float turn, going;                  /* how far on his walk is, 0..1; his speed */
     double last;
+    HdCloth *cloth;                     /* what hangs, or NULL */
 } Rig;
 static Rig g_rig[RIGS];
 long port_hdrig_tick;
@@ -93,6 +97,8 @@ static struct {
     int mood;                           /* the face he makes, and how much */
     float moody;
     int up;                             /* went: ducking plays back to rise */
+    float m[16];                        /* his place in the stage */
+    HdHang hang;
 } g_walk[4];
 
 static void mat_of(const float *q, float *m)
@@ -176,8 +182,20 @@ static Rig *find(const void *skin)
 }
 int port_hdrig_has(const void *skin) { return find(skin) != NULL; }
 
+static int skin_at(const void *ctx, int v, float p[3], int *bone)
+{
+    const Rig *r = (const Rig *)ctx;
+
+    if (v >= r->nv)
+        return 0;
+    memcpy(p, r->vert[v].p, sizeof(float) * 3);
+    *bone = r->vert[v].b[0] == 0xffff ? -1 : r->vert[v].b[0];
+    return 1;
+}
+
 static void drop(Rig *r)
 {
+    port_hdcloth_free(r->cloth);
     free(r->file);
     free(r->local);
     free(r->world);
@@ -315,7 +333,9 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
             l = w;
         quat_of(l.r, r.local[i].q);
         memcpy(r.local[i].t, l.t, sizeof l.t);
+        r.world[i] = w;
     }
+    r.cloth = port_hdcloth_load(skinfile, (const float *)r.world, r.nb, skin_at, &r);
     *to = r;
     printf("hd_rig: %s, %d bones, %d vertices, %d animations\n", rel, r.nb, r.nv, r.nclips);
     return 1;
@@ -366,6 +386,7 @@ void port_hdrig_ground(const void *p, const void *skin, const float *m)
     g_walk[k].when = now;
     for (i = 0; i < 3; i++)
         g_walk[k].at[i] = m[12 + i];
+    memcpy(g_walk[k].m, m, sizeof g_walk[k].m);
     r->going = g_walk[k].going;
     r->walk = k;
 }
@@ -564,6 +585,12 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         else
             r->world[i] = m;
         mul(&r->restinv[i], &r->world[i], &r->move[i]);
+    }
+    /* and what hangs on him: only in a fight, where he has a place */
+    if (r->cloth && now - g_walk[own_].when < 0.25) {
+        port_hdcloth_move(r->cloth, &g_walk[own_].hang, (float *)r->world, g_walk[own_].m, port_hdrig_tick, ShadowOffset);
+        for (i = 0; i < r->nb; i++)
+            mul(&r->restinv[i], &r->world[i], &r->move[i]);
     }
     /* what hangs on the fighter's joints goes where the model's are */
     for (i = 0; i < r->nb; i++) {

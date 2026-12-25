@@ -266,6 +266,7 @@ if(UMK3_BINARY)
                 src/runtime/hd_rig.c
                 src/runtime/hd_tints.c
                 src/runtime/hd_hat.c
+                src/runtime/hd_cloth.c
                 src/runtime/hd_smoke.c
                 src/runtime/hd_spear.c
                 src/runtime/palettes.c

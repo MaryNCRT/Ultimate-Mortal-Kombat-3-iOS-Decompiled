@@ -10,6 +10,7 @@
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
     SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] } },
+    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true },
     OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets' },
@@ -24,7 +25,7 @@ export const LOOKS = {
     KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
     JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets' },
     KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets', metal: 0.42, glow: 'T1', burns: /LASER/i },
-    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8] },
+    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8], still: /hair/i },
     SEKTOR: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T1' },
     CYRAX: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T2' },
     SMOKE: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T3', smoke: true },
@@ -35,6 +36,7 @@ export const LOOKS = {
  * from the sheets the game makes with palettes.ini) */
 const COLOURS = {
     SCORPION: { main: [[/costume|leather|facemask/i, 'A']], colours: { 3: [0.11, 0.107, 0.018], 4: [0.681, 0.634, 0.022], 5: [0.476, 0.333, 0.01], 6: [0.611, 0.568, 0.386] } },
+    SUBZERO: { main: [[/costume/i, 'A']], colours: { 3: [0.017, 0.339, 0.025], 4: [0.127, 0.136, 0.238], 5: [0.386, 0.019, 0.395], 6: [0.339, 0.01, 0.02] } },
     OLDSUBZERO: { main: [[/costume|leather|facemask/i, 'A']], colours: { 3: [0.047, 0.298, 0.27], 4: [0.16, 0.306, 0.369], 5: [0.078, 0.024, 0.291], 6: [0.005, 0.007, 0.034] } },
     ERMAC: { main: [[/costume|leather|facemask/i, 'A']], colours: { 3: [0.535, 0.182, 0.139], 4: [0.379, 0.011, 0.093], 5: [0.251, 0.093, 0.094], 6: [0.06, 0.003, 0.004] } },
     RAIN: { main: [[/costume|leather|facemask/i, 'A']] },

@@ -272,6 +272,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/skin_mats.c'),
         path.join(rootDir, 'src/runtime/hd_rig.c'),
         path.join(rootDir, 'src/runtime/hd_hat.c'),
+        path.join(rootDir, 'src/runtime/hd_cloth.c'),
         path.join(rootDir, 'src/runtime/hd_smoke.c'),
         path.join(rootDir, 'src/runtime/hd_spear.c'),
         path.join(rootDir, 'src/runtime/hd_tints.c'),
