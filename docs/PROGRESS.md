@@ -138,32 +138,37 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
-### 2026-12-25 -- Noob Saibot's added skins: the legs' weights made again (in Test, not released)
+### 2026-12-25 -- Noob Saibot's added skins: legs, necks and arms weighted again (ESSENTIALS 1.4.1)
 
-Mary asked for the legs' weights to be fixed in Blender, each skin by itself.
+Mary asked for the legs' weights to be fixed in Blender, each skin by itself,
+then for everything left to be finished before publishing.
 
-- **Cause**: at the knee the weights went 0, then half over a wide band, then
-  1 (two hard steps); the thigh's top kept most of the pelvis's weight for 30
-  units and was drawn to a point in a crouch; and each piece of a joint had
+- **Cause, legs**: at the knee the weights went 0, then half over a wide band,
+  then 1 (two hard steps); the thigh's top kept most of the pelvis's weight for
+  30 units and was drawn to a point in a crouch; and each piece of a joint had
   weights of its own.
-- **Found on the way**: the three skins installed and published are built
-  WITHOUT the joints' seal of 2026-12-17. They were made on 2026-12-18 in the
-  morning, on a branch that did not have it yet (`GOLD_NOSEAL=1` gives them
-  back byte for byte). Knees, ankles and hips are dealt with here; the neck
-  (13..19 units in the worst frame) and the shoulders (up to 11) are open
-  again. Not changed: Mary is to decide.
+- **Cause, necks and arms**: the skins of ESSENTIALS 1.4 were built on
+  2026-12-18 on a branch without the joints' seal of 2026-12-17
+  (`GOLD_NOSEAL=1` gave them back byte for byte), so they came apart again.
 - **Fix**: `tools/mods/noob_legs.py`, one smooth field a joint that both
-  pieces read, its figures each skin's own (`LEGS`). Only the thighs', shins'
-  and feet's vertices change; the rest is byte for byte the same.
-- **Measured** over the 347 frames, MK4 / LIGHT BLACK / WHITE HOOD, longest
-  stretch of an edge: hip 2.25 / 2.25 / 3.71 to 1.68 / 1.68 / 2.23, thigh 3.14
-  / 3.14 / 2.87 to 1.16 / 1.16 / 1.36, knee 2.09 / 2.04 / 2.09 to 1.65 / 1.64 /
-  1.60. The ankle's is about as it was. Knee's gap 6.7 / 6.7 / 9.5 to 1.0 /
-  1.0 / 2.8, ankle's 8.9 / 8.9 / 7.6 to 1.9 / 1.6 / 2.2 (every third frame).
-- **Seen** in Blender and in a muted fight (stance, crouch, jump, two kicks,
-  run). LIGHT BLACK was seen in the game only standing and being hit. Not
-  played by Mary. The old files are in Test's `backup-noob-skins-2026-12-25`.
-- **To do**: publish them in ESSENTIALS.
+  pieces read, its figures each skin's own (`LEGS`); and the skins built again
+  with the seal. The seal as it was drew WHITE HOOD's shirt up over the face
+  when the head is thrown back (it closed every gap: the gap's measure alone
+  did not show it). `neck_seal` in gold_skin.py's presets now keeps it to the
+  neck, by skin.
+- **Measured**, every sixth frame, MK4 / LIGHT BLACK / WHITE HOOD, the worst
+  gap: knee 6.7 / 6.7 / 9.5 to 1.0 / 1.0 / 2.3, ankle 8.9 / 8.8 / 7.5 to 1.5 /
+  1.3 / 1.7, shoulder 11.1 / 2.8 / 11.4 to 2.2 / 0.9 / 1.6, neck (only what
+  lies over its joint) 5.8 / 4.8 / 8.6 to 0.0 / 0.0 / 3.5. Rays that see the
+  inside of the head: MK4 127 to 21, WHITE HOOD 33 to 18.
+- **Left**: thin places where the inside shows for a few pixels in extreme
+  poses; MK4's front flap is a single sheet in the rip.
+- **Seen** in Blender and in muted fights, each skin: stance, crouch, jump,
+  kick, run. Not played by Mary. The old files are in Test's
+  `backup-noob-skins-2026-12-25`.
+- **Published**: ESSENTIALS 1.4.1 on the MOD HUB (`essentials-v1.4.1`): against
+  1.4 only the three .skin files and mod.ini change; the zip downloaded back
+  matches its SHA-256. Installed in Test.
 
 ### 2026-12-24 -- 0.8.6 beta: palettes by fighter, the pause button, a bloom by stage
 

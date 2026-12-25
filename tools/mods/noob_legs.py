@@ -3,8 +3,9 @@
 
 Port tooling, not in the binary. It reads a .skin made by gold_skin.py and
 writes it back with new weights on the vertices of the thighs, the shins and
-the feet. Every other byte (their rest places, the torso, the arms, the
-pictures' coordinates, the triangles) stays as it was.
+the feet, and with the thighs' share taken off the pelvis. Every other byte (their
+rest places, the torso, the arms, the pictures' coordinates, the triangles)
+stays as it was. Run it on a .skin with its joints sealed (no GOLD_NOSEAL).
 
     TPOSE_RIGID=1 node tools/mods/fighter_dump.mjs <res> NOOBSAIBOT 216 rig.json
     GOLD_PARTS_OUT=parts.json python tools/mods/gold_skin.py ... --keep-tpose
@@ -31,12 +32,11 @@ import sys
 import numpy as np
 
 LEGS = {
-    'MK4': {'knee': (0, 10), 'hip': (0, 14, 0), 'ankle': (3, 6)},
-    # its boot opens at the back of the ankle where MK4's does not
-    'LIGHT BLACK': {'knee': (0, 10), 'hip': (0, 14, 0), 'ankle': (3, 7)},
+    'MK4': {'knee': (0, 10), 'hip': (2, 12, 0), 'ankle': (5, 8)},
+    'LIGHT BLACK': {'knee': (0, 10), 'hip': (2, 12, 0), 'ankle': (5, 8)},
     # its trousers bulge over the boot at the knee, and the thigh's top must
     # stay under the coat
-    'WHITE HOOD': {'knee': (-6, 9), 'hip': (-2, 13, 35), 'ankle': (3, 6)},
+    'WHITE HOOD': {'knee': (-6, 12), 'hip': (0, 14, 0), 'ankle': (5, 8)},
 }
 
 
@@ -114,9 +114,17 @@ def main(rig_json, parts_json, preset, src, dst):
     for s in range(4):
         m = B[:, s] != 255
         np.add.at(W0, (v[m], B[m, s]), Q[m, s])
+    # gold_skin's seal lends the pelvis some of the thighs' weight, which drew
+    # it down with them: the pelvis keeps to the body, the thighs come to it
+    pel = np.arange(*parts['pelvis'])
+    legs = [idx[b + g] for g in ('.L', '.R') for b in ('thigh', 'shin', 'foot', 'toe')]
+    W0[np.ix_(pel, legs)] = 0
+    lone = pel[W0[pel].sum(1) < 1e-3]
+    W0[lone, idx['pelvis']] = 1
+    W0[pel] /= W0[pel].sum(1, keepdims=True)
     W = leg_weights(P, W0, parts, idx, lambda x: T[idx[x]], LEGS[preset.upper()])
     done = 0
-    for piece in ('thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'):
+    for piece in ('pelvis', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'):
         for i in range(*parts[piece]):
             bones = [x for x in np.argsort(-W[i], kind='stable')[:4] if W[i, x] > 0]
             w = [int(round(W[i, x] * 65536)) for x in bones]
