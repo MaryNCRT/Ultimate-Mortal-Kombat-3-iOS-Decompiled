@@ -109,7 +109,11 @@ export function mapBones(f, mdl) {
     const said = mdl.boneMap ? resolveBoneMap(mdl.boneMap, mdl.bones.map(b => b.name), f.names).at : [];
     const byName = new Map(f.names.map((n, i) => [n.toLowerCase(), i]));
     const exact = mdl.bones.map(b => byName.get(String(b.name).toLowerCase()) ?? -1);
-    if (!said.some(x => x) && exact.filter(g => g >= 0).length >= 3) {
+    /* Mortal Kombat X's Hips, Spine1.., Neck and Head are the fighter's names
+     * too: a file with limbs, none of them by the fighter's names, is not his */
+    const limb = n => /^(upperarm|forearm|thigh|shin)\./.test(n);
+    const foreign = !exact.some(g => g >= 0 && limb(f.names[g])) && mdl.bones.some(b => limb((humanoidRole(b.name) || { role: '' }).role));
+    if (!said.some(x => x) && !foreign && exact.filter(g => g >= 0).length >= 3) {
         const prim = new Map();
         exact.forEach((g, i) => { if (g >= 0 && !prim.has(g)) prim.set(g, i); });
         return { kind: 'names', byFile: exact, prim, link: new Map(), core: () => true };

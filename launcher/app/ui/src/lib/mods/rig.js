@@ -647,8 +647,16 @@ export function boneNames(rig, pose) {
         const sd = sideOf(l[0]);
         ['thigh', 'shin', 'foot', 'toe'].forEach((n, k) => { if (l[k] !== undefined) names[l[k]] = n + sd; });
     }
-    for (const a of arms) {
-        const sd = sideOf(a[a.length - 1]);
+    /* by the hands; where both are on one side of the body (Kung Lao's guard
+     * reaches across it), by the shoulders, the one further left being .L */
+    const along = i => dot(pose[i].T, left), armSide = arms.map(a => sideOf(a[a.length - 1]));
+    if (arms.length === 2 && armSide[0] === armSide[1]) {
+        const at = arms.map(a => along(a[Math.max(0, a.length - 3)]));
+        armSide[0] = at[0] >= at[1] ? '.L' : '.R';
+        armSide[1] = at[0] >= at[1] ? '.R' : '.L';
+    }
+    for (const [ai, a] of arms.entries()) {
+        const sd = armSide[ai];
         const roles = ['hand', 'forearm', 'upperarm', 'clavicle'];
         for (let k = 0; k < a.length && k < 4; k++) names[a[a.length - 1 - k]] = roles[k] + sd;
         bones.children[a[a.length - 1]].forEach((f, fi) => {
