@@ -28,6 +28,7 @@ import { readFbx, fbxScene, similarity, writeSkin, clusters, globalM, geomM, mm,
 import { posedVerts, makeRig, meshTopology, vertexWeights, rotBetween, axisAngle, mul3, vmul, tr3, localOf, withOffsets, withRootY } from './rig.js';
 export { parseBonesText } from './rig.js';
 import { mapBones } from './retarget.js';
+import { boneMapBeside, resolveBoneMap } from './bonemap.js';
 import { parseSkin } from './formats.js';
 import { decodePicture } from './image.js';
 import { eulerMat } from './corrective.js';
@@ -47,7 +48,16 @@ export async function readModel(file) {
     if (!mdl.materials.length) mdl.materials.push({ name: 'default', image: null, file: '' });
     for (const m of mdl.materials) m.alpha = !!m.alpha || seeThrough(m.image);
     mdl.format = ext;
+    mdl.boneMap = boneMapBeside(file.name, beside);     /* <model>.bones.txt, or null */
     return mdl;
+}
+
+/* what a model's bone map sets in the importer, on this fighter: { joints,
+ * turns, keep, scale (undefined: not said), notes, unused }, or null */
+export function boneMapStart(f, mdl) {
+    if (!mdl.boneMap) return null;
+    const r = resolveBoneMap(mdl.boneMap, mdl.bones.map(b => b.name), f.names);
+    return { joints: r.move, turns: r.turn, keep: mdl.boneMap.options.keep, scale: mdl.boneMap.options.scale, notes: r.notes, unused: r.unused };
 }
 
 /* a texture the file names, from beside it: by its name, any folder */

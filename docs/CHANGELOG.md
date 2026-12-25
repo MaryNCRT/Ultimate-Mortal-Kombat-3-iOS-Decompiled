@@ -10,6 +10,12 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **HD MODELS** (GRAPHICS): models from another Mortal Kombat in place of the
+  fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
+  made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.
+- **REPLACE MODEL:** a `.bones.txt` beside a model maps a skeleton whose bone
+  names are not recognised.
+
 ## 0.8.6 beta (2026-12-24)
 
 - **Palettes:** each fighter keeps the one picked for him, by side, while the

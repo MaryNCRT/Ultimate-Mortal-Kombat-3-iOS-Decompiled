@@ -1377,6 +1377,10 @@ static void read_config(const char *dir)
             rgl_ao_debug = atoi(v) < 0 ? 0 : atoi(v) > 5 ? 5 : atoi(v);
         else if (strcmp(line, "ao_floor") == 0)        /* the darkest it makes anything */
             rgl_ao_floor = (float)atof(v) < 0.0f ? 0.0f : (float)atof(v) > 1.0f ? 1.0f : (float)atof(v);
+        else if (strcmp(line, "hd_models") == 0) {      /* mods.c mods_skin_hd */
+            extern int port_hd_models;
+            port_hd_models = atoi(v) == 1;
+        }
         else if (strcmp(line, "smooth_models") == 0) { /* smooth_models.c */
             extern int port_smooth_models;
             port_smooth_models = atoi(v) < 0 ? 0 : atoi(v) > 2 ? 2 : atoi(v);

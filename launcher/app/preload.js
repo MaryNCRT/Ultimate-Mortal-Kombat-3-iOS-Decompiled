@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('umk3', {
     listAudio: () => ipcRenderer.invoke('audio:list'),
     dlss5Status: () => ipcRenderer.invoke('dlss5:status'),
     dlss5Import: () => ipcRenderer.invoke('dlss5:import'),
+    hdModelsStatus: () => ipcRenderer.invoke('hdmodels:status'),
+    hdModelsImport: () => ipcRenderer.invoke('hdmodels:import'),
     dlss5Open: () => ipcRenderer.invoke('dlss5:open'),
     close: () => ipcRenderer.invoke('window:close'),
     relaunch: () => ipcRenderer.invoke('app:relaunch'),

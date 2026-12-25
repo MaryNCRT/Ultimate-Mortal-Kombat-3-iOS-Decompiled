@@ -5342,6 +5342,16 @@ void PortSendMySkin(void);              /* port: below, the SKIN box */
 
 int   PortSkinOf(int side, long ch);    /* port: the SKIN box, below */
 void *PortFESkinAnim(long slot, int id);   /* Players.c, port */
+int   mods_skin_hd(const char *texbase);   /* runtime/mods.c, HD MODELS */
+
+/* port: the skin a fighter is shown in, HD MODELS' where the game's own look
+ * is picked */
+static int fe_hd(int skin, long ch)
+{
+    if (skin || ch < 0 || ch >= 27)
+        return skin;
+    return mods_skin_hd(ch == 0x17 ? "NOOBSAIBOT" : PlayerDefs[ch].texBase);
+}
 
 static void *P32 fe_lent_own;           /* port: the slot's own fighter */
 
@@ -5360,7 +5370,7 @@ void RenderFECharacters(long slot0, long slot1)
     /* port: a fighter shown in a skin that adds is loaded here, before
      * the 3D pass, the first time it is asked for (Players.c) */
     for (i = 0; i < 2; i++) {
-        skin[i] = FEChars[i] == -1 ? 0 : PortSkinOf(i, FEChars[i]);
+        skin[i] = FEChars[i] == -1 ? 0 : fe_hd(PortSkinOf(i, FEChars[i]), FEChars[i]);
         if (skin[i] && PortFESkinAnim(FEChars[i], skin[i]) == NULL)
             skin[i] = 0;
     }
@@ -5390,7 +5400,7 @@ void RenderFECharacters(long slot0, long slot1)
              * each other */
             static long last[2] = { -1, -1 };
             static float off[2];
-            int pskin = skin_of(i, 1, PortTagTeam[i][1]);
+            int pskin = fe_hd(skin_of(i, 1, PortTagTeam[i][1]), PortTagTeam[i][1]);
             if (pskin && PortFESkinAnim(PortTagTeam[i][1], pskin) == NULL)
                 pskin = 0;
             if (last[i] != PortTagTeam[i][1])

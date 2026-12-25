@@ -16,6 +16,7 @@ const path = require('path');
 const fs = require('fs');
 const ini = require('./lib/ini');
 const dlss5 = require('./lib/dlss5');
+const hdmodels = require('./lib/hdmodels');
 const rootm = require('./lib/root');
 const bld = require('./lib/build');
 const upd = require('./lib/update');
@@ -675,6 +676,14 @@ ipcMain.handle('dlss5:import', async () => {
     if (picked.canceled || !picked.filePaths.length)
         return { canceled: true, results: [] };
     return { canceled: false, results: await dlss5.importFiles(g_root, picked.filePaths) };
+});
+/* GRAPHICS > HD MODELS (lib/hdmodels.js): the player's PS Vita folder */
+ipcMain.handle('hdmodels:status', () => hdmodels.status(g_root));
+ipcMain.handle('hdmodels:import', async () => {
+    const picked = g_win && await pickFile({ title: 'Mortal Kombat (PS Vita)', properties: ['openDirectory'] });
+    if (!picked || picked.canceled || !picked.filePaths.length)
+        return { canceled: true };
+    return { canceled: false, result: hdmodels.importFolder(g_root, picked.filePaths[0]) };
 });
 ipcMain.handle('dlss5:open', () => {
     const p = path.join(g_root, dlss5.DIR);
@@ -1398,7 +1407,7 @@ ipcMain.handle('game:tables', () => mods.gameTables(g_root));
 /* a model or an animation from Blender, for the viewer to bring in */
 const PICTURES = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'ico', 'avif', 'svg', 'tga'];
 
-/* A model's textures and .mtl, from its own folder and a textures folder
+/* A model's textures, .mtl and bone maps, from its own folder and a textures folder
  * beside it, for the importer to find by name: { name: bytes }, 40 files
  * and 128 MB at most. */
 function besideModel(file) {
@@ -1410,9 +1419,15 @@ function besideModel(file) {
         try { names = fs.readdirSync(path.join(dir, sub)); } catch (_) { continue; }
         for (const nm of names) {
             const ext = path.extname(nm).slice(1).toLowerCase();
+            const p = path.join(dir, sub, nm);
+            /* a bone map (ui/src/lib/mods/bonemap.js): small, and never
+             * left out for the pictures' limits */
+            if (!sub && /\.bones\.txt$/i.test(nm)) {
+                try { if (fs.statSync(p).size <= 1 << 20) out[nm] = new Uint8Array(fs.readFileSync(p)); } catch (_) { /* unreadable */ }
+                continue;
+            }
             if (ext !== 'mtl' && !PICTURES.includes(ext))
                 continue;
-            const p = path.join(dir, sub, nm);
             let st;
             try { st = fs.statSync(p); } catch (_) { continue; }
             if (!st.isFile() || n >= 40 || size + st.size > 128 << 20 || out[nm])

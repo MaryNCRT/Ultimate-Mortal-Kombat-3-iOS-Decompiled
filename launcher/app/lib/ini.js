@@ -180,6 +180,7 @@ function defaultConfig() {
         vsync: true,                 /* vsync=0: no waiting for the screen's refresh */
         lowLatency: true,            /* low_latency=0: frames may queue ahead */
         smoothAnims: false,          /* smooth_anims=1: blend the fighters' frames (drawing only) */
+        hdModels: false,             /* hd_models=1: the fighters' HD models (lib/hdmodels.js) */
         smoothModels: 0,             /* smooth_models=: 0 off, 1 or 2 the subdivision level */
         sharpAngle: SHARP_ANGLE,     /* sharp_edge_angle=: degrees, 0..180 */
         sharpStrength: SHARP_STRENGTH,   /* sharp_edge_strength=: percent, 0..100 */
@@ -271,6 +272,7 @@ function load(p) {
         else if (key === 'vsync') cfg.vsync = num !== 0;
         else if (key === 'low_latency') cfg.lowLatency = num !== 0;
         else if (key === 'smooth_anims') cfg.smoothAnims = num === 1;
+        else if (key === 'hd_models') cfg.hdModels = num === 1;
         else if (key === 'smooth_models') cfg.smoothModels = num >= 1 && num <= 2 ? num : 0;
         else if (key === 'sharp_edge_angle') cfg.sharpAngle = clampInt(num, 0, 180, SHARP_ANGLE);
         else if (key === 'sharp_edge_strength') cfg.sharpStrength = clampInt(num, 0, 100, SHARP_STRENGTH);
@@ -399,6 +401,7 @@ function save(p, cfg) {
         'vsync=' + (cfg.vsync === false ? 0 : 1),
         'low_latency=' + (cfg.lowLatency === false ? 0 : 1),
         'smooth_anims=' + (cfg.smoothAnims ? 1 : 0),
+        'hd_models=' + (cfg.hdModels ? 1 : 0),
         'smooth_models=' + (cfg.smoothModels === 1 || cfg.smoothModels === 2 ? cfg.smoothModels : 0),
         'sharp_edge_angle=' + clampInt(cfg.sharpAngle, 0, 180, SHARP_ANGLE),
         'sharp_edge_strength=' + clampInt(cfg.sharpStrength, 0, 100, SHARP_STRENGTH),

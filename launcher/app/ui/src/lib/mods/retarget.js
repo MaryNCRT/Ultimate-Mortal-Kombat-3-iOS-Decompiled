@@ -27,7 +27,11 @@
  * chain, mapped in order onto spine1.. and chest), neck, head, and per side
  * clavicle, upperarm, forearm, hand, thigh, shin, foot, toe. Fingers go to
  * the hand; bones with no role (end bones, the face, hair, clothes) to the
- * nearest bone above them that has one. */
+ * nearest bone above them that has one.
+ *
+ * A <model>.bones.txt beside the file (bonemap.js, mdl.boneMap) says it for
+ * the bones it names, over all of this. */
+import { resolveBoneMap } from './bonemap.js';
 
 const SIDE_L = new Set(['left', 'l', 'lf', 'lft']);
 const SIDE_R = new Set(['right', 'r', 'rt', 'rgt']);
@@ -102,9 +106,10 @@ const CORE = /^(hips|spine|neck|head|thigh|shin|foot)/;
 export function mapBones(f, mdl) {
     const nb = mdl.bones.length;
     if (!nb) return null;
+    const said = mdl.boneMap ? resolveBoneMap(mdl.boneMap, mdl.bones.map(b => b.name), f.names).at : [];
     const byName = new Map(f.names.map((n, i) => [n.toLowerCase(), i]));
     const exact = mdl.bones.map(b => byName.get(String(b.name).toLowerCase()) ?? -1);
-    if (exact.filter(g => g >= 0).length >= 3) {
+    if (!said.some(x => x) && exact.filter(g => g >= 0).length >= 3) {
         const prim = new Map();
         exact.forEach((g, i) => { if (g >= 0 && !prim.has(g)) prim.set(g, i); });
         return { kind: 'names', byFile: exact, prim, link: new Map(), core: () => true };
@@ -113,7 +118,11 @@ export function mapBones(f, mdl) {
     const parent = i => (mdl.bones[i].parent ?? -1);
     const depth = i => { let d = 0; for (let p = parent(i); p >= 0 && d < 1000; p = parent(p)) d++; return d; };
     const order = [...mdl.bones.keys()].sort((a, b) => depth(a) - depth(b));
-    const roles = mdl.bones.map(b => humanoidRole(b.name));
+    /* a bone the map names has no role by its name; the others may also
+     * have the fighter's own */
+    const roles = mdl.bones.map((b, i) => (said[i] ? null
+        : mdl.boneMap && exact[i] >= 0 && fighterRole(f.names[exact[i]]) ? { role: fighterRole(f.names[exact[i]]), weak: false }
+            : humanoidRole(b.name)));
 
     const gOf = new Map(), fspine = [];
     f.names.forEach((n, g) => {
@@ -138,6 +147,11 @@ export function mapBones(f, mdl) {
         if (g !== undefined) byFile[i] = g;
     }
     const prim = new Map();
+    for (const i of order) {
+        if (!said[i] || said[i].none) continue;
+        byFile[i] = said[i].g;
+        if (!said[i].follow && !prim.has(said[i].g)) prim.set(said[i].g, i);
+    }
     for (const i of order) {
         const g = byFile[i], r = roles[i];
         if (g < 0 || !r || r.weak || r.role.startsWith('finger') || prim.has(g)) continue;

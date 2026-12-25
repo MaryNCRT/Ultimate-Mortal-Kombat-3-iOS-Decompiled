@@ -58,7 +58,22 @@
     async function dlRefresh() {
         try { dl = (await api.dlss5Status?.()) || null; } catch { dl = null; }
     }
-    $effect(() => { if (app.gfxTab === 'gfx') dlRefresh(); });
+    $effect(() => { if (app.gfxTab === 'gfx') { dlRefresh(); hdRefresh(); } });
+
+    /* HD MODELS (lib/hdmodels.js): on only with models installed */
+    let hd = $state(null);
+    async function hdRefresh() {
+        try { hd = (await api.hdModelsStatus?.()) || null; } catch { hd = null; }
+    }
+    const hdOff = $derived(!hd || !hd.ready);
+    async function hdImport() {
+        selectBlip();
+        const r = await api.hdModelsImport?.();
+        if (!r || r.canceled) return;
+        await hdRefresh();
+        /* a folder that is not the game is not kept: say so all the same */
+        if (hd && r.result.status === 'not_mk9') hd = { ...hd, source: r.result };
+    }
     const dlOff = $derived(!!dl && (dl.status === 'need_nvidia_gpu' || dl.status === 'not_installed'));
     async function dlImport() {
         selectBlip();
@@ -153,6 +168,14 @@
             <Switch id="smooth" checked={!!c.smoothAnims} onchange={v => save({ smoothAnims: v })} />
         </Setting>
         <h3>{tx('secModel')}</h3>
+        <Setting k="hdmodels" id="hdmodels" toggle disabled={hdOff} why={tx('hdNeed')}>
+            <Switch id="hdmodels" checked={!!c.hdModels && !hdOff} disabled={hdOff} onchange={v => save({ hdModels: v })} />
+        </Setting>
+        <Setting k="hdSource">
+            <button class="btn" onpointerenter={hoverBlip} onclick={hdImport}>{tx('hdImport')}</button>
+        </Setting>
+        <p class="dlst">{hd ? tx('hdSt')[hd.source.status] : '...'}</p>
+        {#if hd && hd.models.length}<p class="dlst">{tx('hdHave')}: {hd.models.filter(m => m.on).map(m => m.character).join(', ') || '-'}</p>{/if}
         <Setting k="smodel" id="smodel">
             <select id="smodel" class="sel" value={c.smoothModels || 0}
                     onchange={e => save({ smoothModels: e.currentTarget.selectedIndex })}>

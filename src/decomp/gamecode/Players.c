@@ -1006,12 +1006,16 @@ void LoadLevelCharacters(EPLAYER a, EPLAYER b)
         /* an added outfit: its own colour 3..6 sheet (no recolouring),
          * colour 1 when it has fewer */
         PortSkinLoad = PortFightSkin(0, a, b);
+        if (!PortSkinLoad)              /* the game's look: HD MODELS' (mods.c) */
+            PortSkinLoad = mods_skin_hd(da->texBase);
         if (PortSkinLoad && pa < CP_BASE && pa > mods_skin_colors(PortSkinLoad))
             pa = 1;
         PortPalLoad = pa >= 3 ? pa : 0;
         LoadGameCharacter(p0, da, 0, pa >= 3 ? (PortSkinLoad ? 0 : pal_base(da->texBase) == 2)
                                              : pa ? pa == 2 : 0);
         PortSkinLoad = PortFightSkin(1, a, b);
+        if (!PortSkinLoad)
+            PortSkinLoad = mods_skin_hd(db->texBase);
         if (PortSkinLoad && pb < CP_BASE && pb > mods_skin_colors(PortSkinLoad))
             pb = 1;
         PortPalLoad = pb >= 3 ? pb : 0;
@@ -4409,6 +4413,8 @@ static ANIMATEDCHARACTER *tag_load(int s, EPLAYER who)
     ANIMATEDCHARACTER *c;
 
     PortSkinLoad = DbgFightActive ? 0 : PortPartnerFightSkin(s);
+    if (!PortSkinLoad)                  /* HD MODELS (mods.c) */
+        PortSkinLoad = mods_skin_hd(def->texBase);
     if (PortSkinLoad && pal < CP_BASE && pal > mods_skin_colors(PortSkinLoad))
         pal = 1;
     PortPalLoad = pal >= 3 ? pal : 0;

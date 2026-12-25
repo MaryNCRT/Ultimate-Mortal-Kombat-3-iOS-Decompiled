@@ -295,6 +295,11 @@ static int list_dirs(const char *root, char names[][NAME_MAX_], int max)
  *                           from 1 (mods_skin_colors)
  *     ice=MKX_ICE.png       frozen (else <NAME>_DIFFUSE_ICE, else colour 1)
  *
+ *     hd=1                  a model of the HD MODELS setting (umk3.ini
+ *                           hd_models, GRAPHICS): not in the SKIN box, it
+ *                           stands in for the game's own look of the fighter
+ *                           while the setting is on (mods_skin_hd)
+ *
  * A file with the game's name in the skin comes before the one mod.ini
  * names (the launcher writes the game's names when it replaces a sheet or
  * the model, and the newest should win). The model's .mats and .bones go
@@ -311,6 +316,7 @@ typedef struct Skin {
     char color[7][NAME_MAX_];       /* color1..6, ice: lower-case stems */
     int  colors;                    /* how many colours, 1..6 */
     long sig;                       /* the model's (else colour 1's) bytes */
+    int  hd;                        /* hd=1: HD MODELS', not the SKIN box's */
     int  part_colors;               /* its .mats parts have COLOR 2 sheets: 2 */
     Map files, tex;
     Map parts;                      /* the sheets its .mats names (lower stems) */
@@ -434,6 +440,34 @@ static void skin_parts(Skin *k)
     fclose(f);
 }
 
+/* A .skin whole: the walk docs/formats/SKIN-FORMAT.md gives lands on its last
+ * byte. The loader trusts the file's counts, so an HD model cut short or of
+ * another format is refused here and the fighter keeps the game's. */
+static int skin_file_whole(const char *path)
+{
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    int32_t blocks = 0, nm[2];
+    long long at = 4, size;
+    int i, ok = 0;
+
+    if (!f)
+        return 0;
+    fseek(f, 0, SEEK_END);
+    size = ftell(f);
+    rewind(f);
+    if (fread(&blocks, 4, 1, f) == 1 && blocks >= 1 && blocks <= 2) {
+        for (i = 0; i < blocks; i++) {
+            if (at + 8 > size || fseek(f, (long)at, SEEK_SET) || fread(nm, 4, 2, f) != 2
+                || nm[0] <= 0 || nm[1] <= 0)
+                break;
+            at += 8 + (long long)nm[0] * 108 + (long long)nm[1] * 30;
+        }
+        ok = i == blocks && at == size;
+    }
+    fclose(f);
+    return ok;
+}
+
 /* 1 when the folder is a skin that adds (it is then taken here, not laid
  * over the game) */
 static int skin_take(const char *dir, const char *folder)
@@ -492,6 +526,8 @@ static int skin_take(const char *dir, const char *folder)
             snprintf(k->model, sizeof k->model, "%s", v);
         else if (strncmp(key, "color", 5) == 0 && key[5] >= '1' && key[5] <= '6' && !key[6])
             snprintf(k->color[key[5] - '1'], sizeof k->color[0], "%s", v);
+        else if (strcmp(key, "hd") == 0)
+            k->hd = atoi(v) == 1;
         else if (strcmp(key, "ice") == 0)
             snprintf(k->color[SKIN_ICE], sizeof k->color[0], "%s", v);
     }
@@ -539,6 +575,15 @@ static int skin_take(const char *dir, const char *folder)
             memcpy(k->character, k->model, l);
             k->character[l] = 0;
         }
+    }
+    if (k->hd && !skin_file_whole(k->model[0] ? map_get(&k->files, k->model) : NULL)) {
+        printf("mods: HD model \"%s\" left out (%s): the game's stays\n", folder,
+               k->model[0] ? "its .skin is damaged" : "no .skin");
+        map_free(&k->files);
+        map_free(&k->tex);
+        map_free(&k->parts);
+        free(k);
+        return 1;
     }
     /* what tells two machines' copies of a skin apart: its model's size,
      * or its colour 1's when it has no model (mods_skin_key) */
@@ -595,8 +640,37 @@ int mods_skin_list(const char *texbase, int *ids, int max)
     strcpy(want, texbase);
     lower(want);
     for (i = 0; i < g_nskins && n < max; i++)
-        if (strcmp(g_skins[i]->character, want) == 0)
+        if (!g_skins[i]->hd && strcmp(g_skins[i]->character, want) == 0)
             ids[n++] = i + 1;
+    return n;
+}
+
+/* HD MODELS (umk3.ini hd_models=1): the model that stands in for the look
+ * the game gives `texbase`'s fighter, the first in mods.ini's order; 0 with
+ * the setting off or none for him, and the game's own model is loaded. By
+ * the sheets' name, so Rain -- on Scorpion's model -- has his own. */
+int port_hd_models;
+
+int mods_skin_hd(const char *texbase)
+{
+    char want[48];
+    int i;
+
+    if (!port_hd_models || !texbase || strlen(texbase) >= sizeof want)
+        return 0;
+    strcpy(want, texbase);
+    lower(want);
+    for (i = 0; i < g_nskins; i++)
+        if (g_skins[i]->hd && strcmp(g_skins[i]->character, want) == 0)
+            return i + 1;
+    return 0;
+}
+
+int mods_skin_hd_count(void)
+{
+    int i, n = 0;
+    for (i = 0; i < g_nskins; i++)
+        n += g_skins[i]->hd;
     return n;
 }
 

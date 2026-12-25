@@ -138,6 +138,27 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- HD MODELS: the study, the bone map, the setting (no Vita model yet)
+
+Mary asked for the classic UMK3 costumes of Mortal Kombat (2011) for PS Vita in
+place of the iOS models, from the player's own copy. The whole study is
+[mods/HD-MODELS.md](mods/HD-MODELS.md); the way of working is the skill
+`.claude/skills/umk3-cross-game-asset-pipeline`.
+
+- **Blocked:** the dump in `PS VITA/` is encrypted throughout (the console's
+  file protection), so no model, rig, weight or animation of it has been read
+  and no HD model exists. It needs a readable copy from the player's console.
+- **Bone map:** `<model>.bones.txt` / `skeleton.bones.txt` beside a model say
+  which fighter bone each of its bones moves with (launcher `bonemap.js`,
+  `retarget.js` `mapBones`). Before, an unreadable skeleton lost its weights.
+- **HD MODELS** (GRAPHICS, `hd_models` in umk3.ini): mods with `type=skin`,
+  `hd=1` stand in for a fighter's default look, never for an added skin
+  (`mods.c` `mods_skin_hd`). A damaged `.skin` is refused.
+- **IMPORT FOLDER** in the launcher's GRAPHICS (`lib/hdmodels.js`): says whether
+  the folder is the game and whether its files can be read.
+- Checked in scripted fights with Noob's MK4 skin standing in. Not seen: the
+  settings pages, the select screen, TAG TEAM, online. Not played by Mary.
+
 ### 2026-12-25 -- Noob Saibot's added skins: legs, necks and arms weighted again (ESSENTIALS 1.4.1)
 
 Mary asked for the legs' weights to be fixed in Blender, each skin by itself,
