@@ -23,12 +23,13 @@
 #define MOVED 160
 #define LEFT 0.2f                       /* how much of his way it is left behind by: here he
                                          * is at full speed from one tick to the next */
+#define JUMP 7.0f                       /* centimetres a frame a leg may go under what hangs */
 #define SETTLE 40                       /* steps before it is first seen */
 
 typedef struct { int n, bone[4]; float w[4], at[4][3], r, bend; int fixed, piece; } Point;
 typedef struct { int a, b; float len; } Span;
 typedef struct { int p[4]; float w[4], rest, k; } Bend;
-typedef struct { int bone, first, last; float a[3], b[3], ra, rb; unsigned char on[CLOTH_NODES / 8]; } Cap;
+typedef struct { int bone, first, last; float a[3], b[3], ra, rb, tall; unsigned char on[CLOTH_NODES / 8]; } Cap;
 typedef struct { int bone, n, tri[3]; float w[3], at[3][3], turn[3][9]; } Moved;
 typedef struct { float gravity, damping, friction, stiff; } Piece;
 struct HdCloth {
@@ -37,6 +38,7 @@ struct HdCloth {
     int tri[TRIS][3];
     Span span[SPANS], tie[CLOTH_NODES];
     Bend bend[SPANS];
+    float near_[CLOTH_CAPS][CLOTH_NODES];
     Cap cap[CLOTH_CAPS];
     Moved moved[MOVED];
     Piece piece[32];
@@ -209,6 +211,8 @@ static int woven(HdCloth *c, int p0, int t0, int m0, const float (*x)[3], const 
     return 1;
 }
 
+static unsigned char g_bent[CLOTH_CAPS]; /* this one stands far from how it does at rest */
+
 /* how far a place is into a capsule, and which way is out */
 static float into(const Cap *q, const float *cap, const float *p, float more, float *n)
 {
@@ -224,6 +228,18 @@ static float into(const Cap *q, const float *cap, const float *p, float more, fl
     l = unit(n);
     return l > 0 ? q->ra + (q->rb - q->ra) * t + more - l : 0;
 }
+static void at_rest(const Point *q, const float *rest, float x[3])
+{
+    int i, k;
+    x[0] = x[1] = x[2] = 0;
+    for (i = 0; i < q->n; i++) {
+        float y[3];
+        put(rest + q->bone[i] * 12, q->at[i], y);
+        for (k = 0; k < 3; k++)
+            x[k] += y[k] * q->w[i];
+    }
+}
+
 static int by_size(const void *a, const void *b)
 {
     float x = *(const float *)a, y = *(const float *)b;
@@ -329,10 +345,32 @@ HdCloth *port_hdcloth_load(const char *skinfile, const float *rest, int bones,
                 continue;
             qsort(d, (size_t)many, sizeof *d, by_size);
             grow = fminf(1.25f, fmaxf(1, d[many * 3 / 4]));
+            /* no thicker than leaves the cloth where it hangs on the model */
+            for (j = q->first; j < q->last; j++)
+                if (!c->point[j].fixed && (q->on[j >> 3] >> (j & 7) & 1)) {
+                    at_rest(&c->point[j], rest, v);
+                    grow = fmaxf(1, fminf(grow, 1 - into(q, cap, v, 0, o) / q->ra));
+                }
             q->ra *= grow;
             q->rb *= grow;
         }
         free(d);
+        /* and how near each point may come: its own thickness, or as near as it
+         * is there, where some lie closer than that */
+        for (i = 0; i < c->ncap; i++) {
+            Cap *q = &c->cap[i];
+            float cap[6];
+            int j;
+            put(rest + q->bone * 12, q->a, cap);
+            put(rest + q->bone * 12, q->b, cap + 3);
+            sub(cap + 3, cap, a);
+            unit(a);
+            q->tall = fabsf(a[1]);
+            for (j = q->first; j < q->last; j++) {
+                at_rest(&c->point[j], rest, v);
+                c->near_[i][j] = fminf(c->point[j].r, -into(q, cap, v, 0, o));
+            }
+        }
     }
     printf("hd_cloth: %s, %d cloths, %d points, %d triangles, %d bones\n", rel, c->npiece, c->np, c->nt, c->nmoved);
     return c;
@@ -372,13 +410,13 @@ static void middles(const HdCloth *c, float (*p)[3], float (*was)[3], const floa
                 continue;
             for (k = 0; k < 3; k++)
                 m[k] = (p[s->a][k] + p[s->b][k]) / 2;
-            in = into(q, cap[j], m, (c->point[s->a].r + c->point[s->b].r) / 2, n);
+            in = into(q, cap[j], m, (c->near_[j][s->a] + c->near_[j][s->b]) / 2, n);
             if (!(in > 0))
                 continue;
             for (k = 0; k < 3; k++)
                 m[k] = (side[s->a][k] + side[s->b][k]) / 2;
             into(q, cap[j], m, 0, w);
-            if (dot(w, n) < 0)          /* he is past it: the step's own way round */
+            if (!g_bent[j] && dot(w, n) < 0)          /* he is past it: the step's own way round */
                 continue;
             in = in * 2 / (a + b);
             for (k = 0; k < 3; k++) {
@@ -471,19 +509,20 @@ static void step(const HdCloth *c, HdHang *h, const float *up, float part, const
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             for (k = 0; k < 3; k++)
                 o[k] = a[k] + ab[k] * t;
-            r = q->ra + (q->rb - q->ra) * t + c->point[i].r;
+            r = q->ra + (q->rb - q->ra) * t + c->near_[j][i];
             sub(p[i], o, n);
             l = unit(n);
             if (l >= r || !(l > 0))
                 continue;
-            /* out on the side it is worn on, round him if it got to the other */
+            /* out on the side it is worn on, round him if it got to the other;
+             * of a leg that is up or down flat, on the side it lies */
             sub(side[i], a, d);
             t = l2 > 0 ? dot(d, ab) / l2 : 0;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             for (k = 0; k < 3; k++)
                 d[k] -= ab[k] * t;
             unit(d);
-            round = dot(d, n) < 0;
+            round = !g_bent[j] && dot(d, n) < 0;
             for (k = 0; k < 3 && round; k++)
                 n[k] += d[k] * 0.4f;
             unit(n);
@@ -521,6 +560,74 @@ static void step(const HdCloth *c, HdHang *h, const float *up, float part, const
     }
 }
 
+/* where a place by a capsule goes as that goes from `a` to `b`: as far along
+ * it and as far off it, turned as its axis turns */
+static void along_with(const float *a, const float *b, const float *p, float *q)
+{
+    float u[3], v[3], w[3], d[3], x[3], la, lb, c, t;
+    int k;
+    sub(a + 3, a, u); sub(b + 3, b, v); sub(p, a, d);
+    la = unit(u); lb = unit(v);
+    if (!(la > 0) || !(lb > 0)) {
+        for (k = 0; k < 3; k++)
+            q[k] = p[k] + b[k] - a[k];
+        return;
+    }
+    cross(u, v, w);
+    c = dot(u, v);
+    if (c < -0.9f)
+        c = -0.9f;
+    cross(w, d, x);
+    t = dot(w, d) / (1 + c);
+    for (k = 0; k < 3; k++)
+        q[k] = b[k] + d[k] * c + x[k] + w[k] * t;
+}
+
+/* this game ducks in four frames: a leg that jumps would go through what
+ * hangs on it, so that goes with the part of him it is by and hangs from
+ * there on. A walk's legs are slower than that */
+static void carried(const HdCloth *c, HdHang *h, const float (*now)[6], int steps, long tick)
+{
+    float mean[3] = { 0 }, jump = 0, l;
+    int i, j, k, n;
+
+    for (j = 0; j < c->ncap; j++)
+        for (k = 0; k < 6; k++)
+            mean[k % 3] += (now[j][k] - h->cap[j][k]) / (2 * c->ncap);
+    for (j = 0; j < c->ncap; j++)
+        for (n = 0; n < 6; n += 3) {
+            for (k = 0, l = 0; k < 3; k++)
+                l += (now[j][n + k] - h->cap[j][n + k] - mean[k]) * (now[j][n + k] - h->cap[j][n + k] - mean[k]);
+            jump = fmaxf(jump, sqrtf(l) / steps);
+        }
+    jump = fminf(1, (jump - JUMP) / JUMP);
+    if (!(jump > 0))
+        return;
+    if (getenv("UMK3_LOG_CLOTH"))
+        printf("hd_cloth: %ld jump %.2f\n", tick, jump);
+    for (i = 0; i < c->np; i++) {
+        float to[3] = { 0 }, all = 0;
+        if (c->point[i].fixed)
+            continue;
+        for (j = 0; j < c->ncap; j++) {
+            float o[3], q[3], gap, w;
+            if (!hits(&c->cap[j], i))
+                continue;
+            gap = fmaxf(0, -into(&c->cap[j], h->cap[j], h->p[i], c->near_[j][i], o));
+            w = 1 / (1 + gap * gap);
+            along_with(h->cap[j], now[j], h->p[i], q);
+            for (k = 0; k < 3; k++)
+                to[k] += q[k] * w;
+            all += w;
+        }
+        for (k = 0; k < 3 && all > 0; k++) {
+            float o = (to[k] / all - h->p[i][k]) * jump;
+            h->was[i][k] += o + (h->p[i][k] - h->was[i][k]) * jump;
+            h->p[i][k] += o;
+        }
+    }
+}
+
 void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m, long tick, float floor)
 {
     float size2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], up[3], cap[CLOTH_CAPS][6], before[CLOTH_CAPS][6], now[CLOTH_CAPS][6], from[CLOTH_NODES][3], side[CLOTH_NODES][3], p[CLOTH_NODES][3], then[16], most = 0, l;
@@ -537,6 +644,9 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
     for (j = 0; j < c->ncap; j++) {
         put(world + c->cap[j].bone * 12, c->cap[j].a, now[j]);
         put(world + c->cap[j].bone * 12, c->cap[j].b, now[j] + 3);
+        sub(now[j] + 3, now[j], then);
+        unit(then);
+        g_bent[j] = c->cap[j].tall - fabsf(dot(then, up)) > 0.4f;
     }
     if (fresh) {
         for (i = 0; i < c->np; i++) {
@@ -564,6 +674,10 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
         memcpy(from[i], h->p[i], sizeof from[i]);
         worn(&c->point[i], world, side[i]);
     }
+    if (!fresh && steps > 0)
+        carried(c, h, (const float (*)[6])now, (int)steps, tick);
+    for (i = 0; i < c->np; i++)
+        memcpy(from[i], h->p[i], sizeof from[i]);
     /* a pose of this game may be far from the last one: what hangs is taken
      * there in shorter steps, or a leg would be through it */
     for (j = 0; j < c->ncap; j++)
@@ -605,14 +719,13 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
         if (c->point[i].fixed)
             worn(&c->point[i], world, h->p[i]);
     memcpy(p, h->p, sizeof p);
-    for (n = 0; n < 5; n++) {
+    for (n = 0; n < 8; n++) {
         for (j = 0; j < c->ncap; j++)
             for (i = c->cap[j].first; i < c->cap[j].last; i++) {
-                float w[3], o[3], in;
-                if (c->point[i].fixed || !hits(&c->cap[j], i) || !((in = into(&c->cap[j], now[j], p[i], c->point[i].r, o)) > 0))
+                float o[3], in;
+                if (c->point[i].fixed || !hits(&c->cap[j], i) || !((in = into(&c->cap[j], now[j], p[i], c->near_[j][i], o)) > 0))
                     continue;
-                into(&c->cap[j], now[j], side[i], 0, w);
-                for (k = 0; k < 3 && dot(w, o) >= 0; k++)
+                for (k = 0; k < 3; k++)
                     p[i][k] += o[k] * in;
             }
         middles(c, p, NULL, (const float (*)[3])side, (const float (*)[6])now);
