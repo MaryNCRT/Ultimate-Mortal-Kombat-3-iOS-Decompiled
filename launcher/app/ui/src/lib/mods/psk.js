@@ -12,6 +12,8 @@
  *   MATT0000  88                 materials
  *   REFSKELT  120                bones: name, parent, rotation, place
  *   RAWWEIGHTS 12                weight, point, bone
+ *   VTXNORMS  12                 a point's normal; only some builds write it
+ *                                (floxay's, spiritovod's), the public one not
  * Others (extra UVs, vertex colours) are passed over.
  *
  * No three.js here, so tools/hdmodels/psk2glb.mjs reads with the same code. */
@@ -36,7 +38,8 @@ const mulv = (a, v) => [0, 1, 2].map(r => a[r] * v[0] + a[3 + r] * v[1] + a[6 + 
 /* Unreal is Z up and faces -Y in this file; the game is Y up and faces +Z */
 const UP = [1, 0, 0, 0, 0, -1, 0, 1, 0];
 
-/* { bones: [{ name, parent, rest }], pos, inf, tv, tuv, tm, materials: [name], flipped } */
+/* { bones: [{ name, parent, rest }], pos, nrm (a point's, or null), inf, tv, tuv, tm,
+ *   materials: [name], flipped } */
 export function readPsk(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -99,6 +102,26 @@ export function readPsk(bytes) {
             for (const k of [0, 1]) [tuv[t * 6 + 2 + k], tuv[t * 6 + 4 + k]] = [tuv[t * 6 + 4 + k], tuv[t * 6 + 2 + k]];
         }
 
+    /* the file's normals, if every point has one and they look out of the body
+     * as its faces do; else none, and the faces make them */
+    let nrm = null;
+    const N = found.VTXNORMS;
+    if (N && N.size === 12 && N.n === P.n && P.n) {
+        nrm = new Array(P.n * 3);
+        for (let i = 0; i < P.n; i++) {
+            const v = mulv(UP, [f(N.at + i * 12), f(N.at + i * 12 + 4), f(N.at + i * 12 + 8)]);
+            const l = Math.hypot(...v) || 1;
+            for (let k = 0; k < 3; k++) nrm[i * 3 + k] = v[k] / l;
+        }
+        let agree = 0;
+        for (let t = 0; t < tm.length; t++) {
+            const [a, e, g] = [0, 1, 2].map(k => tv[t * 3 + k] * 3);
+            const u = [0, 1, 2].map(k => pos[e + k] - pos[a + k]), w = [0, 1, 2].map(k => pos[g + k] - pos[a + k]);
+            agree += nrm[a] * (u[1] * w[2] - u[2] * w[1]) + nrm[a + 1] * (u[2] * w[0] - u[0] * w[2]) + nrm[a + 2] * (u[0] * w[1] - u[1] * w[0]);
+        }
+        if (agree <= 0) nrm = null;
+    }
+
     const materials = Array.from({ length: M.n }, (_, i) => str(b, M.at + i * 88, 64) || 'material' + i);
     for (const m of tm) while (materials.length <= m) materials.push('material' + materials.length);
 
@@ -130,7 +153,7 @@ export function readPsk(bytes) {
             for (const x of l) x[1] /= s;
         }
     }
-    return { bones, pos, inf, tv, tuv, tm, materials, flipped };
+    return { bones, pos, nrm, inf, tv, tuv, tm, materials, flipped };
 }
 
 /* UE Viewer's <material>.mat (lines `Diffuse=Name`): the colour picture's name */

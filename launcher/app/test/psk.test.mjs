@@ -52,6 +52,13 @@ const inside = readPsk(new Uint8Array(writePsk({ ...cube, faces: cube.faces.map(
 assert.equal(inside.flipped, true);
 assert.equal(readPsk(new Uint8Array(writePsk({ ...cube, bones: [], weights: [] }))).inf, null);
 const good = new Uint8Array(writePsk(cube));
+/* normals: taken when they look out, one a point; else left to the faces */
+const outward = cube.points.map(p => p.map(v => v / 9));
+assert.equal(readPsk(good).nrm, null);
+const lit = readPsk(new Uint8Array(writePsk({ ...cube, normals: outward })));
+lit.nrm.forEach((v, i) => assert.ok(Math.abs(v - lit.pos[i] / Math.hypot(9, 9, 9)) < 1e-6));
+assert.equal(readPsk(new Uint8Array(writePsk({ ...cube, normals: outward.map(p => p.map(v => -v)) }))).nrm, null);
+assert.equal(readPsk(new Uint8Array(writePsk({ ...cube, normals: outward.slice(1) }))).nrm, null);
 assert.throws(() => readPsk(good.slice(0, good.length - 5)), /cut short/);
 assert.throws(() => readPsk(new Uint8Array(64).fill(200)), /not a PSK|cut short/);
 assert.throws(() => readPsk(new Uint8Array(writePsk({ ...cube, weights: [[1, 99, 0]] }))), /not there/);

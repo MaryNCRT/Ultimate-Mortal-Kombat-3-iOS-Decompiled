@@ -150,7 +150,12 @@ the formats, the steps and every check. Port tooling, not in the binary.
   with every weight. A stand-in PSK with foreign bone names and a bone map was
   seen in a fight as Scorpion's HD model.
 - `tools/hdmodels/psk2glb.mjs` for Blender.
-- Open: readable files from Mary's console; whether UE Viewer reads Vita meshes;
+- The UE Viewer with Vita support found: spiritovod's `umodel_materials` build,
+  2026-02-02 (meshes) and 02-03 (textures), forum topic 775; the public one has
+  none. Not run yet. PSK normals (`VTXNORMS`) are read.
+- `tools/hdmodels/check_vita.py` judges the first readable file; the steps on the
+  console (VitaShell, Open decrypted) are in the study.
+- Open: readable files from Mary's console; whether that build exports a rigged PSK;
   a PSK written by UE Viewer itself. Kano uses MK9's default look (Mary).
 
 ### 2026-12-25 -- HD MODELS: the study, the bone map, the setting (no Vita model yet)

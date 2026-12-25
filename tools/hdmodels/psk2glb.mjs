@@ -25,10 +25,10 @@ export function pskToGlb(p, pictures = {}) {
         accessors.push({ bufferView: view(new Uint8Array(arr.buffer)), componentType, count: arr.length / n, type, ...extra });
         return accessors.length - 1;
     };
-    /* smooth normals, by area, over the points: a file without normals
+    /* the file's normals, or smooth ones by area, over the points: a file without normals
      * splits its points where an edge is hard */
-    const nrm = new Float64Array(p.pos.length);
-    for (let t = 0; t < p.tm.length; t++) {
+    const nrm = p.nrm || new Float64Array(p.pos.length);
+    for (let t = 0; !p.nrm && t < p.tm.length; t++) {
         const [a, b, c] = [0, 1, 2].map(k => p.tv[t * 3 + k] * 3);
         const e = [0, 1, 2].map(k => p.pos[b + k] - p.pos[a + k]), g = [0, 1, 2].map(k => p.pos[c + k] - p.pos[a + k]);
         const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];

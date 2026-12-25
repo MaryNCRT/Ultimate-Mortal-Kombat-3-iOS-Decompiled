@@ -8,13 +8,14 @@ const chunk = (id, size, rows, put) => {
     return b;
 };
 /* what ExportPsk.cpp writes; points, bones and faces already mirrored */
-export function writePsk({ points, corners, faces, materials, bones, weights }, wide = false) {
+export function writePsk({ points, corners, faces, materials, bones, weights, normals }, wide = false) {
     const floats = (b, at, l) => l.forEach((v, k) => b.writeFloatLE(v, at + k * 4));
     return Buffer.concat([chunk('ACTRHEAD', 0, [], null), chunk('PNTS0000', 12, points, floats),
         chunk('VTXW0000', 16, corners, (b, at, [p, u, v, m]) => { b.writeInt32LE(p, at); floats(b, at + 4, [u, v]); b[at + 12] = m; }),
         wide ? chunk('FACE3200', 18, faces, (b, at, [i, j, k, m]) => { [i, j, k].forEach((x, n) => b.writeInt32LE(x, at + n * 4)); b[at + 12] = m; b.writeUInt32LE(1, at + 14); })
             : chunk('FACE0000', 12, faces, (b, at, [i, j, k, m]) => { [i, j, k].forEach((x, n) => b.writeUInt16LE(x, at + n * 2)); b[at + 6] = m; b.writeUInt32LE(1, at + 8); }),
         chunk('MATT0000', 88, materials, (b, at, n) => b.write(n, at, 63, 'latin1')),
+        ...(normals ? [chunk('VTXNORMS', 12, normals, floats)] : []),
         chunk('EXTRAUVS0', 8, [[0, 0]], floats),
         chunk('REFSKELT', 120, bones, (b, at, o) => { b.write(o.name, at, 63, 'latin1'); b.writeInt32LE(o.parent, at + 72); floats(b, at + 76, [...o.q, ...o.t]); }),
         chunk('RAWWEIGHTS', 12, weights, (b, at, [w, p, k]) => { b.writeFloatLE(w, at); b.writeInt32LE(p, at + 4); b.writeInt32LE(k, at + 8); })]);

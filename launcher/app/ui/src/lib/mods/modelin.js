@@ -462,8 +462,8 @@ async function objModel(bytes, beside) {
 
 /* Unreal meshes as UE Viewer writes them (psk.js).  The file only names its
  * materials: the picture is the one <material>.mat says, else the one called
- * as the material.  No normals in it: buildSkin makes them, as for any file
- * without. */
+ * as the material.  Without normals in it buildSkin makes them, as for any
+ * file. */
 async function pskModel(bytes, beside) {
     const p = readPsk(bytes);
     const materials = [];
@@ -472,7 +472,7 @@ async function pskModel(bytes, beside) {
         const file = (mat && matDiffuse(new TextDecoder().decode(mat[1]))) || name;
         materials.push({ name, file, image: await picture(findBeside(beside, file)) });
     }
-    return { bones: p.bones, meshes: [meshOf('mesh', p.pos, p.inf, p.tv, p.tuv, null, p.tm)], materials };
+    return { bones: p.bones, meshes: [meshOf('mesh', p.pos, p.inf, p.tv, p.tuv, p.nrm && p.tv.flatMap(v => p.nrm.slice(v * 3, v * 3 + 3)), p.tm)], materials };
 }
 
 /* ------------------------------------------------- onto the fighter -- */
