@@ -73,6 +73,8 @@ export async function reader(look, files) {
                 const g = params(await text((look.glow ? n.replace(/_MIC$/i, `_${look.glow}_MIC`) : n) + '.props.txt'));
                 if (g.GLOW_Color) m.glow = { picture: glowPicture(mask), colour: g.GLOW_Color, min: g.GLOW_MinBright ?? 1, max: g.GLOW_MaxBright ?? 1, speed: g.GLOW_Speed ?? 0 };
             }
+            /* eyes that shine: the mask's green in EmissiveColor */
+            if (isEyes && mask && p.EmissiveColor) m.glow = { picture: glowPicture(mask), colour: p.EmissiveColor, min: 1, max: 1, speed: 0, eyes: true };
             const second = await text(n.replace(/_MIC$/i, '_AP_MIC') + '.props.txt');
             if (sheets.has(key)) sheets.get(key).mats.push({ i, name: n, mask, ap: second ? params(second) : null, own: look.set ? p : null });
             m.alpha = isHair && !solid && !!mask;

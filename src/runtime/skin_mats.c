@@ -189,19 +189,20 @@ int port_skin_custom(const void *skin)
 /* ---- what glows (HD MODELS; the launcher's lib/mods/hdglow.js): Kano's eye.
  * <skin>.glow beside the skin:
  *
- *     sheet <png> <r> <g> <b> <min> <max> <speed>
+ *     sheet <png> <r> <g> <b> <min> <max> <speed> [eyes]
  *     tris <block> <triangle> ...      a spot of the sheet above
  *     boost <first> <last>             the frames it burns in
  *
  * Each spot is drawn again over the model, added to what is there, in its
  * colour between min and max as Mortal Kombat X beats it. An additive draw is
- * a light to DYNAMIC LIGHTS (render/rgl_ff.c), so each is one where it is. */
+ * a light to DYNAMIC LIGHTS (render/rgl_ff.c), so each is one where it is;
+ * `eyes` shine in their own shape and light only what is right by them. */
 #define GLOWS 32
 typedef struct {
     const void *skin;                   /* the block; NULL free */
     char     name[96];
     TEXTURE *tex;
-    int      tried;
+    int      tried, eyes;
     float    col[3], min, max, speed;
     long     burn[2];                   /* first, last frame; none: 0, -1 */
     int      n;
@@ -242,6 +243,7 @@ static void glow_load(const void *skin, const char *filename)
 
         if (sscanf(line, "sheet %95s %f %f %f %f %f %f", tex, &sheet.col[0], &sheet.col[1], &sheet.col[2],
                    &sheet.min, &sheet.max, &sheet.speed) == 7) {
+            sheet.eyes = strstr(line, " eyes") != NULL;
             snprintf(sheet.name, sizeof sheet.name, "%.*s%s",
                      (int)(mods_real_name(filename) - filename), filename, tex);
         } else if (strncmp(line, "tris ", 5) == 0 && sheet.name[0]) {
@@ -286,7 +288,7 @@ static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
 {
     static unsigned short idx[1200];
     int i, k, on = 0, spots = 0;
-    float m[16];
+    float m[16], own[16];
 
     for (i = 0; i < GLOWS; i++)
         spots += g_glow[i].skin == skin;
@@ -325,12 +327,36 @@ static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
             glMatrixMode(GL_MODELVIEW);
             glPushMatrix();
             glGetFloatv(GL_MODELVIEW_MATRIX, m);
+            for (k = 0; k < 16; k++)    /* the eyes': under a millimetre */
+                own[k] = k % 4 != 3 ? m[k] * 0.9998f : m[k];
             for (k = 0; k < 16; k++)
                 if (k % 4 != 3)
                     m[k] *= 0.997f;
             glLoadMatrixf(m);
         }
         glBindTexture(GL_TEXTURE_2D, g->tex->name);
+        if (g->eyes) {
+            /* its own strength e: the hue covers 1 - exp(-1.5 e) of what is
+             * there -- 15 hides the eye, 0.35 only tints it -- and at its own
+             * depth, so that the lids cut it to the eye's shape */
+            float top = fmaxf(g->col[0], fmaxf(g->col[1], g->col[2])) * b, a = 1 - expf(-1.5f * top);
+            if (!(top > 0))
+                continue;
+            glPushMatrix();
+            glLoadMatrixf(own);
+            rgl_emit_power = 0.0f;
+            glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(0, 0, 0, a);
+            glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            /* and a little of it on the lids and the mask round them */
+            rgl_emit_reach = 0.16f;
+            rgl_emit_power = 0.016f * top / (top + 2);
+            glColor4f(powf(g->col[0] * b / top, 1 / 2.2f), powf(g->col[1] * b / top, 1 / 2.2f), powf(g->col[2] * b / top, 1 / 2.2f), a);
+            glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx);
+            glPopMatrix();
+            continue;
+        }
         glColor4f(powf(g->col[0] * b > 1 ? 1 : g->col[0] * b, 1 / 2.2f), powf(g->col[1] * b > 1 ? 1 : g->col[1] * b, 1 / 2.2f),
                   powf(g->col[2] * b > 1 ? 1 : g->col[2] * b, 1 / 2.2f), 1.0f);
         rgl_emit_reach = burns ? 1.6f : 0.8f;

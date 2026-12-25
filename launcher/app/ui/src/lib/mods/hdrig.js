@@ -92,7 +92,8 @@ const sub = (a, b) => a.map((x, i) => x - b[i]);
 const add = (a, b) => a.map((x, i) => x + b[i]);
 const from = (w, p) => ({ R: mul3(w.R, tr3(p.R)), T: vmul(sub(w.T, p.T), tr3(p.R)) });
 
-/* clips.eyes: his head is turned to the opponent as he stands and walks.
+/* clips.eyes: his head is turned to the opponent as he stands and all through
+ * the intro; he walks as that game has it.
  * f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
  * faces: { name: sequence } of FACES; shade: hdshade.js's, a mesh each;
  * { stance, cloth, face, ahead, back, run }: mkxanim.js readSequence's, any may
@@ -158,7 +159,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         }, w);
     };
     const bake = (kind, seqs, which, place, travel = 0, once = null) => {
-        const up = clips.eyes && (kind === 0 || kind === 2 || kind === 3) ? looks(pose(seqs, 0)) : w => w;
+        const up = clips.eyes && kind === 0 ? looks(pose(seqs, 0)) : w => w;
         const s = seqs[seqs.length - 1], named = new Set(seqs.flatMap(x => [...x.tracks.keys()].map(n => n.toLowerCase())));
         const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && which(i, named.has(mdl.bones[i].name.toLowerCase())));
         const frames = once ? once.of.length : s.frames;
@@ -199,6 +200,10 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             const body = i => !inHead(i) && !/^c_/i.test(mdl.bones[i].name);
             bake(0, seqs, body, place);
             for (const c of his) runs.push([0, c.from, c.to]);
+            if (clips.eyes) {               /* 14: neck and head as he stands, their turns the model's: kept in the intro */
+                const w0 = looks(pose(seqs, 0))(pose(seqs, 0)), up = [at.get('neck'), head];
+                out.push({ kind: 14, frames: 2, fps: 60, bones: up, data: new Float32Array([...up, ...up].flatMap(i => [...matToQuat(w0[i].R), 0, 0, 0])) });
+            }
 
             /* walking: on the same floor, his feet about where the fighter's
              * are over the whole of it */

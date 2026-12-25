@@ -5,13 +5,15 @@
 #ifndef HD_CLOTH_H
 #define HD_CLOTH_H
 
-#define CLOTH_NODES 128
+#define CLOTH_NODES 512
+#define CLOTH_CAPS 192
 typedef struct HdCloth HdCloth;
 typedef struct {                        /* one player's */
     const HdCloth *of;
     long tick;
-    float m[16];                        /* the player's place then */
-    float p[CLOTH_NODES][3], was[CLOTH_NODES][3];
+    float m[16];                        /* the player's place at the last step */
+    float p[CLOTH_NODES][3], was[CLOTH_NODES][3];       /* and these, from him */
+    float cap[CLOTH_CAPS][6];
 } HdHang;
 
 /* rest: the bones' places at rest; at(ctx, v, p, &bone): a vertex and the bone

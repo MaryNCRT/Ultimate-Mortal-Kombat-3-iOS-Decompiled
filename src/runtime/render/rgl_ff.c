@@ -1681,7 +1681,7 @@ static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
     float vc[4] = { 0, 0, 0, 0 }, e;
     int i, k;
 
-    if (n < 3 || g_nemit >= EMIT_MAX)
+    if (n < 3 || g_nemit >= EMIT_MAX || !(rgl_emit_power > 0.0f))
         return;
     for (i = 0; i < n; i++) {
         for (k = 0; k < 3; k++) {
