@@ -12,33 +12,6 @@ correct an earlier one; the current state is always the summary to trust.
 
 ## Current state
 
-### 2026-12-25 -- Noob Saibot's added skins: the legs' weights made again (in Test, not released)
-
-Mary asked for the legs' weights to be fixed in Blender, each skin by itself.
-
-- **Cause**: at the knee the weights went 0, then half over a wide band, then
-  1 (two hard steps); the thigh's top kept most of the pelvis's weight for 30
-  units and was drawn to a point in a crouch; and each piece of a joint had
-  weights of its own.
-- **Found on the way**: the three skins installed and published are built
-  WITHOUT the joints' seal of 2026-12-17. They were made on 2026-12-18 in the
-  morning, on a branch that did not have it yet (`GOLD_NOSEAL=1` gives them
-  back byte for byte). Knees, ankles and hips are dealt with here; the neck
-  (13..19 units in the worst frame) and the shoulders (up to 11) are open
-  again. Not changed: Mary is to decide.
-- **Fix**: `tools/mods/noob_legs.py`, one smooth field a joint that both
-  pieces read, its figures each skin's own (`LEGS`). Only the thighs', shins'
-  and feet's vertices change; the rest is byte for byte the same.
-- **Measured** over the 347 frames, MK4 / LIGHT BLACK / WHITE HOOD, longest
-  stretch of an edge: hip 2.25 / 2.25 / 3.71 to 1.68 / 1.68 / 2.23, thigh 3.14
-  / 3.14 / 2.87 to 1.16 / 1.16 / 1.36, knee 2.09 / 2.04 / 2.09 to 1.65 / 1.64 /
-  1.60. The ankle's is about as it was. Knee's gap 6.7 / 6.7 / 9.5 to 1.0 /
-  1.0 / 2.8, ankle's 8.9 / 8.9 / 7.6 to 1.9 / 1.6 / 2.2 (every third frame).
-- **Seen** in Blender and in a muted fight (stance, crouch, jump, two kicks,
-  run). LIGHT BLACK was seen in the game only standing and being hit. Not
-  played by Mary. The old files are in Test's `backup-noob-skins-2026-12-25`.
-- **To do**: publish them in ESSENTIALS.
-
 ### The decompilation
 
 | Area | Functions | Transcribed (`src/decomp/`) | Checked by |
@@ -164,6 +137,33 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-25 -- Noob Saibot's added skins: the legs' weights made again (in Test, not released)
+
+Mary asked for the legs' weights to be fixed in Blender, each skin by itself.
+
+- **Cause**: at the knee the weights went 0, then half over a wide band, then
+  1 (two hard steps); the thigh's top kept most of the pelvis's weight for 30
+  units and was drawn to a point in a crouch; and each piece of a joint had
+  weights of its own.
+- **Found on the way**: the three skins installed and published are built
+  WITHOUT the joints' seal of 2026-12-17. They were made on 2026-12-18 in the
+  morning, on a branch that did not have it yet (`GOLD_NOSEAL=1` gives them
+  back byte for byte). Knees, ankles and hips are dealt with here; the neck
+  (13..19 units in the worst frame) and the shoulders (up to 11) are open
+  again. Not changed: Mary is to decide.
+- **Fix**: `tools/mods/noob_legs.py`, one smooth field a joint that both
+  pieces read, its figures each skin's own (`LEGS`). Only the thighs', shins'
+  and feet's vertices change; the rest is byte for byte the same.
+- **Measured** over the 347 frames, MK4 / LIGHT BLACK / WHITE HOOD, longest
+  stretch of an edge: hip 2.25 / 2.25 / 3.71 to 1.68 / 1.68 / 2.23, thigh 3.14
+  / 3.14 / 2.87 to 1.16 / 1.16 / 1.36, knee 2.09 / 2.04 / 2.09 to 1.65 / 1.64 /
+  1.60. The ankle's is about as it was. Knee's gap 6.7 / 6.7 / 9.5 to 1.0 /
+  1.0 / 2.8, ankle's 8.9 / 8.9 / 7.6 to 1.9 / 1.6 / 2.2 (every third frame).
+- **Seen** in Blender and in a muted fight (stance, crouch, jump, two kicks,
+  run). LIGHT BLACK was seen in the game only standing and being hit. Not
+  played by Mary. The old files are in Test's `backup-noob-skins-2026-12-25`.
+- **To do**: publish them in ESSENTIALS.
 
 ### 2026-12-24 -- 0.8.6 beta: palettes by fighter, the pause button, a bloom by stage
 
