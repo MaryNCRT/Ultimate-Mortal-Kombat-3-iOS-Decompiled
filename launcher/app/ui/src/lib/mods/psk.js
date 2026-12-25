@@ -38,7 +38,21 @@ const mulv = (a, v) => [0, 1, 2].map(r => a[r] * v[0] + a[3 + r] * v[1] + a[6 + 
 /* Unreal is Z up and faces -Y in this file; the game is Y up and faces +Z */
 const UP = [1, 0, 0, 0, 0, -1, 0, 1, 0];
 
-/* { bones: [{ name, parent, rest }], pos, nrm (a point's, or null), inf, tv, tuv, tm,
+/* bones { parent, q, t }, parents first, each from its parent, as every bone's
+ * place (rest, below).  Unreal keeps a child's rotation the other way round
+ * (its conjugate); the root's as it is */
+export function chain(list) {
+    const world = [];
+    return list.map(({ parent, q, t }, i) => {
+        const own = i ? turn(-q[0], -q[1], -q[2], q[3]) : turn(...q);
+        const up = i ? world[parent] : { r: UP, t: [0, 0, 0] };
+        const r = mul3(up.r, own), m = mulv(up.r, t).map((v, k) => v + up.t[k]);
+        world.push({ r, t: m });
+        return [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, m[0], m[1], m[2], 1];
+    });
+}
+
+/* { bones: [{ name, parent, rest, q, t }], pos, nrm (a point's, or null), inf, tv, tuv, tm,
  *   materials: [name], flipped } */
 export function readPsk(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -125,20 +139,14 @@ export function readPsk(bytes) {
     const materials = Array.from({ length: M.n }, (_, i) => str(b, M.at + i * 88, 64) || 'material' + i);
     for (const m of tm) while (materials.length <= m) materials.push('material' + materials.length);
 
-    /* every bone from its parent.  Unreal keeps a child's rotation the other
-     * way round (its conjugate); the root's as it is */
-    const bones = [], world = [];
+    const bones = [];
     for (let i = 0; i < B.n; i++) {
         const at = B.at + i * 120, parent = i ? d.getInt32(at + 72, true) : -1;
         if (i && (parent < 0 || parent >= i)) throw new Error('PSK: a bone comes before its parent');
         const q = [0, 1, 2, 3].map(k => f(at + 76 + k * 4)), t = [0, 1, 2].map(k => f(at + 92 + k * 4));
-        const own = i ? turn(-q[0], -q[1], -q[2], q[3]) : turn(...q);
-        const up = i ? world[parent] : { r: UP, t: [0, 0, 0] };
-        const r = mul3(up.r, own), m = mulv(up.r, t).map((v, k) => v + up.t[k]);
-        world.push({ r, t: m });
-        bones.push({ name: str(b, at, 64) || 'bone' + i, parent,
-            rest: [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, m[0], m[1], m[2], 1] });
+        bones.push({ name: str(b, at, 64) || 'bone' + i, parent, q, t });
     }
+    chain(bones).forEach((rest, i) => { bones[i].rest = rest; });
 
     let inf = null;
     if (B.n && R.n) {

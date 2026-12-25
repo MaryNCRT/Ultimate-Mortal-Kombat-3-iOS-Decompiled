@@ -16,6 +16,7 @@
 #include "../../runtime/mods.h"            /* port: skins that add */
 #include "../../runtime/custom_palettes.h" /* port: CP_BASE, a player's own palette */
 #include "../../runtime/xmas_hat.h"        /* port */
+#include "../../runtime/hd_rig.h"          /* port: a model with its own skeleton */
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -621,6 +622,7 @@ long DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long c,
  * A port that shares one body between them has to keep both differences, and
  * neither is visible from the names.
  */
+extern char MatrixPalette2[];            /* port: lime_globals.c */
 void GenerateFrameVertsBySkinning(ANIMATEDCHARACTER *c, long a, long b,
                                   float t, limeVECTOR3 *out)
 {
@@ -629,6 +631,7 @@ void GenerateFrameVertsBySkinning(ANIMATEDCHARACTER *c, long a, long b,
 
     GenerateMatrices(w[0x3c / 4], (BONESINFO *)w[0x34 / 4], a, b, t,
                      n[0x40 / 4]);
+    port_hdrig_pose(w[0x30 / 4], a, MatrixPalette2, 150);           /* port */
 
     DrawSkinnedMesh2((SKININFO *)w[0x30 / 4], 0, 0, 0, out,
                      RenderUVs, RenderRGBs,
@@ -4020,7 +4023,10 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     if (c->skin != NULL && strstr(skinFile, "NOOBSAIBOT_STANDARD") && PortSkinLoad <= 0)
         port_noob_skin_weights((struct port_skin_view *)c->skin);
     c->bones = LIME_LoadBones(bonesFile);
-    port_skin_bones_loaded(c->bones, skinFile); /* port: skin_mats.c */
+    /* port: a model with a skeleton of its own needs no lengths put in the
+     * fighter's (hd_rig.c); else skin_mats.c */
+    if (!port_hdrig_loaded(c->skin, skinFile))
+        port_skin_bones_loaded(c->bones, skinFile);
     c->frameList = limeLoadFile(framePath);
 
     /* ---- the frame list, and the finisher-frame gate ---- */

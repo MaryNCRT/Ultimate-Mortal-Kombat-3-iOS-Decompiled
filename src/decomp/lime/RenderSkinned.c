@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "lime.h"
+#include "../../runtime/hd_rig.h"      /* port: a model with its own skeleton */
 
 /* ------------------------------------------------------------------ types
  *
@@ -277,6 +278,7 @@ long DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long flags,
     long nfaces = skin->numVerts;                               /* +0x08 */
     long lit = 0;
     long count, i, k, f, c;
+    const float *own = flags == 0 ? port_hdrig_verts(skin) : NULL;  /* port */
 
     (void)a;
     (void)b;
@@ -328,7 +330,9 @@ long DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long flags,
             dst[0x16] = g;
             dst[0x17] = 0xFF;
         } else {
-            for (k = 0; k < 4; k++) {
+            if (own)                    /* port: posed by its own bones */
+                memcpy(acc, own + i * 3, sizeof acc);
+            else for (k = 0; k < 4; k++) {
                 const float *v = (const float *)(Ai + k * 12);
                 const float *m;
 
@@ -600,6 +604,7 @@ void LIME_FreeSkin(SKININFO *skin)
     if (skin == NULL)
         return;
 
+    port_hdrig_forget(skin);            /* port */
     if (lime_port_skin_freed)
         lime_port_skin_freed(skin);
     if (lime_port_skin_parts_freed)
