@@ -685,6 +685,8 @@ ipcMain.handle('hdmodels:import', async () => {
         return { canceled: true };
     return { canceled: false, result: hdmodels.importFolder(g_root, picked.filePaths[0]) };
 });
+ipcMain.handle('hdmodels:package', (_ev, name) => hdmodels.readPackage(g_root, name));
+ipcMain.handle('hdmodels:install', (_ev, id, files) => hdmodels.install(g_root, id, files));
 ipcMain.handle('dlss5:open', () => {
     const p = path.join(g_root, dlss5.DIR);
     fs.mkdirSync(p, { recursive: true });

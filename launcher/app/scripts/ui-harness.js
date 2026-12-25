@@ -14,6 +14,7 @@ const path = require('path');
 const ini = require('../lib/ini');
 const mods = require('../lib/mods');
 const hub = require('../lib/hub');
+const hdmodels = require('../lib/hdmodels');
 const artwork = require('../lib/artwork');
 const steamsync = require('../lib/steamsync');
 
@@ -58,6 +59,13 @@ const calls = {
                   { code: 'DDDD-EEEE-FFFF', name: 'FRIEND TWO', look: '15|3A8EE6|L' }],
         incoming: [{ code: 'GGGG-HHHH-JJJJ', name: 'A REQUEST', look: '3|7A1F45|C|1D0C17|135|1' }],
         outgoing: [], invites: [{ code: 'KKKK-MMMM-NNNN', name: 'A CHALLENGER', look: '8|0B6E2C|D' }] }),
+    /* HD MODELS: UMK3_HARNESS_VITA the folder IMPORT FOLDER picks */
+    hdModelsStatus: () => hdmodels.status(root),
+    hdModelsImport: () => process.env.UMK3_HARNESS_VITA
+        ? { canceled: false, result: hdmodels.importFolder(root, process.env.UMK3_HARNESS_VITA) } : { canceled: true },
+    hdModelsPackage: name => hdmodels.readPackage(root, name),
+    hdModelsInstall: (id, files) => hdmodels.install(root, id, Object.fromEntries(Object.entries(files)
+        .map(([n, b]) => [n, new Uint8Array(Buffer.from(b.__bytes, 'base64'))]))),
     modsList: () => mods.list(root),
     modsSkinCreate: fields => mods.skinCreate(root, fields),
     modsInfo: (folder, fields) => mods.setInfo(root, folder, fields),
@@ -100,7 +108,12 @@ const calls = {
 const shim = `<script>
 (() => {
     const call = async (name, args) => {
-        const r = await fetch('/api/' + name, { method: 'POST', body: JSON.stringify(args) });
+        const r = await fetch('/api/' + name, { method: 'POST', body: JSON.stringify(args, (k, v) => {
+            if (!(v instanceof Uint8Array)) return v;
+            let s = '';
+            for (let i = 0; i < v.length; i += 8192) s += String.fromCharCode(...v.subarray(i, i + 8192));
+            return { __bytes: btoa(s) };
+        }) });
         const j = await r.json();
         if (j && j.__bytes !== undefined) { const s = atob(j.__bytes); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
         return j;

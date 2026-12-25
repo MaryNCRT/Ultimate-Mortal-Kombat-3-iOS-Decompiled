@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld('umk3', {
     dlss5Import: () => ipcRenderer.invoke('dlss5:import'),
     hdModelsStatus: () => ipcRenderer.invoke('hdmodels:status'),
     hdModelsImport: () => ipcRenderer.invoke('hdmodels:import'),
+    hdModelsPackage: name => ipcRenderer.invoke('hdmodels:package', name),
+    hdModelsInstall: (id, files) => ipcRenderer.invoke('hdmodels:install', id, files),
     dlss5Open: () => ipcRenderer.invoke('dlss5:open'),
     close: () => ipcRenderer.invoke('window:close'),
     relaunch: () => ipcRenderer.invoke('app:relaunch'),

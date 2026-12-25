@@ -13,7 +13,9 @@ place of the iOS models, from the player's own copy, switched in GRAPHICS.
 | HD MODELS in the game's and the launcher's GRAPHICS | built; see *Checks* |
 | Reading the Vita's models | **blocked**: the dump at hand is encrypted |
 | Package reader, PSK import, PSK to GLB | built, tested without MK9 files: [research/MK9-VITA-ASSET-EXTRACTION.md](../research/MK9-VITA-ASSET-EXTRACTION.md) |
-| Converting them, any actual HD model | not started, needs the line above |
+| Import by itself: guide, progress, stop, install, turned on | built: `HdModels.svelte`, `VitaGuide.svelte`, `mods/hdrun.js`, `lib/hdmodels.js` `install`. Tested with made-up packages only |
+| The reader of MK9's meshes and textures | **missing**: `mods/hdreader.js` is null and says what it must answer. Needs a readable package |
+| Any actual HD model | none |
 
 ## The PS Vita files
 

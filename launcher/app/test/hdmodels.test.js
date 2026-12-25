@@ -52,3 +52,51 @@ test('HD models: type=skin and hd=1, off ones do not make the setting ready', ()
     put(path.join(root, 'mods', 'mods.ini'), 'off=A\n');
     assert.strictEqual(hd.status(root).ready, false);
 });
+
+test('a folder with only some packages, and the Asset folder itself', () => {
+    const v = tmp(), a = tmp(), e = tmp();
+    put(path.join(v, 'CHAR_Scorpion_E.xxx'), PKG);
+    assert.deepStrictEqual(hd.inspect(v), { status: 'readable', dir: v, characters: 1 });
+    const g = game(a, () => PKG, 'text');
+    assert.strictEqual(hd.inspect(path.join(g, 'Asset')).status, 'readable');
+    put(path.join(e, 'CHAR_Kano.xxx'), crypto.randomBytes(64));
+    assert.strictEqual(hd.inspect(e).status, 'encrypted');
+});
+
+test('install: whole or not at all, converted once, the player\'s own things kept', () => {
+    const root = tmp(), v = tmp(), pkg = path.join(v, 'CHAR_Scorpion_E.xxx');
+    put(pkg, PKG);
+    put(path.join(v, 'CHAR_Kano.xxx'), crypto.randomBytes(64));
+    hd.importFolder(root, v);
+    const row = id => hd.status(root).fighters.find(f => f.id === id);
+    assert.strictEqual(row('SCORPION').state, 'ready');
+    assert.strictEqual(row('KANO').state, 'encrypted');
+    assert.strictEqual(row('RAIN').state, 'missing');
+    assert.deepStrictEqual([...hd.readPackage(root, 'char_scorpion_e.xxx')], [...PKG]);
+    for (const n of ['../umk3.ini', 'CHAR_Nobody.xxx', '..\\x.xxx', null]) assert.strictEqual(hd.readPackage(root, n), null);
+    const b = n => new Uint8Array([n]), ok = n => ({ 'HD_SCORPION.skin': b(n), 'HD_SCORPION.skin.mats': b(n), 'HD_SCORPION_M1.png': b(n), 'HD_SCORPION_M1_ICE.png': b(n) });
+    const dir = path.join(root, 'mods', 'HD SCORPION');
+    for (const bad of [{}, { 'HD_SCORPION_M1.png': b(1) }, { ...ok(1), '../a.png': b(1) }, { ...ok(1), 'KANO.png': b(1) }, { ...ok(1), 'HD_SCORPION.skin': new Uint8Array(0) }])
+        assert.strictEqual(hd.install(root, 'SCORPION', bad).ok, false);
+    assert.strictEqual(hd.install(root, 'MOTARO', ok(1)).ok, false);
+    assert.strictEqual(fs.existsSync(dir), false);
+    /* a folder of that name the player made is not touched */
+    put(path.join(dir, 'mod.ini'), 'name=mine\n');
+    assert.deepStrictEqual(hd.install(root, 'SCORPION', ok(1)), { ok: true, folder: 'HD SCORPION 2' });
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'mod.ini'), 'utf8'), 'name=mine\n');
+    assert.strictEqual(row('SCORPION').state, 'done');
+    assert.strictEqual(hd.status(root).ready, true);
+    /* another copy of the package: made again over the first */
+    const two = path.join(root, 'mods', 'HD SCORPION 2');
+    put(path.join(two, 'XMAS_HAT.ini'), 'hat');
+    require('../lib/mods').save(root, [{ folder: 'HD SCORPION 2', on: false }]);
+    fs.appendFileSync(pkg, 'x');
+    assert.strictEqual(row('SCORPION').state, 'ready');
+    const less = ok(2);
+    delete less['HD_SCORPION_M1_ICE.png'];
+    assert.strictEqual(hd.install(root, 'SCORPION', less).folder, 'HD SCORPION 2');
+    assert.deepStrictEqual(fs.readdirSync(two).sort(), ['HD_SCORPION.skin', 'HD_SCORPION.skin.mats', 'HD_SCORPION_M1.png', 'XMAS_HAT.ini', 'mod.ini', 'mod.meta.xml']);
+    assert.strictEqual(fs.readFileSync(path.join(two, 'HD_SCORPION.skin'))[0], 2);
+    assert.strictEqual(hd.status(root).models[0].on, false);
+    assert.deepStrictEqual(fs.readdirSync(path.join(root, 'graphics', 'hd_models_new')), []);
+});
