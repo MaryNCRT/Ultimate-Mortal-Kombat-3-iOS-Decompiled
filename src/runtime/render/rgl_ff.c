@@ -1665,12 +1665,16 @@ static void shadow_drop(void)
 #define EMIT_RMAX 12.0f
 #define EMIT_POWER 2.5f
 
-static struct { float p[3], ext, col[3], w, top, tall, half; } g_emit[EMIT_MAX];
+static struct { float p[3], ext, col[3], w, top, tall, half, own; } g_emit[EMIT_MAX];
 static int g_nemit;
 static long g_lights_log;
 static int g_spot[RGL_MAX_LIGHTS];      /* lights_build: this light is a lamp's spot */
 
 /* an additive draw of the scene, n vertices with their world places */
+/* a small one -- an eye that glows (skin_mats.c) -- says how far it reaches,
+ * world units, and how much of the usual light it is; 0 and 1 the rest */
+float rgl_emit_reach, rgl_emit_power = 1.0f;
+
 static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
 {
     float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
@@ -1696,8 +1700,9 @@ static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
         g_emit[g_nemit].p[k] = (lo[k] + hi[k]) * 0.5f;
         if (hi[k] - lo[k] > e)
             e = hi[k] - lo[k];
-        g_emit[g_nemit].col[k] = (t ? t->avg[k] : 1.0f) * powf(vc[k], 2.2f);
+        g_emit[g_nemit].col[k] = (t ? t->avg[k] : 1.0f) * powf(vc[k], 2.2f) * rgl_emit_power;
     }
+    g_emit[g_nemit].own = rgl_emit_reach;
     g_emit[g_nemit].ext = e * 0.5f;
     g_emit[g_nemit].w = vc[3];
     {
@@ -1708,7 +1713,7 @@ static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
         float hw = (hx > hy ? hx : hy) * 0.5f;
         g_emit[g_nemit].top = hi[2];
         g_emit[g_nemit].half = hw;
-        g_emit[g_nemit].tall = hz > 1.5f * 2.0f * hw ? hz : 0.0f;
+        g_emit[g_nemit].tall = !(rgl_emit_reach > 0.0f) && hz > 1.5f * 2.0f * hw ? hz : 0.0f;
     }
     g_nemit++;
 }
@@ -2380,6 +2385,7 @@ static void lights_build(void)
         rgl_light *l = NULL;
         if (r < EMIT_RMIN) r = EMIT_RMIN;
         if (r > EMIT_RMAX) r = EMIT_RMAX;
+        if (g_emit[i].own > 0.0f) r = g_emit[i].own;
         for (j = nfile; j < b.count && !(g_emit[i].tall > 0.0f && rgl_rt_on()); j++) { /* close to one already: merged (a lamp's spot never) */
             float d = 0.0f;
             for (k = 0; k < 3; k++)

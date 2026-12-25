@@ -49,6 +49,7 @@ void        mods_skin_stem(int id, char *out, size_t n);
 /* how many colours skin `id` has, 1..6 (mod.ini color1..6 or its
  * <NAME>_DIFFUSE<n> sheets) */
 int  mods_skin_colors(int id);
+int  mods_skin_is_hd(int id);
 void        mods_skin_prefix(int id, char *out, size_t n);
 /* HD MODELS (mod.ini type=skin, hd=1): the setting, the skin that stands in
  * for the game's look of the fighter whose sheets are `texbase` (0: none, or

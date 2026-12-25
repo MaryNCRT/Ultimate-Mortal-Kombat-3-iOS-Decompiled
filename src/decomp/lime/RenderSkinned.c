@@ -20,6 +20,7 @@
 #include "../../runtime/hd_rig.h"      /* port: a model with its own skeleton */
 #include "../../runtime/hd_hat.h"
 #include "../../runtime/hd_spear.h"
+#include "../../runtime/hd_smoke.h"
 
 /* ------------------------------------------------------------------ types
  *
@@ -281,6 +282,7 @@ long DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long flags,
     long lit = 0;
     long count, i, k, f, c;
     const float *own = flags == 0 ? port_hdrig_verts(skin) : NULL;  /* port */
+    const unsigned char *shade = flags != 0 ? port_hdrig_shade(skin) : NULL;  /* port */
 
     (void)a;
     (void)b;
@@ -326,6 +328,8 @@ long DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long flags,
             LightVert((const limeVECTOR3 *)nrm, lv);
 
             s = lv[0] * 255.0f;
+            if (shade)                  /* port: hd_rig.c */
+                s *= shade[i] / 255.0f;
             g = (s < 0.0f) ? 0 : dsm2_byte(s);
             dst[0x14] = g;
             dst[0x15] = g;
@@ -609,6 +613,7 @@ void LIME_FreeSkin(SKININFO *skin)
     port_hdrig_forget(skin);            /* port */
     port_hdhat_forget(skin);            /* port */
     port_hdspear_forget(skin);
+    port_hdsmoke_forget(skin);
     if (lime_port_skin_freed)
         lime_port_skin_freed(skin);
     if (lime_port_skin_parts_freed)

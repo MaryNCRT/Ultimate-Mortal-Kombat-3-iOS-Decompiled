@@ -19,7 +19,8 @@
  *             move played once, 6 the same but only on a spear, 7 pulled
  *             by it, 8 thrown through the air: his hips where the game has
  *             them, 9 ducking, 10 rising, 11 crouched, a loop, 12 lying:
- *             his hips over where the game has them),
+ *             his hips over where the game has them, 13 a face for the
+ *             moves in its runs),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
  *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
@@ -27,6 +28,7 @@
  *   a run     u32 clip, first, last: the frames of the fighter's own that clip
  *             stands for
  *   i32 the bone of his chest, where a spear sticks (-1: none), i32 his hips
+ *   maybe u8 a vertex, how much light reaches it (hdshade.js)
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
 import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
@@ -41,6 +43,29 @@ import { sample } from './mkxanim.js';
  * way: along the ground he goes as there from where the game has him (knocked)
  * or, the game dragging him, comes back to it by the end (dragged). */
 const range = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+/* his face, of the poses that game has for it (his own package): in which of
+ * this game's moves is this port's choice, that game's is in its code */
+/* his face at rest: Idle's eyes, brows and blinks. Idle also breathes through
+ * the mouth, out of breath; the shut one is Blink's */
+const MOUTH = /jaw|lip|mouth|chin|tongue|teeth|cheek|laugh|smile|nasolabial/i;
+export function restingFace(idle, blink) {
+    if (!idle || !blink) return idle;
+    const tracks = new Map(idle.tracks);
+    for (const [name, t] of blink.tracks)
+        if (MOUTH.test(name)) tracks.set(name, Object.fromEntries(Object.entries(t).map(([k, keys]) => [k, keys.slice(0, 1)])));
+    return { ...idle, tracks };
+}
+export const FACES = {
+    Attack1: /^..(HI|LO|DUCK|FLI|AIR|FLIP)PUNCH$|^..(ELBO)?COMBO$|^..FLIPUNCH$/i,
+    Attack2: /^..((HI|LO|DUCKHI|DUCKLO|JUMP|FLIP|ROUND|SPIN|SWEEP|KNEE|FLY|BIKE|AXE)KICK|SPINHOOK|KNEE|KNEECOMBO)$/i,
+    Attack3: /^..(UPPERCUT|SPEAR|TELEPUNCH|THROHAT|THROWPRO|THROWFAN|ZAP|CANNON|QUAKEPUNCH|SUPERPOW|SLAM|AIRSLAM|HAMMER|HAIRTHRO)$/i,
+    Pain1: /^..HIHIT$/i,
+    Pain2: /^..(LOHIT|STUMBLE)$/i,
+    Pain3: /^..(DUCKHIT|SWEEPFALL|FLIPPED)$/i,
+    PainClosed: /^..KNOCKDOWN$/i,
+    PainIdle: /^..STUNNED$/i,
+    Smirk: /^..1?VICTORY$/i,
+};
 export const MOVES = [
     /* Scorpion's spear: thrown (it leaves the hand at 24), then both hands pull */
     { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Miss', of: range(8, 24, 17), ticks: 7, clip: /^SCSPEAR$/i, first: 0, last: 3 },
@@ -68,6 +93,7 @@ const add = (a, b) => a.map((x, i) => x + b[i]);
 const from = (w, p) => ({ R: mul3(w.R, tr3(p.R)), T: vmul(sub(w.T, p.T), tr3(p.R)) });
 
 /* f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
+ * faces: { name: sequence } of FACES; shade: hdshade.js's, a mesh each;
  * { stance, cloth, face, ahead, back, run }: mkxanim.js readSequence's, any may
  * be missing; moves: { sequence name: readSequence's } of MOVES */
 export function hdrigBytes(f, mdl, r, clips = {}) {
@@ -210,8 +236,16 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     const always = [clips.cloth, clips.face].filter(x => x);
     if (always.length) bake(1, always, (i, named) => named && (inHead(i) || /^c_/i.test(mdl.bones[i].name)), x => x);
 
+    if (clips.faces)
+        for (const [name, re] of Object.entries(FACES)) {
+            const s = clips.faces[name], his = s ? f.clips.filter(c => re.test(c.name)) : [];
+            if (!his.length) continue;
+            bake(13, [s], (i, named) => named && inHead(i), x => x);
+            for (const c of his) runs.push([out.length - 1, c.from, c.to]);
+        }
+
     const nb = mdl.bones.length, nv = r.points.length;
-    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8), d = new DataView(buf);
+    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0)), d = new DataView(buf);
     let o = 0;
     const u = x => { d.setUint32(o, x, true); o += 4; }, i32 = x => { d.setInt32(o, x, true); o += 4; }, fl = (...l) => { for (const x of l) { d.setFloat32(o, x, true); o += 4; } };
     for (const c of 'HDR1') d.setUint8(o++, c.charCodeAt(0));
@@ -230,5 +264,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     for (const c of out) { u(c.kind); u(c.frames); u(c.bones.length); fl(c.fps); for (const b of c.bones) u(b); for (const x of c.data) fl(x); }
     for (const x of runs) x.forEach(u);
     i32(at.has('spine3') ? at.get('spine3') : -1); i32(hips);
+    /* mesh:point of the file each vertex came from */
+    if (clips.shade) for (const x of r.points) { const [a, b] = x.src.split(':'); d.setUint8(o++, x.src ? Math.round(255 * clips.shade[a][b]) : 255); }
     return new Uint8Array(buf);
 }

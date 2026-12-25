@@ -987,6 +987,7 @@ export function buildSkin(f, mdl, o = {}) {
     const blocks = Array.from({ length: nblocks }, () => ({ verts: [], map: new Map(), tris: [], byMat: new Map() }));
     let auto = 0;
     for (const [mi, m] of mdl.meshes.entries()) {
+        const at = mi;                  /* the mesh: mi is a material further down */
         const nv = m.pos.length / 3;
         const gpos = [], ginf = [];
         for (let v = 0; v < nv; v++) {
@@ -1025,7 +1026,7 @@ export function buildSkin(f, mdl, o = {}) {
                     blk.map.set(key, oi);
                     blk.verts.push({ p, n: [0, 0, 0], inf: ginf[v], own: m.inf ? m.inf[v] : [], src: new Set() });
                 }
-                blk.verts[oi].src.add(mi + ':' + v);
+                blk.verts[oi].src.add(at + ':' + v);
                 let n = m.tn ? xdir(place.toGame, [m.tn[k * 3], m.tn[k * 3 + 1], m.tn[k * 3 + 2]]) : null;
                 if (n && adj && m.inf && !o.reweight) n = adj.dir(n, ginf[v]);
                 if (n && conf) n = conformDir(conf, n, ginf[v]);
@@ -1076,7 +1077,7 @@ export function buildSkin(f, mdl, o = {}) {
         rest: bindRest,
         /* with o.apart, for hdrig.js: a vertex for each set of the file's own
          * weights, and how the file was laid on the fighter */
-        points: o.apart ? blocks.flatMap(b => b.verts.map(x => ({ p: x.p, inf: x.own || [] }))) : null, toGame: place.toGame, byFile: place.byFile, scale: k,
+        points: o.apart ? blocks.flatMap(b => b.verts.map(x => ({ p: x.p, inf: x.own || [], src: x.src ? [...x.src][0] || '' : '' }))) : null, toGame: place.toGame, byFile: place.byFile, scale: k,
         src: blocks.flatMap(b => b.verts.map(x => (x.src ? [...x.src] : []))),
     };
 }

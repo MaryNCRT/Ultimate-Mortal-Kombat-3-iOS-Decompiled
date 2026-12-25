@@ -162,6 +162,33 @@ the formats, the steps and every check. Port tooling, not in the binary.
 - Open: readable files from Mary's console; whether that build exports a rigged PSK;
   a PSK written by UE Viewer itself. Kano uses MK9's default look (Mary).
 
+### 2026-12-25 -- HD MODELS from Mortal Kombat X: shade, faces, colours, glow, smoke
+
+The source is now the player's own installed Mortal Kombat X (Steam), not the
+MK9 Vita copy: the fighters below are converted outside the launcher's window
+by `launcher/app/test/mkxtry.mjs`; the launcher still offers the Vita import.
+**Not done:** automatic conversion in the launcher, the MKX menu, MKX lighting.
+
+- **Shade** (`hdshade.js`, end of `.hdrig`): the game's meshes carry no baked
+  prelight (no vertex colours in the 404 exported), so this one is ours, 48
+  rays a vertex, the mouth with the face open. Sindel has none.
+- **Faces** (`hdrig.js` FACES, clip kind 13): the game's expressions; which
+  UMK3 move plays each is our choice. At rest the mouth is `Blink`'s, shut.
+- **Colours 2-6** (`hdtints.js`, `hd_tints.c`, `<sheet>.tints`): 2 is the
+  game's own `*_AP_MIC` tint, 3-6 UMK3's colours the same way.
+- **Triborg** (`mkxlooks.js` plates): each cyborg's own variant tints; the
+  colours painted over them before are gone (Mary: too saturated).
+- **Glow** (`hdglow.js`, `skin_mats.c`, `.glow`): the `*Glow*` materials, each
+  spot a light of its own. Kano's (red set) burns brighter in his LASER frames;
+  that brighter case is written and **not yet seen in the game**.
+- **Smoke** (`hdsmoke.js`, `hd_smoke.c`, `.smoke`): both Smokes, with the
+  numbers of TB_SM_AmbientSmoke_Spline_FX. Our choices: the two sheets (its
+  emitters name no material), four times its opacity, puffs a centimetre. The
+  game's own particles are still made, unseen: their random numbers are the fight's.
+- Checked: all 19 seen standing in practice mode, colours 2-6 on Liu Kang and
+  Scorpion and some on eight others; launcher tests 50 pass, 2 skipped.
+- No revenant Smoke animations found in the packages searched.
+
 ### 2026-12-25 -- HD MODELS: the study, the bone map, the setting (no Vita model yet)
 
 Mary asked for the classic UMK3 costumes of Mortal Kombat (2011) for PS Vita in

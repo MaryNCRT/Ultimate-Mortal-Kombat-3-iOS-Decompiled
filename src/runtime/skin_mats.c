@@ -42,6 +42,7 @@
  * the same number of triangles, so a part's run of triangles is a run of
  * subdivided ones (umk_subsurf_out_range), drawn with the part's texture
  * (port_skin_mats_draw_runs). */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +53,8 @@
 #include "skin_mats.h"
 #include "rollback.h"
 #include "palettes.h"
+#include "hd_tints.h"
+#include "hd_rig.h"
 
 TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 
@@ -183,6 +186,168 @@ int port_skin_custom(const void *skin)
     return 0;
 }
 
+/* ---- what glows (HD MODELS; the launcher's lib/mods/hdglow.js): Kano's eye.
+ * <skin>.glow beside the skin:
+ *
+ *     sheet <png> <r> <g> <b> <min> <max> <speed>
+ *     tris <block> <triangle> ...      a spot of the sheet above
+ *     boost <first> <last>             the frames it burns in
+ *
+ * Each spot is drawn again over the model, added to what is there, in its
+ * colour between min and max as Mortal Kombat X beats it. An additive draw is
+ * a light to DYNAMIC LIGHTS (render/rgl_ff.c), so each is one where it is. */
+#define GLOWS 32
+typedef struct {
+    const void *skin;                   /* the block; NULL free */
+    char     name[96];
+    TEXTURE *tex;
+    int      tried;
+    float    col[3], min, max, speed;
+    long     burn[2];                   /* first, last frame; none: 0, -1 */
+    int      n;
+    int     *tri;
+} Glow;
+static Glow g_glow[GLOWS];
+
+static void glow_drop(const void *skin)
+{
+    int i;
+    for (i = 0; skin && i < GLOWS; i++)
+        if (g_glow[i].skin == skin) {
+            if (g_glow[i].tex)
+                limeDeleteTexture(g_glow[i].tex);
+            free(g_glow[i].tri);
+            memset(&g_glow[i], 0, sizeof g_glow[i]);
+        }
+}
+
+static void glow_load(const void *skin, const char *filename)
+{
+    static char line[8192];
+    char rel[160], path[1024], tex[96] = "";
+    const void *blk[2];
+    Glow sheet;
+    FILE *f;
+    int i, n = 0;
+
+    snprintf(rel, sizeof rel, "%s.glow", filename);
+    if (!mods_find(rel, path, sizeof path) || !(f = fopen(path, "r")))
+        return;
+    blk[0] = skin;
+    blk[1] = *(void *const *)skin;
+    memset(&sheet, 0, sizeof sheet);
+    sheet.burn[1] = -1;
+    while (fgets(line, sizeof line, f)) {
+        long a, b;
+
+        if (sscanf(line, "sheet %95s %f %f %f %f %f %f", tex, &sheet.col[0], &sheet.col[1], &sheet.col[2],
+                   &sheet.min, &sheet.max, &sheet.speed) == 7) {
+            snprintf(sheet.name, sizeof sheet.name, "%.*s%s",
+                     (int)(mods_real_name(filename) - filename), filename, tex);
+        } else if (strncmp(line, "tris ", 5) == 0 && sheet.name[0]) {
+            char *p = line + 5, *e;
+            long blki = strtol(p, &e, 10), v;
+            int cap = 0;
+            Glow *g = NULL;
+
+            for (i = 0; i < GLOWS && !g; i++)
+                if (!g_glow[i].skin)
+                    g = &g_glow[i];
+            if (!g || e == p || blki < 0 || blki > 1 || !blk[blki])
+                continue;
+            *g = sheet;
+            for (p = e; v = strtol(p, &e, 10), e != p; p = e) {
+                if (g->n == cap) {
+                    int *t = (int *)realloc(g->tri, sizeof(int) * (size_t)(cap += 64));
+                    if (!t)
+                        break;
+                    g->tri = t;
+                }
+                g->tri[g->n++] = (int)v;
+            }
+            if (g->n) {
+                g->skin = blk[blki];
+                n++;
+            }
+        } else if (sscanf(line, "boost %ld %ld", &a, &b) == 2)
+            for (i = 0; i < GLOWS; i++)
+                if (g_glow[i].skin && (g_glow[i].skin == blk[0] || g_glow[i].skin == blk[1])) {
+                    g_glow[i].burn[0] = a;
+                    g_glow[i].burn[1] = b;
+                }
+    }
+    fclose(f);
+    printf("skin_mats: %s, %d spots that glow\n", rel, n);
+}
+
+extern float rgl_emit_reach, rgl_emit_power;    /* render/rgl_ff.c */
+
+static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
+{
+    static unsigned short idx[1200];
+    int i, k, on = 0, spots = 0;
+    float m[16];
+
+    for (i = 0; i < GLOWS; i++)
+        spots += g_glow[i].skin == skin;
+    for (i = 0; i < GLOWS; i++) {
+        Glow *g = &g_glow[i];
+        float b;
+        long frame;
+        int n = 0, burns = 0;
+
+        if (g->skin != skin)
+            continue;
+        if (!g->tried) {
+            g->tried = 1;
+            g->tex = limeLoadTexture(g->name, 0, 0);
+        }
+        if (!g->tex)
+            continue;
+        b = g->min + (g->max - g->min) * (0.5f + 0.5f * sinf(port_hdrig_tick / 60.0f * g->speed * 6.2831853f));
+        frame = port_hdrig_frame(skin);
+        if (frame >= g->burn[0] && frame <= g->burn[1])
+            b = g->max * 2.0f, burns = 1;
+        for (k = 0; k < g->n && n + 3 <= 1200; k++)
+            if (g->tri[k] >= 0 && g->tri[k] < nfaces) {
+                memcpy(idx + n, tris + (size_t)g->tri[k] * 3, 3 * sizeof *idx);
+                n += 3;
+            }
+        if (!n)
+            continue;
+        if (!on) {
+            on = 1;
+            glDisableClientState(GL_COLOR_ARRAY);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDepthMask(GL_FALSE);
+            /* a hair nearer the eye than the skin it lies on */
+            glMatrixMode(GL_MODELVIEW);
+            glPushMatrix();
+            glGetFloatv(GL_MODELVIEW_MATRIX, m);
+            for (k = 0; k < 16; k++)
+                if (k % 4 != 3)
+                    m[k] *= 0.997f;
+            glLoadMatrixf(m);
+        }
+        glBindTexture(GL_TEXTURE_2D, g->tex->name);
+        glColor4f(powf(g->col[0] * b > 1 ? 1 : g->col[0] * b, 1 / 2.2f), powf(g->col[1] * b > 1 ? 1 : g->col[1] * b, 1 / 2.2f),
+                  powf(g->col[2] * b > 1 ? 1 : g->col[2] * b, 1 / 2.2f), 1.0f);
+        rgl_emit_reach = burns ? 1.6f : 0.8f;
+        rgl_emit_power = burns ? 0.2f : spots > 2 ? 0.08f / (float)spots : 0.04f;
+        glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx);
+    }
+    rgl_emit_reach = 0.0f;
+    rgl_emit_power = 1.0f;
+    if (on) {
+        glPopMatrix();
+        limeDisableAlphaBlending();
+        glDepthMask(GL_TRUE);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+}
+
 void port_skin_mats_loaded(const void *skin, const char *filename)
 {
     char rel[160], path[1024], line[256];
@@ -204,6 +369,7 @@ void port_skin_mats_loaded(const void *skin, const char *filename)
         return;
     blk[0] = skin;
     blk[1] = *(void *const *)skin;      /* SKININFO+0x00, the second block */
+    glow_load(skin, filename);
     while (fgets(line, sizeof line, f)) {
         Part pt;
         char tex[96], tex2[96];
@@ -252,6 +418,8 @@ void port_skin_mats_forget(const void *skin)
     Mats *m;
     if (!skin)
         return;
+    glow_drop(skin);
+    glow_drop(*(void *const *)skin);
     custom_set(skin, 0);
     smooth_set(skin, 0);
     if (*(void *const *)skin) {
@@ -304,7 +472,10 @@ static void part(const Part *pt, const void *tris, unsigned type, long first,
         count = nfaces - first;
     if (pt->tex[g_col][g_ice]) {
         TEXTURE *t = pt->tex[g_col][g_ice];
-        if (g_pal >= 9 && !g_ice)       /* the custom palettes only (custom_palettes.h CP_LIVE..) */
+        if (!g_ice && (g_col || g_pal) && port_hd_tinted(pt->name)) {   /* HD MODELS: its own colours */
+            if (pt->tex[0][0])
+                t = port_pal_texture(pt->tex[0][0], g_pal ? g_pal : 2);
+        } else if (g_pal >= 9 && !g_ice)       /* the custom palettes only (custom_palettes.h CP_LIVE..) */
             t = port_pal_texture(t, g_pal);
         glBindTexture(GL_TEXTURE_2D, t->name);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -393,6 +564,8 @@ int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
         limeDisableAlphaBlending();
         glDisable(GL_ALPHA_TEST);
     }
+    if (!g_ice && !map && type == GL_UNSIGNED_SHORT)
+        glow_draw(m->skin, (const unsigned short *)tris, (long)nfaces);
     glBindTexture(GL_TEXTURE_2D, tex_name);
     return 1;
 }

@@ -27,7 +27,14 @@ void port_hdrig_speared(int pulled);
 extern long port_hdrig_tick;            /* game_main.c: the game's ticks, what moves go by */
 /* DrawSkinnedMesh2: the block's vertices in that pose, x y z each; NULL when
  * it is no such model */
+/* a place on it as it is posed, as many of them at one height as at another */
+int port_hdrig_somewhere(const void *skin, float (*rnd)(void), float out[3]);
+/* the frame its fighter was last posed in, -1 without a .hdrig */
+long port_hdrig_frame(const void *skin);
 const float *port_hdrig_verts(const void *skin);
+/* DrawSkinnedMesh2, lighting: how much light reaches each of the block's
+ * vertices past the rest of the model, 0..255; NULL without it */
+const unsigned char *port_hdrig_shade(const void *skin);
 /* RenderExtras: 1 when he is on a spear just now, `out` his chest in the last
  * pose */
 int port_hdrig_caught(const void *skin, float out[3]);

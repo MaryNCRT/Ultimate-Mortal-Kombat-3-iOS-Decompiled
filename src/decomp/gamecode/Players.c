@@ -19,6 +19,7 @@
 #include "../../runtime/hd_rig.h"          /* port: a model with its own skeleton */
 #include "../../runtime/hd_hat.h"
 #include "../../runtime/hd_spear.h"
+#include "../../runtime/hd_smoke.h"
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -4039,6 +4040,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
      * fighter's (hd_rig.c); else skin_mats.c */
     port_hdhat_loaded(c->skin, skinFile);
     port_hdspear_loaded(c->skin, skinFile);
+    port_hdsmoke_loaded(c->skin, skinFile);
     if (!port_hdrig_loaded(c->skin, skinFile))
         port_skin_bones_loaded(c->bones, skinFile);
     c->frameList = limeLoadFile(framePath);
@@ -4340,7 +4342,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
         /* (0, 0), not (r, r): every arm reaches limeLoadTexture with r1 =
          * r2 = 0 (0x5cab8 r5 is 0 there, 0x5cb46 r is 0 there, 0x5c7ec). */
         c->diffuse = limeLoadTexture(texPath, 0, 0);
-        if (PortPalLoad >= 3 && PortPalLoad < 10 && PortSkinLoad > 0) {
+        if (PortPalLoad >= 3 && PortPalLoad < 10 && PortSkinLoad > 0 && !mods_skin_is_hd(PortSkinLoad)) {
             /* port: an added outfit's own colour 3..6 (mods.c) */
             TEXTURE *own;
             sprintf(texPath, "%s_DIFFUSE%d.PNG", texName, (int)PortPalLoad);

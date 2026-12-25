@@ -703,8 +703,16 @@ int mods_skin_by_key(const char *key)
     return 0;
 }
 
+/* 1 for HD MODELS' own: the game's look, in all the game's colours */
+int mods_skin_is_hd(int id)
+{
+    return id >= 1 && id <= g_nskins && g_skins[id - 1]->hd;
+}
+
 int mods_skin_colors(int id)
 {
+    if (mods_skin_is_hd(id))
+        return 6;
     return id >= 1 && id <= g_nskins ? g_skins[id - 1]->colors : 2;
 }
 

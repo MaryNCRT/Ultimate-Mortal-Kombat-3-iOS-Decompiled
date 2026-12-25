@@ -1,5 +1,8 @@
 # HD MODELS: fighters from another Mortal Kombat
 
+> The source is now the player's installed Mortal Kombat X (Steam). What follows
+> still describes the PS Vita import; the state is in docs/PROGRESS.md, 2026-12-25.
+
 Port tooling and port code, not in the binary. The study for Mary's request
 (2026-12-25): the classic UMK3 costumes of Mortal Kombat (2011) for PS Vita in
 place of the iOS models, from the player's own copy, switched in GRAPHICS.

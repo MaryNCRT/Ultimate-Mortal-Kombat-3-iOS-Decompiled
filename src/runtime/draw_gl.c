@@ -1825,15 +1825,15 @@ int port_pal_make_files(void)
  * or a texture this cache did not load. */
 TEXTURE *port_pal_texture(TEXTURE *t, int n)
 {
-    static struct { TEXTURE *t, *r; int n; } memo[32];
+    static struct { TEXTURE *t, *r; int n; } memo[64];
     static int next;
     TexEntry *e;
     char name[600];
     int i;
 
-    if (!t || n < 3)
+    if (!t || n < 2)
         return t;
-    for (i = 0; i < 32; i++)
+    for (i = 0; i < 64; i++)
         if (memo[i].t == t && memo[i].n == n)
             return memo[i].r;
     for (e = g_textures; e; e = e->next)
@@ -1853,7 +1853,7 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n)
     if (!memo[next].r)
         memo[next].r = t;
     t = memo[next].r;
-    next = (next + 1) % 32;
+    next = (next + 1) % 64;
     return t;
 }
 

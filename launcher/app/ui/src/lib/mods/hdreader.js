@@ -12,7 +12,9 @@
 import { tgaPixels } from './image.js';
 import { matDiffuse } from './psk.js';
 import { MKX_BONES } from './mkxbones.js';
-import { UNSEEN, cloth, eyes, fit, hair, material, params } from './mkxlooks.js';
+import { glowPicture } from './hdglow.js';
+import { tints } from './hdtints.js';
+import { UNSEEN, cloth, eyes, fit, hair, material, params, plates } from './mkxlooks.js';
 
 const base = n => n.split(/[\\/]/).pop();
 const LARGE = 2048;
@@ -46,7 +48,7 @@ export async function reader(look, files) {
     async function dress(mdl, image) {
         const names = mdl.materials.map(m => (UNSEEN.test(m.name) ? null : material(m.name, look)));
         for (const m of mdl.meshes) without(m, k => !names[k]);
-        const made = new Map();
+        const made = new Map(), sheets = new Map();
         for (const [i, m] of mdl.materials.entries()) {
             const n = names[i];
             if (!n) continue;
@@ -58,11 +60,28 @@ export async function reader(look, files) {
             const isHair = /hair/i.test(n), solid = /opaque/i.test(n), isEyes = /eyes/i.test(n);
             const kind = /skin|head|face(?!mask)|body/i.test(n) && !look.armour ? 'skin' : /metal/i.test(n) && !look.armour ? 'metal' : 'cloth';
             /* two materials of one picture and one kind share it */
-            const key = isHair || isEyes ? n : matDiffuse(mat) + kind;
-            if (!made.has(key)) made.set(key, await image(isHair && mask ? hair(d, mask, p, solid) : isEyes && mask ? eyes(d, mask, p) : cloth(d, kind, look)));
+            const key = isHair || isEyes || look.set ? n : matDiffuse(mat) + kind;
+            if (!made.has(key)) {
+                const pic = isHair && mask ? hair(d, mask, p, solid) : isEyes && mask ? eyes(d, mask, p) : look.set ? plates(d, mask, p) : cloth(d, kind, look);
+                made.set(key, await image(pic));
+                if (!isHair && !isEyes) sheets.set(key, { d, pic, mats: [] });
+            }
             m.image = made.get(key);
+            if (/glow/i.test(n) && mask) {
+                /* Kano's comes in four colours: look.glow says which */
+                const g = params(await text((look.glow ? n.replace(/_MIC$/i, `_${look.glow}_MIC`) : n) + '.props.txt'));
+                if (g.GLOW_Color) m.glow = { picture: glowPicture(mask), colour: g.GLOW_Color, min: g.GLOW_MinBright ?? 1, max: g.GLOW_MaxBright ?? 1, speed: g.GLOW_Speed ?? 0 };
+            }
+            const second = await text(n.replace(/_MIC$/i, '_AP_MIC') + '.props.txt');
+            if (sheets.has(key)) sheets.get(key).mats.push({ i, name: n, mask, ap: second ? params(second) : null, own: look.set ? p : null });
             m.alpha = isHair && !solid && !!mask;
             pixels.clear();
+        }
+        /* a picture's other colours: [{ image, zones, lines }] */
+        mdl.tints = [];
+        for (const [key, s] of sheets) {
+            const t = tints(mdl, s.mats, s.d, s.pic, look);
+            if (t) mdl.tints.push({ image: made.get(key), zones: await image(t.zones), lines: t.lines });
         }
     }
     return { name: stem + '.psk', bytes: await files.read(mesh), beside: { 'skeleton.bones.txt': new TextEncoder().encode(MKX_BONES) }, dress };
