@@ -18,6 +18,7 @@
 #include "../../runtime/xmas_hat.h"        /* port */
 #include "../../runtime/hd_rig.h"          /* port: a model with its own skeleton */
 #include "../../runtime/hd_hat.h"
+#include "../../runtime/hd_spear.h"
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -4037,6 +4038,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     /* port: a model with a skeleton of its own needs no lengths put in the
      * fighter's (hd_rig.c); else skin_mats.c */
     port_hdhat_loaded(c->skin, skinFile);
+    port_hdspear_loaded(c->skin, skinFile);
     if (!port_hdrig_loaded(c->skin, skinFile))
         port_skin_bones_loaded(c->bones, skinFile);
     c->frameList = limeLoadFile(framePath);

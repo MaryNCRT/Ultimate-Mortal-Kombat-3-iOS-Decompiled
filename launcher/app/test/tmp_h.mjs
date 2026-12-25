@@ -1,0 +1,1 @@
+import fs from 'node:fs'; import {readPsk} from '../ui/src/lib/mods/psk.js'; const m=readPsk(new Uint8Array(fs.readFileSync(process.argv[2]))); const b=m.bones.find(b=>b.name==='Hips'); console.log(b.rest,m.bones.slice(0,4).map(b=>b.name));

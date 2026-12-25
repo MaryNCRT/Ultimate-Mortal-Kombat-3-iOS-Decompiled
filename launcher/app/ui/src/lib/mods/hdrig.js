@@ -5,7 +5,8 @@
  *
  *   in his stance   the model's own animation, frame by frame
  *   walking, running  its own too, by the ground he covers
- *   in any move     the model's bones turned as the fighter's are, each at
+ *   moves named     that game's own, once, at the speed of this one's (MOVES)
+ *   in any other    the model's bones turned as the fighter's are, each at
  *                   its own distance from the last, so nothing stretches
  *
  * Little endian:
@@ -14,9 +15,11 @@
  *             it is that bone's joint, f32 x 4 turn and x 3 place at rest in the
  *             mesh's space, f32 x 4 turn from the fighter's bone, x 3 place
  *   a vertex  f32 x 3, u16 x 4 bones (0xffff none), f32 x 4 weights
- *   a clip    u32 kind (0 stance, 1 face, 2 walk ahead, 3 walk back, 4 run),
+ *   a clip    u32 kind (0 stance, 1 face, 2 walk ahead, 3 walk back, 4 run, 5 a
+ *             move played once, 6 the same but only on a spear, 7 pulled
+ *             by it),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
- *             whole turn of it goes;
+ *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
  *             from the parent
  *   a run     u32 clip, first, last: the frames of the fighter's own that clip
@@ -26,13 +29,28 @@ import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
 import { sample } from './mkxanim.js';
 
+/* moves that are the same in both games, taken whole: that game's sequence
+ * (`from` its package), the frames of it in the order played, in the ticks this
+ * game's takes (measured in TRAINING), on the frames first..last of the
+ * fighter's clip. who: only his; without it anyone's, made for hips that high.
+ * stay: the game moves him along the ground. */
+const range = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+export const MOVES = [
+    /* Scorpion's spear: thrown (it leaves the hand at 24), then both hands pull */
+    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Miss', of: range(8, 24, 9), ticks: 7, clip: /^SCSPEAR$/i, first: 0, last: 3 },
+    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit', of: range(0, 60, 31), ticks: 26, clip: /^SCSPEAR$/i, first: 4, last: 8 },
+    /* who it caught: run through where he stands, then dragged */
+    { kind: 6, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(0, 28, 27), ticks: 26, clip: /KNOCKDOWN$/i, first: 0, last: 0, stay: true, hips: 114.2 },
+    { kind: 7, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(28, 92, 33), ticks: 24, clip: /KNOCKDOWN$/i, first: 0, last: 0, stay: true, hips: 114.2 },
+];
+
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 const add = (a, b) => a.map((x, i) => x + b[i]);
 const from = (w, p) => ({ R: mul3(w.R, tr3(p.R)), T: vmul(sub(w.T, p.T), tr3(p.R)) });
 
 /* f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
  * { stance, cloth, face, ahead, back, run }: mkxanim.js readSequence's, any may
- * be missing */
+ * be missing; moves: { sequence name: readSequence's } of MOVES */
 export function hdrigBytes(f, mdl, r, clips = {}) {
     const M = r.toGame, k = Math.cbrt(Math.abs(M[0] * (M[5] * M[10] - M[6] * M[9]) - M[1] * (M[4] * M[10] - M[6] * M[8]) + M[2] * (M[4] * M[9] - M[5] * M[8])));
     const turnM = [M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]].map(x => x / k);
@@ -55,6 +73,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     const at = new Map(mdl.bones.map((b, i) => [b.name.toLowerCase(), i]));
     const head = at.get('head'), inHead = i => { for (i = mdl.bones[i].parent; i >= 0; i = mdl.bones[i].parent) if (i === head) return true; return false; };
 
+    const hips = at.get('hips');
     /* a sequence's frames as every bone's place */
     const pose = (list, n) => {
         const l = mdl.bones.map(b => ({ q: b.q, t: b.t }));
@@ -64,26 +83,29 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 if (i === undefined) continue;
                 const g = Math.min(n, s.frames - 1);
                 if (t.rot) { const q = sample(t.rot, g, true); l[i].q = [q[0], -q[1], q[2], q[3]]; }
-                if (t.pos) { const p = sample(t.pos, g); l[i].t = [p[0], -p[1], p[2]]; }
+                /* another's: his turns on this one's own bones, and the hips' way */
+                if (t.pos && s.hips && i === hips) { const p = sample(t.pos, g); l[i].t = [p[0] * s.hips, -p[1] * s.hips, p[2] * s.hips]; } else if (t.pos && !s.hips) { const p = sample(t.pos, g); l[i].t = [p[0], -p[1], p[2]]; }
             }
         return chain(mdl.bones.map((b, i) => ({ parent: b.parent, ...l[i] }))).map(own);
     };
     const out = [], runs = [];
-    const hips = at.get('hips'), over = new Set();
+    const over = new Set();
     for (let i = hips; i >= 0; i = mdl.bones[i].parent) if (i !== hips) over.add(i);
-    const bake = (kind, seqs, which, place, travel = 0) => {
+    const bake = (kind, seqs, which, place, travel = 0, once = null) => {
         const s = seqs[seqs.length - 1], named = new Set(seqs.flatMap(x => [...x.tracks.keys()].map(n => n.toLowerCase())));
         const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && which(i, named.has(mdl.bones[i].name.toLowerCase())));
-        const data = new Float32Array(s.frames * bones.length * 7);
-        for (let n = 0; n < s.frames; n++) {
+        const frames = once ? once.of.length : s.frames;
+        const data = new Float32Array(frames * bones.length * 7);
+        for (let n = 0; n < frames; n++) {
             /* what he covers is the game's to move */
-            const w = pose(seqs, n).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
+            const w = pose(seqs, once ? once.of[n] : n).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
+            if (once && once.stay) for (let i = 0, x = w[hips].T[0]; i < w.length; i++) if (!over.has(i)) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
             bones.forEach((i, j) => {
                 const l = parent[i] < 0 ? place(w[i]) : from(w[i], w[parent[i]]);
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
             });
         }
-        out.push({ kind, frames: s.frames, fps: travel || (s.frames - 1) / (s.length || 1) || 60, bones, data });
+        out.push({ kind, frames, fps: once ? 1 / once.secs : travel || (s.frames - 1) / (s.length || 1) || 60, bones, data });
     };
 
     if (clips.stance) {
@@ -123,6 +145,17 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 for (let k = own.from; k <= own.to; k++) b += mid(framePose(f.rig, k), ...feet)[0] / (own.to - own.from + 1);
                 bake(kind, l, body, x => ({ R: x.R, T: add(x.T, [b - a, move[1], move[2]]) }), travel);
                 if (kind !== 3) runs.push([out.length - 1, own.from, own.to]);
+            }
+
+            for (const m of MOVES) {
+                const seq = clips.moves && clips.moves[m.seq], own = f.clips.find(c => m.clip.test(c.name));
+                if (!seq || !own || (m.who && m.who !== f.ch.id)) continue;
+                const s = m.who ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
+                /* where the fighter's own hips are, when the game moves him */
+                const x = m.stay ? framePose(f.rig, own.from)[f.names.indexOf('hips')] : null;
+                bake(m.kind, [...(clips.cloth ? [clips.cloth] : []), s], body, x ? w => ({ R: w.R, T: add(w.T, [x.T[0], move[1], move[2]]) }) : place, 0,
+                    { of: m.of, secs: m.ticks / 60, stay: m.stay });
+                runs.push([out.length - 1, own.from + m.first, own.from + m.last]);
             }
         }
     }

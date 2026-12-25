@@ -19,6 +19,7 @@ int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
 #include "../../runtime/xmas_hat.h"            /* port */
 #include "../../runtime/hd_rig.h"               /* port */
+#include "../../runtime/hd_spear.h"             /* port */
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
 void rgl_shadow_caster(int on);         /* port: REAL-TIME SHADOWS, render/rgl.h */
 
@@ -4197,6 +4198,15 @@ void RenderExtras(void)
 
         if (DrawSpear[i] == 0)
             continue;
+        {   /* port: hd_rig.c. Scorpion's own frames say when he pulls; for
+             * another's spear, that it comes back */
+            static float far_[2];
+            const long *q = (const long *)p;
+            float d = SpearEndPos[i][0] - SpearStartPos[i][0];
+            d = d < 0.0f ? -d : d;
+            port_hdrig_speared(q[0] == 18 ? q[0x51c / 4] >= 203 && q[0x51c / 4] <= 207 : d < far_[i] - 0.001f);
+            far_[i] = d;
+        }
 
         if (((const long *)p)[0x540 / 4] != 0) {
             if (SpearStartPos[i][0] < SpearEndPos[i][0])
@@ -4209,6 +4219,16 @@ void RenderExtras(void)
         phase = SpearWhichTexture[i] % 3;       /* magic 0x55555556 */
         tex   = SpearTexture[phase];
         y     = (float)((double)ShadowOffset + 1.35);
+        {   /* port: HD MODELS' Scorpion has a spear in three dimensions */
+            const char *c = (const char *)(uintptr_t)(unsigned long)((const long *)p)[1];
+            /* the world's z is up; the sprites stand on y, a quarter tall */
+            float from[3] = { SpearStartPos[i][0], 0.0f, y + 0.125f }, to[3] = { SpearEndPos[i][0], 0.0f, y + 0.125f };
+            if (c && port_hdspear_draw(((void *P32 *)c)[0x30 / 4], (const float *)&((const long *)p)[0x548 / 4],
+                                       from, to, phase <= 1)) {
+                limeEnableAlphaBlending_Basic();
+                continue;
+            }
+        }
 
         /* the shaft: width is however far the spear reaches */
         limeDrawFaceMeSpriteWH(tex, FaceMeMatrix, SpearEndPos[i][0], 0.0f,

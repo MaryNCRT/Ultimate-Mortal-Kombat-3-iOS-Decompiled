@@ -4589,6 +4589,7 @@ int main(int argc, char **argv)
              * at 15 FPS. */
             port_tick_unseen = acc >= 2.0 / 60.0;
             port_hdrig_skipped = 0;
+            port_hdrig_tick++;
             /* UMK3_CRASH_TEST=<tick>: crash on purpose, to check the
              * crash report and its message box */
             if (getenv("UMK3_CRASH_TEST")

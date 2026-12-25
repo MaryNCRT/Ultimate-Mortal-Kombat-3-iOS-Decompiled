@@ -9,7 +9,7 @@
  * moves a range of hues to another colour, on cloth and not on skin (UMK3's
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
-    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets' },
+    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] } },
     OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets' },

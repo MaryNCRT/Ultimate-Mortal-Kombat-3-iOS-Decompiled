@@ -2,8 +2,8 @@
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { loadFighter } from '../ui/src/lib/mods/assets.js';
 import { readModel, boneMapStart, buildSkin, bonesText, matsText } from '../ui/src/lib/mods/modelin.js';
-import { reader } from '../ui/src/lib/mods/hdreader.js'; import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence } from '../ui/src/lib/mods/mkxanim.js'; import { hdrigBytes } from '../ui/src/lib/mods/hdrig.js';
-import { hatBytes } from '../ui/src/lib/mods/hdhat.js'; import { readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
+import { reader } from '../ui/src/lib/mods/hdreader.js'; import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence } from '../ui/src/lib/mods/mkxanim.js'; import { hdrigBytes, MOVES } from '../ui/src/lib/mods/hdrig.js';
+import { spearBytes } from '../ui/src/lib/mods/hdspear.js'; import { hatBytes } from '../ui/src/lib/mods/hdhat.js'; import { readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
 import { cloth as dye, LOOKS } from '../ui/src/lib/mods/mkxlooks.js';
 const [,, res, exp, mods, ...ids] = process.argv;
 const src = { files: fs.readdirSync(res).concat(['Textures','framelists'].flatMap(d=>fs.readdirSync(path.join(res,d)).map(n=>d+'/'+n))), read: async p=>{try{return new Uint8Array(fs.readFileSync(path.join(res,p)))}catch{return null}} };
@@ -19,9 +19,12 @@ for (const id of ids) try { const look=LOOKS[id], dir=path.join(exp,look.pkg); c
   const file=new Map(), names2=new Map(); mdl.materials.forEach((m,i)=>{ if(!m.image) return; if(!file.has(m.image)){const n=`${st}_M${file.size+1}.png`; file.set(m.image,n); fs.writeFileSync(path.join(d,n),png(m.image));} names2.set(i,file.get(m.image)); });
   fs.writeFileSync(path.join(d,st+'.skin'),r.bytes); fs.writeFileSync(path.join(d,st+'.skin.mats'),matsText(r.parts,mdl,i=>names2.get(i)||'-')); if(r.bones)fs.writeFileSync(path.join(d,st+'.skin.bones'),bonesText(r.bones));
   const [stance,wf,wf2,wb,wb2,run]=await seq(look.anim,'Stance','WalkFwd_Loop','WalkFwd','WalkBwd_Loop','WalkBwd','RunFwd'), [face,cloth]=await seq(look.pkg,'Idle','Cloth_Stance'); if(cloth) for(const n of [...cloth.tracks.keys()]) if(!/^c_/i.test(n)) cloth.tracks.delete(n);
-  fs.writeFileSync(path.join(d,st+'.skin.hdrig'),hdrigBytes(f,mdl,r,{stance,face,cloth,ahead:wf||wf2,back:wb||wb2,run}));
+  const moves={}; for(const m of MOVES) if(!m.who||m.who===id) [moves[m.seq]]=await seq(m.from,m.seq);
+  fs.writeFileSync(path.join(d,st+'.skin.hdrig'),hdrigBytes(f,mdl,r,{stance,face,cloth,ahead:wf||wf2,back:wb||wb2,run,moves}));
   if(look.hat){ const hd=path.join(exp,look.anim), hn=fs.readdirSync(hd,{recursive:true}).map(String), g=n=>new Uint8Array(fs.readFileSync(path.join(hd,hn.find(x=>path.basename(x)===n)))); 
     fs.writeFileSync(path.join(d,st+'.skin.hat'),hatBytes(f,mdl,r,readPsk(g(look.hat.mesh+'.psk')),look.hat.socket,st+'_HAT.png')); fs.writeFileSync(path.join(d,st+'_HAT.png'),png(dye(tgaPixels(g(look.hat.picture+'.tga')),'cloth'))); }
+  if(look.spear){ const hd=path.join(exp,look.anim), hn=fs.readdirSync(hd,{recursive:true}).map(String), g=n=>new Uint8Array(fs.readFileSync(path.join(hd,hn.find(x=>path.basename(x)===n)))), M=r.toGame, k=r.scale*Math.cbrt(Math.abs(M[0]*(M[5]*M[10]-M[6]*M[9])-M[1]*(M[4]*M[10]-M[6]*M[8])+M[2]*(M[4]*M[9]-M[5]*M[8])));
+    const b=spearBytes(mdl,k,readPsk(g(look.spear.head+'.psk')),readPsk(g(look.spear.chain+'.psk')),look.spear.hands,st+'_SPEAR.png'); if(!b) console.log('ARPON: huesos',mdl.bones.filter(b=>/hand/i.test(b.name)).map(b=>b.name).join()); else fs.writeFileSync(path.join(d,st+'.skin.spear'),b); fs.writeFileSync(path.join(d,st+'_SPEAR.png'),png(tgaPixels(g(look.spear.picture+'.tga')))); }
   fs.writeFileSync(path.join(d,'mod.ini'),`name=HD ${id}\ntype=skin\nhd=1\nskin=HD ${id}\ncharacter=${id}\nmodel=${st}.skin\n`);
   console.log(id,look.pkg,'escala',r.scale.toFixed(3),'auto',r.auto,'verts',r.verts,'tris',r.tris,'materiales',names2.size,'sin foto',mdl.materials.filter((m,i)=>!m.image&&r.parts.some(p=>p.some(x=>x.mat===i))).map(m=>m.name).join());
 } catch(e){ console.log(id,'FALLO',e.stack.split('\n').slice(0,4).join(' | ')); }

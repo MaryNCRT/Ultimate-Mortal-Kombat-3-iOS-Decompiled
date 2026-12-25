@@ -21,9 +21,16 @@ void port_hdrig_ground(const void *p, const void *skin, const float *m);
  * caught up: 15 ticks and 250 ms a frame, measured. */
 int port_hdrig_unseen(const void *skin);
 extern int port_hdrig_skipped;          /* it said so since this was cleared */
+/* RenderExtras: a spear is out, and pulled back or not: whoever is on it
+ * plays that */
+void port_hdrig_speared(int pulled);
+extern long port_hdrig_tick;            /* game_main.c: the game's ticks, what moves go by */
 /* DrawSkinnedMesh2: the block's vertices in that pose, x y z each; NULL when
  * it is no such model */
 const float *port_hdrig_verts(const void *skin);
+/* hd_spear.c: where bone `bone` of the model is in the last pose; 0 when there
+ * is none */
+int port_hdrig_bone_at(const void *skin, int bone, float out[3]);
 /* hd_hat.c: bone `bone` of the model as the fighter's bone `g` sees it in the
  * last pose, three rows and a place; 0 when there is none */
 int port_hdrig_seen_from(const void *skin, int bone, int g, float out[12]);
