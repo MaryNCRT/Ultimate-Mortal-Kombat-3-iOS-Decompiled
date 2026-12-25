@@ -127,6 +127,9 @@ skeleton and rigid weights: each object weighs 1 on its own bone.
   viewer shows the head upright. The game reads no such file.
   The skins from before this change are kept in the Test folder,
   `backup-noob-skins-2026-12-18`.
+- **The legs (2026-12-25)**: after gold_skin.py, run
+  `tools/mods/noob_legs.py` on the `.skin` (its header has the commands). It
+  gives the thighs, shins and feet new weights, with figures for each skin.
 - **Before 2026-12-18: the fighter's T-pose was rebuilt on MK Gold's.** The launcher's T-pose
   (`rig.js` `tPose`) left the ninjas with the head and hands badly set and the
   toes up. Mary named MK Gold's Noob (the MK4 skin) as the reference. Each
