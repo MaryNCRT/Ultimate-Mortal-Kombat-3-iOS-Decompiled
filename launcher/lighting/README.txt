@@ -64,3 +64,13 @@ fighters stand at about 7, colours 0 to 255):
   mkx_vig=dark,middle,end,prelight   the sides; how much is lit beforehand
   mkx_form=r,g,b,low         the prelight's colour; the mist on the ground
   mkx_ground=r,g,b,far       a ground under everything
+  mkx_hall=x,y,wide,tall,below   a closed hall far behind, for an interior
+  mkx_torch=x,x,y,tall       two standing torches with that game's fire
+  mkx_from=away,right,up     where the shadow light goes (indoors, over a wall)
+  mkx_dim=                   pale stone held down
+  mkx_clear=0..1             the lit air (RTX) taken out
+  mkx_stones=0..1            the stones' faces against their joints
+  mkx_body=0..1              the fighters' shading, soft shadows, small lights
+                             without grain
+  mkx_rim=r,g,b,much         a light on the fighters' edges
+  [light] mkx=1              a light only MKX LIGHTING has

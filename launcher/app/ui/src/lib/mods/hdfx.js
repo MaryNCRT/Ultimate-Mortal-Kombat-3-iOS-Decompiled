@@ -58,6 +58,30 @@ export function moon(px) {
     return out;
 }
 
+/* a closed hall's far wall: Kahn's tomb's bricks and its arched niches, lit
+ * from below its middle by the green well, black where that does not reach */
+export function hall(bricks, niches) {
+    const W = 2048, H = 1024, S = 2048, out = new Uint8Array(W * H * 4), ease = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const N = 6, wide = W / N, tall = 560;                      /* a niche's bay, its height */
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) {
+        const bay = (x + wide / 2) % wide / wide, k = (bay - 0.5) / 0.36, up = (H - 90 - y) / tall;     /* across it, up it */
+        const top = 0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - k * k)), d = Math.min((1 - Math.abs(k)) * 0.36 * wide, (top - up) * tall, up * tall);
+        const i = ((y * 5 % S) * S + x * 5 % S) * 4, open = ease(-2, 3, d);
+        const j = (Math.max(0, Math.min(S - 1, Math.floor((0.97 - up * 0.77) * S))) * S + Math.floor((0.5 + k * 0.4) * S)) * 4;
+        const edge = 1 + 0.5 * ease(-16, -4, d) * (1 - open), deep = 0.45 * ease(0, 46, d) + 0.1;
+        const far = Math.hypot((x - W * 0.54) / 420, (y - H * 0.94) / 330), green = 1.1 * Math.exp(-far * far * 0.8) + 0.05 * Math.exp(-far * 0.5);
+        const own = 0.09 * ease(0, 0.6, y / H);                /* what is left of the candles */
+        const lit = ((y / H - 0.68) / 0.07) ** 2, candle = 1.3 * Math.exp(-lit);        /* the candles before it */
+        for (let c = 0; c < 3; c++) {
+            const b = Math.pow(bricks[i + c] / 255, 2.2) * edge, n = Math.pow(niches[j + c] / 255, 2.2) * 1.6 * deep;
+            const v = (b * (1 - open) + n * open) * (green * [0.10, 0.85, 0.12][c] + own * [1, 0.92, 0.6][c] + candle * [1, 0.42, 0.1][c]) * 0.14;     /* hardly made out in the dark */
+            out[o + c] = Math.round(255 * Math.pow(Math.min(1, v), 1 / 2.2));
+        }
+        out[o + 3] = 255;
+    }
+    return out;
+}
+
 /* open(name): a package of that game, opened */
 export async function fxBytes(open) {
     const all = [];
@@ -68,8 +92,9 @@ export async function fxBytes(open) {
     }
     const pit = await open('BGND_Pit_MapAssets'), c = await picture(await open('BGND_Cove_MapAssets'), 'CV_SkydomeDark_Diff', 2048, 512), g = await picture(pit, 'PT_SkyGalaxy_Diff', 2048);
     const m = await picture(await open('BGND_RefugeeCamp_MapAssets'), 'RC_Moon_Diff', 512);
-    if (!c || !g || !m) return null;
-    all.push(['SKYNIGHT', 2048, 1024, night(c, g)], ['MOON', 512, 512, moon(m)]);
+    const tomb = await open('BGND_KR_KahnTomb_MapAssets'), b = await picture(tomb, 'KR_KT_LowerWalls_Diff', 2048), n = await picture(tomb, 'KR_KT_CataWall02_Diff', 2048);
+    if (!c || !g || !m || !b || !n) return null;
+    all.push(['SKYNIGHT', 2048, 1024, night(c, g)], ['MOON', 512, 512, moon(m)], ['HALL', 2048, 1024, hall(b, n)]);
     const out = new Uint8Array(12 + all.reduce((n, [, , , p]) => n + 24 + p.length, 0)), dv = new DataView(out.buffer);
     out.set([0x4d, 0x4b, 0x58, 0x46]);
     dv.setUint32(4, 1, true); dv.setUint32(8, all.length, true);

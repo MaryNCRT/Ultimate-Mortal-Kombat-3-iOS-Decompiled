@@ -27,6 +27,7 @@
 #include "../decomp/lime/lime.h"
 #include "hd_rig.h"
 #include "hd_cloth.h"
+#include "xmas_hat.h"
 
 extern float ShadowOffset;             /* the stage's floor */
 #include "mods.h"
@@ -412,6 +413,75 @@ static const Clip *walk(Rig *r, const Clip *c, float dt)
     return c;
 }
 
+/* the Christmas hat on: what is of the head and would come through it is kept
+ * under it, and the hair comes out below the brim behind. In the hat's space:
+ * how high a place may be by how far it is from the middle; what would be
+ * higher is pressed under that, in the same order (tools/mods/xmas_hat_hd.py) */
+#define HAT_BONE 7
+static void tuck(Rig *r, const float *fit)
+{
+    const Mat *head;
+    Mat m, back;
+    float up[3], over;
+    int i, k, v;
+
+    if (r->nb <= HAT_BONE)
+        return;
+    head = &r->world[HAT_BONE];
+    memcpy(m.r, fit, sizeof m.r);
+    memcpy(m.t, fit + 9, sizeof m.t);
+    mul(&m, head, &m);
+    {   /* rows of different lengths: not a turn, inverted as it is */
+        const float *a = m.r;
+        float d = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6]);
+        if (fabsf(d) < 1e-9f)
+            return;
+        d = 1.0f / d;
+        back.r[0] = (a[4] * a[8] - a[5] * a[7]) * d;
+        back.r[1] = (a[2] * a[7] - a[1] * a[8]) * d;
+        back.r[2] = (a[1] * a[5] - a[2] * a[4]) * d;
+        back.r[3] = (a[5] * a[6] - a[3] * a[8]) * d;
+        back.r[4] = (a[0] * a[8] - a[2] * a[6]) * d;
+        back.r[5] = (a[2] * a[3] - a[0] * a[5]) * d;
+        back.r[6] = (a[3] * a[7] - a[4] * a[6]) * d;
+        back.r[7] = (a[1] * a[6] - a[0] * a[7]) * d;
+        back.r[8] = (a[0] * a[4] - a[1] * a[3]) * d;
+    }
+    memcpy(up, &m.r[3], sizeof up);
+    for (v = 0; v < r->n[0] + r->n[1] && v < r->nv; v++) {
+        const Vert *x = &r->vert[v];
+        float *o = &r->out[v * 3], p[3], q[3], w = 0, far_, h, e;
+        const float d = 0.02f;
+
+        for (i = 0; i < 3; i++)
+            p[i] = o[i] - m.t[i];
+        q[1] = p[0] * back.r[1] + p[1] * back.r[4] + p[2] * back.r[7];
+        if (q[1] < -0.16f)
+            continue;
+        for (k = 0; k < 4 && x->b[k] != 0xffff; k++) {
+            for (i = x->b[k]; i >= 0 && i != HAT_BONE; i = r->bone[i].parent)
+                ;
+            if (i == HAT_BONE)
+                w += x->w[k];
+        }
+        if (w <= 0.5f)
+            continue;
+        q[0] = p[0] * back.r[0] + p[1] * back.r[3] + p[2] * back.r[6];
+        q[2] = p[0] * back.r[2] + p[1] * back.r[5] + p[2] * back.r[8];
+        far_ = sqrtf(q[0] * q[0] + q[2] * q[2]);
+        e = far_ > 0.27f ? 0.27f / far_ : 1.0f;
+        h = -0.082f + (0.128f * q[2] - 0.087f * q[0]) * e;      /* the brim's lower edge, not level */
+        e = far_ / 0.19f;
+        h += far_ < 0.19f ? 0.2f - 0.17f * e * e : far_ < 0.22f ? 0.03f - 1.4f * (far_ - 0.19f)
+             : far_ < 0.27f ? -0.012f : 1.5f * (far_ - 0.27f) - 0.012f;
+        if (q[1] <= h - d)
+            continue;
+        over = h - d * expf(-(q[1] - h + d) / d) - q[1];
+        for (i = 0; i < 3; i++)
+            o[i] += up[i] * over;
+    }
+}
+
 void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
 {
     SKINMATRIX43 *pal = (SKINMATRIX43 *)pal_p;
@@ -641,6 +711,11 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         }
         memcpy(o, s, sizeof s);
     }
+    {
+        const float *fit = xmas_hat_tucks(r->skin[0]);
+        if (fit)
+            tuck(r, fit);
+    }
 }
 
 int port_hdrig_skipped;
@@ -724,6 +799,16 @@ int port_hdrig_bone_at(const void *skin, int bone, float out[3])
     if (!r || !(r->last > 0) || bone < 0 || bone >= r->nb)
         return 0;
     memcpy(out, r->world[bone].t, sizeof(float) * 3);
+    return 1;
+}
+
+int port_hdrig_bone(const void *skin, int bone, float out[12])
+{
+    Rig *r = find(skin);
+
+    if (!r || !(r->last > 0) || bone < 0 || bone >= r->nb)
+        return 0;
+    memcpy(out, &r->world[bone], sizeof(float) * 12);
     return 1;
 }
 

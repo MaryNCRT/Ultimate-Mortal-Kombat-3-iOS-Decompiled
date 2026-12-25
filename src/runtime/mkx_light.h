@@ -19,6 +19,11 @@ int  port_mkx_begin(const void *skin, const unsigned short *tris, long nfaces);
 int  port_mkx_part(long first, int palette);
 void port_mkx_end(void);
 
+/* what he wears that is not of his skin (xmas_hat.c): 1 when he is lit so;
+ * then its draws between a sheet with its numbers and 0 */
+int  port_mkx_lights(const void *skin);
+void port_mkx_thing(unsigned sheet, const float mat[9]);
+
 /* the stage is being drawn (GameCode.c RenderLevelBG), its floor this high */
 void port_mkx_stage(int on, float floor);
 /* the ground past a stage's floor, where nothing was drawn (mkx_fx.c) */

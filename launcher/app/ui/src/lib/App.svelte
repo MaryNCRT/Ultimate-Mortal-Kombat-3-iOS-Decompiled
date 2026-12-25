@@ -32,6 +32,8 @@
     const PAGES = { build: SecBuild, play: SecPlay, video: SecVideo, profile: SecProfile, mods: SecMods, replays: SecReplays, steam: SecSteam };
     const Sec = $derived(PAGES[app.sec]);
 
+    /* MKX LIGHTING made from the player's own copy, when there is one */
+    onMount(() => { setTimeout(() => import('./mods/hdimport.svelte.js').then(m => m.hdLight()), 8000); });
     onMount(init);
 </script>
 

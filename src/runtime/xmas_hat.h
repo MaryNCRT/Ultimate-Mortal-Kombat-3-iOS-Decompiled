@@ -22,6 +22,9 @@ void xmas_hat_skin(const void *skin, const char *file, int added);
 int  xmas_hat_wears(const void *who, const char *model, const void *skin, const void *tex, const void *ice);
 void xmas_hat_draw(const void *who, const char *model, const void *skin,
                    const float *bones, const float fade[3], float alpha);
+/* how the hat sits on the model's head bone (7) when that hair is to be kept
+ * under it and he has it on now, or NULL (hd_rig.c tuck) */
+const float *xmas_hat_tucks(const void *skin);
 /* Kung Lao takes his hat off and throws it: with the Christmas one on, that
  * one is drawn wherever the scene has his own (RenderScene.c). prop_for is
  * his, before his scene; prop_of finds him by his sheet (a thrown hat's

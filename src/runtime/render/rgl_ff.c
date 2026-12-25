@@ -562,6 +562,8 @@ void ff_glGenTextures(GLsizei n, GLuint *t)
     }
 }
 
+static void held_flush(const ff_tex *x);
+
 void ff_glDeleteTextures(GLsizei n, const GLuint *t)
 {
     int i;
@@ -800,7 +802,7 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         }
     }
     tp1 = rgl_now_ms();
-    scene_flush();                      /* held draws see the texture as it was */
+    held_flush(x);                      /* held draws see the texture as it was */
     if (!x->handle)
         x->handle = B->tex_new();
     B->tex_image(x->handle, w, h, n, (const unsigned char *const *)lv);
@@ -830,7 +832,7 @@ void ff_glTexSubImage2D(GLenum t, GLint level, GLint x0, GLint y0, GLsizei w, GL
         return;
     px = to_rgba(w, h, f, type, p, g_unpack);
     x->subbed = 1;
-    scene_flush();
+    held_flush(x);
     if (px)
         B->tex_sub(x->handle, x0, y0, w, h, px);
     free(px);
@@ -1782,7 +1784,7 @@ static void point_shadows(rgl_light_block *b)
         int best = -1;
         float bv = 0.0f;
         for (i = 0; i < b->count; i++) {
-            float v = b->l[i].col[3] * b->l[i].pos[3] * (b->l[i].cone[3] != 0.0f ? 1000.0f : 1.0f);
+            float v = b->l[i].col[3] * b->l[i].pos[3] * (b->l[i].cone[3] > 0.0f ? 1000.0f : 1.0f);
             int taken = 0;
             for (k = 0; k < np; k++)
                 taken |= pick[k] == i;
@@ -1960,7 +1962,7 @@ static void point_shadows(rgl_light_block *b)
 #define MESH_SEEN 64
 
 typedef struct {
-    int type, shadows;
+    int type, shadows, mkx;             /* mkx: only with ILUMINACION MKX */
     char mesh[64];
     float pos[3], col[3], power, radius, dir[3], cone[2];
 } cfg_light;
@@ -1970,7 +1972,7 @@ static struct {
     char scene[64];
     float sky_strength, sky_col[3], fighter_lift, glow_power, relief, bloom;
     int has_sky_col, has_lift;
-    float mkx_lamps, mkx_soft, mkx_tone[4], mkx_bloom, mkx_fog[6], mkx_sky, mkx_moon[4], mkx_ground[4], mkx_night[4], mkx_haze[4], mkx_vig[4], mkx_shadow, mkx_form[4], mkx_spot[8];    /* ILUMINACION MKX: its own look */
+    float mkx_lamps, mkx_soft, mkx_tone[4], mkx_bloom, mkx_fog[6], mkx_sky, mkx_moon[4], mkx_ground[4], mkx_night[4], mkx_haze[4], mkx_vig[4], mkx_shadow, mkx_form[4], mkx_spot[8], mkx_hall[5], mkx_dim, mkx_clear, mkx_stones, mkx_body, mkx_rim[4], mkx_torch[4], mkx_from[3];    /* ILUMINACION MKX: its own look */
     char no_relief[256];                /* ",name,name," */
     char emissive[256];                 /* the same, the self-lit ones */
     char lit[256];                      /* and the fullbright ones lit all the same */
@@ -2114,6 +2116,14 @@ static void cfg_load(const char *scene)
             else if (!strcmp(k, "mkx_haze")) cfg_floats(v, g_cfg.mkx_haze, 4);
             else if (!strcmp(k, "mkx_vig")) cfg_floats(v, g_cfg.mkx_vig, 4);
             else if (!strcmp(k, "mkx_shadow")) g_cfg.mkx_shadow = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_dim")) g_cfg.mkx_dim = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_clear")) g_cfg.mkx_clear = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_stones")) g_cfg.mkx_stones = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_body")) g_cfg.mkx_body = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_rim")) cfg_floats(v, g_cfg.mkx_rim, 4);
+            else if (!strcmp(k, "mkx_torch")) cfg_floats(v, g_cfg.mkx_torch, 4);
+            else if (!strcmp(k, "mkx_from")) cfg_floats(v, g_cfg.mkx_from, 3);
+            else if (!strcmp(k, "mkx_hall")) cfg_floats(v, g_cfg.mkx_hall, 5);
             else if (!strcmp(k, "mkx_form")) cfg_floats(v, g_cfg.mkx_form, 4);
             else if (!strcmp(k, "mkx_fog")) cfg_floats(v, g_cfg.mkx_fog, 6);
             else if (!strcmp(k, "mkx_bloom")) g_cfg.mkx_bloom = strtof(v, NULL);
@@ -2150,6 +2160,7 @@ static void cfg_load(const char *scene)
         else if (!strcmp(k, "radius")) l->radius = strtof(v, NULL);
         else if (!strcmp(k, "dir")) cfg_floats(v, l->dir, 3);
         else if (!strcmp(k, "cone")) cfg_floats(v, l->cone, 2);
+        else if (!strcmp(k, "mkx")) l->mkx = atoi(v) != 0;
         else if (!strcmp(k, "shadows")) l->shadows = atoi(v) != 0;
     }
     fclose(f);
@@ -2169,6 +2180,18 @@ int rgl_mkx_ground(float q[4])
 {
     memcpy(q, g_cfg.mkx_ground, sizeof g_cfg.mkx_ground);
     return MK.lit && q[3] > 0.0f;
+}
+
+int rgl_mkx_torch(float q[4])
+{
+    memcpy(q, g_cfg.mkx_torch, sizeof g_cfg.mkx_torch);
+    return MK.lit && q[3] > 0.0f;
+}
+
+int rgl_mkx_hall(float q[5])
+{
+    memcpy(q, g_cfg.mkx_hall, sizeof g_cfg.mkx_hall);
+    return MK.lit && q[2] > 0.0f;
 }
 
 float rgl_stage_bloom(void)
@@ -2219,6 +2242,8 @@ static void cfg_lights(rgl_light_block *b)
         const cfg_light *c = &g_cfg.l[i];
         rgl_light *l;
         float p[3], m;
+        if (c->mkx && !MK.lit)
+            continue;
         memcpy(p, c->pos, sizeof p);
         if (c->mesh[0]) {
             for (j = 0; j < g_nseen; j++)
@@ -2249,7 +2274,7 @@ static void cfg_lights(rgl_light_block *b)
         }
         l->cone[0] = cosf(c->cone[0] * 0.0174533f);
         l->cone[1] = cosf(c->cone[1] * 0.0174533f);
-        l->cone[3] = c->shadows ? 1.0f : 0.0f;  /* point_shadows: these first */
+        l->cone[3] = c->mkx || (MK.lit && g_cfg.mkx_body > 0.0f) ? -1.0f : c->shadows ? 1.0f : 0.0f;  /* point_shadows: these first */
     }
     if (MK.lit && g_cfg.mkx_spot[3] > 0.0f && b->count < RGL_MAX_LIGHTS) {
         /* ILUMINACION MKX: a soft light over the fight, wherever it moves
@@ -2265,9 +2290,10 @@ static void cfg_lights(rgl_light_block *b)
         for (k = 0; k < 3; k++) {
             l->pos[k] = k < 2 ? mkx_view()->m[12 + k] + a[k] / n * q[4] : rgl_mkx_floor + q[5];
             l->col[k] = powf(q[k] / 255.0f, 2.2f);
-            l->dir[k] = k < 2 ? a[k] / n * 0.45f : -0.893f;
+            l->dir[k] = k < 2 ? a[k] / n * (q[4] > 7.5f ? -0.45f : 0.45f) : -0.893f;
         }
         l->pos[3] = q[5] * 3.0f;
+        l->cone[3] = g_cfg.mkx_body > 0.0f ? -1.0f : 0.0f;
         l->col[3] = q[3];
         l->dir[3] = (float)RGL_LIGHT_SPOT;
         l->cone[0] = cosf(q[6] * 0.0174533f);
@@ -2539,6 +2565,11 @@ static int mkx_caster(float dir[3])
         if (q[14] == 0.0f)
             continue;
         mkx_axes(a, r, u);
+        if (g_cfg.mkx_from[2] != 0.0f) {    /* the stage's own: indoors, not through a wall */
+            for (k = 0; k < 3; k++)
+                dir[k] = a[k] * g_cfg.mkx_from[0] + r[k] * g_cfg.mkx_from[1] + u[k] * g_cfg.mkx_from[2];
+            return 1;
+        }
         for (k = 0; k < 3; k++)
             dir[k] = a[k] * q[8] + r[k] * q[9] + u[k] * q[10];
         return 1;
@@ -2569,6 +2600,12 @@ static void lights_send(rgl_light_block *b)
                 b->mkfog[k] = powf(g_cfg.mkx_fog[k] / 255.0f, 2.2f);
             b->mkfog[3] = g_cfg.mkx_fog[3];
             memcpy(b->mknight, g_cfg.mkx_night, sizeof g_cfg.mkx_night);
+            b->mkmore[0] = g_cfg.mkx_dim;
+            b->mkmore[1] = g_cfg.mkx_clear;
+            b->mkmore[2] = g_cfg.mkx_stones;
+            b->mkmore[3] = g_cfg.mkx_body;
+            for (k = 0; k < 4; k++)
+                b->mkrim[k] = k < 3 ? powf(g_cfg.mkx_rim[k] / 255.0f, 2.2f) : g_cfg.mkx_rim[k];
             memcpy(b->mkvig, g_cfg.mkx_vig, sizeof g_cfg.mkx_vig);
             for (k = 0; k < 4; k++)
                 b->mkform[k] = k < 3 ? powf(g_cfg.mkx_form[k] / 255.0f, 2.2f) : g_cfg.mkx_form[k];
@@ -3981,6 +4018,23 @@ static void scene_flush(void)
     }
 }
 
+/* a picture about to change: the held draws go first only when one of them
+ * is drawn with it. Let go for any other (the liquid of THE BALCONY's well,
+ * a new picture of it most frames), the stage went before its fighters were
+ * in the shadow map, and their shadows came and went (Mary) */
+static void held_flush(const ff_tex *x)
+{
+    int i;
+
+    if (!x->handle)
+        return;
+    for (i = 0; i < g_nheld; i++)
+        if (g_held[i].tex == x->handle) {
+            scene_flush();
+            return;
+        }
+}
+
 /* one vertex out: position transformed, colour and texture coordinate */
 static void put(rgl_vtx *o, const float p[4], const float c[4], float s, float t,
                 const float *nrm)
@@ -4247,8 +4301,13 @@ static void submit(int topo, rgl_vtx *v, int n)
          * the stage file's emissive ones are light themselves -- not
          * shadowed, occluded or tinted, and a light of their colour */
         if (!SH.caster && g_sky_stage && ((g_mesh_fb && !cfg_lit(g_mesh_now)) || cfg_emissive(g_mesh_now))
-            && !(p.blend && p.dst == RGL_BF_ONE)) {
+            && !(p.blend && p.dst == RGL_BF_ONE) && g_mesh_fb != 2) {
             emit_note(t, v, n);
+            f.lit = 0;
+            f.bump = 0.0f;
+            f.shadow = RGL_SHADOW_NONE;
+        }
+        if (g_mesh_fb == 2) {           /* its light is in its picture, and it gives none */
             f.lit = 0;
             f.bump = 0.0f;
             f.shadow = RGL_SHADOW_NONE;

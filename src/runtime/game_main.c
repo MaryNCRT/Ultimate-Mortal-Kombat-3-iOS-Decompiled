@@ -4592,6 +4592,11 @@ int main(int argc, char **argv)
              * frame later still: 3 to 15 ticks a frame, measured, a fight
              * at 15 FPS. */
             port_tick_unseen = acc >= 2.0 / 60.0;
+            /* nor is the rest of its picture drawn at all: the stage, its
+             * effects and what a finisher throws about cost as much unseen,
+             * and a frame that came late made the next one later still
+             * (12 pictures drawn for one shown in a fatality, ~4 FPS) */
+            rgl_unseen = port_tick_unseen && CurrentTask == 6;
             port_hdrig_skipped = 0;
             port_hdrig_tick++;
             /* UMK3_CRASH_TEST=<tick>: crash on purpose, to check the

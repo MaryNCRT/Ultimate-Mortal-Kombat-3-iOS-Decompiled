@@ -266,6 +266,8 @@ typedef struct {
     float mkvig[4];                     /* how much darker the picture's sides are, how wide the middle, where it ends; how much what stands is lit beforehand */
     float mkcast[4];                    /* towards the light that casts the shadows, how much deeper they are */
     float mkform[4];                    /* the colour of what is lit beforehand (linear); the mist lying on the ground */
+    float mkmore[4];                    /* pale stone held down; the lit air taken out; its stones brought out; the fighters' shading */
+    float mkrim[4];                     /* the edge the light behind gives them (linear), how strong */
     float mk[RGL_MAX_LIGHTS * 4][4];
 } rgl_light_block;
 
@@ -283,6 +285,8 @@ void rgl_mkx_stage(int on);
 int  rgl_mkx_lit(void);
 /* its lighting file's mkx_ground: r, g, b as seen, and how far it goes */
 int  rgl_mkx_ground(float q[4]);
+int  rgl_mkx_hall(float q[5]);
+int  rgl_mkx_torch(float q[4]);
 extern float rgl_mkx_floor;
 extern char rgl_stage_now[64];          /* the stage loaded, "PIT_LEVEL_SCENE"; "" none */
 extern int  rgl_want_mips;              /* the textures loaded now get their smaller copies */
@@ -361,6 +365,7 @@ extern double rgl_shadow_ms;           /* this frame's map and held draws, for t
  * work; 0 where the backend does not measure it */
 extern double rgl_present_work_ms;
 extern double rgl_game_ms;             /* game_main.c: this frame's ticks (logic and draws), for the log */
+extern int    rgl_unseen;              /* a tick whose picture is not shown: its draws are let go */
 extern int    rgl_game_ticks;          /* and how many ran */
 extern long   rgl_smooth_tris;         /* smooth_models.c: the frame before's smoothed triangles */
 extern void (*rgl_profile_dump)(int slow);  /* UMK3_PROFILE's (win32_gl.c), NULL without */

@@ -70,6 +70,9 @@ export const MOVES = [
     /* Scorpion's spear: thrown (it leaves the hand at 24), then both hands pull */
     { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Miss', of: range(8, 24, 17), ticks: 7, clip: /^SCSPEAR$/i, first: 0, last: 3 },
     { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit', of: range(0, 60, 61), ticks: 26, clip: /^SCSPEAR$/i, first: 4, last: 8 },
+    /* Cyrax's net: his chest opens as the game's does and the net leaves it at
+     * its tick (8), then at its own speed until the game shuts it again */
+    { kind: 5, who: 'CYRAX', from: 'TRAIT_Triborg2_ScriptAssets', seq: 'Specialmove_Crx_Net', of: [...range(0, 22, 9), ...range(23, 67, 45)], ticks: 53, clip: /^RBCHEST$/i, first: 0, last: 1 },
     /* an uppercut, or anything that throws him on his back: up and over, the
      * ground, and up again */
     { kind: 8, from: 'FightingArt_ScriptAssets', seq: 'Chin07_Uppercut_Land_Back', of: range(0, 33, 34), ticks: 67, clip: /[^P]KNOCKDOWN$/i, first: 0, last: -3, hips: 114.2 },

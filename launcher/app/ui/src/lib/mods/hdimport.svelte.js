@@ -1,59 +1,47 @@
-/* HD MODELS' import, kept here and not in the page: it goes on while the
- * player looks at another section. */
+/* GRAPHICS > MORTAL KOMBAT X, kept here and not in the page: what there is
+ * (lib/mkx.js), and the stages' lights made from the player's own game by
+ * themselves, once, while the launcher is open. */
 import { api } from '../platform.js';
-import { app, save } from '../app.svelte.js';
 
 export const hd = $state({
-    status: null,                           /* lib/hdmodels.js status */
-    canRead: false,                         /* there is a reader (hdreader.js) */
-    running: false, stopping: false,
-    rows: [],                               /* { id, name, state, step, part, error } */
-    now: 0,                                 /* the row being made */
-    last: null,                             /* convertAll's answer */
+    status: null,                           /* lib/mkx.js status */
+    running: false, part: 0,                /* the lights being made, 0..1 */
+    error: '',
 });
-export const hdPart = () => (hd.rows.length ? hd.rows.reduce((a, r) => a + r.part, 0) / hd.rows.length : 0);
 
 export async function hdRefresh() {
-    try { hd.status = (await api.hdModelsStatus?.()) || null; } catch { hd.status = null; }
-    hd.canRead = !!(await import('./hdreader.js')).reader;
+    try { hd.status = (await api.mkxStatus?.()) || null; } catch { hd.status = null; }
 }
 
-export async function hdImport() {
-    if (hd.running) return;
-    const r = await api.hdModelsImport?.();
-    if (!r || r.canceled) return;
-    hd.last = null;
-    hd.rows = [];
+/* the lights, when that game is here and they are not made from it yet */
+export async function hdLight() {
     await hdRefresh();
-    /* a folder that is not the game is not kept: say so all the same */
-    if (hd.status && r.result.status === 'not_mk9') hd.status = { ...hd.status, source: r.result };
-    else await hdConvert();
-}
-
-/* what is ready and not made yet; then the setting turns itself on, the first
- * time there is something to show */
-export async function hdConvert() {
-    const todo = hd.status ? $state.snapshot(hd.status.fighters).filter(f => f.state === 'ready') : [];
-    if (hd.running || !hd.canRead || !todo.length) return;
-    const before = hd.status.ready;
+    if (hd.running || !hd.status?.game || hd.status.lightDone) return;
     hd.running = true;
-    hd.stopping = false;
-    hd.last = null;
-    hd.now = 0;
-    hd.rows = todo.map(f => ({ id: f.id, name: f.name, state: 'wait', step: '', part: 0, error: '' }));
+    hd.part = 0;
+    hd.error = '';
     try {
-        const [{ convertAll }, { reader }] = await Promise.all([import('./hdrun.js'), import('./hdreader.js')]);
-        /* the game's own fighters, no mod over them */
-        const src = { files: (await api.resFiles()) || [], read: rel => api.resRead(rel, '') };
-        hd.last = await convertAll(todo, {
-            api, src, reader, stop: () => hd.stopping,
-            on: (i, s) => { hd.now = i; Object.assign(hd.rows[i], s); },
+        const [{ openPackage }, { STAGES, MOONLIT, rigBytes }, { fxBytes }] = await Promise.all([import('./mkxpkg.js'), import('./hdlight.js'), import('./hdfx.js')]);
+        const open = name => openPackage(async (at, n) => {
+            const b = await api.mkxRange(name, at, n);
+            if (!b) throw new Error(name);
+            return b;
         });
+        const files = {}, made = new Map(), all = Object.entries(STAGES);
+        for (const [i, [id, s]] of all.entries()) {
+            const moon = MOONLIT[id], key = s + (moon || '');
+            if (!made.has(key)) made.set(key, await rigBytes(await open('BGND_' + s), await open(`BGND_${s}_MapAssets`), moon && await open('BGND_' + moon)));
+            if (made.get(key)) files[`MKX_${id}.rig`] = made.get(key);
+            hd.part = (i + 1) / (all.length + 4);
+            await new Promise(r => setTimeout(r, 0));   /* the window draws */
+        }
+        const fx = await fxBytes(open);
+        if (fx) files['MKX_FX.fx'] = fx;
+        const r = await api.mkxLight(files);
+        if (!r || !r.ok) throw new Error(r && r.error || 'install');
     } catch (e) {
-        hd.last = { done: 0, failed: todo.length, stopped: false, error: String(e && e.message || e) };
+        hd.error = String(e && e.message || e);
     }
     hd.running = false;
     await hdRefresh();
-    if (!before && hd.last.done && hd.status && hd.status.ready && !app.cfg.hdModels) await save({ hdModels: true });
 }
-export const hdStop = () => { hd.stopping = true; };

@@ -765,6 +765,48 @@ static int own_hat(const char *name)
         || name_is(name, "HAT_FETCHHAT2");
 }
 
+/* port: in some frames the game hides the fighter and draws a piece of his
+ * scene that is him whole, as he stands there: the robots with the chest open
+ * (the net, the rocket), Jax's slicer, a kiss. A fighter from another game
+ * would be the old one there, so he is drawn himself and the piece is not
+ * (Players.c). Only the pieces that stand as his bones do in that frame */
+int port_scene_himself;
+
+static int himself(const char *name)
+{
+    static const char *const is[] = {
+        "SektorRBCHESTSKIN", "Sektor_MOUTHRIP", "jax_low00", "jax_low010", "jax_low011",
+        "Witch_SKIN", "MILEENA_THROWSAI", "RPBREATH1",
+    };
+    size_t n = strlen(name);
+    int i;
+
+    for (i = 0; i < (int)(sizeof is / sizeof *is); i++)
+        if (strncmp(name, is[i], strlen(is[i])) == 0)
+            return 1;
+    return n > 5 && strcmp(name + n - 5, "_Kiss") == 0;
+}
+
+int port_scene_is_himself(const void *scene_p, long frame)
+{
+    const SCENEINFO *scene = (const SCENEINFO *)scene_p;
+    long n, f, node;
+
+    if (scene == NULL || (n = scene->count2) <= 0)
+        return 0;
+    f = frame % n;
+    if (f < 0)
+        f = 0;
+    for (node = 0; node < scene->nodeCount; node++) {
+        const SCENENODEKEY *keys = scene->nodeKeys[node];
+        const uint16_t *strm = scene->nodeStream[node];
+        if (keys != NULL && strm[f] != SCENE_NODE_HIDDEN && keys[strm[f]].alpha > 0.03f
+            && himself(scene->meshset->meshes[keys[strm[f]].meshIndex]->meshName))
+            return 1;
+    }
+    return 0;
+}
+
 /* port: is his hat on his head in this frame of the scene? (the Christmas
  * one comes off with it, GameCode.c) */
 int port_scene_hat_on_head(const SCENEINFO *scene, long frame)
@@ -1002,6 +1044,8 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 LIME_printf((int)arg1, "", node);
                 goto restore;
             }
+            if (port_scene_himself && arg1 == 6 && himself(name))
+                goto restore;           /* port: he is there himself */
             if (port_scene_no_hat && name_is(name, "hat_head"))
                 goto restore;           /* port: worn, drawn with the body (GameCode.c) */
             kb = kept ? ka : &keys[strm[fb]];

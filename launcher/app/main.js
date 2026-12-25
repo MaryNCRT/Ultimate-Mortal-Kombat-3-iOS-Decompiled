@@ -22,6 +22,8 @@ const bld = require('./lib/build');
 const upd = require('./lib/update');
 const prof = require('./lib/profiles');
 const mods = require('./lib/mods');
+const mkx = require('./lib/mkx');
+const { warm } = require('./lib/warm');
 const hub = require('./lib/hub');
 const patrons = require('./lib/patrons');
 const netlogs = require('./lib/netlogs');
@@ -687,6 +689,10 @@ ipcMain.handle('hdmodels:import', async () => {
 });
 ipcMain.handle('hdmodels:package', (_ev, name) => hdmodels.readPackage(g_root, name));
 ipcMain.handle('hdmodels:install', (_ev, id, files) => hdmodels.install(g_root, id, files));
+/* GRAPHICS > MORTAL KOMBAT X (lib/mkx.js): the player's own copy, from Steam */
+ipcMain.handle('mkx:status', () => mkx.status(g_root));
+ipcMain.handle('mkx:range', (_ev, name, at, n) => mkx.range(name, at, n));
+ipcMain.handle('mkx:light', (_ev, files) => mkx.installLight(g_root, files));
 ipcMain.handle('dlss5:open', () => {
     const p = path.join(g_root, dlss5.DIR);
     fs.mkdirSync(p, { recursive: true });
@@ -1078,6 +1084,13 @@ function wideBackgrounds(root) {
 }
 
 let g_child = null;
+/* the game's files into memory while the player is still here (lib/warm.js) */
+function warmGame() {
+    const on = mods.readOrder(g_root).filter(m => m.on).map(m => path.join(g_root, 'mods', m.folder));
+    warm([path.join(g_root, 'res'), path.join(g_root, 'aditional textures'), ...on], () => !!g_child)
+        .then(r => dbg('warm: ' + r.files + ' files, ' + Math.round(r.bytes / 1048576) + ' MB'))
+        .catch(e => dbg('warm: ' + e));
+}
 async function startGame(online) {
     if (!ini.gameReady(g_root, arch()))
         return { ok: false };
@@ -1541,6 +1554,7 @@ if (!gotLock) {
         dbg('ready root=' + g_root);
         createWindow();
         setTimeout(autoEssentials, 4000);
+        setTimeout(warmGame, 1500);
         setTimeout(pollFriends, 5000);
         setInterval(pollFriends, 15000);
         app.on('activate', () => {

@@ -138,6 +138,62 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- HD MODELS: hats, Cyrax's net, finishers' speed
+
+Built; **not run in a fight by the agent** (Mary asked for it straight in her
+copy). Only the hats of Cyrax and Ermac had been seen in the game, before the
+hat's light was added.
+
+- **Christmas hats on HD models**: fitted head by head in Blender
+  (`tools/mods/xmas_hat_hd.py`) on the model's own head bone, in
+  `XMAS_HAT_HD.ini`; the normal models' `XMAS_HAT.ini` is untouched. Under MKX
+  LIGHTING the hat takes the fighter's light and has a shade of its own, made
+  as it loads (`xmas_hat.c shade_hat`, `mkx_light.c port_mkx_thing`). Sindel's mane is
+  kept under the brim while she wears it, frame by frame (`hd_rig.c tuck`).
+- **The old model for a moment** (Cyrax's net): iOS hides the skin in frames
+  279 and 280 and draws a scene mesh that is the whole robot. For an HD model
+  such pieces are skipped and he is drawn himself (`RenderScene.c himself`,
+  `Players.c`): also Sektor, Smoke, Jax, Mileena, Reptile. Pieces whose pose is
+  not the skeleton's in that frame (shocked, swollen, the fall to the knees)
+  still show the old model.
+- **Cyrax's net throw** is Mortal Kombat X's `Specialmove_Crx_Net`: 53 ticks,
+  the net out at tick 8, as here (`hdrig.js` MOVES); HD CYRAX made again.
+- **Finishers at ~4 FPS**: not polygons. A late frame ran up to 12 ticks and
+  drew the whole picture in each, though one is shown. Unseen ticks draw
+  nothing now (`rgl_unseen`). The gain is not measured yet.
+- **Changing fighter**: a mod's light is baked a frame at a time as it is
+  drawn, not all 500 at once (0.3-0.9 s) (`Players.c port_bake_frame`).
+- **MK Mobile 7.4.1**: both `.pak` have an AES-encrypted index; no OBB and
+  nothing unencrypted. Left there.
+
+### 2026-12-25 -- THE BALCONY done; Mortal Kombat X in the launcher; cold starts
+
+**THE BALCONY** (ILUMINACION MKX), approved by Mary: two standing torches at the
+arch, the hall behind almost black, the well's liquid and flames, soft shadows
+(`soft_at` in ff.hlsl / ff.frag, only where a stage sets `mkx_body`). Its
+shadows flickered: the well's moving picture was uploaded in the middle of a
+frame, which let the held stage go before its fighters were in the shadow map.
+`held_flush` (rgl_ff.c) now lets the held draws go only when one of them uses
+that texture. Direct3D 12 and Vulkan run; ENHANCED LIGHTING off, the frame time
+and the camera at the stage's ends were not checked.
+
+**The launcher**: GRAPHICS > MORTAL KOMBAT X (`lib/mkx.js`,
+`HdModels.svelte`) finds the player's own copy through Steam's libraries, has
+the HD MODELS and MKX LIGHTING switches, and makes the stages' lights from that
+copy by itself, once. It does NOT make the fighters yet: that conversion
+(`test/mkxtry.mjs`) starts from meshes and pictures exported with another
+program, so a player without those mods has none. Next: read the skeletal
+meshes, materials and textures from the packages (`mkxpkg.js`) and run the
+conversion in the window. The PS Vita page and its texts are no longer used.
+
+**Slow starts**: Mary's log had the menus at 60 s. Warm they take 1.4 s; from
+her hard disk, cold, 9 s, a fight 6 s; that day an extraction was using the
+same disk. `lib/warm.js` reads the game's files once while the launcher is
+open, and stops when the game starts.
+
+**Mortal Kombat Mobile 7.4.1** (UE4, two .pak version 11): index and entries
+are AES encrypted. Not opened, and no key looked for: left out, as MK1 is.
+
 ### 2026-12-25 -- ILUMINACION MKX: the stages, one by one; THE GRAVEYARD done
 
 The option lights fighters and stages with the data of the player's own

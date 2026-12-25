@@ -163,6 +163,9 @@ static void *gl_proc(const char *name)
     return p;
 }
 
+/* this tick's picture is never shown (game_main.c): what it draws is let go */
+int rgl_unseen;
+
 /* GLV(name, (typed params), (args)) for void, GLR(ret, ...) for the rest */
 #define GLV(name, params, args)                                             \
     void ff_##name params;                                                  \
@@ -170,6 +173,22 @@ static void *gl_proc(const char *name)
     {                                                                       \
         typedef void (GLREAL *fn_t) params;                                 \
         static fn_t fn;                                                     \
+        if (rgl_renderer != RGL_OPENGL) {                                   \
+            ff_##name args;                                                 \
+            return;                                                         \
+        }                                                                   \
+        if (fn == NULL)                                                     \
+            fn = (fn_t)gl_proc(#name);                                      \
+        fn args;                                                            \
+    }
+#define GLD(name, params, args)                                             \
+    void ff_##name params;                                                  \
+    void name params                                                        \
+    {                                                                       \
+        typedef void (GLREAL *fn_t) params;                                 \
+        static fn_t fn;                                                     \
+        if (rgl_unseen)                                                     \
+            return;                                                         \
         if (rgl_renderer != RGL_OPENGL) {                                   \
             ff_##name args;                                                 \
             return;                                                         \
@@ -207,8 +226,8 @@ GLV(glDeleteTextures, (GLsizei n, const GLuint *t), (n, t))
 GLV(glDepthMask, (GLboolean f), (f))
 GLV(glDisable, (GLenum c), (c))
 GLV(glDisableClientState, (GLenum a), (a))
-GLV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
-GLV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const GLvoid *i), (m, n, t, i))
+GLD(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
+GLD(glDrawElements, (GLenum m, GLsizei n, GLenum t, const GLvoid *i), (m, n, t, i))
 GLV(glEnable, (GLenum c), (c))
 GLV(glEnableClientState, (GLenum a), (a))
 GLV(glEnd, (void), ())

@@ -43,7 +43,7 @@ export const MOONLIT = { GRAVEYARD: 'Pit' };
 
 /* this game's stages, and the one of that game each is lit as */
 export const STAGES = {
-    BALCONY: 'SkyTemple', BELLTOWER: 'LinKueiTemple', BRIDGE: 'Crossroads', CAVE: 'QuanChiFortress', GRAVEYARD: 'SnowForest',
+    BALCONY: 'SnowForest', BELLTOWER: 'LinKueiTemple', BRIDGE: 'Crossroads', CAVE: 'QuanChiFortress', GRAVEYARD: 'SnowForest',
     JADESDESERT: 'OWMarketplace', LAIR: 'QuanChiFortress', NOOBSDORFEN: 'Pit', PIT: 'Pit', ROOFTOP: 'Crossroads', SCISLAC: 'SkyTemple',
     SOULCHAMBER: 'JinseiChamber', STREET: 'RefugeeCamp', SUBWAY: 'TrainingRoom', TEMPLE: 'LinKueiTemple', WATERFRONT: 'Cove', DEFAULT: 'TrainingRoom',
 };

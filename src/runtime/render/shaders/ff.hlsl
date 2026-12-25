@@ -162,7 +162,7 @@ cbuffer Lights : register(b1) { float4 lb_eye; float4 lb_sky; float4 lb_ground;
     float4 lb_aoproj; float4 lb_aoparm; float4 lb_aovp; float4 lb_aoparm2; float4 lb_aodbg; int4 lb_count; Light lb_l[16];
     float4 lb_refl; float4 lb_rvp;      // RTX REFLECTIONS (rgl_ff.c refl_block)
     float4x4 lb_vp; float4 lb_tess;     // RTX DISPLACEMENT: clip from world; on, scale, mid, mip
-    float4 lb_mkeye; float4 lb_mkaway; float4 lb_mkright; float4 lb_mkup; float4 lb_mktone; float4 lb_mkfog; float4 lb_mkfog2; float4 lb_mknight; float4 lb_mkmoon; float4 lb_mkhaze; float4 lb_mkvig; float4 lb_mkcast; float4 lb_mkform; float4 lb_mk[64]; };  // ILUMINACION MKX (rgl.h)
+    float4 lb_mkeye; float4 lb_mkaway; float4 lb_mkright; float4 lb_mkup; float4 lb_mktone; float4 lb_mkfog; float4 lb_mkfog2; float4 lb_mknight; float4 lb_mkmoon; float4 lb_mkhaze; float4 lb_mkvig; float4 lb_mkcast; float4 lb_mkform; float4 lb_mkmore; float4 lb_mkrim; float4 lb_mk[64]; };  // ILUMINACION MKX (rgl.h)
 
 // DYNAMIC LIGHTS' shadows (rgl_ff.c point_shadows): a point light's six
 // cube faces, each a tile of patlas -- three across, two rows a light --
@@ -589,18 +589,20 @@ float3 dynamic(float3 P, float3 N, float3 albedo, float smap, bool fighter, int 
                 // point (a tenth of its reach), so the edge is soft and its
                 // own torch bowl or pool does not cut it sharp (Mary: the
                 // flame's cut on the wall); stopped short of the sphere
-                float r = L.pos.w * 0.1, vis = 1.0;
+                // ILUMINACION MKX's own: a small flame, an edge without grain
+                bool small = L.cone.w < -0.5;
+                float r = L.pos.w * (small ? 0.004 : 0.1), vis = 1.0;
                 // inside the light's own lamp (a globe, a torch bowl): never its own shadow -- the
                 // globe's facets shadowed each other (Mary: the polygons showed)
-                if (dist > r * 2.5) { vis = 0.0;
+                if (dist > (small ? 0.9 : r * 2.5)) { vis = 0.0;
                 float3 T, B, O = P + Ld * 0.06;
                 float turn = 6.2831853 * rt_noise(P.xy * 731.0 + P.z * 113.0);
                 rt_basis(Ld, T, B);
                 [loop] for (int k = 0; k < 1; k++) {
-                    float a = k * 2.3999632 + turn, rr = sqrt(rt_noise(P.yz * 517.0)) * r;
+                    float a = k * 2.3999632 + turn, rr = small ? 0.0 : sqrt(rt_noise(P.yz * 517.0)) * r;   // (grain moved with him: it flickered)
                     float3 Q = L.pos.xyz + (T * cos(a) + B * sin(a)) * rr - O;
                     float lq = length(Q);
-                    vis += rt_clear(O, Q / max(lq, 1e-4), max(lq - r, 0.01), self);
+                    vis += rt_clear(O, Q / max(lq, 1e-4), max(lq - (small ? 0.7 : r), 0.01), self);
                 }
                 }
                 att *= vis;
@@ -806,6 +808,50 @@ float ao_at(float2 fc, bool fighter)
 
 
 // CONTACT SHADOWS: as ff.frag's contact_at
+// ILUMINACION MKX: the map's shadow, soft: an edge as wide as what casts it is
+// far from where it falls, crisp at the feet and spread at the head (a mean of
+// the casters' distance first, then the edge that wide). The taps are the same
+// ones at every point: no grain, nothing to flicker.
+float soft_at(float3 p, float3 dx, float3 dy, int self)
+{
+    float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), g = float2(0.0, 0.0);
+    float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
+    float ref = p.z * 0.5 + 0.5, det = dx.x * dy.y - dx.y * dy.x, w, h, far = 0.0, n = 0.0, wide, sum = 0.0, dark = 0.0;
+    int k;
+    if (edge <= 0.0 || p.z < -1.0 || p.z > 1.0)
+        return 1.0;
+    smap.GetDimensions(w, h);
+    if (abs(det) > 1e-14)
+        g = float2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
+    g = clamp(g, -0.05, 0.05);
+    float bias = 0.0004 + dot(abs(g), float2(1.0 / w, 1.0 / h));
+    [loop] for (k = 0; k < 32; k++) {
+        float a = k * 2.3999632;
+        float2 o = float2(cos(a), sin(a)) * sqrt((k + 0.5) / 32.0) * 0.012;
+        float4 e = smap.SampleLevel(spt, uv + o, 0);
+        float d = unpack_depth(e);
+        int id = (int)(e.a * 255.0 + 0.5);
+        if (d < 0.999 && (id == 0 || id != self) && d < ref + dot(g, o) - bias) {
+            far += ref - d;
+            n += 1.0;
+        }
+    }
+    if (n < 0.5)
+        return 1.0;
+    wide = clamp(far / n * 0.30, 3.0 / w, 0.012);
+    [loop] for (k = 0; k < 80; k++) {
+        float a = k * 2.3999632, q = (k + 0.5) / 80.0, m = 1.0 - q * 0.8;
+        float2 o = float2(cos(a), sin(a)) * sqrt(q) * wide;
+        float4 e = smap.SampleLevel(spt, uv + o, 0);
+        float d = unpack_depth(e);
+        int id = (int)(e.a * 255.0 + 0.5);
+        sum += m;
+        if (d < 0.999 && (id == 0 || id != self) && d < ref + dot(g, o) - bias)
+            dark += m * (id == 0 ? 0.35 : 0.55);
+    }
+    return 1.0 - dark / sum * saturate(edge * 12.0);
+}
+
 float contact_at(float2 fc, bool fighter)
 {
     float3 L = lb_aodbg.yzw;
@@ -1051,7 +1097,7 @@ float4 ps(PSIn i) : SV_Target
         else {
             c.rgb = mkx_light(pow(tc.rgb, 2.2), ks, i.n, i.p, kpx, kpy, ktx, kty, k0, k1, k2) * i.col.rgb;
             if (sm == 1 && lit != 0 && dot(i.n, i.n) > 0.25)    // this stage's own lamps and moon on him, where they are
-                c.rgb = pow(pow(max(c.rgb, 0.0), 2.2) + dynamic(i.p, normalize(i.n), pow(tc.rgb, 2.2), 0.6, true, shadow >> 4) * 0.7, 1.0 / 2.2);
+                c.rgb = pow(mkx_body(pow(max(c.rgb, 0.0), 2.2), normalize(i.n), i.p) + dynamic(i.p, normalize(i.n), pow(tc.rgb, 2.2), 0.6, true, shadow >> 4) * (0.7 + 0.9 * lb_mkmore.w), 1.0 / 2.2);
             c.rgb = mkx_fog(c.rgb, i.p, k2.x, float4(0.0, 0.0, 0.0, 1.0));
             if (layer >= 3.0)
                 c.a = 1.0;
@@ -1075,7 +1121,7 @@ float4 ps(PSIn i) : SV_Target
         }
 #endif
         if (lt < 0.0)
-            lt = light_at(p, qx, qy, shadow >> 4);
+            lt = mkx > 0 && lb_mkmore.w > 0.0 ? soft_at(p, qx, qy, shadow >> 4) : light_at(p, qx, qy, shadow >> 4);
         bool fighter = (shadow >> 4) != 0;
         lt = max(1.0 - (1.0 - lt) * (1.0 + (mkx > 0 ? lb_mkcast.w : 0.0)), 0.0);   // as deep as Mortal Kombat X's
         lt = min(lt, contact_at(i.pos.xy, fighter));   // CONTACT SHADOWS
@@ -1143,7 +1189,7 @@ float4 ps(PSIn i) : SV_Target
                     float occ;
                     float3 gi = rt_ambient(i.p, N, shadow >> 4, i.pos.xy, occ);
                     ao = max(lerp(1.0, occ, fighter ? 0.6 : 0.85), lb_aoparm.z);
-                    lin += al * gi;
+                    lin += al * gi * (lb_mkmore.w > 0.0 && mkx > 0 ? pow(lt, 2.2) : 1.0);   // (its grain, left alone in a black shadow)
                     if (!fighter)       // the wet floor's reflection, after the occlusion
                         refl_on = 1;
                 }
@@ -1159,7 +1205,7 @@ float4 ps(PSIn i) : SV_Target
         }
 #ifdef UMK3_RT
         if (rt_on() && c.a > 0.98)      // the haze's glow over what is solid (once: not again on a lamp's light shaft)
-            lin += rt_aura(i.p);
+            lin += rt_aura(i.p) * (mkx > 0 ? 1.0 - lb_mkmore.y : 1.0);
 #endif
         c.rgb = pow(lin, 1.0 / 2.2);
     }
@@ -1168,7 +1214,7 @@ float4 ps(PSIn i) : SV_Target
         float3 fN = dot(i.n, i.n) > 0.25 ? normalize(i.n) : normalize(fn + float3(0.0, 0.0, 1e-9));
         if (dot(fN, i.p - lb_mkeye.xyz) > 0.0)
             fN = -fN;
-        c.rgb = mkx_fog(c.rgb, i.p, k2.x, k2.x > 4.5 ? float4(0.0, 0.0, 0.0, 1.0) : mkx_form(pow(max(tc.rgb, 0.0), 2.2), fN, i.p));
+        c.rgb = mkx_fog(c.rgb * mkx_stones(tc.rgb, k2.x), i.p, k2.x, k2.x > 4.5 ? float4(0.0, 0.0, 0.0, 1.0) : mkx_form(pow(max(tc.rgb, 0.0), 2.2), fN, i.p));
     }
     if (layer >= 3.0)                   // DLSS 5's layers: an opaque draw covers its pixels whole
         c.a = 1.0;

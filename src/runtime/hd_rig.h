@@ -41,6 +41,9 @@ int port_hdrig_caught(const void *skin, float out[3]);
 /* hd_spear.c: where bone `bone` of the model is in the last pose; 0 when there
  * is none */
 int port_hdrig_bone_at(const void *skin, int bone, float out[3]);
+/* xmas_hat.c: bone `bone` of the model in the last pose, three rows and a
+ * place; 0 when there is none */
+int port_hdrig_bone(const void *skin, int bone, float out[12]);
 /* hd_hat.c: bone `bone` of the model as the fighter's bone `g` sees it in the
  * last pose, three rows and a place; 0 when there is none */
 int port_hdrig_seen_from(const void *skin, int bone, int g, float out[12]);
