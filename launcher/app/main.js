@@ -1410,11 +1410,20 @@ const PICTURES = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'ico', 'av
 /* A model's textures, .mtl and bone maps, from its own folder and a textures folder
  * beside it, for the importer to find by name: { name: bytes }, 40 files
  * and 128 MB at most. */
+/* UE Viewer puts a package's meshes, materials and pictures each in a folder of
+ * its own, side by side: for a PSK those are looked in too, the materials first
+ * so the pictures' limit does not leave them out */
+function besideFolders(file) {
+    const own = ['', 'textures', 'Textures', 'tex', 'images'];
+    if (!/\.pskx?$/i.test(file) || !/^(SkeletalMesh|StaticMesh)/i.test(path.basename(path.dirname(file))))
+        return own;
+    return [...own, '../Material3', '../MaterialInstanceConstant', '../Texture2D'];
+}
 function besideModel(file) {
     const out = {};
     let n = 0, size = 0;
     const dir = path.dirname(file);
-    for (const sub of ['', 'textures', 'Textures', 'tex', 'images']) {
+    for (const sub of besideFolders(file)) {
         let names = [];
         try { names = fs.readdirSync(path.join(dir, sub)); } catch (_) { continue; }
         for (const nm of names) {

@@ -11,7 +11,7 @@ player's own `.xxx` to a fighter in a fight.
 |---|---|
 | 1. Files the PC can read | **blocked**: the dump at hand is encrypted |
 | 2. Opening a package, listing and taking out its objects | built (`tools/hdmodels/ue3pkg.py`); proven on another UE3 game, not on MK9 |
-| 3. An object to a mesh (PSK) | a modified UE Viewer says it does Vita meshes and textures (below); **not run here** |
+| 3. An object to a mesh (PSK) | spiritovod's UE Viewer has the Vita code and runs here; **not yet given a readable MK9 file** |
 | The check for the first file | built (`tools/hdmodels/check_vita.py`), waits for `CHAR_Scorpion_E.xxx` |
 | 4. PSK into the port, with skeleton and weights | built (`psk.js`), proven |
 | 5. PSK to GLB for Blender | built (`tools/hdmodels/psk2glb.mjs`), proven |
@@ -80,7 +80,12 @@ could not be read). It is in the forum's Mortal Kombat 9 topic, read 2026-12-25:
 - **PSK:** he says the build writes normals to PSK. Nobody in the topic says a Vita
   mesh was exported to PSK; it is what the first test must show.
 - **Animations:** nothing said for the Vita; for MK9, the public one has none.
-- It is a closed program from a forum. Look at it with an antivirus before running it.
+- **The copy used here:** compiled 2026-12-02, "build 1579 based", 2,199,552 bytes,
+  SHA-256 `3F5C2AC1B50695800AC3601C0E34E41F9E130F05A77E6938545A7823E5883E77`. It has
+  `DecodeVita` and `UntileCompressedVitaTexture` inside. Windows Defender finds nothing.
+- **Its switch is `-vita`**, which `-help` does not list: this build takes it, and
+  refuses `-psvita`; the public one refuses `-vita`. Game tag: `mk`.
+- On the encrypted Scorpion_E it says `Wrong package tag (065EE6FA)`, as it should.
 
 ## 1. Readable files (PFS)
 
@@ -148,10 +153,8 @@ UE3, and it says `error` rather than guess when they do not hold together.
 
     python tools/hdmodels/check_vita.py <file> --out <folder> --umodel <umodel_materials.exe>
 
-exports with it into a new folder and counts what each PSK has. Knowing the game's
-name is not a pass: a PSK with points, bones and a weight for every point is. If the
-texture switch is not among its command-line options, the pictures come out wrong
-and have to be exported from its window, with the Vita chosen as platform.
+exports with it into a new folder (`-export -game=mk -vita -dds`) and counts what each PSK has. Knowing the game's
+name is not a pass: a PSK with points, bones and a weight for every point is.
 
 If it cannot, `ue3pkg.py --dump` gives the `SkeletalMesh` bytes, and the layout has
 to be worked out against the PC's in `UnMesh3.cpp`.
@@ -166,7 +169,9 @@ made up in its place.
 
 ## 4. Into UMK3
 
-REPLACE MODEL takes `.psk` and `.pskx`. Put beside the file:
+REPLACE MODEL takes `.psk` and `.pskx`. Put beside the file
+(or leave UE Viewer's folders as they are: `Material3`, `MaterialInstanceConstant` and
+`Texture2D` next to `SkeletalMesh3` are looked in):
 
 - the pictures, and UE Viewer's `<material>.mat` (its `Diffuse=` line names the
   picture; without it, the picture named as the material);
@@ -222,13 +227,12 @@ Packages by name in the dump (`_CT` left out). What each letter is was **not** s
 | `test_ue3pkg.py`: made-up 472/46 packages, both byte orders, plain, zlib, whole-file; cut and random files | ok. Proves agreement with UE Viewer's source, not with a real MK9 file |
 | `psk.test.mjs`: a random skeleton against UE Viewer's own steps, 16 and 32 bit faces, broken files | ok |
 | the same with normals: taken when they look outward and there is one a point | ok |
-| `check_vita.py` on the encrypted Scorpion_E, a missing file, a byte-for-byte copy, a real UE3 package with a mesh, a file that arrives while waiting | encrypted, no file, same bytes, readable, waits and reads. Its `--umodel` part was **not run**: the program is not here |
+| `check_vita.py` on the encrypted Scorpion_E, a missing file, a byte-for-byte copy, a real UE3 package with a mesh, a file that arrives while waiting | encrypted, no file, same bytes, readable, waits and reads. Its `--umodel` part was run on HOMEFRONT only |
+| PSKs written by UE Viewer itself (HOMEFRONT's `CHW_01_US`, three meshes, public and modified build) | read whole: 88 bones, the same mesh from both, normals only from the modified one. In Blender with its picture; on Kano 19 of 51 bones by name, no vertex weighted again. That body lies on its back in its own game: the bones stand it up |
 | the same with Scorpion, Sub-Zero, Reptile, Smoke, Kano, Kitana, Mileena, Shao Kahn written to PSK and read back | points off 0.00000, bones at most 0.005 units; every bone matched; no vertex weighted again |
 | Scorpion, Kano, Shao Kahn as GLB in Blender | skeleton whole, no vertex without weight, rest pose equal to the mesh, arms move only their part |
 | In the game: Noob's MK Gold skin as a PSK with bones named `Bip_00`.., a bone map, `.mat` and picture, `keep = on`, onto Scorpion as HD | 48 of 48 bones, drawn with its texture in a fight |
 
-The PSKs were written by our own test from UE Viewer's description
-(`launcher/app/test/pskwrite.mjs`); **no PSK made by UE Viewer itself was read yet**.
 Not checked: the REPLACE MODEL window with a PSK by hand, the Vita models' normals,
 materials and scale, online. Not played by Mary.
 

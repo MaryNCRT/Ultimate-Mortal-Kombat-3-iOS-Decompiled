@@ -93,9 +93,9 @@ def psk_facts(path):
             "rigged": bool(faces and n.get("REFSKELT") and n.get("RAWWEIGHTS", 0) >= n.get("PNTS0000", 0) > 0)}
 
 
-def umodel(exe, path, out):
-    """UE Viewer's export into a new folder.  Its Vita texture switch is not
-    documented: whatever its own help says about Vita is kept in the report."""
+def umodel(exe, path, out, game="mk"):
+    """UE Viewer's export into a new folder.  spiritovod's build takes -vita,
+    which its help does not list; the public one says the option is unknown."""
     r = {"exe": exe, "sha1": sha1(exe)}
 
     def run(*a):
@@ -107,15 +107,14 @@ def umodel(exe, path, out):
         except OSError as e:
             return None, str(e)
 
-    _, text = run("-help")
-    r["help_on_vita"] = [s.strip() for s in text.splitlines() if "vita" in s.lower() or "psv" in s.lower()]
+    _, text = run("-version")
+    r["version"] = text.splitlines()[1:2]
     _, tags = run("-taglist")
     r["game_tags"] = [s.strip() for s in tags.splitlines() if "mortal" in s.lower()]
     folder = os.path.join(out, "umodel-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(folder)
-    plat = next((w.strip(",") for s in r["help_on_vita"] for w in s.split() if w.startswith("-") and "v" in w.lower()), None)
-    args = ["-export", "-game=mk", "-dds", "-nooverwrite", f"-path={os.path.dirname(os.path.abspath(path))}",
-            f"-out={folder}"] + ([plat] if plat else []) + [os.path.basename(path)]
+    args = ["-export", f"-game={game}", "-dds", "-nooverwrite", f"-path={os.path.dirname(os.path.abspath(path))}",
+            f"-out={folder}", "-vita", os.path.basename(path)]
     code, text = run(*args)
     with open(os.path.join(folder, "umodel.log"), "w", encoding="utf-8") as f:
         f.write(text)
@@ -155,6 +154,7 @@ def main():
     a.add_argument("--encrypted")
     a.add_argument("--wait", type=float, default=0, metavar="MINUTES")
     a.add_argument("--umodel")
+    a.add_argument("--game", default="mk", help="UE Viewer's tag for the game")
     o = a.parse_args()
     if not wait_for(o.file, o.wait):
         print(f"NO FILE   {o.file}")
@@ -162,7 +162,7 @@ def main():
     r = inspect(o.file, o.encrypted)
     os.makedirs(o.out, exist_ok=True)
     if o.umodel and r["verdict"] != "encrypted":
-        r["umodel"] = umodel(o.umodel, o.file, o.out)
+        r["umodel"] = umodel(o.umodel, o.file, o.out, o.game)
     text = text_of(r)
     with open(os.path.join(o.out, "report.json"), "w", encoding="utf-8") as f:
         json.dump(r, f, indent=1)

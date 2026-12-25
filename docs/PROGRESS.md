@@ -152,7 +152,7 @@ the formats, the steps and every check. Port tooling, not in the binary.
 - `tools/hdmodels/psk2glb.mjs` for Blender.
 - The UE Viewer with Vita support found: spiritovod's `umodel_materials` build,
   2026-02-02 (meshes) and 02-03 (textures), forum topic 775; the public one has
-  none. Not run yet. PSK normals (`VTXNORMS`) are read.
+  none. It runs here (switch `-vita`), so far only on HOMEFRONT. PSK normals (`VTXNORMS`) are read.
 - `tools/hdmodels/check_vita.py` judges the first readable file; the steps on the
   console (VitaShell, Open decrypted) are in the study.
 - Open: readable files from Mary's console; whether that build exports a rigged PSK;
