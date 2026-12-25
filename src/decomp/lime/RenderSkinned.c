@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include "lime.h"
 #include "../../runtime/hd_rig.h"      /* port: a model with its own skeleton */
+#include "../../runtime/hd_hat.h"
 
 /* ------------------------------------------------------------------ types
  *
@@ -605,6 +606,7 @@ void LIME_FreeSkin(SKININFO *skin)
         return;
 
     port_hdrig_forget(skin);            /* port */
+    port_hdhat_forget(skin);            /* port */
     if (lime_port_skin_freed)
         lime_port_skin_freed(skin);
     if (lime_port_skin_parts_freed)

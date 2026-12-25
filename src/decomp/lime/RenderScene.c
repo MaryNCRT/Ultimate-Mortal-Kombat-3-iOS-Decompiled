@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
+#include "../../runtime/hd_hat.h"       /* port: an HD model's own hat */
 #include "lime.h"
 #include "../../runtime/xmas_hat.h"       /* port: Kung Lao throws the Christmas hat */
 #include "../../runtime/smooth_models.h"  /* port: SMOOTH MODELS, what covers a skin */
@@ -840,6 +841,7 @@ void FlushTranspMeshList(TEXTURE *texture, const SKINMATRIX43 *matrix)
             limeEnableAlphaBlending_Basic();
             xmas_hat_prop(item->alpha);
             limeEnableAlphaBlending_Additive();
+        } else if (own_hat(mesh->meshName) && port_hdhat_draw(texture, name_is(mesh->meshName, "hat_head"), SceneTint, item->alpha)) {
         } else if (mesh->field48 != 0)
             LIME_RenderMesh(set, (int)item->meshIndex, texture, NULL, 0);
         else
@@ -1066,6 +1068,8 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
 
                 if (port_scene_no_hat && own_hat(name)) {
                     xmas_hat_prop(ka->alpha);   /* port: the one he wears, taken off and thrown */
+                } else if (own_hat(name) && port_hdhat_draw(flushTexture, name_is(name, "hat_head"), SceneTint, ka->alpha)) {
+                    /* port: an HD model's own (runtime/hd_hat.c) */
                 } else {
                     float lit;
                     TEXTURE *tex;

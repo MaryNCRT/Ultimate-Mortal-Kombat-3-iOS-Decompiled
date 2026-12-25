@@ -150,7 +150,7 @@ export function properties(pkg, d) {
         let struct;
         if (type === 'StructProperty') { struct = nm(p); p += 8; }
         if (type === 'ByteProperty') { struct = nm(p); p += 8; }
-        if (type === 'BoolProperty') { out[name] = { type, value: d[p] }; p += 1; continue; }
+        if (type === 'BoolProperty') { out[name] = { type, value: d[p] }; p += 4; continue; }
         out[name] = { type, struct, at: p, size };
         p += size;
     }

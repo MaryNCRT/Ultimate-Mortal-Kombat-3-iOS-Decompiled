@@ -17,6 +17,7 @@
 #include "../../runtime/custom_palettes.h" /* port: CP_BASE, a player's own palette */
 #include "../../runtime/xmas_hat.h"        /* port */
 #include "../../runtime/hd_rig.h"          /* port: a model with its own skeleton */
+#include "../../runtime/hd_hat.h"
 int rgl_shadow_active(void);            /* port: REAL-TIME SHADOWS, render/rgl.h */
 
 typedef struct TEXTURE TEXTURE;
@@ -1577,6 +1578,7 @@ void RenderAnimatedCharacter(char *name, ANIMATEDCHARACTER *c,
                     name, (int)frameA);
         /* port: a modded skin's own textures, iced when frozen, not as a
          * baby (runtime/skin_mats.c) */
+        port_hdhat_wears(((void *P32 *)c)[0x30 / 4], tex);          /* runtime/hd_hat.c */
         port_skin_mats_use(tex && tex != ((void *P32 *)c)[0x1c / 4]
                            ? ((void *P32 *)c)[0x30 / 4] : NULL,
                            tex && tex == ((void *P32 *)c)[0x18 / 4], tex);
@@ -4025,6 +4027,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
     c->bones = LIME_LoadBones(bonesFile);
     /* port: a model with a skeleton of its own needs no lengths put in the
      * fighter's (hd_rig.c); else skin_mats.c */
+    port_hdhat_loaded(c->skin, skinFile);
     if (!port_hdrig_loaded(c->skin, skinFile))
         port_skin_bones_loaded(c->bones, skinFile);
     c->frameList = limeLoadFile(framePath);
@@ -4196,6 +4199,12 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
                                                          (size_t)(meshCount - 1)
                                                          * (size_t)(size1 + size2));
                     }
+                    /* port: the bake measured the second skin last, and that
+                     * leaves its UVs and indexes (and 5000 zeros) where the
+                     * first one's are copied from below */
+                    if (s2 != NULL && port_skin_custom(skin))
+                        DrawSkinnedMesh2(skin, 0, 0, 1, RenderVerts,
+                                         RenderUVs, RenderRGBs, 0, 1);
                 }
 
                 m->cols = limeMalloc("animatedcharacter_cols", size1);

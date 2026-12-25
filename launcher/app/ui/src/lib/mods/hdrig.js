@@ -4,6 +4,7 @@
  * mesh with every bone the model came with, face included:
  *
  *   in his stance   the model's own animation, frame by frame
+ *   walking, running  its own too, by the ground he covers
  *   in any move     the model's bones turned as the fighter's are, each at
  *                   its own distance from the last, so nothing stretches
  *
@@ -13,7 +14,9 @@
  *             it is that bone's joint, f32 x 4 turn and x 3 place at rest in the
  *             mesh's space, f32 x 4 turn from the fighter's bone, x 3 place
  *   a vertex  f32 x 3, u16 x 4 bones (0xffff none), f32 x 4 weights
- *   a clip    u32 kind (0 body, 1 face), frames, bones; f32 frames a second;
+ *   a clip    u32 kind (0 stance, 1 face, 2 walk ahead, 3 walk back, 4 run),
+ *             frames, bones; f32 frames a second, from 2 on how far ahead a
+ *             whole turn of it goes;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
  *             from the parent
  *   a run     u32 clip, first, last: the frames of the fighter's own that clip
@@ -28,7 +31,8 @@ const add = (a, b) => a.map((x, i) => x + b[i]);
 const from = (w, p) => ({ R: mul3(w.R, tr3(p.R)), T: vmul(sub(w.T, p.T), tr3(p.R)) });
 
 /* f the fighter, mdl the model, r what buildSkin answered with o.apart; clips
- * { stance, cloth, face }: mkxanim.js readSequence's, any may be missing */
+ * { stance, cloth, face, ahead, back, run }: mkxanim.js readSequence's, any may
+ * be missing */
 export function hdrigBytes(f, mdl, r, clips = {}) {
     const M = r.toGame, k = Math.cbrt(Math.abs(M[0] * (M[5] * M[10] - M[6] * M[9]) - M[1] * (M[4] * M[10] - M[6] * M[8]) + M[2] * (M[4] * M[9] - M[5] * M[8])));
     const turnM = [M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]].map(x => x / k);
@@ -65,18 +69,21 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         return chain(mdl.bones.map((b, i) => ({ parent: b.parent, ...l[i] }))).map(own);
     };
     const out = [], runs = [];
-    const bake = (kind, seqs, which, place) => {
+    const hips = at.get('hips'), over = new Set();
+    for (let i = hips; i >= 0; i = mdl.bones[i].parent) if (i !== hips) over.add(i);
+    const bake = (kind, seqs, which, place, travel = 0) => {
         const s = seqs[seqs.length - 1], named = new Set(seqs.flatMap(x => [...x.tracks.keys()].map(n => n.toLowerCase())));
         const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && which(i, named.has(mdl.bones[i].name.toLowerCase())));
         const data = new Float32Array(s.frames * bones.length * 7);
         for (let n = 0; n < s.frames; n++) {
-            const w = pose(seqs, n);
+            /* what he covers is the game's to move */
+            const w = pose(seqs, n).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
             bones.forEach((i, j) => {
                 const l = parent[i] < 0 ? place(w[i]) : from(w[i], w[parent[i]]);
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
             });
         }
-        out.push({ kind, frames: s.frames, fps: (s.frames - 1) / (s.length || 1) || 60, bones, data });
+        out.push({ kind, frames: s.frames, fps: travel || (s.frames - 1) / (s.length || 1) || 60, bones, data });
     };
 
     if (clips.stance) {
@@ -99,8 +106,24 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             }
             const move = [g[0] - m[0], lowest(skinPositions(f.rig, gp)) - low, g[2] - m[2]];
             const place = x => ({ R: mul3(x.R, Y), T: add(vmul(x.T, Y), move) });
-            bake(0, seqs, i => !inHead(i) && !/^c_/i.test(mdl.bones[i].name), place);
+            const body = i => !inHead(i) && !/^c_/i.test(mdl.bones[i].name);
+            bake(0, seqs, body, place);
             for (const c of his) runs.push([0, c.from, c.to]);
+
+            /* walking: on the same floor, his feet about where the fighter's
+             * are over the whole of it */
+            for (const [kind, seq, name] of [[2, clips.ahead, /WALK$/i], [3, clips.back, /WALK$/i], [4, clips.run, /[^P]RUN$/i]]) {
+                const own = f.clips.find(c => name.test(c.name));
+                if (!seq || !own || seq.frames < 3) continue;
+                const l = [...(clips.cloth ? [clips.cloth] : []), seq], last = seq.frames - 1;
+                const travel = pose(l, last)[hips].T[0] - pose(l, 0)[hips].T[0];
+                if (Math.abs(travel) < 1) continue;
+                let a = 0, b = 0;
+                for (let n = 0; n < last; n++) a += (mid(pose(l, n), ...mine)[0] - travel * n / last) / last;
+                for (let k = own.from; k <= own.to; k++) b += mid(framePose(f.rig, k), ...feet)[0] / (own.to - own.from + 1);
+                bake(kind, l, body, x => ({ R: x.R, T: add(x.T, [b - a, move[1], move[2]]) }), travel);
+                if (kind !== 3) runs.push([out.length - 1, own.from, own.to]);
+            }
         }
     }
     /* the face, and the hair and clothes hanging as they do when he stands:

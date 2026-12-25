@@ -18,6 +18,7 @@ void PortTagRoundStart(void);
 int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
 #include "../../runtime/xmas_hat.h"            /* port */
+#include "../../runtime/hd_rig.h"               /* port */
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
 void rgl_shadow_caster(int on);         /* port: REAL-TIME SHADOWS, render/rgl.h */
 
@@ -3897,6 +3898,7 @@ long RenderPlayer(PLAYER *p, long attach, long flag)
     limeEnableDepthWrites();
 
     port_smooth_pose(w);                /* port: SMOOTH ANIMATIONS */
+    port_hdrig_ground(p, ((void *P32 *)c)[0x30 / 4], (const float *)&w[0x548 / 4]);   /* port */
     rgl_shadow_caster(1);               /* port: REAL-TIME SHADOWS, a caster */
     vis = IsFrameVisible(c, w[0x51c / 4], w[0x520 / 4]);
     def = &PlayerDefs[w[0]];

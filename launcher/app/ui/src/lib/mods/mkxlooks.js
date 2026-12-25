@@ -21,10 +21,10 @@ export const LOOKS = {
     JADE: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', hue: [170, 265, 128, 1.15, 1], skin: [0.62, 0.55, 0.5] },
     SONYA: { pkg: 'CHAR_Sonya_T', anim: 'Char_Sonya_T_ScriptAssets' },
     LIUKANG: { pkg: 'CHAR_LiuKang_T', anim: 'Char_LiuKang_T_ScriptAssets' },
-    KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets' },
+    KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
     JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets' },
     KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets' },
-    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS' },
+    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', flesh: [2.4, 2.1, 1.8] },
     SEKTOR: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T1', armour: [0.5, 0.012, 0.016] },
     CYRAX: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T2', armour: [0.6, 0.3, 0.004] },
     SMOKE: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T3', armour: [0.085, 0.075, 0.12] },
@@ -136,6 +136,11 @@ export function cloth(d, kind, look = {}) {
                 const n = Math.min(1, s * h[3]), v = hi * h[4], f = h[2] / 60, x = q => { const z = (q + f) % 6; return v * (1 - n * Math.max(0, Math.min(1, z, 4 - z))); };
                 r += (x(5) - r) * k; g += (x(3) - g) * k; b += (x(1) - b) * k;
             }
+        }
+        if (look.flesh && kind === 'skin' && r > g && g > b * 0.75) {
+            /* a skin painted nearly grey: its warm parts brought to life */
+            const k = Math.max(0, Math.min(1, (c / hi - 0.04) / 0.2)) * Math.min(1, (g / b - 0.75) / 0.22);
+            r *= 1 + (look.flesh[0] - 1) * k; g *= 1 + (look.flesh[1] - 1) * k; b *= 1 + (look.flesh[2] - 1) * k;
         }
         if (skin && look.skin) { r *= look.skin[0]; g *= look.skin[1]; b *= look.skin[2]; }
         put(out, i, r * gain, g * gain, b * gain, arm ? 1.05 : sat);

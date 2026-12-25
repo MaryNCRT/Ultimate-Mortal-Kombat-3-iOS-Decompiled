@@ -12,6 +12,8 @@
  *                its own distance from the bone above: the move is the
  *                game's, the body the model's, and nothing stretches
  *   in stance    the model's own animation instead, eased in and out
+ *   walking      its own too, ahead, back or running, as far on as the ground
+ *                he has covered, so the feet do not slide
  *   the face     its own animation, all the time
  *
  * and the mesh is skinned here with all of them. Only what is drawn changes:
@@ -32,6 +34,7 @@ extern umk3_long GamePaused;
 #define EASE 0.12f                      /* seconds into and out of the idle */
 #define RIGS 12
 #define BONES 1024
+#define CLIPS 8
 
 typedef struct { float r[9], t[3]; } Mat;
 typedef struct { float q[4], t[3]; } Loc;
@@ -42,7 +45,7 @@ typedef struct {
 typedef struct { float p[3]; uint16_t b[4]; float w[4]; } Vert;
 typedef struct {
     uint32_t kind, frames, bones;
-    float fps;
+    float fps;                          /* kind 2 on: a whole turn's way ahead */
     const uint32_t *bone;
     const Loc *key;
 } Clip;
@@ -56,14 +59,19 @@ typedef struct {
     const Bone *bone;
     const Vert *vert;
     const Run *run;
-    Clip clip[4];
+    Clip clip[CLIPS];
     Loc *local;                         /* at rest, from the parent */
     Mat *world, *move, *restinv;
     float *out;
-    float weight;                       /* of the idle */
+    Mat pal[8];                         /* the fighter's first bones as they were left */
+    float weight[CLIPS + 1];            /* of the game's pose, then each clip's */
+    int walk;                           /* which g_walk */
+    float turn, going;                  /* how far on his walk is, 0..1; his speed */
     double at, last;
 } Rig;
 static Rig g_rig[RIGS];
+/* each player's own, for two of the same fighter */
+static struct { const void *p; float at[3], turn, going; double when; } g_walk[4];
 
 static void mat_of(const float *q, float *m)
 {
@@ -174,7 +182,7 @@ static int lay(Rig *r, char *b, size_t size)
         return 0;
     memcpy(h, b + 4, sizeof h);
     memcpy(&r->rooty, b + 20, 4);
-    if (h[0] == 0 || h[0] > BONES || h[1] > 200000 || h[2] > 4 || h[3] > 64)
+    if (h[0] == 0 || h[0] > BONES || h[1] > 200000 || h[2] > CLIPS || h[3] > 64)
         return 0;
     r->nb = (int)h[0]; r->nv = (int)h[1]; r->nclips = (int)h[2]; r->nruns = (int)h[3];
     if (size < o + h[0] * sizeof(Bone) + h[1] * sizeof(Vert))
@@ -279,12 +287,70 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     return 1;
 }
 
+/* `at` seconds in; of a walk, how much of it is done */
 static void clip_at(const Clip *c, double at, uint32_t i, Loc *o)
 {
     /* the last frame is the first again */
-    double n = c->frames > 1 ? c->frames - 1 : 1, x = fmod(at * c->fps, n);
+    double n = c->frames > 1 ? c->frames - 1 : 1, x = fmod(at * (c->kind >= 2 ? n : c->fps), n);
     uint32_t a = (uint32_t)x, b = a + 1 < c->frames ? a + 1 : a;
     mix(&c->key[a * c->bones + i], &c->key[b * c->bones + i], (float)(x - a), o);
+}
+
+void port_hdrig_ground(const void *p, const void *skin, const float *m)
+{
+    Rig *r = find(skin);
+    double now = plat_time();
+    float size, d;
+    int i, k = -1;
+
+    if (!r)
+        return;
+    for (i = 0; i < 4 && k < 0; i++)
+        if (g_walk[i].p == p)
+            k = i;
+    for (i = 0; i < 4 && k < 0; i++)
+        if (!g_walk[i].p || now - g_walk[i].when > 1)
+            k = i;
+    if (k < 0)
+        k = 0;
+    if (g_walk[k].p != p)
+        memset(&g_walk[k], 0, sizeof g_walk[k]);
+    size = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+    d = 0;
+    for (i = 0; i < 3; i++)
+        d += size > 0 ? (m[12 + i] - g_walk[k].at[i]) * m[i] / size : 0;
+    if (g_walk[k].p == p && now > g_walk[k].when) {
+        float dt = (float)(now - g_walk[k].when);
+        if (dt > 0.2f || d > 100 || d < -100)
+            g_walk[k].going = 0;
+        else if (!GamePaused)           /* a little evened out: a frame may have no tick */
+            g_walk[k].going += (d / dt - g_walk[k].going) * (dt < 0.06f ? dt / 0.06f : 1);
+    }
+    g_walk[k].p = p;
+    g_walk[k].when = now;
+    for (i = 0; i < 3; i++)
+        g_walk[k].at[i] = m[12 + i];
+    r->going = g_walk[k].going;
+    r->walk = k;
+}
+
+/* the walk he is in, of the clip his frame asks for, moved on by dt */
+static const Clip *walk(Rig *r, const Clip *c, float dt)
+{
+    float way = r->going, *turn = &g_walk[r->walk].turn;
+    int i;
+
+    if (c->kind == 2 && way < 0)
+        for (i = 0; i < r->nclips; i++)
+            if (r->clip[i].kind == 3)
+                c = &r->clip[i];
+    /* against a wall or the other fighter he goes on walking, slowly */
+    way /= c->fps;
+    if (way < 0.35f)
+        way = 0.35f;
+    *turn = fmodf(*turn + way * dt, 1.0f);
+    r->turn = *turn;
+    return c;
 }
 
 void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
@@ -292,18 +358,19 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     SKINMATRIX43 *pal = (SKINMATRIX43 *)pal_p;
     Rig *r = find(skin);
     static Mat base[BONES];
-    static short in[4][BONES];
+    static short in[CLIPS][BONES];
     const Clip *body = NULL, *face = NULL;
+    float part[CLIPS + 1];
     double now;
-    float dt, ease;
-    int i, k, v;
+    float dt;
+    int i, k, v, to;
 
     if (!r)
         return;
     now = plat_time();
     dt = r->last > 0 ? (float)(now - r->last) : 1.0f;
     if (dt > 0.5f)                      /* not drawn for a while: at once */
-        r->weight = -1;
+        r->weight[0] = -1;
     r->last = now;
     if (GamePaused)
         dt = 0;
@@ -313,18 +380,24 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     for (i = 0; i < r->nruns; i++)
         if (frame >= (long)r->run[i].first && frame <= (long)r->run[i].last)
             body = &r->clip[r->run[i].clip];
-    if (r->weight < 0)
-        r->weight = body ? 1.0f : 0.0f;
-    else
-        r->weight += body ? dt / EASE : -dt / EASE;
-    r->weight = r->weight < 0 ? 0 : r->weight > 1 ? 1 : r->weight;
-    ease = r->weight * r->weight * (3 - 2 * r->weight);
-    for (i = 0; i < r->nclips; i++) {
-        if (r->clip[i].kind == 0 && !body && ease > 0)
-            body = &r->clip[i];
+    if (body && body->kind >= 2)
+        body = walk(r, body, dt);
+    for (i = 0; i < r->nclips; i++)
         if (r->clip[i].kind == 1)
             face = &r->clip[i];
+    /* from what he was in to what he is in, all of them one between them */
+    to = body ? (int)(body - r->clip) + 1 : 0;
+    if (r->weight[0] < 0) {
+        memset(r->weight, 0, sizeof r->weight);
+        r->weight[to] = 1;
+    } else if (r->weight[to] < 1) {
+        float was = r->weight[to], is = was + dt / EASE;
+        is = is > 1 ? 1 : is;
+        for (i = 0; i <= r->nclips; i++)
+            r->weight[i] = i == to ? is : r->weight[i] * (1 - is) / (1 - was);
     }
+    for (i = 0; i <= r->nclips; i++)
+        part[i] = r->weight[i] * r->weight[i] * (3 - 2 * r->weight[i]);
     memset(in, -1, sizeof in);
     for (k = 0; k < r->nclips; k++)
         for (i = 0; i < (int)r->clip[k].bones; i++)
@@ -362,12 +435,19 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         }
         if (face && in[face - r->clip][i] >= 0)
             clip_at(face, r->at, (uint32_t)in[face - r->clip][i], &l);
-        else if (body && ease > 0) {
-            if (in[body - r->clip][i] >= 0)
-                clip_at(body, r->at, (uint32_t)in[body - r->clip][i], &own);
-            else
-                own = r->local[i];
-            mix(&l, &own, ease, &l);
+        else {
+            float all = part[0];
+            for (k = 0; k < r->nclips; k++) {
+                const Clip *c = &r->clip[k];
+                if (c->kind == 1 || part[k + 1] <= 0)
+                    continue;
+                if (in[k][i] >= 0)
+                    clip_at(c, c->kind >= 2 ? r->turn : r->at, (uint32_t)in[k][i], &own);
+                else
+                    own = r->local[i];
+                all += part[k + 1];
+                mix(&l, &own, part[k + 1] / all, &l);
+            }
         }
         mat_loc(&l, &m);
         if (b->parent >= 0)
@@ -387,6 +467,8 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         mul(&m, &r->world[i], &m);
         memcpy(&pal[b->follows], &m, sizeof m);
     }
+    for (i = 0; i < 8 && i < npal; i++)
+        memcpy(&r->pal[i], &pal[i], sizeof(Mat));
     for (v = 0; v < r->n[0] + r->n[1]; v++) {
         const Vert *x = &r->vert[v];
         float *o = &r->out[v * 3], s[3] = { 0, 0, 0 };
@@ -405,4 +487,17 @@ const float *port_hdrig_verts(const void *skin)
 {
     Rig *r = find(skin);
     return !r || !(r->last > 0) ? NULL : &r->out[(size_t)r->start[r->skin[0] == skin ? 0 : 1] * 3];
+}
+
+int port_hdrig_seen_from(const void *skin, int bone, int g, float out[12])
+{
+    Rig *r = find(skin);
+    Mat m;
+
+    if (!r || !(r->last > 0) || bone < 0 || bone >= r->nb || g < 0 || g >= 8)
+        return 0;
+    inverse(&r->pal[g], &m);
+    mul(&r->world[bone], &m, &m);
+    memcpy(out, &m, sizeof m);
+    return 1;
 }

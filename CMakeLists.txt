@@ -264,6 +264,7 @@ if(UMK3_BINARY)
                 src/runtime/smooth_models.c
                 src/runtime/skin_mats.c
                 src/runtime/hd_rig.c
+                src/runtime/hd_hat.c
                 src/runtime/palettes.c
                 src/runtime/custom_palettes.c
                 src/runtime/palette_studio.c

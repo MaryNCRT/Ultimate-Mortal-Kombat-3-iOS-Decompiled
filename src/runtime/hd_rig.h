@@ -12,7 +12,13 @@ int  port_hdrig_has(const void *skin);
  * (MatrixPalette2) at `frame`: the model's own pose from it. The palette is
  * left where the model's joints are, for what hangs on them. */
 void port_hdrig_pose(const void *skin, long frame, void *pal, int npal);
+/* RenderPlayer: player p about to be drawn with this skin, m his 4x4 place in
+ * the world: how far he goes is how far his walk does */
+void port_hdrig_ground(const void *p, const void *skin, const float *m);
 /* DrawSkinnedMesh2: the block's vertices in that pose, x y z each; NULL when
  * it is no such model */
 const float *port_hdrig_verts(const void *skin);
+/* hd_hat.c: bone `bone` of the model as the fighter's bone `g` sees it in the
+ * last pose, three rows and a place; 0 when there is none */
+int port_hdrig_seen_from(const void *skin, int bone, int g, float out[12]);
 #endif
