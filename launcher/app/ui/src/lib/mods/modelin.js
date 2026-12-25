@@ -32,6 +32,7 @@ import { boneMapBeside, resolveBoneMap } from './bonemap.js';
 import { parseSkin } from './formats.js';
 import { decodePicture } from './image.js';
 import { eulerMat } from './corrective.js';
+import { readPsk, matDiffuse } from './psk.js';
 
 const PICTURE = /\.(png|jpe?g|jfif|webp|gif|bmp|ico|avif|svg|tga)$/i;
 
@@ -43,7 +44,8 @@ export async function readModel(file) {
     if (ext === 'fbx') mdl = await fbxModel(fbxScene(await readFbx(file.bytes)), beside);
     else if (ext === 'glb') mdl = await glbModel(file.bytes, beside);
     else if (ext === 'obj') mdl = await objModel(file.bytes, beside);
-    else throw new Error('FBX, GLB or OBJ');
+    else if (ext === 'psk' || ext === 'pskx') mdl = await pskModel(file.bytes, beside);
+    else throw new Error('FBX, GLB, OBJ, PSK or PSKX');
     if (!mdl.meshes.some(m => m.tm.length)) throw new Error('the file has no faces');
     if (!mdl.materials.length) mdl.materials.push({ name: 'default', image: null, file: '' });
     for (const m of mdl.materials) m.alpha = !!m.alpha || seeThrough(m.image);
@@ -454,6 +456,23 @@ async function objModel(bytes, beside) {
         meshes.push(meshOf(o.name || 'mesh', Array.from(P.array), null, tv, tuv, tn, tm));
     }
     return { bones: [], meshes, materials };
+}
+
+/* ---------------------------------------------------------- PSK, PSKX -- */
+
+/* Unreal meshes as UE Viewer writes them (psk.js).  The file only names its
+ * materials: the picture is the one <material>.mat says, else the one called
+ * as the material.  No normals in it: buildSkin makes them, as for any file
+ * without. */
+async function pskModel(bytes, beside) {
+    const p = readPsk(bytes);
+    const materials = [];
+    for (const name of p.materials) {
+        const mat = Object.entries(beside).find(([n]) => n.toLowerCase() === name.toLowerCase() + '.mat');
+        const file = (mat && matDiffuse(new TextDecoder().decode(mat[1]))) || name;
+        materials.push({ name, file, image: await picture(findBeside(beside, file)) });
+    }
+    return { bones: p.bones, meshes: [meshOf('mesh', p.pos, p.inf, p.tv, p.tuv, null, p.tm)], materials };
 }
 
 /* ------------------------------------------------- onto the fighter -- */

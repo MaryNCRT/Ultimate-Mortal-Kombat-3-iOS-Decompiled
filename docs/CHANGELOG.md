@@ -14,7 +14,8 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
   fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
   made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.
 - **REPLACE MODEL:** a `.bones.txt` beside a model maps a skeleton whose bone
-  names are not recognised.
+  names are not recognised. PSK and PSKX files (UE Viewer) can be opened, with
+  their skeleton and weights.
 
 ## 0.8.6 beta (2026-12-24)
 

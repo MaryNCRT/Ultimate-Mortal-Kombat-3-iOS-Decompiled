@@ -5,6 +5,8 @@ description: Bring a character model from another Mortal Kombat game (MK9 / MK 2
 
 # Models from other Mortal Kombat games in the UMK3 port
 
+From a `.xxx` to a PSK, GLB and a fight, with the tools in `tools/hdmodels/`:
+`docs/research/MK9-VITA-ASSET-EXTRACTION.md`.
 The study, what is built and what is open: `docs/mods/HD-MODELS.md`. Read it
 first. The port already draws, loads and replaces fighters: extend that, never
 write a second renderer, loader or mod manager.

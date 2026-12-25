@@ -138,6 +138,21 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- MK9 Vita pipeline: package reader and PSK import (still no Vita model)
+
+[research/MK9-VITA-ASSET-EXTRACTION.md](research/MK9-VITA-ASSET-EXTRACTION.md) has
+the formats, the steps and every check. Port tooling, not in the binary.
+
+- `tools/hdmodels/ue3pkg.py`: UE3 packages, zlib and LZO; opens 2033 of 2033 of
+  HOMEFRONT's, and none of the Vita dump's 1085 (still encrypted). MK9's header
+  follows UE Viewer's source and was only run on made-up files.
+- REPLACE MODEL opens `.psk` / `.pskx` (`psk.js`); eight fighters go out and back
+  with every weight. A stand-in PSK with foreign bone names and a bone map was
+  seen in a fight as Scorpion's HD model.
+- `tools/hdmodels/psk2glb.mjs` for Blender.
+- Open: readable files from Mary's console; whether UE Viewer reads Vita meshes;
+  a PSK written by UE Viewer itself. Kano uses MK9's default look (Mary).
+
 ### 2026-12-25 -- HD MODELS: the study, the bone map, the setting (no Vita model yet)
 
 Mary asked for the classic UMK3 costumes of Mortal Kombat (2011) for PS Vita in

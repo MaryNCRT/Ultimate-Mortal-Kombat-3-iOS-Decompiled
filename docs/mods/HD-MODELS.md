@@ -12,6 +12,7 @@ place of the iOS models, from the player's own copy, switched in GRAPHICS.
 | Choosing the PS Vita folder, and saying what it is | built, tested |
 | HD MODELS in the game's and the launcher's GRAPHICS | built; see *Checks* |
 | Reading the Vita's models | **blocked**: the dump at hand is encrypted |
+| Package reader, PSK import, PSK to GLB | built, tested without MK9 files: [research/MK9-VITA-ASSET-EXTRACTION.md](../research/MK9-VITA-ASSET-EXTRACTION.md) |
 | Converting them, any actual HD model | not started, needs the line above |
 
 ## The PS Vita files
@@ -64,7 +65,7 @@ look is replaced, never the added skins.
 
 | Asked for | Already there |
 |---|---|
-| Formats | FBX, GLB, OBJ with their pictures (`modelin.js` `readModel`) |
+| Formats | FBX, GLB, OBJ with their pictures (`modelin.js` `readModel`); PSK and PSKX added for this (`psk.js`) |
 | Skeletal meshes, up to four weights a vertex | `buildSkin`, `writeSkin` |
 | Different names and hierarchies | by name for Mixamo, Unreal, Unity, Biped, Source, Daz, Rigify (`retarget.js`) |
 | Different rest poses | the model's arms and legs are turned to the fighter's rest, then fitted (`adjustments`, `conformers`), or its proportions kept (`proportions`) |

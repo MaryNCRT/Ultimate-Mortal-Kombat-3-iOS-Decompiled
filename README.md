@@ -118,7 +118,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **MODS:**
   - **MOD MANAGER:** order, on/off, new mod, open folder.
   - **MOD HUB:** mods from [UMK3-IOS-Mod-Hub](https://github.com/MaryNCRT/UMK3-IOS-Mod-Hub), installed and updated with a click.
-  - **CHARACTER VIEWER:** every fighter with their models, outfits, colours, animations and a stage behind them; texture replacement; **REPLACE MODEL** from FBX, GLB or OBJ, with a [bone map](docs/mods/HD-MODELS.md) for skeletons it does not know (humanoid rigs retargeted, weights painted, Blender-style bones, shape keys with a keyed timeline); corrective animation layers.
+  - **CHARACTER VIEWER:** every fighter with their models, outfits, colours, animations and a stage behind them; texture replacement; **REPLACE MODEL** from FBX, GLB, OBJ or PSK, with a [bone map](docs/mods/HD-MODELS.md) for skeletons it does not know (humanoid rigs retargeted, weights painted, Blender-style bones, shape keys with a keyed timeline); corrective animation layers.
   - **STAGE VIEWER:** a stage played as the engine plays it; elements picked, isolated and edited as in Blender (move, rotate, scale, keyframes, shape keys, sculpting), exported as GLB, FBX or USD.
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.

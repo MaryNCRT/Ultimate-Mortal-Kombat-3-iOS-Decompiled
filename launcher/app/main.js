@@ -1426,7 +1426,8 @@ function besideModel(file) {
                 try { if (fs.statSync(p).size <= 1 << 20) out[nm] = new Uint8Array(fs.readFileSync(p)); } catch (_) { /* unreadable */ }
                 continue;
             }
-            if (ext !== 'mtl' && !PICTURES.includes(ext))
+            /* .mat: UE Viewer's list of a material's pictures (psk.js) */
+            if (ext !== 'mtl' && ext !== 'mat' && !PICTURES.includes(ext))
                 continue;
             let st;
             try { st = fs.statSync(p); } catch (_) { continue; }
@@ -1448,7 +1449,7 @@ ipcMain.handle('file:pick', async (_ev, kind) => {
         filters: kind === 'picture'
             ? [{ name: 'Pictures', extensions: PICTURES }, { name: 'All files', extensions: ['*'] }]
             : kind === 'model'
-                ? [{ name: 'Models (FBX, GLB, OBJ)', extensions: ['fbx', 'glb', 'obj'] }]
+                ? [{ name: 'Models (FBX, GLB, OBJ, PSK)', extensions: ['fbx', 'glb', 'obj', 'psk', 'pskx'] }]
                 : [{ name: 'FBX', extensions: ['fbx'] }],
     });
     if (!r || r.canceled)
