@@ -138,6 +138,38 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- Noob Saibot's added skins: legs, necks and arms weighted again (ESSENTIALS 1.4.1)
+
+Mary asked for the legs' weights to be fixed in Blender, each skin by itself,
+then for everything left to be finished before publishing.
+
+- **Cause, legs**: at the knee the weights went 0, then half over a wide band,
+  then 1 (two hard steps); the thigh's top kept most of the pelvis's weight for
+  30 units and was drawn to a point in a crouch; and each piece of a joint had
+  weights of its own.
+- **Cause, necks and arms**: the skins of ESSENTIALS 1.4 were built on
+  2026-12-18 on a branch without the joints' seal of 2026-12-17
+  (`GOLD_NOSEAL=1` gave them back byte for byte), so they came apart again.
+- **Fix**: `tools/mods/noob_legs.py`, one smooth field a joint that both
+  pieces read, its figures each skin's own (`LEGS`); and the skins built again
+  with the seal. The seal as it was drew WHITE HOOD's shirt up over the face
+  when the head is thrown back (it closed every gap: the gap's measure alone
+  did not show it). `neck_seal` in gold_skin.py's presets now keeps it to the
+  neck, by skin.
+- **Measured**, every sixth frame, MK4 / LIGHT BLACK / WHITE HOOD, the worst
+  gap: knee 6.7 / 6.7 / 9.5 to 1.0 / 1.0 / 2.3, ankle 8.9 / 8.8 / 7.5 to 1.5 /
+  1.3 / 1.7, shoulder 11.1 / 2.8 / 11.4 to 2.2 / 0.9 / 1.6, neck (only what
+  lies over its joint) 5.8 / 4.8 / 8.6 to 0.0 / 0.0 / 3.5. Rays that see the
+  inside of the head: MK4 127 to 21, WHITE HOOD 33 to 18.
+- **Left**: thin places where the inside shows for a few pixels in extreme
+  poses; MK4's front flap is a single sheet in the rip.
+- **Seen** in Blender and in muted fights, each skin: stance, crouch, jump,
+  kick, run. Not played by Mary. The old files are in Test's
+  `backup-noob-skins-2026-12-25`.
+- **Published**: ESSENTIALS 1.4.1 on the MOD HUB (`essentials-v1.4.1`): against
+  1.4 only the three .skin files and mod.ini change; the zip downloaded back
+  matches its SHA-256. Installed in Test.
+
 ### 2026-12-24 -- 0.8.6 beta: palettes by fighter, the pause button, a bloom by stage
 
 All of it port code; the fight's logic is not touched, so `RB_VERSION` stays 4.

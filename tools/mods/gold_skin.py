@@ -50,12 +50,12 @@ PRESETS = {
     # MK4's head looked up and squashed seen from below, and its neck was
     # narrow (Mary): leaned 12 deg forward, the neck widened by a quarter
     'MK4': {'dir': 'noob 1', 'stem': 'NoobSaibot_Default', 'model': 'NOOBSAIBOT_MK4',
-            'head_pitch': 12.0, 'neck_widen': 1.25, 'flat': ('extra_pelvis',)},
+            'head_pitch': 12.0, 'neck_widen': 1.25, 'neck_seal': (-7.0, 1.0), 'flat': ('extra_pelvis',)},
     # LIGHT BLACK's bare muscled shoulders rose with the clavicles as the
     # stance hunches them (Mary): its torso takes half their weight
     'LIGHT BLACK': {'dir': 'Noob 2', 'stem': 'NoobSaibot_Alternate1', 'model': 'NOOBSAIBOT_LIGHTBLACK',
                     'clavicle': 0.5, 'foot_like': 'MK4', 'neck_follows_head': True,
-                    'head_pitch': 22.0, 'seam_weld': 5.0,
+                    'head_pitch': 22.0, 'seam_weld': 5.0, 'neck_seal': (-7.0, 1.0),
                     # its pieces parted at the shoulders in the moves and its
                     # front foot was a wedge (Mary, 2026-12-12): the arms'
                     # tops go further with the torso, and the boots take
@@ -65,7 +65,7 @@ PRESETS = {
     # WHITE HOOD keeps its head as first fitted, bowed 24 deg as in MK Gold's
     # stance (Mary's picture)
     'WHITE HOOD': {'dir': 'Noob 3', 'stem': 'NoobSaibot_Alternate2', 'model': 'NOOBSAIBOT_WHITEHOOD',
-                   'head_world': True, 'head_pitch': 24.0},
+                   'head_world': True, 'head_pitch': 24.0, 'neck_seal': (-4.0, 4.0)},
 }
 
 LIMBS = ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot')
@@ -1017,6 +1017,11 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
     # the contact the vertex's own weights come back over SEAL_FADE units.
     seal_in = float(os.environ.get('GOLD_SEAL_IN', pr.get('seal_in', 4.0)))
     seal_fade = float(os.environ.get('GOLD_SEAL_FADE', pr.get('seal_fade', 6.0)))
+    # (none, all): heights over the neck joint between which the torso takes
+    # the head's weight at the head's seam
+    neck_seal = pr.get('neck_seal')
+    if os.environ.get('GOLD_NECK_SEAL'):
+        neck_seal = tuple(map(float, os.environ['GOLD_NECK_SEAL'].split(',')))
     # a `flat` part's triangles have corners of their own, copied before
     # this pass: it keeps its weights and the piece it meets takes them
     RIGID_PIECES = ('head', 'hand_L', 'hand_R', 'foot_L', 'foot_R') + tuple(pr.get('flat', ()))
@@ -1085,6 +1090,12 @@ def fit(preset_name, rig_path, src_dir, out_dir, log=print, smooth=True, keep_tp
                         fld[bi] = fld.get(bi, 0) + w * s_ / tot
                 if rig_near:
                     o, sr = max(rig_near, key=lambda e: e[1])
+                    if o == 'head' and neck_seal:
+                        # only the neck goes with the head: a chest or a
+                        # coat the chin rests on was drawn up over the face
+                        # when the head is thrown back
+                        up = p_[1] - rig.J(neck)[1]
+                        sr *= np.clip((up - neck_seal[0]) / (neck_seal[1] - neck_seal[0]), 0, 1)
                     fr = field_of(idx_of[o], p_)
                     fld = {bi: fld.get(bi, 0) * (1 - sr) + fr.get(bi, 0) * sr for bi in set(fld) | set(fr)}
                 mix = {}
