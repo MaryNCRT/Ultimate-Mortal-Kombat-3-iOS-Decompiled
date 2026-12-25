@@ -155,6 +155,10 @@ the formats, the steps and every check. Port tooling, not in the binary.
   none. It runs here (switch `-vita`), so far only on HOMEFRONT. PSK normals (`VTXNORMS`) are read.
 - `tools/hdmodels/check_vita.py` judges the first readable file; the steps on the
   console (VitaShell, Open decrypted) are in the study.
+- The import runs by itself in the launcher (guide, progress, stop, install);
+  its reader is missing (`mods/hdreader.js` null). Tested with made-up packages.
+- Step by step on Windows, with what is checked, reported and unknown:
+  research/MK9_VITA_EXTRACTION_PIPELINE.md. 0 of 1085 packages readable.
 - Open: readable files from Mary's console; whether that build exports a rigged PSK;
   a PSK written by UE Viewer itself. Kano uses MK9's default look (Mary).
 
