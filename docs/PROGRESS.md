@@ -138,6 +138,50 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- The Godot version's lag: the GPU does the shadows, nothing waits
+
+Mary: "a horrible lag", with HD MODELS and every light on. Measured on a
+Ryzen 7 / RTX 5070, 1080p, the user's settings, Kano against Kitana:
+
+| | before | after |
+|---|---|---|
+| a fight's frame (Mary's own log: 24.1 ms) | ~41 fps | 60 fps, 9-10 ms of work |
+| the scene's draws, shadows, occlusion | 10 ms | 0.9 ms |
+| waiting for the GPU at the end of a frame | ~10 ms, menus too | 0.1 ms |
+| a menu's frame, work | ~12 ms | ~2 ms |
+| a fight's load | 1.5-1.7 s | 0.8 s (textures learnt) |
+| stops of ~0.5 s in the intro | 2 | none; one or two of 0.1-0.2 s left |
+
+- **Two frames in flight** (`rgl_vk.c` `vk_set`, Godot only). The queue is
+  Godot's too, and its last submit waits there for the screen; the game
+  waited for its own commands behind it. A present is not waited for now;
+  anything freed, and a read back, waits for both sets.
+- **The shadow casters go to the GPU once** (`casters`, `draw_casters`,
+  `shaders/cast.vert`): world triangles, 16 bytes a vertex, a matrix per
+  instance. The CPU placed 64,000 triangles for the sun's map and twelve cube
+  faces each frame. Runs of 1,024 triangles with a box say what a face sees.
+- **The scene's vertices are sent once** (`geometry`), for the occlusion's
+  depth and for the draws; big copies on several cores.
+- The well's and the lava's picture (`mkx_fx.c`) is made on several cores.
+- **The log** is emptied by its own thread: a slow frame printed that it was
+  slow, and that write made the next one slow.
+- **A fight's textures are read ahead** (`tex_ahead.c`) from the tower, the
+  VERSUS screens and the fight's first step, on up to 12 low priority
+  threads. An HD MODELS fighter's sheets are his folder's; the rest is learnt
+  in `umk3-fight-ahead.txt`, so the first fight with someone new is slower.
+- **The crash on closing**: Godot unloaded the library while its threads ran.
+  It is pinned now (`stay_loaded`); no crash in the dozen runs since.
+- Diagnostics: `UMK3_LOG_LOAD=1` times each loading step, `UMK3_PROFILE`
+  works in Godot, slow frames say how much was Godot's.
+- Read for this: Godot 4.8's pages on threads, WorkerThreadPool, CPU, the
+  renderers, RenderingDevice, compute, MultiMesh, occlusion, godot-cpp,
+  background loading and pipelines. MultiMesh and occlusion culling do not
+  apply: two fighters and one stage, drawn by the game's own renderer.
+- Not checked: Mary's own run, LAN with HD MODELS, other stages than the
+  Balcony, the read-ahead from the tower itself (fights were started straight).
+- Next, asked for by Mary: LEGACY / ULTIMATE as the first screen, no loading
+  screens, Arcade's load behind the tower.
+
 ### 2026-12-25 -- The game inside Godot
 
 Mary's order: Godot is the engine from now on, not LIME alone; first everything

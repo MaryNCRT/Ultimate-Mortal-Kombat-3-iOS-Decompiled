@@ -143,6 +143,7 @@ void co_first(void);
 #define CO_STACK (16u << 20)            /* what the exe's main thread has */
 
 static void *g_co_game, *g_co_godot;
+static void stay_loaded(void);
 static int   g_started, g_ended, g_inside;
 
 void co_entry(void)
@@ -178,10 +179,19 @@ static int co_make(void)
     return 1;
 }
 
+double godot_away_ms;                   /* in Godot's hands since the slow-frame line last asked */
+
 void godot_yield(void)
 {
-    if (g_inside)
-        co_swap(&g_co_game, g_co_godot);
+    LARGE_INTEGER a, b, f;
+
+    if (!g_inside)
+        return;
+    QueryPerformanceCounter(&a);
+    co_swap(&g_co_game, g_co_godot);
+    QueryPerformanceCounter(&b);
+    QueryPerformanceFrequency(&f);
+    godot_away_ms += 1000.0 * (double)(b.QuadPart - a.QuadPart) / (double)f.QuadPart;
 }
 
 /* ------------------------------------------------- what the game tells us */
@@ -356,6 +366,7 @@ static int64_t m_start(const arg *a)
     godot_h = (int)a[8].i;
     if (!godot_gpu.device || !godot_gpu.queue || !co_make())
         return 0;
+    stay_loaded();
     g_started = 1;
     return 1;
 }
@@ -489,6 +500,17 @@ out:
         CloseHandle(m);
     CloseHandle(f);
     return r;
+}
+
+/* The game's threads (loading, sound, pads) end with the process, as in the
+ * exe; Godot unloads the library before that, and they ran on into nothing:
+ * a crash after closing, now and then. */
+static void stay_loaded(void)
+{
+    HMODULE h;
+
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                       (LPCWSTR)(uintptr_t)stay_loaded, &h);
 }
 
 static int64_t m_tick(const arg *a)

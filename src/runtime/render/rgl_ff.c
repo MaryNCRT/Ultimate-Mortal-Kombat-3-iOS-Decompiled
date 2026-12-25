@@ -1768,6 +1768,75 @@ static const float k_face_f[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 },
 static const float k_face_u[6][3] = { { 0, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 },
                                       { 0, 0, 1 }, { 0, 1, 0 }, { 0, 1, 0 } };
 
+/* The casters in runs of CAST_RUN vertices, each with the box its fighters'
+ * triangles fill (n 0: only the stage's): what the light's box is made of,
+ * and which runs a cube face can see at all. Every core. */
+#define CAST_RUN 3072
+typedef struct { float lo[3], hi[3]; int n; } cast_run;
+static cast_run *g_runs;
+static int g_cruns, g_nruns;
+
+static void cast_runs(void)
+{
+    const int n = SH.nw / 4, nr = (n + CAST_RUN - 1) / CAST_RUN;
+    int r;
+
+    g_nruns = 0;
+    if (nr > g_cruns) {
+        cast_run *a = (cast_run *)realloc(g_runs, (size_t)nr * 2 * sizeof *a);
+        if (!a)
+            return;
+        g_runs = a;
+        g_cruns = nr * 2;
+    }
+    g_nruns = nr;
+#pragma omp parallel for if (nr > 4)
+    for (r = 0; r < nr; r++) {
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        const float *w = SH.w + (size_t)r * CAST_RUN * 4;
+        int i, k, m = 0, left = n - r * CAST_RUN;
+        if (left > CAST_RUN)
+            left = CAST_RUN;
+        for (i = 0; i < left; i++, w += 4) {
+            if (w[3] == 0.0f)
+                continue;
+            m++;
+            for (k = 0; k < 3; k++) {
+                if (w[k] < lo[k]) lo[k] = w[k];
+                if (w[k] > hi[k]) hi[k] = w[k];
+            }
+        }
+        memcpy(g_runs[r].lo, lo, sizeof lo);
+        memcpy(g_runs[r].hi, hi, sizeof hi);
+        g_runs[r].n = m;
+    }
+}
+
+/* a run wholly outside the face of a cube at `at` that looks along F */
+static int run_outside(const cast_run *c, const float at[3], const float *R, const float *U,
+                       const float *F, float fr)
+{
+    float pl[6][4];
+    int i, k;
+
+    for (k = 0; k < 3; k++) {           /* inside where the product is over 0 */
+        pl[0][k] = F[k];
+        pl[1][k] = -F[k];
+        pl[2][k] = F[k] * PS_FOV + R[k];
+        pl[3][k] = F[k] * PS_FOV - R[k];
+        pl[4][k] = F[k] * PS_FOV + U[k];
+        pl[5][k] = F[k] * PS_FOV - U[k];
+    }
+    for (i = 0; i < 6; i++) {
+        float d = i == 1 ? fr : 0.0f;
+        for (k = 0; k < 3; k++)
+            d += pl[i][k] * ((pl[i][k] > 0.0f ? c->hi[k] : c->lo[k]) - at[k]);
+        if (d < 0.0f)
+            return 1;
+    }
+    return 0;
+}
+
 static void point_shadows(rgl_light_block *b)
 {
     static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -1799,6 +1868,12 @@ static void point_shadows(rgl_light_block *b)
     }
     if (!np)
         return;
+    if (B->draw_casters) {              /* the GPU places them: only which runs */
+        for (i = 0; i < g_nruns; i++)
+            nv += g_runs[i].n;
+        if (!nv)
+            return;
+    } else {
     /* the fighters' triangles among the casters held */
     if (n > g_cpsw) {
         float *a = (float *)realloc(g_psw, (size_t)n * 2 * 4 * sizeof *a);
@@ -1820,6 +1895,7 @@ static void point_shadows(rgl_light_block *b)
             return;
         g_psv = a;
         g_cpsv = nv * 2;
+    }
     }
     if (!g_ps_target) {
         g_ps_target = B->target_new(3 * PS_TILE, 2 * PS_LIGHTS * PS_TILE, 1, 1);
@@ -1852,6 +1928,33 @@ static void point_shadows(rgl_light_block *b)
             R[0] = -(U[1] * F[2] - U[2] * F[1]);
             R[1] = -(U[2] * F[0] - U[0] * F[2]);
             R[2] = -(U[0] * F[1] - U[1] * F[0]);
+            vp.x = (fc % 3) * PS_TILE;
+            vp.y = (j * 2 + fc / 3) * PS_TILE;
+            vp.w = vp.h = PS_TILE;
+            if (B->draw_casters) {
+                float m[16];
+                const float *at = l->pos;
+                for (k = 0; k < 3; k++) {
+                    m[k * 4 + 0] = R[k] / PS_FOV;
+                    m[k * 4 + 1] = U[k] / PS_FOV;
+                    m[k * 4 + 2] = -A * F[k];
+                    m[k * 4 + 3] = F[k];
+                }
+                m[12] = -(R[0] * at[0] + R[1] * at[1] + R[2] * at[2]) / PS_FOV;
+                m[13] = -(U[0] * at[0] + U[1] * at[1] + U[2] * at[2]) / PS_FOV;
+                m[15] = -(F[0] * at[0] + F[1] * at[1] + F[2] * at[2]);
+                m[14] = -A * m[15] + Bc;
+                for (i = 0; i < g_nruns; i = k + 1) {
+                    for (k = i; k < g_nruns; k++)
+                        if (!g_runs[k].n || run_outside(&g_runs[k], at, R, U, F, fr))
+                            break;
+                    if (k > i) {
+                        const int from = i * CAST_RUN, to = k * CAST_RUN < n ? k * CAST_RUN : n;
+                        B->draw_casters(&p, &f, &vp, &vp, m, 1, from, to - from);
+                    }
+                }
+                continue;
+            }
             /* only the triangles this face sees: a fighter falls in one or
              * two of the six, and sending all of him six times a light
              * cost the frame its 60 (Mary: stutters with SMOOTH ANIMATIONS) */
@@ -1900,9 +2003,6 @@ static void point_shadows(rgl_light_block *b)
                   }
                   cn[c] = nout;
                 }
-                vp.x = (fc % 3) * PS_TILE;
-                vp.y = (j * 2 + fc / 3) * PS_TILE;
-                vp.w = vp.h = PS_TILE;
                 for (c = 0; c < PS_CHUNKS; c++)
                     if (cn[c])
                         B->draw(&p, &f, 0, &sm, &vp, &vp,
@@ -2868,13 +2968,13 @@ static void shadow_build(void)
         SH.valid = 0;
         return;
     }
-    for (i = 0; i < n; i++) {
-        if (SH.w[i * 4 + 3] == 0.0f)
-            continue;                   /* the stage: the map follows the fighters */
-        f_n++;
+    for (i = 0; i < g_nruns; i++) {     /* not the stage: the map follows the fighters */
+        if (!g_runs[i].n)
+            continue;
+        f_n += g_runs[i].n;
         for (k = 0; k < 3; k++) {
-            if (SH.w[i * 4 + k] < lo[k]) lo[k] = SH.w[i * 4 + k];
-            if (SH.w[i * 4 + k] > hi[k]) hi[k] = SH.w[i * 4 + k];
+            if (g_runs[i].lo[k] < lo[k]) lo[k] = g_runs[i].lo[k];
+            if (g_runs[i].hi[k] > hi[k]) hi[k] = g_runs[i].hi[k];
         }
     }
     for (k = 0; k < 3; k++)
@@ -2963,6 +3063,8 @@ static void shadow_build(void)
         printf("real-time shadows: on, a %dx%d shadow map\n", SHADOW_SIZE, SHADOW_SIZE);
     }
     /* a buffer of its own: the draw that let the scene go is in g_out */
+    if (B->draw_casters)
+        goto map;
     if (n > g_cshv) {
         rgl_vtx *a = (rgl_vtx *)realloc(g_shv, (size_t)n * 2 * sizeof *a);
         if (!a)
@@ -2983,6 +3085,7 @@ static void shadow_build(void)
         v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = v[i].rgba[3] = 255;
         v[i].s[0] = SH.w[i * 4 + 3];   /* the caster's id, into the texel's A */
     }
+map:
     B->target_use(SH.target);
     B->clear(NULL, 1, white, 1, 1.0f);
     memset(&p, 0, sizeof p);
@@ -2997,7 +3100,10 @@ static void shadow_build(void)
     sm.aniso = 1;
     vp.x = vp.y = 0;
     vp.w = vp.h = SHADOW_SIZE;
-    B->draw(&p, &f, 0, &sm, &vp, NULL, v, n);
+    if (B->draw_casters)
+        B->draw_casters(&p, &f, &vp, NULL, SH.light.m, 0, 0, n);
+    else
+        B->draw(&p, &f, 0, &sm, &vp, NULL, g_shv, n);
     B->shadow_map(SH.target);
     B->target_use(cur_target(g_draw_fb));
     SH.valid = SH.lit = 1;
@@ -3938,6 +4044,12 @@ static void scene_flush(void)
     }
     t0 = rgl_now_ms();
     rgl_shadow_tris = SH.nw / 12;
+    g_nruns = 0;
+    if (rgl_shadows && B->shadow_map) {
+        cast_runs();
+        if (B->casters)
+            B->casters(SH.w, SH.nw / 4);
+    }
     if (floor_want()) {
         double tf = rgl_now_ms();
         refl_floor();                   /* RTX REFLECTIONS: before the lights' block */
@@ -3961,25 +4073,32 @@ static void scene_flush(void)
                    : g_sh_why == 2 ? "none: no fighter" : "none: size", g_nheld, SH.scene);
         last = g_sh_why;
     }
+    /* each receiver put in the map's light; before the occlusion's passes,
+     * which do not read it, so the scene's vertices are sent once for them
+     * and for the draws below */
+    for (i = 0; i < g_nheld && SH.valid; i++) {
+        held *h = &g_held[i];
+        rgl_vtx *v = g_hv + h->first;
+        const float *m = SH.light.m;
+        if (h->clear || (h->f.shadow & 15) != RGL_SHADOW_RECEIVE)
+            continue;
+#pragma omp parallel for if (h->n > 8192)
+        for (k = 0; k < h->n; k++) {
+            const float x = v[k].s[0], y = v[k].s[1], z = v[k].s[2], w = v[k].s[3];
+            v[k].s[0] = m[0] * x + m[4] * y + m[8] * z + m[12] * w;
+            v[k].s[1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w;
+            v[k].s[2] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
+            v[k].s[3] = m[3] * x + m[7] * y + m[11] * z + m[15] * w;
+        }
+    }
+    if (B->geometry)
+        B->geometry(g_hv, g_nhv, g_hi, g_nhi);
     ao_passes();                        /* AMBIENT OCCLUSION: before the draws (and
                                          * while the casters' triangles are held) */
     SH.nw = 0;
-    for (i = 0; i < g_nheld; i++) {     /* each receiver put in the map's light */
+    for (i = 0; i < g_nheld; i++) {
         held *h = &g_held[i];
-        rgl_vtx *v = g_hv + h->first;
-        if (h->clear || (h->f.shadow & 15) != RGL_SHADOW_RECEIVE)
-            continue;
-        if (SH.valid) {
-            const float *m = SH.light.m;
-#pragma omp parallel for if (h->n > 8192)
-            for (k = 0; k < h->n; k++) {
-                const float x = v[k].s[0], y = v[k].s[1], z = v[k].s[2], w = v[k].s[3];
-                v[k].s[0] = m[0] * x + m[4] * y + m[8] * z + m[12] * w;
-                v[k].s[1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w;
-                v[k].s[2] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
-                v[k].s[3] = m[3] * x + m[7] * y + m[11] * z + m[15] * w;
-            }
-        } else
+        if (!h->clear && (h->f.shadow & 15) == RGL_SHADOW_RECEIVE && !SH.valid)
             h->f.shadow = RGL_SHADOW_NONE;
     }
     {
@@ -4001,6 +4120,10 @@ static void scene_flush(void)
         else
             B->draw(&h->p, &h->f, h->tex, &h->sm, &h->vp, h->has_sc ? &h->sc : NULL, v, h->n);
     }
+    if (B->geometry)
+        B->geometry(NULL, 0, NULL, 0);
+    if (B->casters)
+        B->casters(NULL, 0);
     g_nheld_last = g_nheld;
     g_nheld = g_nhv = g_nhi = 0;
     RF.have = 0;

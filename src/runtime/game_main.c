@@ -1013,6 +1013,39 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+#ifdef UMK3_GODOT
+/* The log emptied by a thread of its own, a few times a second: written in
+ * the frame, each frame that printed waited for the disk (~4 ms), so a slow
+ * frame, which prints that it was slow, made the next one slower. A crash
+ * report empties it first, as ever. */
+static HANDLE g_log_go;
+static DWORD WINAPI log_thread(LPVOID p)
+{
+    (void)p;
+    for (;;) {
+        WaitForSingleObject(g_log_go, INFINITE);
+        fflush(stdout);
+        Sleep(250);
+    }
+    return 0;
+}
+
+static void log_flush(void)
+{
+    if (!g_log_go) {
+        HANDLE h;
+        g_log_go = CreateEventA(NULL, FALSE, FALSE, NULL);
+        h = g_log_go ? CreateThread(NULL, 0, log_thread, NULL, 0, NULL) : NULL;
+        if (h)
+            CloseHandle(h);
+    }
+    if (g_log_go)
+        SetEvent(g_log_go);
+}
+#else
+static void log_flush(void) { fflush(stdout); }
+#endif
+
 /* stdout and stderr into logs/umk3-<date>-<time>.log beside the exe, unless
  * they already go to a file or pipe (a scripted run's `> x.log`). Returns
  * whether it did, so task changes are logged in every session. */
@@ -4090,7 +4123,11 @@ int main(int argc, char **argv)
     lime_low_init();
 #endif
 
+#ifdef UMK3_GODOT
+    setvbuf(stdout, NULL, _IOFBF, 1 << 16);     /* emptied once a frame, as the session log */
+#else
     setvbuf(stdout, NULL, _IONBF, 0);
+#endif
     /* --list-pads: the pads attached, one "pad=value<TAB>name" a line, and
      * out -- the launcher's CONTROLS > GAMEPAD list comes from here */
     if (argc > 1 && strcmp(argv[1], "--list-pads") == 0) {
@@ -5593,7 +5630,10 @@ int main(int argc, char **argv)
         }
         pace_work_end();
         port_smooth_frame();
-        fflush(stdout);         /* the session log, once a frame */
+        {   void tex_ahead_tick(void);
+            tex_ahead_tick();
+        }
+        log_flush();            /* the session log, once a frame */
         {
             extern long InGame;         /* GameCode.c */
             rgl_in_fight = InGame != 0; /* DLSS 5's layers: menus are never the scene */

@@ -7035,6 +7035,11 @@ void Task_GameInit(void)
         /* Port: the local versus' VERSUS screen, the stage chosen (Mary) */
         if (PortVsGate())
             return;
+        {   /* Port, not in the binary: the fight's textures, on every core */
+            void PortFightAhead(long c1, long c2), tex_ahead_stage(int stage);
+            PortFightAhead(Character1, Character2);
+            tex_ahead_stage((int)*LevelSelectP);
+        }
         rb_setup();                     /* Port, not in the binary */
         PortTrainReset();               /* Port: training's input column */
         if (GameMode == 1) {            /* Port: rollback netcode */
@@ -7060,10 +7065,17 @@ void Task_GameInit(void)
          * (lime_port_load_more, draw_gl.c); the device ran one. */
         lime_port_load_more(1);
         do {
+            double plat_time(void);
+            const double t0 = plat_time();
             done = GameInit_LoadABit(GI_LoadCount);
+            if (getenv("UMK3_LOG_LOAD"))
+                printf("load: fight step %d, %.0f ms\n", (int)GI_LoadCount, (plat_time() - t0) * 1000.0);
             GI_LoadCount++;
         } while (!done && lime_port_load_more(0));
         if (done) {
+            {   void tex_ahead_loaded(void);
+                tex_ahead_loaded();
+            }
             lime_port_load_done("fight");
             GameInitState = 2;
         }

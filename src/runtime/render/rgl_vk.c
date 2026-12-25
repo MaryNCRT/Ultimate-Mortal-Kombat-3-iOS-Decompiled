@@ -191,7 +191,9 @@ static unsigned g_serial = 1;
 
 static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_layout;
-static VkShaderModule g_vs, g_fs;
+static VkShaderModule g_vs, g_fs, g_cast_vs;
+static struct { rgl_pipe key; int pass; VkPipeline p; } g_cpipe[8];
+static int g_ncpipe;
 static VkDescriptorPool g_dpool;
 static int g_dpool_used;
 #define DPOOL_SETS 4096
@@ -337,9 +339,17 @@ static struct { VkBuffer b; VkDeviceMemory m; } *g_ustage;
 static int g_nustage, g_custage;
 static VkDeviceSize g_ubytes;
 static void upload_submit(void);
+static void upload_submit_as(int wait);
+#ifdef UMK3_GODOT
+static void sets_wait(void);
+#endif
 
 static void free_image(vk_image *im)
 {
+#ifdef UMK3_GODOT
+    if (im->img)                        /* the frame on its way may read it */
+        sets_wait();
+#endif
     if (im->img && g_ucb_on)            /* a recorded upload may write it */
         upload_submit();
     if (im->view) vkDestroyImageView(g_dev, im->view, NULL);
@@ -382,6 +392,35 @@ static int recreate_swapchain(void);
 static int g_made_vsync = 1;          /* the chain's VSYNC (rgl_vsync) */
 static void end_pass(void);
 
+#ifdef UMK3_GODOT
+/* Inside Godot the queue is Godot's as well, and its last submit waits there
+ * for the screen: a frame that waited for its own commands waited for that
+ * too, 10 ms of every 16 with nothing drawn, and HD MODELS fell to 40 frames
+ * a second (Mary). So the frame presented is not waited for. What the GPU
+ * reads of it -- commands, vertices, lights, descriptors, uploads -- is one
+ * of two sets, and the next frame records in the other, waiting only when
+ * the GPU is two frames behind. */
+typedef struct {
+    VkCommandBuffer cmd, ucb;
+    VkFence fence, ufence;
+    VkDescriptorPool dpool;
+    VkBuffer vbuf, lbuf;
+    VkDeviceMemory vmem, lmem;
+    unsigned char *vmap, *lmap;
+    void *ustage;
+    int nustage, custage;
+    VkDeviceSize vsize;
+    char retired[sizeof g_retired];
+    int nretired, busy, ubusy;
+} vk_set;
+static vk_set g_set[2];
+static int g_set_at;
+static void set_wait(int k);
+static void sets_wait(void) { set_wait(0); set_wait(1); }
+static void set_next(void);
+static int set_make(vk_set *s, const VkDescriptorPoolCreateInfo *dp);
+#endif
+
 static void cmd_begin(void)
 {
     VkCommandBufferBeginInfo bi;
@@ -398,12 +437,12 @@ static void cmd_begin(void)
 
 /* the frame's commands so far, run and waited for; recording goes on in a
  * fresh buffer (the swapchain image stays acquired) */
-static void flush(int signal_done)
+static void flush_as(int signal_done, int wait)
 {
     VkSubmitInfo si;
     VkPipelineStageFlags st = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 
-    upload_submit();                    /* the textures these commands draw with */
+    upload_submit_as(wait);             /* the textures these commands draw with */
     if (!g_cmd_on)
         return;
     end_pass();
@@ -425,6 +464,15 @@ static void flush(int signal_done)
     }
     vkResetFences(g_dev, 1, &g_fence);
     vk_ok(vkQueueSubmit(g_queue, 1, &si, g_fence), "vkQueueSubmit");
+#ifdef UMK3_GODOT
+    if (!wait) {
+        set_next();
+        g_serial++;
+        return;
+    }
+#else
+    (void)wait;
+#endif
     vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, ~0ull);
     while (g_nretired > 0) {            /* the buffers the frame outgrew */
         g_nretired--;
@@ -440,6 +488,8 @@ static void flush(int signal_done)
     g_voff = 0;
     g_serial++;
 }
+
+static void flush(int signal_done) { flush_as(signal_done, 1); }
 
 static void frame_begin(void)
 {
@@ -516,7 +566,7 @@ static void present(void)
     barrier(g_images[g_image], VK_IMAGE_ASPECT_COLOR_BIT, 1, g_img_layout[g_image],
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     g_img_layout[g_image] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    flush(0);
+    flush_as(0, 0);
     g_frame_on = 0;
     godot_picture((uint64_t)g_images[g_image], (int)g_extent.width, (int)g_extent.height);
     return;
@@ -1266,6 +1316,7 @@ static int vk_open(void *window, int width, int height)
     }
     g_vs = shader(k_vk_vs, sizeof k_vk_vs);
     g_fs = shader(k_vk_fs, sizeof k_vk_fs);
+    g_cast_vs = shader(k_vk_cast, sizeof k_vk_cast);
     g_vsize = 4u << 20;
     if (!make_buffer(g_vsize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &g_vbuf, &g_vmem, (void **)&g_vmap))
         return 0;
@@ -1280,6 +1331,25 @@ static int vk_open(void *window, int width, int height)
         g_lcur = 0;
         g_lnext = 1;
     }
+#ifdef UMK3_GODOT
+    {
+        VkDescriptorPoolSize ps[2];
+        VkDescriptorPoolCreateInfo dp;
+
+        ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        ps[0].descriptorCount = DPOOL_SETS * 6;
+        ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        ps[1].descriptorCount = DPOOL_SETS;
+        memset(&dp, 0, sizeof dp);
+        dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        dp.maxSets = DPOOL_SETS;
+        dp.poolSizeCount = 2;
+        dp.pPoolSizes = ps;
+        memset(&g_set[0], 0, sizeof g_set[0]);
+        if (!set_make(&g_set[1], &dp))
+            return 0;
+    }
+#endif
     if (!recreate_swapchain())
         return 0;
 
@@ -1306,6 +1376,13 @@ static int vk_open(void *window, int width, int height)
 /* 0.5.5: the textures' staging, one mapped buffer kept and reused instead
  * of a buffer made and freed for each texture (rgl_d3d12.c's, the same) */
 #define RING_BYTES ((VkDeviceSize)256 << 20)
+#ifdef UMK3_GODOT                       /* half for each frame's set */
+#define RING_FROM (g_set_at ? RING_BYTES / 2 : (VkDeviceSize)0)
+#define RING_ROOM (RING_BYTES / 2)
+#else
+#define RING_FROM ((VkDeviceSize)0)
+#define RING_ROOM RING_BYTES
+#endif
 static VkBuffer       g_ring;
 static VkDeviceMemory g_ring_mem;
 static unsigned char *g_ring_map;
@@ -1321,6 +1398,19 @@ static void vk_close(void)
         return;
     upload_submit();
     vkDeviceWaitIdle(g_dev);
+#ifdef UMK3_GODOT
+    {   /* the set not in use, whichever it is */
+        vk_set *s = &g_set[g_set_at ^ 1];
+        sets_wait();
+        free_buffer(s->vbuf, s->vmem);
+        free_buffer(s->lbuf, s->lmem);
+        vkDestroyDescriptorPool(g_dev, s->dpool, NULL);
+        vkDestroyFence(g_dev, s->fence, NULL);
+        if (s->ufence) vkDestroyFence(g_dev, s->ufence, NULL);
+        free(s->ustage);
+        memset(g_set, 0, sizeof g_set);
+    }
+#endif
     if (g_ufence) vkDestroyFence(g_dev, g_ufence, NULL);
     g_ufence = VK_NULL_HANDLE;
     g_ucb = VK_NULL_HANDLE;             /* freed with the pool */
@@ -1329,6 +1419,8 @@ static void vk_close(void)
     g_custage = 0;
     for (i = 0; i < g_npipes; i++)
         vkDestroyPipeline(g_dev, g_pipes[i].p, NULL);
+    while (g_ncpipe > 0)
+        vkDestroyPipeline(g_dev, g_cpipe[--g_ncpipe].p, NULL);
     for (i = 0; i < g_nsamps; i++)
         vkDestroySampler(g_dev, g_samps[i].s, NULL);
     for (i = 0; i < g_ntex; i++)
@@ -1357,6 +1449,9 @@ static void vk_close(void)
     g_ring = VK_NULL_HANDLE;
     g_ring_mem = VK_NULL_HANDLE;
     g_ring_map = NULL;
+#ifdef UMK3_GODOT
+    g_set_at = 0;                       /* the other set went above */
+#endif
     g_ring_off = 0;
     g_ring_tried = 0;
     free_buffer(g_vbuf, g_vmem);
@@ -1364,6 +1459,7 @@ static void vk_close(void)
     g_lbuf = VK_NULL_HANDLE;
     g_lmap = NULL;
     vkDestroyShaderModule(g_dev, g_vs, NULL);
+    vkDestroyShaderModule(g_dev, g_cast_vs, NULL);
     vkDestroyShaderModule(g_dev, g_fs, NULL);
     vkDestroyDescriptorPool(g_dev, g_dpool, NULL);
     vkDestroyPipelineLayout(g_dev, g_layout, NULL);
@@ -1412,10 +1508,22 @@ static int vk_tex_new(void)
  * frame's commands that came before keep the texture as it was only if they
  * already ran, so those run first when they used it (before_write). */
 
-static void upload_submit(void)
+static void upload_done(void)
+{
+    int i;
+
+    for (i = 0; i < g_nustage; i++)
+        free_buffer(g_ustage[i].b, g_ustage[i].m);
+    g_nustage = 0;
+    g_ubytes = 0;
+    g_ring_off = RING_FROM;             /* the fence: the GPU is done with it */
+}
+
+static void upload_submit(void) { upload_submit_as(1); }
+
+static void upload_submit_as(int wait)
 {
     VkSubmitInfo si;
-    int i;
 
     if (!g_ucb_on)
         return;
@@ -1427,13 +1535,108 @@ static void upload_submit(void)
     si.pCommandBuffers = &g_ucb;
     vkResetFences(g_dev, 1, &g_ufence);
     vk_ok(vkQueueSubmit(g_queue, 1, &si, g_ufence), "vkQueueSubmit (uploads)");
+#ifdef UMK3_GODOT
+    if (!wait) {                        /* set_wait frees them (set_next follows) */
+        g_set[g_set_at].ubusy = 1;
+        return;
+    }
+#else
+    (void)wait;
+#endif
     vkWaitForFences(g_dev, 1, &g_ufence, VK_TRUE, ~0ull);
-    for (i = 0; i < g_nustage; i++)
-        free_buffer(g_ustage[i].b, g_ustage[i].m);
-    g_nustage = 0;
-    g_ubytes = 0;
-    g_ring_off = 0;                     /* the fence: the GPU is done with it */
+    upload_done();
 }
+
+#ifdef UMK3_GODOT
+/* the GPU done with set k, and what it held free again */
+static void set_wait(int k)
+{
+    vk_set *s = &g_set[k];
+
+    if (s->ubusy) {
+        struct { VkBuffer b; VkDeviceMemory m; } u;
+        int i;
+        vkWaitForFences(g_dev, 1, &s->ufence, VK_TRUE, ~0ull);
+        for (i = 0; i < s->nustage; i++) {
+            memcpy(&u, (char *)s->ustage + (size_t)i * sizeof u, sizeof u);
+            free_buffer(u.b, u.m);
+        }
+        s->nustage = 0;
+        s->ubusy = 0;
+    }
+    if (s->busy) {
+        struct { VkBuffer b; VkDeviceMemory m; } u;
+        vkWaitForFences(g_dev, 1, &s->fence, VK_TRUE, ~0ull);
+        while (s->nretired > 0) {
+            memcpy(&u, s->retired + (size_t)--s->nretired * sizeof u, sizeof u);
+            free_buffer(u.b, u.m);
+        }
+        vkResetDescriptorPool(g_dev, s->dpool, 0);
+        s->busy = 0;
+    }
+}
+
+/* the frame just submitted keeps its set; recording goes on in the other */
+static void set_next(void)
+{
+    vk_set *s = &g_set[g_set_at];
+    const unsigned char *block = g_lmap ? g_lmap + g_lcur : NULL;
+
+    s->cmd = g_cmd;     s->fence = g_fence;     s->dpool = g_dpool;
+    s->ucb = g_ucb;     s->ufence = g_ufence;
+    s->ustage = g_ustage; s->nustage = g_nustage; s->custage = g_custage;
+    s->vbuf = g_vbuf;   s->vmem = g_vmem;       s->vmap = g_vmap;   s->vsize = g_vsize;
+    s->lbuf = g_lbuf;   s->lmem = g_lmem;       s->lmap = g_lmap;
+    memcpy(s->retired, g_retired, sizeof g_retired);
+    s->nretired = g_nretired;
+    s->busy = 1;
+
+    g_set_at ^= 1;
+    s = &g_set[g_set_at];
+    set_wait(g_set_at);
+    g_cmd = s->cmd;     g_fence = s->fence;     g_dpool = s->dpool;
+    g_ucb = s->ucb;     g_ufence = s->ufence;
+    g_ustage = s->ustage; g_nustage = 0;        g_custage = s->custage;
+    g_vbuf = s->vbuf;   g_vmem = s->vmem;       g_vmap = s->vmap;   g_vsize = s->vsize;
+    g_lbuf = s->lbuf;   g_lmem = s->lmem;       g_lmap = s->lmap;
+    g_nretired = 0;
+    g_dpool_used = 0;
+    g_voff = 0;
+    g_ubytes = 0;
+    g_ring_off = RING_FROM;
+    if (g_lmap && block)                /* the lights in use, to the first slot */
+        memcpy(g_lmap, block, sizeof(rgl_light_block));
+    g_lcur = 0;
+    g_lnext = 1;
+}
+
+/* the second set, as vk_open made the first */
+static int set_make(vk_set *s, const VkDescriptorPoolCreateInfo *dp)
+{
+    VkCommandBufferAllocateInfo ai;
+    VkFenceCreateInfo fi;
+
+    memset(s, 0, sizeof *s);
+    memset(&ai, 0, sizeof ai);
+    ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    ai.commandPool = g_pool;
+    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    ai.commandBufferCount = 1;
+    memset(&fi, 0, sizeof fi);
+    fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    s->vsize = g_vsize;
+    if (!vk_ok(vkAllocateCommandBuffers(g_dev, &ai, &s->cmd), "second frame")
+        || !vk_ok(vkCreateFence(g_dev, &fi, NULL, &s->fence), "second frame")
+        || !vk_ok(vkCreateDescriptorPool(g_dev, dp, NULL, &s->dpool), "second frame")
+        || !make_buffer(s->vsize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                        &s->vbuf, &s->vmem, (void **)&s->vmap)
+        || !make_buffer(g_lslot * LRING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                        &s->lbuf, &s->lmem, (void **)&s->lmap))
+        return 0;
+    memset(s->lmap, 0, sizeof(rgl_light_block));
+    return 1;
+}
+#endif
 
 static int upload_begin(VkDeviceSize bytes)
 {
@@ -1488,17 +1691,17 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
         lw = lw > 1 ? lw / 2 : 1;
         lh = lh > 1 ? lh / 2 : 1;
     }
-    if (total <= RING_BYTES && !g_ring_tried) {
+    if (total <= RING_ROOM && !g_ring_tried) {
         g_ring_tried = 1;
         if (!make_buffer(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &g_ring, &g_ring_mem,
                          (void **)&g_ring_map))
             g_ring = VK_NULL_HANDLE;
     }
-    if (total <= RING_BYTES && g_ring) {
+    if (total <= RING_ROOM && g_ring) {
         VkDeviceSize at = (g_ring_off + 15) & ~(VkDeviceSize)15;
-        if (at + total > RING_BYTES) {
+        if (at + total > RING_FROM + RING_ROOM) {
             upload_submit();            /* full: the copies so far run, then from the start */
-            at = 0;
+            at = RING_FROM;
         }
         if (!upload_begin(0))
             return;
@@ -1671,6 +1874,9 @@ static void vk_target_free(int i)
         g_shadow2 = 0;
     if (g_screen == i)
         g_screen = 0;
+#ifdef UMK3_GODOT
+    sets_wait();
+#endif
     vkDestroyFramebuffer(g_dev, g_tg[i].fb, NULL);
     free_image(&g_tg[i].color);
     free_image(&g_tg[i].dep);
@@ -1763,10 +1969,12 @@ static VkBlendFactor vk_bf(int f)
     return f >= 0 && f < 10 ? k[f] : VK_BLEND_FACTOR_ONE;
 }
 
+static int g_cast_pipe;                 /* get_pipe's, for vk_draw_casters */
+
 static VkPipeline get_pipe(const rgl_pipe *k, int pass)
 {
     VkPipelineShaderStageCreateInfo st[2];
-    VkVertexInputBindingDescription vb;
+    VkVertexInputBindingDescription vb[2];
     VkVertexInputAttributeDescription va[6];
     VkPipelineVertexInputStateCreateInfo vi;
     VkPipelineInputAssemblyStateCreateInfo ia;
@@ -1782,6 +1990,13 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     VkPipeline p = VK_NULL_HANDLE;
     int i;
 
+    if (g_cast_pipe) {
+        for (i = 0; i < g_ncpipe; i++)
+            if (g_cpipe[i].pass == pass && memcmp(&g_cpipe[i].key, k, sizeof *k) == 0)
+                return g_cpipe[i].p;
+        if (g_ncpipe >= (int)(sizeof g_cpipe / sizeof *g_cpipe))
+            return VK_NULL_HANDLE;
+    } else
     for (i = 0; i < g_npipes; i++)
         if (g_pipes[i].pass == pass && memcmp(&g_pipes[i].key, k, sizeof *k) == 0)
             return g_pipes[i].p;
@@ -1794,9 +2009,9 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     st[1].module = g_fs;
     st[1].pName = "main";
-    vb.binding = 0;
-    vb.stride = sizeof(rgl_vtx);
-    vb.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    vb[0].binding = 0;
+    vb[0].stride = sizeof(rgl_vtx);
+    vb[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
     va[0].location = 0; va[0].binding = 0; va[0].format = VK_FORMAT_R32G32B32A32_SFLOAT; va[0].offset = 0;
     va[1].location = 1; va[1].binding = 0; va[1].format = VK_FORMAT_R8G8B8A8_UNORM; va[1].offset = 16;
     va[2].location = 2; va[2].binding = 0; va[2].format = VK_FORMAT_R32G32_SFLOAT; va[2].offset = 20;
@@ -1808,9 +2023,23 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     memset(&vi, 0, sizeof vi);
     vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vi.vertexBindingDescriptionCount = 1;
-    vi.pVertexBindingDescriptions = &vb;
+    vi.pVertexBindingDescriptions = vb;
     vi.vertexAttributeDescriptionCount = 6;
     vi.pVertexAttributeDescriptions = va;
+    if (g_cast_pipe) {                  /* cast.vert: the place and id, then the matrix */
+        st[0].module = g_cast_vs;
+        vb[0].stride = 16;
+        vb[1].binding = 1;
+        vb[1].stride = 80;
+        vb[1].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        vi.vertexBindingDescriptionCount = 2;
+        for (i = 0; i < 6; i++) {
+            va[i].location = (uint32_t)i;
+            va[i].binding = i > 0;
+            va[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+            va[i].offset = i > 0 ? (uint32_t)(i - 1) * 16 : 0;
+        }
+    }
     memset(&ia, 0, sizeof ia);
     ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
     ia.topology = k->topo == RGL_LINES ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1863,6 +2092,12 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     pi.renderPass = g_pass[pass].rp;
     if (!vk_ok(vkCreateGraphicsPipelines(g_dev, g_pcache, 1, &pi, NULL, &p), "vkCreateGraphicsPipelines"))
         return VK_NULL_HANDLE;
+    if (g_cast_pipe) {
+        g_cpipe[g_ncpipe].key = *k;
+        g_cpipe[g_ncpipe].pass = pass;
+        g_cpipe[g_ncpipe++].p = p;
+        return p;
+    }
     if (g_npipes >= g_cpipes) {
         g_cpipes = g_cpipes ? g_cpipes * 2 : 64;
         g_pipes = (vk_pipe *)realloc(g_pipes, (size_t)g_cpipes * sizeof *g_pipes);
@@ -2026,23 +2261,58 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
 static const unsigned *g_put_idx;
 static int g_put_ni;
 
-static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_samp *s,
-                    const rgl_rect *viewport, const rgl_rect *scissor, const rgl_vtx *v, int n)
-{
-    const unsigned *idx = g_put_idx;
-    const int ni = g_put_ni;
-    const VkDeviceSize vbytes = ((VkDeviceSize)n * sizeof *v + 15) & ~(VkDeviceSize)15;
-    VkDeviceSize bytes = vbytes + (idx ? ((VkDeviceSize)ni * 4 + 15) & ~(VkDeviceSize)15 : 0), off;
-    VkPipeline p;
-    VkViewport vp;
-    VkRect2D sc;
-    VkDescriptorSet set;
-    VkImageView shadow, shadow2, screen;
-    rgl_samp plain;
-    int w, h, pass;
+/* what the draws of the scene share, sent once (vk_geometry, vk_casters);
+ * good until the commands go (g_serial) */
+typedef struct {
+    const void *v, *idx;
+    int nv, ni, sent;
+    unsigned serial;
+    VkBuffer buf;
+    VkDeviceSize off, ioff;
+} vk_kept;
+static vk_kept g_geo, g_cast;
+static int vk_room(VkDeviceSize bytes);
 
-    if (n <= 0)
-        return;
+/* a big copy, on every core */
+static void put_bytes(unsigned char *to, const void *from, size_t n)
+{
+    const int parts = n > (256u << 10) ? 16 : 1;
+    int i;
+#pragma omp parallel for if (parts > 1)
+    for (i = 0; i < parts; i++) {
+        const size_t a = (n * (size_t)i / (size_t)parts) & ~(size_t)63;
+        const size_t b = i == parts - 1 ? n : (n * (size_t)(i + 1) / (size_t)parts) & ~(size_t)63;
+        memcpy(to + a, (const unsigned char *)from + a, b - a);
+    }
+}
+
+/* k in the frame's buffer, sent if it is not there yet; vsize a vertex */
+static int kept_sent(vk_kept *k, size_t vsize)
+{
+    const VkDeviceSize vb = ((VkDeviceSize)k->nv * vsize + 15) & ~(VkDeviceSize)15;
+    const VkDeviceSize ib = ((VkDeviceSize)k->ni * 4 + 15) & ~(VkDeviceSize)15;
+
+    if (!k->v || k->nv <= 0)
+        return 0;
+    if (k->sent && k->serial == (unsigned)g_serial)
+        return 1;
+    if (!vk_room(vb + ib))
+        return 0;
+    k->buf = g_vbuf;
+    k->off = g_voff;
+    k->ioff = g_voff + vb;
+    put_bytes(g_vmap + k->off, k->v, (size_t)k->nv * vsize);
+    if (k->ni > 0)
+        put_bytes(g_vmap + k->ioff, k->idx, (size_t)k->ni * 4);
+    g_voff += vb + ib;
+    k->sent = 1;
+    k->serial = (unsigned)g_serial;
+    return 1;
+}
+
+/* room for `bytes` more of the frame's vertices */
+static int vk_room(VkDeviceSize bytes)
+{
     if (g_voff + bytes > g_vsize) {
         /* the frame outgrew the buffer: a bigger one, as big as the frame
          * needs, so the frames after fit (REAL-TIME SHADOWS and SMOOTH
@@ -2070,9 +2340,36 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
             if (g_cmd_on)
                 flush(0);
             if (bytes > g_vsize)
-                return;
+                return 0;
         }
     }
+    return 1;
+}
+
+static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_samp *s,
+                    const rgl_rect *viewport, const rgl_rect *scissor, const rgl_vtx *v, int n)
+{
+    const unsigned *idx = g_put_idx;
+    const int ni = g_put_ni;
+    const VkDeviceSize vbytes = ((VkDeviceSize)n * sizeof *v + 15) & ~(VkDeviceSize)15;
+    VkDeviceSize bytes = vbytes + (idx ? ((VkDeviceSize)ni * 4 + 15) & ~(VkDeviceSize)15 : 0), off;
+    VkPipeline p;
+    VkViewport vp;
+    VkRect2D sc;
+    VkDescriptorSet set;
+    VkImageView shadow, shadow2, screen;
+    rgl_samp plain;
+    int w, h, pass, kept = 0;
+    VkBuffer vbuf;
+    VkDeviceSize ioff;
+
+    if (n <= 0)
+        return;
+    if (g_geo.v && v >= (const rgl_vtx *)g_geo.v && v + n <= (const rgl_vtx *)g_geo.v + g_geo.nv
+        && (!idx || (idx >= (const unsigned *)g_geo.idx && idx + ni <= (const unsigned *)g_geo.idx + g_geo.ni)))
+        kept = kept_sent(&g_geo, sizeof *v);
+    if (!kept && !vk_room(bytes))
+        return;
     if (!begin_pass())
         return;
     pass = g_cur_target ? g_tg[g_cur_target].pass : g_win_pass;
@@ -2137,11 +2434,21 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
     }
     if (!set)
         return;
-    off = g_voff;
-    memcpy(g_vmap + off, v, (size_t)n * sizeof *v);
-    if (idx)
-        memcpy(g_vmap + off + vbytes, idx, (size_t)ni * 4);
-    g_voff += (bytes + 15) & ~(VkDeviceSize)15;
+    if (kept && !kept_sent(&g_geo, sizeof *v))  /* get_set let the commands go */
+        return;
+    if (kept) {
+        vbuf = g_geo.buf;
+        off = g_geo.off + (VkDeviceSize)(v - (const rgl_vtx *)g_geo.v) * sizeof *v;
+        ioff = idx ? g_geo.ioff + (VkDeviceSize)(idx - (const unsigned *)g_geo.idx) * 4 : 0;
+    } else {
+        vbuf = g_vbuf;
+        off = g_voff;
+        ioff = off + vbytes;
+        put_bytes(g_vmap + off, v, (size_t)n * sizeof *v);
+        if (idx)
+            put_bytes(g_vmap + ioff, idx, (size_t)ni * 4);
+        g_voff += (bytes + 15) & ~(VkDeviceSize)15;
+    }
 
     tsize(g_cur_target, &w, &h);
     vp.x = (float)viewport->x;
@@ -2164,9 +2471,9 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
     vkCmdSetScissor(g_cmd, 0, 1, &sc);
     vkCmdPushConstants(g_cmd, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof *f, f);
     vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &set, 1, &g_lcur);
-    vkCmdBindVertexBuffers(g_cmd, 0, 1, &g_vbuf, &off);
+    vkCmdBindVertexBuffers(g_cmd, 0, 1, &vbuf, &off);
     if (idx) {
-        vkCmdBindIndexBuffer(g_cmd, g_vbuf, off + vbytes, VK_INDEX_TYPE_UINT32);
+        vkCmdBindIndexBuffer(g_cmd, vbuf, ioff, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(g_cmd, (unsigned)ni, 1, 0, 0, 0);
     } else
         vkCmdDraw(g_cmd, (unsigned)n, 1, 0, 0);
@@ -2322,10 +2629,89 @@ static void vk_draw_indexed(const rgl_pipe *k, const rgl_frag *f, int tex, const
     g_put_ni = 0;
 }
 
+static void vk_geometry(const rgl_vtx *v, int nv, const unsigned *idx, int ni)
+{
+    memset(&g_geo, 0, sizeof g_geo);
+    g_geo.v = v;
+    g_geo.nv = nv;
+    g_geo.idx = idx;
+    g_geo.ni = idx ? ni : 0;
+}
+
+static void vk_casters(const float *xyzid, int n)
+{
+    memset(&g_cast, 0, sizeof g_cast);
+    g_cast.v = xyzid;
+    g_cast.nv = n;
+}
+
+static void vk_draw_casters(const rgl_pipe *k, const rgl_frag *f, const rgl_rect *viewport,
+                            const rgl_rect *scissor, const float m[16], int fighters, int first, int n)
+{
+    static const rgl_samp plain;
+    VkBuffer b[2];
+    VkDeviceSize o[2];
+    VkDescriptorSet set;
+    VkViewport vp;
+    VkRect2D sc;
+    VkPipeline p;
+    float opt[4] = { 0 };
+    int w, h;
+
+    if (n <= 0 || first < 0 || first + n > g_cast.nv || !vk_room(96))
+        return;
+    /* the matrix first: with room for both, or the casters sent again */
+    if (!kept_sent(&g_cast, 16) || !vk_room(96) || !kept_sent(&g_cast, 16) || !begin_pass())
+        return;
+    g_cast_pipe = 1;
+    p = get_pipe(k, g_cur_target ? g_tg[g_cur_target].pass : g_win_pass);
+    g_cast_pipe = 0;
+    if (!p)
+        return;
+    g_tex[g_white].serial = g_serial;
+    set = get_set(g_white, &plain, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_white, g_white);
+    if (!set)
+        return;
+    tsize(g_cur_target, &w, &h);
+    vp.x = (float)viewport->x;
+    vp.y = (float)(h - (viewport->y + viewport->h));
+    vp.width = (float)viewport->w;
+    vp.height = (float)viewport->h;
+    vp.minDepth = 0.0f;
+    vp.maxDepth = 1.0f;
+    if (scissor)
+        sc = gl_rect(scissor, w, h);
+    else {
+        sc.offset.x = sc.offset.y = 0;
+        sc.extent.width = (unsigned)w;
+        sc.extent.height = (unsigned)h;
+    }
+    if (!sc.extent.width || !sc.extent.height || vp.width <= 0 || vp.height <= 0)
+        return;
+    if (!kept_sent(&g_cast, 16))        /* get_set let the commands go */
+        return;
+    opt[0] = fighters ? 1.0f : 0.0f;
+    b[0] = g_cast.buf;
+    o[0] = g_cast.off;
+    b[1] = g_vbuf;
+    o[1] = g_voff;
+    memcpy(g_vmap + g_voff, m, 64);
+    memcpy(g_vmap + g_voff + 64, opt, 16);
+    g_voff += 96;
+    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    vkCmdSetViewport(g_cmd, 0, 1, &vp);
+    vkCmdSetScissor(g_cmd, 0, 1, &sc);
+    vkCmdPushConstants(g_cmd, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof *f, f);
+    vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &set, 1, &g_lcur);
+    vkCmdBindVertexBuffers(g_cmd, 0, 2, b, o);
+    vkCmdDraw(g_cmd, (unsigned)n, 1, (unsigned)first, 0);
+}
+
 rgl_backend rgl_vk = {
     "Vulkan", vk_open, vk_close, vk_device, 4096, 1,
     vk_tex_new, vk_tex_image, vk_tex_sub, vk_tex_free,
     vk_target_new, vk_target_free, vk_target_use, vk_target_size,
     vk_clear, vk_draw, vk_blit, vk_read, vk_present, vk_finish, vk_shadow_map,
     vk_lights, vk_shadow_map2, vk_screen_map, vk_draw_indexed,
+    NULL, NULL, vk_geometry, vk_casters, vk_draw_casters,
 };

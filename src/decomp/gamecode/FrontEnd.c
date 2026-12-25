@@ -766,6 +766,7 @@ typedef struct PLAYERDEF {
  * the compiler spells the multiply out as `(n*16 - n*4 + n) << 2` and that is
  * how the stride was read off in the first place. The host struct is wider and
  * nothing should use this number to index it. */
+void PortFightAhead(long c1, long c2);  /* port, below */
 extern const PLAYERDEF PlayerDefs[];   /* 0x00170950, 26 entries */
 extern float *PlayerZPosPtr;            /* pointer slot -> 0x00150e88 */
 
@@ -1984,7 +1985,12 @@ void Task_FEInit(void)
              * (lime_port_load_more, draw_gl.c); the device ran one. */
             lime_port_load_more(1);
             for (;;) {
-                if (FEInit_LoadABit(FE_LoadCount)) {
+                double plat_time(void);
+                const double t0 = plat_time();
+                const int all = FEInit_LoadABit(FE_LoadCount) != 0;
+                if (getenv("UMK3_LOG_LOAD"))
+                    printf("load: menus step %d, %.0f ms\n", (int)FE_LoadCount, (plat_time() - t0) * 1000.0);
+                if (all) {
                     FE_LoadCount++;
                     FEInitState = 2;
                     lime_port_load_done("menus");
@@ -12016,6 +12022,7 @@ void FE_Task_VS_Screen(void)
 
     if (VSAssetsLoaded == 0)
         FE_Task_VS_Screen_Init();       /* and carry on into this same frame */
+    PortFightAhead(Character1, Character2);
 
     limeDrawSprite((TEXTURE *)MetalScreenTexture, 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight,
@@ -24742,6 +24749,7 @@ void FE_Task_Multiplayer_Versus_Screen(void)
             i = MVS_SKIP_HI;            /* four slots at once -- see the header */
     }
 
+    PortFightAhead(Character1, Character2);
     /* ---- the slide, shared with FE_Task_VS_Screen ---- */
     if (VSWait > MVS_HOLD_FRAMES)
         VSScroll += -MVS_SLIDE_RATE / limeFPSScaleFactor;
@@ -25454,10 +25462,32 @@ static void Tower_DrawTorch(long slot, float x, float y, long text,
                  Tower_X(labelX), labelY * s, 1, s, fontcol);
 }
 
+/* Port, not in the binary: who is about to fight, told to the textures' read
+ * ahead (runtime/tex_ahead.c) -- the menus' last seconds load the fight */
+void PortFightAhead(long c1, long c2)
+{
+    void tex_ahead_fight(int side, int c, int skin, const char *base);
+    int side;
+
+    for (side = 0; side < 2; side++) {
+        const long c = side ? c2 : c1;
+        int skin;
+        if (c < 0 || c >= 26)
+            continue;
+        skin = PortFightSkin(side, c1, c2);
+        if (!skin)
+            skin = mods_skin_hd(PlayerDefs[c].texBase);
+        tex_ahead_fight(side, (int)c, skin, PlayerDefs[c].texBase);
+    }
+}
+
 void FE_Task_Tower(void)
 {
     float k;
     long  back;
+
+    if (TowerState != 0 && GameMode != 1)
+        PortFightAhead(Character1, GameMode == 4 ? -1 : OpponentTowerList[Destiny * 11 + Stage]);
 
     CharacterConfirmed = -1;
     CharacterSelected  = -1;

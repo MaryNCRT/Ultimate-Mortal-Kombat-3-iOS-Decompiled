@@ -55,6 +55,7 @@
 #include <stddef.h>
 #include "lime/pvr.h"
 #include "lime/par.h"
+#include "tex_ahead.h"
 
 #include "../decomp/lime/lime.h"
 
@@ -894,11 +895,23 @@ void lime_tex_prefetch_end(void)
     g_pf_on = 0;
 }
 
+int lime_tex_read(const char *path, LimeImage *img)
+{
+    if (!load_rgba(path, img))
+        return 0;
+    if (PortTextureQuality >= 2)
+        upscale_small(img);
+    return 1;
+}
+
+int lime_tex_have(const char *path) { return tex_find(path) != NULL; }
+
 static TEXTURE *load_texture(const char *path, int a, int b)
 {
     TexEntry *e;
     LimeImage img;
     GLuint name = 0;
+    const double t_in = plat_time();
 
     (void)a; (void)b;
     if (path == NULL || *path == 0)
@@ -917,6 +930,9 @@ static TEXTURE *load_texture(const char *path, int a, int b)
             if (!ok)
                 return NULL;
             pf_note(path);
+        } else if (tex_ahead_take(path, &img, &ok)) {   /* a fight's */
+            if (!ok)
+                return NULL;
         } else {
             if (!load_rgba(path, &img)) {
                 if (getenv("LIME_TRACE_TEX"))
@@ -927,10 +943,11 @@ static TEXTURE *load_texture(const char *path, int a, int b)
                 upscale_small(&img);
             if (plat_time() - t0 > 0.015)
                 pf_note(path);
+            tex_ahead_missed(path, plat_time() - t0);
         }
     }
     if (getenv("LIME_TRACE_TEX"))
-        fprintf(stderr, "[tex] %s %dx%d\n", path, img.width, img.height);
+        fprintf(stderr, "[tex] %s %dx%d %.0f ms\n", path, img.width, img.height, (plat_time() - t_in) * 1000.0);
 
     glGenTextures(1, &name);
     tex_upload(name, &img);

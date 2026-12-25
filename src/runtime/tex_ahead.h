@@ -1,0 +1,18 @@
+/* tex_ahead.h -- a fight's textures read ahead (tex_ahead.c). Port only. */
+#ifndef TEX_AHEAD_H
+#define TEX_AHEAD_H
+#include "lime/pvr.h"
+
+/* side 0 or 1 will be fighter c in the added skin `skin` (0: the game's);
+ * `base` his sheets' name ("KANO"). Again with the same does nothing. */
+void tex_ahead_fight(int side, int c, int skin, const char *base);
+void tex_ahead_stage(int stage);
+void tex_ahead_loaded(void);            /* the fight's load is over */
+void tex_ahead_tick(void);              /* once a frame */
+
+/* load_texture's side */
+int  tex_ahead_take(const char *path, LimeImage *img, int *ok);
+void tex_ahead_missed(const char *path, double secs);   /* read by the game's thread */
+int  lime_tex_read(const char *path, LimeImage *img);   /* draw_gl.c: a file read and decoded */
+int  lime_tex_have(const char *path);                   /* and whether it is loaded */
+#endif

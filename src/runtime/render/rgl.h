@@ -215,6 +215,18 @@ typedef struct rgl_backend {
     /* RTX REFLECTIONS: the target holding the scene mirrored under its floor,
      * sampled by the floor (t5); 0 none. NULL: no reflections */
     void (*reflect_map)(int target);
+    /* the vertices (and indices) the draws after this one are made of, sent
+     * once: a draw whose v (and idx) are inside them reads that copy. They
+     * must not change until the next call; NULL ends it. NULL: each draw
+     * sends its own */
+    void (*geometry)(const rgl_vtx *v, int nv, const unsigned *idx, int ni);
+    /* the shadow casters, triangles in the world (xyz and the caster's id a
+     * vertex), sent once: draws read runs of them, placed by the GPU with
+     * the matrix `m` (column-major, to clip space). NULL: rgl_ff places
+     * them on the CPU and calls draw */
+    void (*casters)(const float *xyzid, int n);
+    void (*draw_casters)(const rgl_pipe *p, const rgl_frag *f, const rgl_rect *viewport,
+                         const rgl_rect *scissor, const float m[16], int fighters, int first, int n);
 } rgl_backend;
 
 /* DYNAMIC LIGHTS (ENHANCED LIGHTING, rgl_ff.c): point, spot and directional

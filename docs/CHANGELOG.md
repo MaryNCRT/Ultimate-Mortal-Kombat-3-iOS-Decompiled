@@ -14,8 +14,11 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
   version apart with its own mods, saves and settings, copied from yours the
   first time. It asks for the `.ipa` once and compiles nothing. The HD menu and
   loading pictures, the portraits and Essentials are part of it. No RTX,
-  displacement or DLSS 5 there yet. Opened by Mary from the launcher; not
-  reported on yet.
+  displacement or DLSS 5 there yet. Mary's first run: it lagged badly.
+- **Godot version, speed:** 60 frames a second with HD MODELS and every light on
+  (about 41 before): the graphics card places the shadows and nothing waits for
+  it. Fights load in half the time, without the half-second stops of the intro,
+  and closing the game no longer crashes. Same picture. Not played yet.
 - **HD MODELS** (GRAPHICS): models from another Mortal Kombat in place of the
   fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
   made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.

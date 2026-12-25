@@ -709,6 +709,23 @@ int mods_skin_is_hd(int id)
     return id >= 1 && id <= g_nskins && g_skins[id - 1]->hd;
 }
 
+int mods_skin_sheet(int id, int i, char *out, size_t n)
+{
+    const Skin *k = id >= 1 && id <= g_nskins ? g_skins[id - 1] : NULL;
+    size_t j;
+
+    for (j = 0; k && j < k->tex.cap; j++) {
+        const char *key = k->tex.slot[j].key;
+        if (!key || strstr(key, "_zones"))  /* a colour's zones: read by palettes.c */
+            continue;
+        if (i-- == 0) {
+            snprintf(out, n, "@S%d@%s.png", id, key);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int mods_skin_colors(int id)
 {
     if (mods_skin_is_hd(id))

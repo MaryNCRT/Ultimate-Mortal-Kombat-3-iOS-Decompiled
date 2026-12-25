@@ -279,6 +279,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/hd_tints.c'),
         path.join(rootDir, 'src/runtime/mkx_light.c'),
         path.join(rootDir, 'src/runtime/mkx_fx.c'),
+        path.join(rootDir, 'src/runtime/tex_ahead.c'),
         path.join(rootDir, 'src/runtime/palettes.c'),
         path.join(rootDir, 'src/runtime/custom_palettes.c'),
         path.join(rootDir, 'src/runtime/palette_studio.c'),
@@ -430,7 +431,7 @@ async function compileGame({
         if (baseName === 'text') {
             fileFlags.push('-DUMK3_NO_LONG_REMAP');
         }
-        if (baseName === 'rgl_ff') {
+        if (['rgl_ff', 'rgl_vk', 'mkx_fx'].includes(baseName)) {
             fileFlags.push('-fopenmp');     /* its big meshes on every core */
         }
         if (path.dirname(src) === blenderDir) {

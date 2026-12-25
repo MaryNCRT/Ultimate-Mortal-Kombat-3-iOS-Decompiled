@@ -166,8 +166,9 @@ static GLuint made(int m)
     if (!g_made[m].px && !(g_made[m].px = (unsigned char *)malloc((size_t)n * n * 4 * (m == M_WATER ? 17 : 1))))
         return 0;
     g_made[m].at = now;
-    for (y = 0, p = g_made[m].px; y < n; y++)
-        for (x = 0; x < n; x++, p += 4) {
+#pragma omp parallel for private(x, p)      /* every core: 2 ms of each frame, on one */
+    for (y = 0; y < n; y++)
+        for (x = 0, p = g_made[m].px + (size_t)y * n * 4; x < n; x++, p += 4) {
             const float u = (float)x / n, v = (float)y / n;
             switch (m) {
             case M_LAVA: {              /* red far away, to yellow nearer */

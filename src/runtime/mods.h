@@ -58,6 +58,7 @@ extern int  port_hd_models;
 int         mods_skin_hd(const char *texbase);
 int         mods_skin_hd_count(void);
 const char *mods_real_name(const char *name);
+int  mods_skin_sheet(int id, int i, char *out, size_t n);   /* the i-th picture of its folder, as the game asks for it; 0 past the last */
 
 /* Online: a skin named to the other machine ("sonya|MKX|540648": fighter,
  * name, model size) and the local skin that answers to such a name, 0 none

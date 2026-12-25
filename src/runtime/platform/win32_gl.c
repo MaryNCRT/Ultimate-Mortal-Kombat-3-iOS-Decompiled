@@ -228,6 +228,11 @@ static HMONITOR mon_target(void)
  * who called memcpy, who waits. Off unless asked: it stops the thread a moment each time. */
 static void plat_profile_dump(int slow);
 #define PROF_N 4096
+#ifdef UMK3_GODOT
+#define PROF_EXE "umk3-godot.dll"     /* the game's code, inside Godot */
+#else
+#define PROF_EXE NULL
+#endif
 static volatile LONG g_prof_n;
 static DWORD64 g_prof_pc[PROF_N], g_prof_by[PROF_N];
 static HANDLE g_prof_main;
@@ -237,7 +242,7 @@ static DWORD WINAPI prof_thread(LPVOID a)
     /* Sleep(1) is 15 ms and more behind another window */
     HANDLE t = CreateWaitableTimerExW(NULL, NULL, 2 /* HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
     LARGE_INTEGER due;
-    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(NULL), text = base, end = base;
+    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(PROF_EXE), text = base, end = base;
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(uintptr_t)(base + ((IMAGE_DOS_HEADER *)(uintptr_t)base)->e_lfanew);
     text += nt->OptionalHeader.BaseOfCode;
     end = text + nt->OptionalHeader.SizeOfCode;
@@ -289,7 +294,7 @@ static void plat_profile_dump(int slow)
     static int cnt[PROF_N];
     LONG n = InterlockedExchange(&g_prof_n, 0), i;
     int m = 0, k, j;
-    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(NULL);
+    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(PROF_EXE);
 
     if (!g_prof_main || !slow || n <= 0)
         return;
@@ -381,6 +386,7 @@ bool plat_open(const char *title, int width, int height)
     prof_start();
 #ifdef UMK3_GODOT
     (void)inst; (void)title;
+    prof_start();
     return godot_open(width, height);
 #endif
 
