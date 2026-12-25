@@ -12982,10 +12982,12 @@ void IntroRender(void)
 
         eye[0] = w * IntroEye[0] + t * Camera[0];
         eye[1] = w * IntroEye[1] + t * Camera[1];
-        eye[2] = w * (IntroEye[2] + SceneGroundOffset) + t * Camera[2];
+        /* the ground's offset goes on the camera it hands over to: IntroEye and
+         * IntroAt carry theirs already (0x25ac0-0x25ae0, 0x25b2a-0x25b32) */
+        eye[2] = w * IntroEye[2] + t * (Camera[2] + SceneGroundOffset);
         at[0]  = w * IntroAt[0]  + t * CameraLookAt[0];
         at[1]  = w * IntroAt[1]  + t * CameraLookAt[1];
-        at[2]  = w * IntroAt[2]  + t * CameraLookAt[2];
+        at[2]  = w * IntroAt[2]  + t * (CameraLookAt[2] + SceneGroundOffset);
 
         LIMEDS_SetCameraOrientation(eye[0], eye[1], eye[2],
                                     at[0],  at[1],  at[2],
