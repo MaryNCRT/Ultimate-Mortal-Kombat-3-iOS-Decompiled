@@ -29,6 +29,7 @@
 #include "mods.h"
 
 double plat_time(void);
+extern int port_tick_unseen;            /* game_main.c: another tick follows in this frame */
 extern umk3_long GamePaused;
 
 #define EASE 0.12f                      /* seconds into and out of the idle */
@@ -469,6 +470,8 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     }
     for (i = 0; i < 8 && i < npal; i++)
         memcpy(&r->pal[i], &pal[i], sizeof(Mat));
+    if (port_tick_unseen)
+        return;
     for (v = 0; v < r->n[0] + r->n[1]; v++) {
         const Vert *x = &r->vert[v];
         float *o = &r->out[v * 3], s[3] = { 0, 0, 0 };
@@ -481,6 +484,16 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         }
         memcpy(o, s, sizeof s);
     }
+}
+
+int port_hdrig_skipped;
+
+int port_hdrig_unseen(const void *skin)
+{
+    if (!port_tick_unseen || !find(skin))
+        return 0;
+    port_hdrig_skipped = 1;
+    return 1;
 }
 
 const float *port_hdrig_verts(const void *skin)

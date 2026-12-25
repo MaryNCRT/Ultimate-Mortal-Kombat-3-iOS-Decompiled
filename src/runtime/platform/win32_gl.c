@@ -221,27 +221,48 @@ static HMONITOR mon_target(void)
 /* UMK3_PROFILE=1 (diagnostic, port): a thread looks at where the game's
  * thread is every millisecond; plat_profile_dump prints a slow frame's ten
  * commonest places as exe offsets (llvm-symbolizer with the .pdb names
- * them). Off unless asked: it stops the thread a moment each time. */
+ * them), each with the nearest place of the exe on the stack after a <:
+ * who called memcpy, who waits. Off unless asked: it stops the thread a moment each time. */
 static void plat_profile_dump(int slow);
 #define PROF_N 4096
 static volatile LONG g_prof_n;
-static DWORD64 g_prof_pc[PROF_N];
+static DWORD64 g_prof_pc[PROF_N], g_prof_by[PROF_N];
 static HANDLE g_prof_main;
 
 static DWORD WINAPI prof_thread(LPVOID a)
 {
+    /* Sleep(1) is 15 ms and more behind another window */
+    HANDLE t = CreateWaitableTimerExW(NULL, NULL, 2 /* HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+    LARGE_INTEGER due;
+    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(NULL), text = base, end = base;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(uintptr_t)(base + ((IMAGE_DOS_HEADER *)(uintptr_t)base)->e_lfanew);
+    text += nt->OptionalHeader.BaseOfCode;
+    end = text + nt->OptionalHeader.SizeOfCode;
     (void)a;
     for (;;) {
         CONTEXT c;
-        Sleep(1);
+        due.QuadPart = -10000;
+        if (t && SetWaitableTimer(t, &due, 0, NULL, NULL, FALSE))
+            WaitForSingleObject(t, INFINITE);
+        else
+            Sleep(1);
         if (SuspendThread(g_prof_main) == (DWORD)-1)
             continue;
         memset(&c, 0, sizeof c);
         c.ContextFlags = CONTEXT_CONTROL;
         if (GetThreadContext(g_prof_main, &c)) {
             LONG i = InterlockedIncrement(&g_prof_n) - 1;
-            if (i < PROF_N)
+            if (i < PROF_N) {
+                DWORD64 st[256];
+                SIZE_T got = 0;
+                int k;
                 g_prof_pc[i] = c.Rip;
+                g_prof_by[i] = 0;
+                ReadProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)c.Rsp, st, sizeof st, &got);
+                for (k = 0; k < (int)(got / 8) && !g_prof_by[i]; k++)
+                    if (st[k] > text && st[k] < end)
+                        g_prof_by[i] = st[k];
+            }
         }
         ResumeThread(g_prof_main);
     }
@@ -261,7 +282,7 @@ static void prof_start(void)
 /* the samples since the last call: printed when `slow`, dropped anyway */
 static void plat_profile_dump(int slow)
 {
-    static DWORD64 pc[PROF_N];
+    static DWORD64 pc[PROF_N], by[PROF_N];
     static int cnt[PROF_N];
     LONG n = InterlockedExchange(&g_prof_n, 0), i;
     int m = 0, k, j;
@@ -272,16 +293,17 @@ static void plat_profile_dump(int slow)
     if (n > PROF_N)
         n = PROF_N;
     for (i = 0; i < n; i++) {
-        for (k = 0; k < m && pc[k] != g_prof_pc[i]; k++)
+        for (k = 0; k < m && (pc[k] != g_prof_pc[i] || by[k] != g_prof_by[i]); k++)
             ;
         if (k == m) {
             pc[m] = g_prof_pc[i];
+            by[m] = g_prof_by[i];
             cnt[m++] = 0;
         }
         cnt[k]++;
     }
     printf("profile: %ld samples:", (long)n);
-    for (j = 0; j < 10 && j < m; j++) {
+    for (j = 0; j < 60 && j < m; j++) {
         int b = 0;
         for (k = 1; k < m; k++)
             if (cnt[k] > cnt[b])
@@ -300,6 +322,8 @@ static void plat_profile_dump(int slow)
             } else
                 printf(" %d@0x%llx", cnt[b], (unsigned long long)pc[b]);
         }
+        if (by[b])
+            printf("<0x%llx", (unsigned long long)(by[b] - base));
         cnt[b] = 0;
     }
     printf("\n");

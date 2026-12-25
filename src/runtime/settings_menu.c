@@ -931,22 +931,26 @@ static void build(void)
         head(tx("MODELOS", "MODELS"));
         add(R_HDMODEL, 0, tx("MODELOS HD", "HD MODELS"), "%s", sw(port_hd_models && mods_skin_hd_count()));
         g_rows[g_n - 1].en = mods_skin_hd_count() != 0;
-        if (port_smooth_models)
-            add(R_SMODEL, 0, tx("SUAVIZAR MODELOS", "SMOOTH MODELS"), "< %s %d >",
-                tx("NIVEL", "LEVEL"), port_smooth_models);
-        else
-            add(R_SMODEL, 0, tx("SUAVIZAR MODELOS", "SMOOTH MODELS"), "< %s >",
-                tx("DESACTIVADO", "OFF"));
-        /* GRAPHICS' two sliders in the launcher (SharpSliders.svelte): which
-         * edges the smoothing keeps, and how much; off with the smoothing */
-        add(R_SHARPA, 0, tx("ANGULO DE BORDES AFILADOS", "SHARP EDGE ANGLE"), "%s",
-            ui_bar_value(v, sizeof v, port_sharp_angle / 180.0f,
-                         (snprintf(g_bar_txt, sizeof g_bar_txt, "%d\xc2\xb0", (int)(port_sharp_angle + 0.5f)), g_bar_txt)));
-        g_rows[g_n - 1].en = port_smooth_models != 0;
-        add(R_SHARPS, 0, tx("CONSERVACION DE BORDES AFILADOS", "SHARP EDGE PRESERVATION"), "%s",
-            ui_bar_value(v, sizeof v, port_sharp_strength,
-                         (snprintf(g_bar_txt, sizeof g_bar_txt, "%d%%", (int)(port_sharp_strength * 100.0f + 0.5f)), g_bar_txt)));
-        g_rows[g_n - 1].en = port_smooth_models != 0;
+        /* the HD models need no smoothing: the option goes while they are on
+         * (the setting is kept for when they are off) */
+        if (!(port_hd_models && mods_skin_hd_count())) {
+            if (port_smooth_models)
+                add(R_SMODEL, 0, tx("SUAVIZAR MODELOS", "SMOOTH MODELS"), "< %s %d >",
+                    tx("NIVEL", "LEVEL"), port_smooth_models);
+            else
+                add(R_SMODEL, 0, tx("SUAVIZAR MODELOS", "SMOOTH MODELS"), "< %s >",
+                    tx("DESACTIVADO", "OFF"));
+            /* GRAPHICS' two sliders in the launcher (SharpSliders.svelte): which
+             * edges the smoothing keeps, and how much; off with the smoothing */
+            add(R_SHARPA, 0, tx("ANGULO DE BORDES AFILADOS", "SHARP EDGE ANGLE"), "%s",
+                ui_bar_value(v, sizeof v, port_sharp_angle / 180.0f,
+                             (snprintf(g_bar_txt, sizeof g_bar_txt, "%d\xc2\xb0", (int)(port_sharp_angle + 0.5f)), g_bar_txt)));
+            g_rows[g_n - 1].en = port_smooth_models != 0;
+            add(R_SHARPS, 0, tx("CONSERVACION DE BORDES AFILADOS", "SHARP EDGE PRESERVATION"), "%s",
+                ui_bar_value(v, sizeof v, port_sharp_strength,
+                             (snprintf(g_bar_txt, sizeof g_bar_txt, "%d%%", (int)(port_sharp_strength * 100.0f + 0.5f)), g_bar_txt)));
+            g_rows[g_n - 1].en = port_smooth_models != 0;
+        }
         /* REAL-TIME SHADOWS, experimental: drawn with Vulkan and Direct3D
          * 12; with them on the flattened shadow under a fighter goes */
         head(tx("LUZ Y SOMBRAS", "LIGHT AND SHADOWS"));

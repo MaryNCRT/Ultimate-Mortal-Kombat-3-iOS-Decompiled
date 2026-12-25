@@ -12,6 +12,7 @@
     import Switch from '#lib/components/Switch.svelte';
     import { help } from '#lib/help.svelte.js';
     import SharpSliders from '#lib/components/SharpSliders.svelte';
+    import { hd } from '#lib/mods/hdimport.svelte.js';
     import HdModels from '#lib/components/HdModels.svelte';
     import AudioSliders from '#lib/components/AudioSliders.svelte';
     import SecControls from '#lib/sections/SecControls.svelte';
@@ -156,6 +157,8 @@
         </Setting>
         <h3>{tx('secModel')}</h3>
         <HdModels />
+        <!-- the HD models need no smoothing: off and out of sight while they are on -->
+        {#if !(c.hdModels && hd.status?.ready)}
         <Setting k="smodel" id="smodel">
             <select id="smodel" class="sel" value={c.smoothModels || 0}
                     onchange={e => save({ smoothModels: e.currentTarget.selectedIndex })}>
@@ -163,6 +166,7 @@
             </select>
         </Setting>
         <SharpSliders disabled={!c.smoothModels} />
+        {/if}
         <h3>{tx('secLight')}</h3>
         <Setting k="rtshadow" id="rtshadow" toggle>
             <Switch id="rtshadow" checked={!!c.rtShadows} onchange={v => save({ rtShadows: v })} />

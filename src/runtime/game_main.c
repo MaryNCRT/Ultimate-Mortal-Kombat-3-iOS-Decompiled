@@ -120,6 +120,7 @@ void mayhem_set_dir(const char *ini_path);     /* gamecode_stubs.c */
 #include "pad_nav.h"
 #include "render/rgl.h"
 #include "smooth_models.h"
+#include "hd_rig.h"
 #include "neural_mod.h"
 #include "fatal_trainer.h"
 #include "photo_mode.h"
@@ -4587,6 +4588,7 @@ int main(int argc, char **argv)
              * frame later still: 3 to 15 ticks a frame, measured, a fight
              * at 15 FPS. */
             port_tick_unseen = acc >= 2.0 / 60.0;
+            port_hdrig_skipped = 0;
             /* UMK3_CRASH_TEST=<tick>: crash on purpose, to check the
              * crash report and its message box */
             if (getenv("UMK3_CRASH_TEST")
@@ -5506,7 +5508,7 @@ int main(int argc, char **argv)
              * runs. The catch-up ran the loading steps back to back in one
              * frame, 1.5-2 s with nothing presented. A fight's own ticks
              * stay well under this. */
-            if (plat_time() - tick_t0 > 0.15)
+            if (plat_time() - tick_t0 > 0.15 && !port_hdrig_skipped)
                 break;
         }
         rgl_game_ms = plat_time() * 1000.0 - rgl_game_ms;

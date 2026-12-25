@@ -15,6 +15,12 @@ void port_hdrig_pose(const void *skin, long frame, void *pal, int npal);
 /* RenderPlayer: player p about to be drawn with this skin, m his 4x4 place in
  * the world: how far he goes is how far his walk does */
 void port_hdrig_ground(const void *p, const void *skin, const float *m);
+/* RenderAnimatedCharacter: 1 when this skin is such a model and another tick
+ * follows in this frame (port_tick_unseen): its bones are posed, for what rides
+ * them, and nothing is drawn. Drawn in every catch-up tick, a late frame never
+ * caught up: 15 ticks and 250 ms a frame, measured. */
+int port_hdrig_unseen(const void *skin);
+extern int port_hdrig_skipped;          /* it said so since this was cleared */
 /* DrawSkinnedMesh2: the block's vertices in that pose, x y z each; NULL when
  * it is no such model */
 const float *port_hdrig_verts(const void *skin);

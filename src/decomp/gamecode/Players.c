@@ -1572,6 +1572,15 @@ void RenderAnimatedCharacter(char *name, ANIMATEDCHARACTER *c,
 
     /* ---- the body ---- */
     glPushMatrix();
+    if (f[0x18 / 4] == 1 && vis && port_hdrig_unseen(((void *P32 *)c)[0x30 / 4])) {
+        /* port: posed, not drawn: this tick's picture is not shown */
+        GenerateMatrices(((char *P32 *)c)[0x3c / 4],
+                         (BONESINFO *)((char *P32 *)c)[0x34 / 4],
+                         idxA, idxB, t, a[0x40 / 4]);
+        port_hdrig_pose(((void *P32 *)c)[0x30 / 4], idxA, MatrixPalette2, 150);
+        glPopMatrix();
+        return;
+    }
     if (f[0x18 / 4] == 1 && vis) {
         GenerateFrameVertsBySkinning(c, idxA, idxB, t, RenderVerts);
         LIME_printf(0x1b, "Player SKIN %s at fr %d is VISIBLE\n",
