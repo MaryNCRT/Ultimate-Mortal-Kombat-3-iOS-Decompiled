@@ -23,12 +23,13 @@
 #include <windows.h>
 
 double plat_time(void);
+void lime_file_warm(const char *path);  /* lime_platform.c */
 void st_heap_this_thread(void);         /* savestate.c */
 extern char rgl_dir[1024];
 
 #define AH_MAX   256
 #define AH_BYTES ((long long)1024 << 20)        /* read and not asked for yet */
-#define LEARN_MAX 1500
+#define LEARN_MAX 6000                  /* every stage and fighter, their files too */
 
 enum { EMPTY, WAITING, READING, DONE, DROPPED };
 static struct {
@@ -76,6 +77,11 @@ static DWORD WINAPI work(LPVOID p)
         }
         if (best < 0)
             continue;                   /* the game's thread read it itself */
+        if (g_ah[best].path[0] == '!') {        /* a file: only off the disk */
+            lime_file_warm(g_ah[best].path + 1);
+            InterlockedExchange(&g_ah[best].state, EMPTY);
+            continue;
+        }
         memset(&g_ah[best].img, 0, sizeof g_ah[best].img);
         g_ah[best].ok = lime_tex_read(g_ah[best].path, &g_ah[best].img);
         if (g_ah[best].ok)
@@ -151,6 +157,46 @@ int tex_ahead_take(const char *path, LimeImage *img, int *ok)
     if (*ok)
         __atomic_fetch_sub(&g_bytes, (long long)img->width * img->height * 4, __ATOMIC_SEQ_CST);
     InterlockedExchange(&g_ah[i].state, EMPTY);
+    return 1;
+}
+
+/* What is read goes to the card from here, some each frame, so that the
+ * fight's load finds it there. */
+static void pump(double secs)
+{
+    const double t0 = plat_time();
+    int i, best;
+
+    do {
+        for (i = 0, best = -1; i < AH_MAX; i++)
+            if (g_ah[i].state == DONE && (best < 0 || g_ah[i].seq < g_ah[best].seq))
+                best = i;
+        if (best < 0)
+            return;
+        {
+            char path[96];
+            strcpy(path, g_ah[best].path);
+            lime_tex_ahead(path);
+        }
+    } while (plat_time() - t0 < secs);
+}
+
+int tex_ahead_ready(void)
+{
+    static double since;
+    int i, busy = 0;
+
+    for (i = 0; g_sem && i < AH_MAX; i++)
+        busy |= g_ah[i].state != EMPTY && g_ah[i].state != DROPPED;
+    if (!busy) {
+        since = 0.0;
+        return 1;
+    }
+    if (since == 0.0)
+        since = plat_time();
+    if (plat_time() - since < 10.0)
+        return 0;
+    since = 0.0;
     return 1;
 }
 
@@ -257,7 +303,12 @@ void tex_ahead_stage(int stage)
 
 void tex_ahead_loaded(void)
 {
+    lime_tex_trim();
     g_until = plat_time() + 12.0;       /* the intro's come as they are drawn */
+    if (g_learn_new) {                  /* kept now: a short fight never gets there */
+        g_learn_new = 0;
+        learn_file(1);
+    }
 }
 
 void tex_ahead_missed(const char *path, double secs)
@@ -266,7 +317,7 @@ void tex_ahead_missed(const char *path, double secs)
     const char *rest = mods_real_name(path);
     int i, s;
 
-    if (secs < 0.003 || g_until <= plat_time() || g_now.stage < 0 || g_nlearn >= LEARN_MAX
+    if (secs < 0.001 || g_until <= plat_time() || g_now.stage < 0 || g_nlearn >= LEARN_MAX
         || strncmp(path, "extra:", 6) == 0)
         return;
     snprintf(name, sizeof name, "%s", path);
@@ -291,9 +342,40 @@ void tex_ahead_missed(const char *path, double secs)
     g_learn_new = 1;
 }
 
+/* A big file (a model, its movements) the fight's load opened: next time a
+ * thread reads it first, so that it comes from memory and not from the disk. */
+void tex_ahead_file(const char *path, long size)
+{
+    char g[8], name[sizeof g_learn[0].name];
+    const char *own;
+    int i, s;
+
+    if (size < 65536 || g_until <= plat_time() || g_now.stage < 0 || g_nlearn >= LEARN_MAX
+        || strlen(path) + 2 > sizeof name)
+        return;
+    snprintf(name, sizeof name, "!%s", path);
+    for (own = path + strlen(path); own > path && own[-1] != '/' && own[-1] != '\\'; own--)
+        ;
+    snprintf(g, sizeof g, "S%d", g_now.stage);
+    for (s = 0; s < 2; s++)
+        if (g_now.base[s][0] && _strnicmp(own, g_now.base[s], strlen(g_now.base[s])) == 0) {
+            snprintf(g, sizeof g, "F%d", g_now.c[s]);
+            break;
+        }
+    for (i = 0; i < g_nlearn; i++)
+        if (strcmp(g_learn[i].group, g) == 0 && _stricmp(g_learn[i].name, name) == 0)
+            return;
+    strcpy(g_learn[g_nlearn].group, g);
+    strcpy(g_learn[g_nlearn++].name, name);
+    g_learn_new = 1;
+}
+
 void tex_ahead_tick(void)
 {
-    if (g_until == 0.0 || g_until > plat_time())
+    if (g_until == 0.0)
+        return;
+    pump(0.004);
+    if (g_until > plat_time())
         return;
     g_until = 0.0;
     drop_all();
@@ -308,6 +390,8 @@ void tex_ahead_tick(void)
 void tex_ahead_fight(int side, int c, int skin, const char *base) { (void)side; (void)c; (void)skin; (void)base; }
 void tex_ahead_stage(int stage) { (void)stage; }
 void tex_ahead_loaded(void) { }
+int  tex_ahead_ready(void) { return 1; }
+void tex_ahead_file(const char *path, long size) { (void)path; (void)size; }
 void tex_ahead_missed(const char *path, double secs) { (void)path; (void)secs; }
 void tex_ahead_tick(void) { }
 int  tex_ahead_take(const char *path, LimeImage *img, int *ok) { (void)path; (void)img; (void)ok; return 0; }

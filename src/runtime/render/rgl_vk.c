@@ -239,6 +239,17 @@ static int vk_ok(VkResult r, const char *what)
     return 0;
 }
 
+/* the card's own memory, in bytes (draw_gl.c's share for textures) */
+long long rgl_vk_card_bytes(void)
+{
+    long long most = 0;
+    unsigned i;
+    for (i = 0; i < g_mem.memoryHeapCount; i++)
+        if ((g_mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (long long)g_mem.memoryHeaps[i].size > most)
+            most = (long long)g_mem.memoryHeaps[i].size;
+    return most;
+}
+
 static int mem_type(unsigned bits, VkMemoryPropertyFlags want)
 {
     unsigned i;
@@ -340,6 +351,7 @@ static int g_nustage, g_custage;
 static VkDeviceSize g_ubytes;
 static void upload_submit(void);
 static void upload_submit_as(int wait);
+static void put_bytes(unsigned char *to, const void *from, size_t n);
 #ifdef UMK3_GODOT
 static void sets_wait(void);
 #endif
@@ -1720,7 +1732,7 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
     lh = h;
     memset(cp, 0, sizeof cp);
     for (l = 0; l < levels && l < 16; l++) {
-        memcpy(map + off, rgba[l], (size_t)lw * lh * 4);
+        put_bytes(map + off, rgba[l], (size_t)lw * lh * 4);
         cp[l].bufferOffset = off;
         cp[l].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         cp[l].imageSubresource.mipLevel = (unsigned)l;

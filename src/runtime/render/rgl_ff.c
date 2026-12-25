@@ -533,7 +533,12 @@ static ff_tex *tex(GLuint name, int make)
         n = g_ntex ? g_ntex : 256;
         while (n <= (int)name)
             n *= 2;
-        g_tex = (ff_tex *)realloc(g_tex, (size_t)n * sizeof *g_tex);
+        {
+            ff_tex *more = (ff_tex *)realloc(g_tex, (size_t)n * sizeof *g_tex);
+            if (!more)
+                return NULL;
+            g_tex = more;
+        }
         memset(g_tex + g_ntex, 0, (size_t)(n - g_ntex) * sizeof *g_tex);
         g_ntex = n;
     }
@@ -744,13 +749,16 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
 {
     ff_tex *x = tex(S.bound, 1);
     unsigned char *lv[MAX_LEVELS];
+    /* RGBA bytes already: read where they are, no copy (2026-12-25: half a
+     * second of the menus' load was that copy) */
+    const int as_is = p && f == E_RGBA && type == E_UNSIGNED_BYTE;
     int n = 1, i;
 
     (void)t; (void)internal; (void)border;
     if (!x || !B || level != 0 || w <= 0 || h <= 0)
         return;
     double tp0 = rgl_now_ms(), tp1, tp2, tp3;
-    lv[0] = to_rgba(w, h, f, type, p, g_unpack);
+    lv[0] = as_is ? (unsigned char *)(uintptr_t)p : to_rgba(w, h, f, type, p, g_unpack);
     if (!lv[0])
         return;
     /* ENHANCED LIGHTING makes the levels of every texture, asked for or
@@ -817,7 +825,7 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         printf("upload %dx%d: levels %.0f ms, backend %.0f ms, bump %.0f ms\n",
                w, h, tp1 - tp0, tp2 - tp1, tp3 - tp2);
     x->subbed = 0;
-    for (i = 0; i < n; i++)
+    for (i = as_is; i < n; i++)
         free(lv[i]);
 }
 

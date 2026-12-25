@@ -10,6 +10,24 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-25 -- Godot: the first screen, no loading screens, a limit on video memory
+
+- **First screen** (`godot/choice.gd`): ULTIMATE or iOS LEGACY, a 3D room; only ULTIMATE plays, LEGACY says it is
+  not available yet. The game loads behind it (`UMK3Game.hold` / `booted`). Letters, stone and models are ours
+  (`tools/godot_ui/make_art.py`, `make_models.py`, in `godot/ui`); the covers are the original art, made into
+  `godot/base/ui` (git-ignored) by `make_covers.py <res/Textures>`; without them the objects are plain.
+  8.8 ms a frame (36 before the letters became meshes). While the game loads (1.2 s) the room stands still.
+- **No loading screens**: menus load in one go behind the first screen; a fight's load runs over black after the
+  tower. Measured: 0.33 to 0.9 s with fighters already seen, 1.9 to 2.6 s the first time each is met.
+- **Read ahead** (`tex_ahead.c`): the tower loads the next fight's sheets, and now its big files; what was learned
+  is saved at the end of each load.
+- **Video memory**: skins' sheets were never freed. Past 2/5 of the card's memory, those of skins not fighting are
+  let go after each load (`lime_tex_trim`, tests: `UMK3_TEX_MB`). Seen working over two tower fights.
+- **Overflow review**: read by hand: `tex_ahead.c`, the new parts of `draw_gl.c`, `godot_host.c`'s file reading. Clang's
+  overflow warnings over the loading, drawing, sound, mods and settings files: none. **Not reviewed**: the rest of
+  the runtime, the decompiled game code, main-memory growth over a long session.
+- **Not checked**: the first run from an .ipa with this screen, online, a pad on the first screen, the launcher's PLAY.
+
 ## Current state
 
 ### The decompilation

@@ -96,6 +96,7 @@ async function main() {
         for (const f of ['umk3-godot.dll', 'umk3-godot.pdb', 'EOSSDK-Win64-Shipping.dll', 'eos.ini'])
             if (fs.existsSync(path.join(bin, f)))
                 fs.copyFileSync(path.join(bin, f), path.join(to, 'bin', f));
+        fs.cpSync(path.join(__dirname, 'ui'), path.join(to, 'ui'), { recursive: true, preserveTimestamps: true });
         fs.cpSync(base, path.join(to, 'base'), { recursive: true, preserveTimestamps: true });
         console.log('installed in ' + to);
     }

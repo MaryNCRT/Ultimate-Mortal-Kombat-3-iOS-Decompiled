@@ -6,6 +6,7 @@ extends Control
 ## device, and that image is the Picture node's texture.
 
 const Setup := preload("res://setup.gd")
+const Choice := preload("res://choice.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -15,6 +16,8 @@ var textures := {}                      # the game's images (two in turn), as Go
 var serial := -1
 var folder := ""
 var setup: Control
+var choice: Control                     # the first screen, while it is up
+var game_held := false
 var shots := Array(OS.get_environment("UMK3_GODOT_SHOTS").split(",", false)).map(func(t): return int(t))
 
 
@@ -44,18 +47,28 @@ func first_time(dir: String) -> void:
 	play(chosen)
 
 
-## The game starts behind the same screen, which says so until there is a
-## picture of it: opening the mods and the shaders takes seconds.
+## The first screen (choice.gd), and the game loading behind it: it is held
+## before its logos until ULTIMATE is chosen, so nothing loads after that.
+## Making the fighters' colours, once, takes longer and is said (setup.gd).
 func play(dir: String) -> void:
 	folder = dir
-	if setup == null:
+	var colours := not FileAccess.file_exists(dir.path_join("res/.colours"))
+	if colours and setup == null:
 		setup = load("res://setup.tscn").instantiate()
 		setup.waiting = true
 		add_child(setup)
-	setup.first_start(not FileAccess.file_exists(dir.path_join("res/.colours")))
-	for i in 3:                         # shown before the game takes the thread
+	if colours:
+		setup.first_start(true)
+	elif setup:
+		setup.queue_free()
+		setup = null
+	game_held = OS.get_environment("UMK3_FIGHT").is_empty() and OS.get_environment("UMK3_GODOT_CHOICE") != "none"
+	if game_held and not colours:
+		open_choice()
+	for i in 12 if choice else 3:       # shown before the game takes the thread
 		await get_tree().process_frame
 	game = ClassDB.instantiate("UMK3Game")
+	game.hold(1 if game_held else 0)
 	var size_now := DisplayServer.window_get_size()
 	if not game.start(dir,
 			DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE),
@@ -67,9 +80,34 @@ func play(dir: String) -> void:
 			size_now.x, size_now.y):
 		game = null
 		return stop("The game did not start.")
-	while game != null and game.image() == 0:
+	while game != null and (game.image() == 0 or (colours and game_held and game.booted() == 0)):
 		await get_tree().process_frame
-	setup.queue_free()
+	if setup:
+		setup.queue_free()
+		setup = null
+	if game != null and game_held and choice == null:
+		open_choice()
+
+
+func open_choice() -> void:
+	picture.visible = false             # the room is 3D: behind every Control
+	get_viewport().msaa_3d = Viewport.MSAA_4X
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), OS.has_environment("UMK3_LOG_PACE"))
+	choice = Choice.new()
+	add_child(choice)
+	choice.quit_wanted.connect(func():
+		if game == null:
+			get_tree().quit()
+		else:
+			game.close())
+	await choice.chosen
+	while game == null or game.booted() == 0 or Input.is_anything_pressed():
+		await get_tree().process_frame  # loaded, and the key let go: the game reads it too
+	choice.queue_free()
+	choice = null
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	picture.visible = true
+	game.hold(0)
 
 
 ## Where this is: the exported exe's folder, or the project's.
@@ -87,15 +125,22 @@ func game_dir() -> String:
 	return dir if not dir.is_empty() else home().path_join("game")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if game == null:
 		test_shots()
 		return
 	var size_now := DisplayServer.window_get_size()
-	if not game.tick(size_now.x, size_now.y):
+	var t0 := Time.get_ticks_usec()
+	var on: bool = game.tick(size_now.x, size_now.y)
+	if choice and OS.has_environment("UMK3_LOG_PACE"):
+		print("choice: frame %.1f ms, game %.1f, script %.1f, gpu %.1f" % [delta * 1000, (Time.get_ticks_usec() - t0) / 1000.0,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
+	if not on:
 		game = null
 		get_tree().quit()
 		return
+	if choice and game.booted() > 0:
+		choice.live = true
 	if game.image() != 0:
 		take_image()
 	window_request(game.window_request())

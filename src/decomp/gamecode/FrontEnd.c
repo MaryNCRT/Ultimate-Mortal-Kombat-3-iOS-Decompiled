@@ -2009,6 +2009,15 @@ void Task_FEInit(void)
             CurrentTask = 3;
             FE_Fade    = 0.0f;
             FE_FadeAdd = 0.033333335f;   /* +1/30: this one fades IN */
+#ifdef UMK3_GODOT
+            {   /* Port: the boot's load, done before the logos (GameCode.c) */
+                extern int godot_booted;
+                if (godot_booted == 0) {
+                    godot_booted = 1;
+                    CurrentTask = 0;
+                }
+            }
+#endif
             break;
 
         default:
@@ -25404,9 +25413,19 @@ static long Tower_Settled(const float *target, double xBias, double zBias)
     return fabs((double)FECamPos[2] - ((double)target[2] + zBias)) < TOWER_SETTLED;
 }
 
+/* Port, not in the binary: the tower is the Arcade's loading screen. Its way
+ * out waits for the fight's textures (runtime/tex_ahead.c); Tower_Wanted is a
+ * way out already asked for. Outside Godot they are always ready. */
+static int Tower_Wanted;
+
 /* The three ways into the fade all write the same three globals. */
 static void Tower_StartFade(void)
 {
+    int tex_ahead_ready(void);
+
+    Tower_Wanted = !tex_ahead_ready();
+    if (Tower_Wanted)
+        return;
     TowerState   = 3;
     FadeMusicOut = 1;
     FE_FadeAdd   = TOWER_FADE_STEP;
@@ -25486,8 +25505,19 @@ void FE_Task_Tower(void)
     float k;
     long  back;
 
-    if (TowerState != 0 && GameMode != 1)
-        PortFightAhead(Character1, GameMode == 4 ? -1 : OpponentTowerList[Destiny * 11 + Stage]);
+    if (TowerState != 0 && GameMode != 1) {
+        void tex_ahead_stage(int stage);
+        const long who = OpponentTowerList[Destiny * 11 + Stage];
+
+        PortFightAhead(Character1, GameMode == 4 ? -1 : who);
+        /* the stage as state 3 below picks it */
+        tex_ahead_stage(who == 0x18 && GameMode != 4 ? 0 : who == 0x19 && GameMode != 4 ? 3
+                        : GetNextLevel(LevelSelect));
+    }
+    if (TowerState == 3 || TowerState <= 0)
+        Tower_Wanted = 0;
+    else if (Tower_Wanted)
+        Tower_StartFade();
 
     CharacterConfirmed = -1;
     CharacterSelected  = -1;

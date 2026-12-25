@@ -3265,6 +3265,10 @@ void Task_LoadingScreen(void);
  * alpha is overwritten. Transcribed once; the duplication does nothing.
  */
 extern float PortFEExtraX;             /* FrontEnd.c, port only */
+#ifdef UMK3_GODOT
+extern int godot_booted, godot_hold;    /* platform/godot_host.c */
+extern float *FE_FadeAddP;
+#endif
 
 void Task_LoadSplashScreen(void)
 {
@@ -3272,6 +3276,17 @@ void Task_LoadSplashScreen(void)
     long n;
     void *tex;
 
+#ifdef UMK3_GODOT
+    /* Port, not in the binary: everything is loaded first, behind the Godot
+     * version's first screen, and the logos lead straight to the menus */
+    if (godot_booted == 0) {
+        CurrentTask = 1;
+        NextTask    = 1;
+        return;
+    }
+    if (godot_hold)
+        return;
+#endif
     colour[0] = colour[1] = colour[2] = colour[3] = 1.0f;   /* C.243 */
 
     SetupFEScale();
@@ -3301,6 +3316,14 @@ void Task_LoadSplashScreen(void)
         } else {
             limeDeleteTexture(SplashTexture1);
             limeDeleteTexture(SplashTexture2);
+#ifdef UMK3_GODOT
+            godot_booted = 2;
+            SplashCount++;
+            CurrentTask = 3;
+            FE_Fade      = 0.0f;
+            *FE_FadeAddP = 0.033333335f;
+            return;
+#endif
             CurrentTask = 1;
             NextTask    = 1;
             Task_LoadingScreen();
@@ -6551,6 +6574,12 @@ void Task_LoadingScreen_DRAWSCREEN(long a, long percent)
     long i;
 
     SetupFEScale();
+#ifdef UMK3_GODOT
+    /* Port: no loading screens there (Mary). The loads run whole between the
+     * fade out and the fade in (lime_port_load_more), over black. */
+    (void)a; (void)percent; (void)buf; (void)lines; (void)i;
+    return;
+#endif
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
 

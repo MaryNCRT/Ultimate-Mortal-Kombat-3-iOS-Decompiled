@@ -116,6 +116,9 @@ typedef struct TexEntry {
     TEXTURE          tex;       /* `name` is the GL object; lime.h states it */
     int              w, h;
     struct TexEntry *hnext;     /* the same bucket of g_tex_hash */
+    int              ahead;     /* loaded before the game asked (lime_tex_ahead) */
+    int              used;      /* the last fight's load it was asked for in (g_tex_fight) */
+    int              gone;      /* let go of (lime_tex_trim): one pixel, until asked for */
 } TexEntry;
 
 static TexEntry *g_textures;
@@ -203,10 +206,15 @@ static int fit_twin(LimeImage *img, int cw, int ch, int dw, int dh);
 static int load_rgba_file(const char *path, LimeImage *out);
 
 /* Port: "@P<n>@NAME" is NAME recoloured as colour n (palettes.c) */
+static int read_picture_key(const char *key, LimeImage *img);
 static int load_rgba(const char *path, LimeImage *out)
 {
     const char *rest;
-    int n = pal_strip(path, &rest);
+    int n;
+
+    if (strncmp(path, "extra:", 6) == 0)    /* load_picture's */
+        return read_picture_key(path, out);
+    n = pal_strip(path, &rest);
 
     if (!n)
         return load_rgba_file(path, out);
@@ -588,6 +596,13 @@ int lime_port_load_more(int first)
             g_load_start = t0;
         return 1;
     }
+#ifdef UMK3_GODOT
+    {   /* there is no loading screen to move there: the load goes on to its
+         * end, but in short pieces behind the first screen, which is alive */
+        extern int godot_booted, godot_hold;
+        return godot_booted || !godot_hold || plat_time() - t0 < 0.012;
+    }
+#endif
     return plat_time() - t0 < 0.100;
 }
 
@@ -703,6 +718,11 @@ static void tex_upload(GLuint name, LimeImage *img)
  * 64 MB), so a long list does not hold gigabytes at once. */
 #define PF_MAX 1024
 #define PF_AHEAD 128
+#ifdef UMK3_GODOT
+#define PF_SLOW 0.001                   /* most of a boot is hundreds of small ones */
+#else
+#define PF_SLOW 0.015
+#endif
 #define PF_BYTES ((long long)768 << 20)
 static struct pf {
     char      path[96];
@@ -751,7 +771,7 @@ static void pf_work(void)
         }
         memset(&p->img, 0, sizeof p->img);
         p->ok = load_rgba(p->path, &p->img);
-        if (p->ok && PortTextureQuality >= 2)
+        if (p->ok && PortTextureQuality >= 2 && strncmp(p->path, "extra:", 6) != 0)
             upscale_small(&p->img);
         if (p->ok)
             __atomic_fetch_add(&g_pf_bytes, (long long)p->img.width * p->img.height * 4,
@@ -795,7 +815,11 @@ void lime_tex_prefetch_start(const char *dir)
 #else
     n = (int)sysconf(_SC_NPROCESSORS_ONLN) - 1;
 #endif
+#ifdef UMK3_GODOT
+    if (n > 12) n = 12;
+#else
     if (n > 8) n = 8;
+#endif
     if (n < 1) n = 1;
     for (i = 0; i < n; i++) {
 #ifdef _WIN32
@@ -904,7 +928,124 @@ int lime_tex_read(const char *path, LimeImage *img)
     return 1;
 }
 
-int lime_tex_have(const char *path) { return tex_find(path) != NULL; }
+int lime_tex_have(const char *path)
+{
+    const TexEntry *e = tex_find(path);
+    return e && !e->gone;
+}
+
+/* **The skins' sheets are not kept for ever.** One of 4096x4096 is 85 MB of
+ * the card's memory with its smaller copies, a fighter has several, and every
+ * fight brought two more: a long session filled the card. After each fight's
+ * load the sheets of skins not in it go, the oldest first, while all of them
+ * take more than two fifths of the card (UMK3_TEX_MB says another figure, in
+ * tests). The game may still hold the TEXTURE, so the entry and its name stay,
+ * with one pixel; load_texture brings the picture back. */
+static int g_tex_fight = 1;
+static int g_ahead_n;                   /* loaded ahead and not asked for yet */
+
+static long long tex_bytes(const TexEntry *e) { return (long long)e->w * e->h * 16 / 3; }
+
+#ifdef UMK3_GODOT
+long long rgl_vk_card_bytes(void);      /* render/rgl_vk.c */
+#else
+static long long rgl_vk_card_bytes(void) { return 0; }  /* no limit: as it was */
+#endif
+
+void lime_tex_trim(void)
+{
+    const char *mb = getenv("UMK3_TEX_MB");
+    long long all = 0, most = mb ? (long long)atoi(mb) << 20 : rgl_vk_card_bytes() * 2 / 5;
+    int n = 0, count = 0;
+    TexEntry *e, *old;
+
+    for (e = g_textures; e; e = e->next, count++)
+        all += tex_bytes(e);
+    while (most > 0 && all > most) {
+        for (e = g_textures, old = NULL; e; e = e->next)
+            if (!e->gone && e->path[0] == '@' && e->path[1] == 'S' && e->used < g_tex_fight
+                && (long long)e->w * e->h >= 256 * 256 && (!old || e->used < old->used))
+                old = e;
+        if (!old)
+            break;
+        {
+            uint8_t clear[4] = { 0, 0, 0, 0 };
+            LimeImage one;
+            memset(&one, 0, sizeof one);
+            one.width = one.height = 1;
+            one.rgba = clear;
+            all -= tex_bytes(old);
+            tex_upload(old->tex.name, &one);
+            old->w = old->h = 1;
+            old->gone = 1;
+            if (old->ahead) {
+                old->ahead = 0;
+                g_ahead_n--;
+            }
+            n++;
+        }
+    }
+    printf("textures: %d, %lld MB of the card's %lld, %d let go\n", count, all >> 20, rgl_vk_card_bytes() >> 20, n);
+    g_tex_fight++;
+}
+
+/* one let go of, under this name whatever its extension */
+static TexEntry *tex_gone(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    const size_t n = dot ? (size_t)(dot - path) : strlen(path);
+    TexEntry *e;
+
+    for (e = g_textures; e; e = e->next)
+        if (e->gone && _strnicmp(e->path, path, n) == 0 && (e->path[n] == '.' || !e->path[n]))
+            return e;
+    return NULL;
+}
+
+/* tex_ahead.c: loaded under the name its list has. An added skin's sheets are
+ * listed by their files (lower case, .png), so the game's first request for
+ * one takes it over under its own name (tex_adopt). */
+
+void lime_tex_ahead(const char *path)
+{
+    TexEntry *e;
+
+    if (path[0] == '@' && (e = tex_gone(path)) != NULL) {
+        limeLoadTexture(e->path, 0, 0);
+        return;
+    }
+    if (!limeLoadTexture(path, 0, 0) || !(e = tex_find(path)) || e->ahead || path[0] != '@')
+        return;
+    e->ahead = 1;
+    g_ahead_n++;
+}
+
+static TexEntry *tex_adopt(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    const size_t n = dot ? (size_t)(dot - path) : strlen(path);
+    TexEntry *e, **at;
+    char *own;
+
+    for (e = g_ahead_n > 0 ? g_textures : NULL; e; e = e->next) {
+        const char *d = e->ahead ? strrchr(e->path, '.') : NULL;
+        if (d && (size_t)(d - e->path) == n && _strnicmp(e->path, path, n) == 0)
+            break;
+    }
+    if (!e || !(own = _strdup(path)))
+        return NULL;
+    for (at = &g_tex_hash[tex_hash(e->path)]; *at != e; at = &(*at)->hnext)
+        ;
+    *at = e->hnext;
+    free(e->path);
+    e->path = own;
+    tex_set_name(&e->tex, path);
+    e->hnext = g_tex_hash[tex_hash(path)];
+    g_tex_hash[tex_hash(path)] = e;
+    e->ahead = 0;
+    g_ahead_n--;
+    return e;
+}
 
 static TEXTURE *load_texture(const char *path, int a, int b)
 {
@@ -918,8 +1059,13 @@ static TEXTURE *load_texture(const char *path, int a, int b)
         return NULL;
 
     e = tex_find(path);
-    if (e)
-        return &e->tex;
+    if (!e)
+        e = tex_adopt(path);
+    if (e) {
+        e->used = g_tex_fight;
+        if (!e->gone)
+            return &e->tex;
+    }
 
     memset(&img, 0, sizeof(img));
     {
@@ -941,7 +1087,7 @@ static TEXTURE *load_texture(const char *path, int a, int b)
             }
             if (PortTextureQuality >= 2)
                 upscale_small(&img);
-            if (plat_time() - t0 > 0.015)
+            if (plat_time() - t0 > PF_SLOW)
                 pf_note(path);
             tex_ahead_missed(path, plat_time() - t0);
         }
@@ -949,6 +1095,14 @@ static TEXTURE *load_texture(const char *path, int a, int b)
     if (getenv("LIME_TRACE_TEX"))
         fprintf(stderr, "[tex] %s %dx%d %.0f ms\n", path, img.width, img.height, (plat_time() - t_in) * 1000.0);
 
+    if (e) {                            /* let go of, and wanted again */
+        tex_upload(e->tex.name, &img);
+        free(img.rgba);
+        e->w = img.width;
+        e->h = img.height;
+        e->gone = 0;
+        return &e->tex;
+    }
     glGenTextures(1, &name);
     tex_upload(name, &img);
     free(img.rgba);
@@ -968,6 +1122,7 @@ static TEXTURE *load_texture(const char *path, int a, int b)
     tex_set_name(&e->tex, path);
     e->w = img.width;
     e->h = img.height;
+    e->used = g_tex_fight;
     tex_add(e);
     return &e->tex;
 }
@@ -1095,18 +1250,9 @@ const char *godot_base(const char *rel, char *out, size_t n);   /* platform/godo
 void godot_yield(void);
 #endif
 
-static TEXTURE *load_picture(const char *file, const char *dir)
+/* the file behind load_picture, decoded: on any thread */
+static int read_picture(const char *file, const char *dir, LimeImage *img, char *full, size_t fulln)
 {
-    char key[300], full[1200];
-    TexEntry *e;
-    LimeImage img;
-    GLuint name = 0;
-
-    snprintf(key, sizeof key, "extra:%s%s", dir, file);
-    e = tex_find(key);
-    if (e)
-        return &e->tex;
-    memset(&img, 0, sizeof(img));
     /* one of the game's own sheets: a mod's picture of the same name first,
      * as limeLoadTexture takes it (load_rgba) -- the moves list's portrait
      * is the select screen's, texture pack and all (Mary) */
@@ -1119,7 +1265,7 @@ static TEXTURE *load_picture(const char *file, const char *dir)
         if (strcmp(dir, "Textures/") == 0 && n < sizeof stem) {
             memcpy(stem, file, n);
             stem[n] = 0;
-            got = mods_find_texture(stem, full, sizeof full) && try_one(full, &img);
+            got = mods_find_texture(stem, full, fulln) && try_one(full, img);
         }
         /* a player's picture under "aditional textures" from a mod too, by
          * its path with '_' for '/': ESSENTIALS's noob_disabler_a0.png for
@@ -1132,24 +1278,68 @@ static TEXTURE *load_picture(const char *file, const char *dir)
             for (i = 0; i < n; i++)
                 if (stem[i] == '/' || stem[i] == '\\')
                     stem[i] = '_';
-            got = strchr(file, '/') && mods_find_texture(stem, full, sizeof full) && try_one(full, &img);
+            got = strchr(file, '/') && mods_find_texture(stem, full, fulln) && try_one(full, img);
         }
         if (!got) {
-            snprintf(full, sizeof full, "%s/%s%s", lime_platform_asset_root(), dir, file);
-            got = try_one(full, &img);
+            snprintf(full, fulln, "%s/%s%s", lime_platform_asset_root(), dir, file);
+            got = try_one(full, img);
         }
 #ifdef UMK3_GODOT
         if (!got && strcmp(dir, "../aditional textures/") == 0) {
             char rel[300];              /* the one built into the game */
             snprintf(rel, sizeof rel, "textures/%s", file);
-            got = try_one(godot_base(rel, full, sizeof full), &img);
+            got = try_one(godot_base(rel, full, fulln), img);
         }
 #endif
         if (!got)
-            return NULL;
+            return 0;
     }
     if (strncmp(file, "glyphs/", 7) == 0)
-        lime_glyph_shadow(img.rgba, img.width, img.height);
+        lime_glyph_shadow(img->rgba, img->width, img->height);
+    return 1;
+}
+
+/* "extra:<dir><file>", as the lists of what to read ahead keep it */
+static int read_picture_key(const char *key, LimeImage *img)
+{
+    static const char *const dirs[] = { "../aditional textures/", "Textures/" };
+    char full[1200];
+    size_t i;
+
+    for (i = 0; i < 2; i++)
+        if (strncmp(key + 6, dirs[i], strlen(dirs[i])) == 0)
+            return read_picture(key + 6 + strlen(dirs[i]), dirs[i], img, full, sizeof full);
+    return 0;
+}
+
+static TEXTURE *load_picture(const char *file, const char *dir)
+{
+    char key[300], full[1200];
+    TexEntry *e;
+    LimeImage img;
+    GLuint name = 0;
+
+    snprintf(key, sizeof key, "extra:%s%s", dir, file);
+    e = tex_find(key);
+    if (e)
+        return &e->tex;
+    memset(&img, 0, sizeof(img));
+    {
+        int ok = 0;
+        const double t0 = plat_time();
+
+        full[0] = 0;
+        if (pf_take(key, &img, &ok) || tex_ahead_take(key, &img, &ok)) {
+            if (!ok)
+                return NULL;
+            pf_note(key);
+        } else {
+            if (!read_picture(file, dir, &img, full, sizeof full))
+                return NULL;
+            if (plat_time() - t0 > PF_SLOW)
+                pf_note(key);
+        }
+    }
     glGenTextures(1, &name);
     tex_upload(name, &img);
     free(img.rgba);
@@ -1163,7 +1353,7 @@ static TEXTURE *load_picture(const char *file, const char *dir)
     e->w = img.width;
     e->h = img.height;
     tex_add(e);
-    printf("extra texture: %s (%dx%d)\n", full, img.width, img.height);
+    printf("extra texture: %s (%dx%d)\n", full[0] ? full : key, img.width, img.height);
     return &e->tex;
 }
 

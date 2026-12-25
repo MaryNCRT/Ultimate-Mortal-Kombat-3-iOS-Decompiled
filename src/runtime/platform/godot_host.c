@@ -196,6 +196,11 @@ void godot_yield(void)
 
 /* ------------------------------------------------- what the game tells us */
 
+/* The first screen (godot/choice.gd): while it is up the game loads behind it
+ * and waits before its logos (GameCode.c Task_LoadSplashScreen). */
+int godot_hold;                         /* 1: the player has not chosen yet */
+int godot_booted;                       /* 0 loading; 1 ready, at the logos; 2 past them */
+
 static int g_made;
 
 void godot_pictures_made(void) { g_made++; }
@@ -527,6 +532,10 @@ static int64_t m_tick(const arg *a)
     return !g_ended;
 }
 
+static int64_t m_hold(const arg *a)   { godot_hold = a[0].i != 0; return 0; }
+static int64_t m_close(const arg *a)  { (void)a; PostMessageW((HWND)godot_window, WM_CLOSE, 0, 0); return 0; }   /* as by its X */
+static int64_t m_booted(const arg *a) { (void)a; return godot_booted; }
+
 static int64_t m_image(const arg *a)  { (void)a; return (int64_t)g_image; }
 static int64_t m_iw(const arg *a)     { (void)a; return g_iw; }
 static int64_t m_ih(const arg *a)     { (void)a; return g_ih; }
@@ -556,6 +565,9 @@ static const struct method {
     { "image_height", m_ih, 0, 0, 0 },
     { "image_serial", m_serial, 0, 0, 0 },
     { "window_request", m_want, 0, 0, 0 },
+    { "hold", m_hold, 1, 0, 0 },
+    { "booted", m_booted, 0, 0, 0 },
+    { "close", m_close, 0, 0, 0 },
 };
 #define NMETHODS (int)(sizeof k_methods / sizeof k_methods[0])
 

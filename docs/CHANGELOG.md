@@ -8,6 +8,12 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
+## Godot version, 2026-12-25
+
+- A first screen to choose the version: Ultimate Mortal Kombat 3, or iOS Legacy (not available yet).
+- No loading screens; in Arcade the tower hides the next fight's load.
+- HD skins no longer pile up in video memory over a long session.
+
 ## Unreleased
 
 - **Godot version** (PLAY > PLAY IN GODOT): the game inside Godot Engine 4.8, a

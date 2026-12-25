@@ -5,6 +5,12 @@ is; then each part is made again with Godot's own nodes, a little at a time.
 It is a version apart: the launcher's PLAY keeps starting the one it compiles,
 and PLAY IN GODOT starts this one, with a folder of its own.
 
+## The first screen
+
+`choice.gd`, with its pictures in `ui/` (ours) and `base/ui/` (the covers, from the original art, not in git).
+To make them again: `tools/godot_ui/make_art.py`, `make_models.py` (Blender), `make_covers.py`.
+Tests skip it with `UMK3_GODOT_CHOICE=none`, or `UMK3_FIGHT`.
+
 ## How it works now
 
 `src/` is compiled as a GDExtension, `bin/umk3-godot.dll`, with one class,
