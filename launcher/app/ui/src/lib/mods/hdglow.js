@@ -5,7 +5,8 @@
  * game's DYNAMIC LIGHTS make a light of it where it is:
  *
  *   <skin>.glow (runtime/skin_mats.c)
- *       sheet <png> <r> <g> <b> <min> <max> <speed> [eyes]   eyes: light only what is right by them
+ *       sheet <png> <r> <g> <b> <min> <max> <speed> [eyes|skin]   of the thing's own shape: eyes
+ *                                    light what is right by them, skin nothing
  *       tris <block> <triangle> ...       of the sheet above, a spot a line
  *       boost <first> <last>              the fighter's frames it burns in
  *
@@ -52,7 +53,7 @@ export function glowText(mdl, r, file, clips = [], burns = null) {
         const block = r.parts.findIndex(ps => ps.some(p => p.mat === i));
         const part = block < 0 ? null : r.parts[block].find(p => p.mat === i);
         if (!spots.length || !part || part.count !== n) return;
-        lines.push(['sheet', file(g.picture), ...g.colour, g.min, g.max, g.speed, ...g.eyes ? ['eyes'] : []].join(' '));
+        lines.push(['sheet', file(g.picture), ...g.colour, g.min, g.max, g.speed, ...g.eyes ? [spots.length > 2 ? 'skin' : 'eyes'] : []].join(' '));
         for (const s of spots)
             for (let k = 0; k < s.tris.length; k += 400) lines.push(['tris', block, ...s.tris.slice(k, k + 400).map(x => x + part.first)].join(' '));
     });

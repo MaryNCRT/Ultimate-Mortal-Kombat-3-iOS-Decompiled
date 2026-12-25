@@ -189,15 +189,16 @@ int port_skin_custom(const void *skin)
 /* ---- what glows (HD MODELS; the launcher's lib/mods/hdglow.js): Kano's eye.
  * <skin>.glow beside the skin:
  *
- *     sheet <png> <r> <g> <b> <min> <max> <speed> [eyes]
+ *     sheet <png> <r> <g> <b> <min> <max> <speed> [eyes|skin]
  *     tris <block> <triangle> ...      a spot of the sheet above
  *     boost <first> <last>             the frames it burns in
  *
  * Each spot is drawn again over the model, added to what is there, in its
  * colour between min and max as Mortal Kombat X beats it. An additive draw is
  * a light to DYNAMIC LIGHTS (render/rgl_ff.c), so each is one where it is;
- * `eyes` shine in their own shape and light only what is right by them. */
-#define GLOWS 32
+ * `eyes` shine in their own shape and light only what is right by them, and
+ * `skin` (Ermac's hands, Sindel's veins) nothing. */
+#define GLOWS 128
 typedef struct {
     const void *skin;                   /* the block; NULL free */
     char     name[96];
@@ -243,7 +244,7 @@ static void glow_load(const void *skin, const char *filename)
 
         if (sscanf(line, "sheet %95s %f %f %f %f %f %f", tex, &sheet.col[0], &sheet.col[1], &sheet.col[2],
                    &sheet.min, &sheet.max, &sheet.speed) == 7) {
-            sheet.eyes = strstr(line, " eyes") != NULL;
+            sheet.eyes = strstr(line, " eyes") ? 1 : strstr(line, " skin") ? 2 : 0;
             snprintf(sheet.name, sizeof sheet.name, "%.*s%s",
                      (int)(mods_real_name(filename) - filename), filename, tex);
         } else if (strncmp(line, "tris ", 5) == 0 && sheet.name[0]) {
@@ -351,7 +352,7 @@ static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
             glBlendFunc(GL_SRC_ALPHA, GL_ONE);
             /* and a little of it on the lids and the mask round them */
             rgl_emit_reach = 0.16f;
-            rgl_emit_power = 0.016f * top / (top + 2);
+            rgl_emit_power = g->eyes == 1 ? 0.016f * top / (top + 2) : 0.0f;
             glColor4f(powf(g->col[0] * b / top, 1 / 2.2f), powf(g->col[1] * b / top, 1 / 2.2f), powf(g->col[2] * b / top, 1 / 2.2f), a);
             glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx);
             glPopMatrix();
