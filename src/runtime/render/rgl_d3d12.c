@@ -482,8 +482,8 @@ static D3D12_RECT gl_rect(const rgl_rect *r, int tw, int th)
 
 static int make_root(void)
 {
-    D3D12_DESCRIPTOR_RANGE rs, rsm, rr;
-    D3D12_ROOT_PARAMETER p[6];
+    D3D12_DESCRIPTOR_RANGE rs, rsm, rr, rk;
+    D3D12_ROOT_PARAMETER p[7];
     D3D12_STATIC_SAMPLER_DESC sp[2];
     D3D12_ROOT_SIGNATURE_DESC d;
     ID3DBlob *blob = NULL, *err = NULL;
@@ -519,6 +519,11 @@ static int make_root(void)
     rr.BaseShaderRegister = 5;
     p[5] = p[1];
     p[5].DescriptorTable.pDescriptorRanges = &rr;
+    rk = rs;                            /* t6 t7 ILUMINACION MKX: a part's sheet, the room */
+    rk.NumDescriptors = 2;
+    rk.BaseShaderRegister = 6;
+    p[6] = p[1];
+    p[6].DescriptorTable.pDescriptorRanges = &rk;
     if (g_rt) {                         /* RTX DISPLACEMENT: the domain shader reads the
                                          * texture, its sampler and the light block */
         p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -533,13 +538,15 @@ static int make_root(void)
     sp[0].MaxLOD = D3D12_FLOAT32_MAX;
     sp[0].ShaderRegister = 1;
     sp[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    sp[1] = sp[0];                      /* s2 RTX REFLECTIONS: linear, clamped */
+    sp[1] = sp[0];                      /* s2 RTX REFLECTIONS, ILUMINACION MKX: linear, clamped */
     sp[1].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
     sp[1].ShaderRegister = 2;
     memset(&d, 0, sizeof d);
-    d.NumParameters = g_rt ? 6 : 4;
+    if (!g_rt)
+        p[4] = p[6];
+    d.NumParameters = g_rt ? 7 : 5;
     d.pParameters = p;
-    d.NumStaticSamplers = g_rt ? 2 : 1;
+    d.NumStaticSamplers = 2;
     d.pStaticSamplers = sp;
     d.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     if (!ok(ser(&d, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err), "SerializeRootSignature"))
@@ -1529,7 +1536,7 @@ static void put(const rgl_pipe *k, const rgl_frag *f, ID3D12Resource *srv_res, i
                 return;
         }
     }
-    if (g_srv_next + 5 > SRV_RING && g_list_on)
+    if (g_srv_next + 7 > SRV_RING && g_list_on)
         flush();
     bind_target();
     /* t1: the shadow map for a draw that receives, white (nothing nearer
@@ -1576,6 +1583,14 @@ static void put(const rgl_pipe *k, const rgl_frag *f, ID3D12Resource *srv_res, i
         }
         ID3D12Device_CreateShaderResourceView(g_dev, rres, &sd, cpu(g_srv_heap, g_srv_inc, g_srv_next + 4));
     }
+    for (int i = 0; i < 2; i++) {       /* t6 t7 ILUMINACION MKX */
+        const int x = !f->mkx ? 0 : i ? f->mkx_room : f->mkx;
+        const int have = x > 0 && x < g_ntex && g_tex[x].used && g_tex[x].r.res;
+        if (have)
+            g_tex[x].serial = (unsigned)g_serial;
+        ID3D12Device_CreateShaderResourceView(g_dev, g_tex[have ? x : g_white].r.res, &sd,
+                                              cpu(g_srv_heap, g_srv_inc, g_srv_next + (g_rt ? 5 : 4) + (UINT)i));
+    }
     ss = get_sampler(s);
     if (g_ldirty) {
         memcpy(g_vmap + g_voff, &g_lblock, sizeof g_lblock);
@@ -1615,6 +1630,7 @@ static void put(const rgl_pipe *k, const rgl_frag *f, ID3D12Resource *srv_res, i
         ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(g_list, 4, g_tlas);
         ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(g_list, 5, gpu(g_srv_heap, g_srv_inc, g_srv_next + 4));
     }
+    ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(g_list, g_rt ? 6 : 4, gpu(g_srv_heap, g_srv_inc, g_srv_next + (g_rt ? 5 : 4)));
     ID3D12GraphicsCommandList_IASetPrimitiveTopology(g_list, k->topo == RGL_LINES ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
                                                    : g_rt && (k->mask & 0x20) ? D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST
                                                                                   : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -1623,7 +1639,7 @@ static void put(const rgl_pipe *k, const rgl_frag *f, ID3D12Resource *srv_res, i
         ID3D12GraphicsCommandList_DrawIndexedInstanced(g_list, (UINT)ni, 1, 0, 0, 0);
     else
         ID3D12GraphicsCommandList_DrawInstanced(g_list, (UINT)n, 1, 0, 0);
-    g_srv_next += g_rt ? 5 : 4;
+    g_srv_next += g_rt ? 7 : 6;
 }
 
 static void dx_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_samp *s,

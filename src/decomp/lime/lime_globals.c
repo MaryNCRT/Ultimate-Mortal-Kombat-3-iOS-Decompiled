@@ -124,7 +124,10 @@ SKINMATRIX43    *MatrixDst2;                /* 0x00370dd4 */
 
 /* LIME_RenderMeshSingleIndexed (0x5e358): the colour scratch it hands
  * glColorPointer, and the int16 position scale it divides by. */
-unsigned char    TempRGBS[32000];           /* 0x00298174 */
+/* port: the binary's is 32,000 bytes, 8,000 vertices, enough for its own
+ * meshes. HD MODELS' are larger and wrote on past it, over SceneEvents: the
+ * stage's torches, fires and mist were gone from the fight. */
+unsigned char    TempRGBS[PORT_SKIN_VERTS * 4]; /* 0x00298174 */
 float            VertScale = 54.61333465576172f; /* 0x00171844, 0x425a740e */
 
 

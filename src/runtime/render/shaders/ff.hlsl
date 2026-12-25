@@ -3,11 +3,12 @@
 // ENHANCED LIGHTING's relief (bump) as ff.frag's.
 struct VSIn { float4 pos : POSITION; float4 col : COLOR; float2 uv : TEXCOORD0; float4 sh : TEXCOORD1; float3 n : TEXCOORD2; float3 p : TEXCOORD3; };
 struct PSIn { float4 pos : SV_Position; float4 col : COLOR; float2 uv : TEXCOORD0; float4 sh : TEXCOORD1; float3 n : TEXCOORD2; float3 p : TEXCOORD3; };
-cbuffer PC : register(b0) { int mode; int afunc; float aref; int shadow; int lit; float bump; float layer; };
+cbuffer PC : register(b0) { int mode; int afunc; float aref; int shadow; int lit; float bump; float layer; int mkx; float4 k0; float4 k1; float4 k2; int kroom_id; };
 Texture2D tex : register(t0);
 Texture2D smap : register(t1);
 SamplerState smp : register(s0);
 SamplerState spt : register(s1);
+SamplerState rsamp : register(s2);      // linear, clamped
 
 
 PSIn vs(VSIn i)
@@ -160,7 +161,8 @@ struct Light { float4 pos; float4 col; float4 dir; float4 cone; };
 cbuffer Lights : register(b1) { float4 lb_eye; float4 lb_sky; float4 lb_ground;
     float4 lb_aoproj; float4 lb_aoparm; float4 lb_aovp; float4 lb_aoparm2; float4 lb_aodbg; int4 lb_count; Light lb_l[16];
     float4 lb_refl; float4 lb_rvp;      // RTX REFLECTIONS (rgl_ff.c refl_block)
-    float4x4 lb_vp; float4 lb_tess; };  // RTX DISPLACEMENT: clip from world; on, scale, mid, mip
+    float4x4 lb_vp; float4 lb_tess;     // RTX DISPLACEMENT: clip from world; on, scale, mid, mip
+    float4 lb_mkeye; float4 lb_mkaway; float4 lb_mkright; float4 lb_mkup; float4 lb_mktone; float4 lb_mkfog; float4 lb_mkfog2; float4 lb_mknight; float4 lb_mkmoon; float4 lb_mkhaze; float4 lb_mkvig; float4 lb_mkcast; float4 lb_mkform; float4 lb_mk[64]; };  // ILUMINACION MKX (rgl.h)
 
 // DYNAMIC LIGHTS' shadows (rgl_ff.c point_shadows): a point light's six
 // cube faces, each a tile of patlas -- three across, two rows a light --
@@ -181,7 +183,6 @@ Texture2D patlas : register(t2);
 // over (its pose there is a frame old and its coarse mesh, as the map's).
 RaytracingAccelerationStructure rt_scene : register(t4);
 Texture2D rmap : register(t5);          // REFLECTIONS: the scene mirrored under the floor
-SamplerState rsamp : register(s2);      // linear, clamped
 
 // RTX HEIGHT and RELIEF: only near the fighters -- the far backdrops (a
 // skyline, a sky) are painted pictures, and relief on them looked wrong
@@ -969,6 +970,13 @@ float4 post_fx(float2 fc)
     return float4(saturate(c), 1.0);
 }
 
+// ILUMINACION MKX (mkx.hlsli)
+Texture2D ksheet : register(t6);
+Texture2D kroom : register(t7);
+#define MKX_LOOP [loop]
+#define MKX_ROOM(uv) kroom.SampleLevel(rsamp, uv, 0)
+#include "mkx.hlsli"
+
 float4 ps(PSIn i) : SV_Target
 {
     if ((shadow & 15) == 6)             // PHOTO MODE's effects
@@ -994,9 +1002,16 @@ float4 ps(PSIn i) : SV_Target
     float3 q = float3(p.x * 0.5, -p.y * 0.5, p.z * 0.5);
     float3 qx = ddx(q), qy = ddy(q);
     float rl = sm == 1 && bump > 0.0 ? relief(i.uv, bump) : 1.0;
+    if (sm != 1 && mkx > 0 && bump > 0.0)
+        relief(i.uv, bump);             // ILUMINACION MKX: a stage's, with ENHANCED LIGHTING off
     float3 fn = cross(ddx(i.p), ddy(i.p));
     float4 tc = float4(1.0, 1.0, 1.0, 1.0);
     float2 uvp = i.uv;
+    float3 kpx = ddx(i.p), kpy = ddy(i.p);
+    float2 ktx = ddx(i.uv), kty = ddy(i.uv);
+    float4 ks = float4(0.5, 0.5, 0.0, 1.0);
+    if (mkx > 0)
+        ks = ksheet.SampleGrad(smp, i.uv, ktx, kty);
 #ifdef UMK3_RT
     if (sm == 1 && lit != 0 && (shadow >> 4) == 0 && mode != 0 && rt_on() && lb_tess.x < 0.5)
         uvp = rt_parallax(i.uv, i.p, fn);   // RTX HEIGHT: the stage's relief (not with real displacement)
@@ -1020,6 +1035,31 @@ float4 ps(PSIn i) : SV_Target
         if (!ok)
             discard;
     }
+    float3 mkadd = float3(0.0, 0.0, 0.0);   // ILUMINACION MKX: what it adds on a stage
+    if (mkx > 0 && sm < 2) {
+        if (k2.x > 3.5) {             // the sky, a lamp: as ever, but the far out of focus
+            if (k1.x > 0.0) {
+                float l = tex.CalculateLevelOfDetail(smp, i.uv) + k1.x;
+                float2 o = exp2(l) * 0.35 * (abs(ktx) + abs(kty)) / max(exp2(l - k1.x), 1.0);
+                c.rgb = (tex.SampleLevel(smp, i.uv + o, l).rgb + tex.SampleLevel(smp, i.uv - o, l).rgb
+                         + tex.SampleLevel(smp, i.uv + float2(o.x, -o.y), l).rgb + tex.SampleLevel(smp, i.uv + float2(-o.x, o.y), l).rgb) * 0.25
+                        * (mode == 2 ? float3(1.0, 1.0, 1.0) : i.col.rgb);
+            }
+        } else if (k2.x > 2.5)          // the stage
+            mkadd = mkx_stage(pow(max(c.rgb, 0.0), 2.2), pow(tc.rgb, 2.2) * (mode == 2 ? float3(1.0, 1.0, 1.0) : i.col.rgb * 0.5 + 0.5),
+                              bump > 0.0 ? nb : float3(0.0, 0.0, 1.0), i.n, i.p, kpx, kpy, ktx, kty, k2.yzw, k0);
+        else {
+            c.rgb = mkx_light(pow(tc.rgb, 2.2), ks, i.n, i.p, kpx, kpy, ktx, kty, k0, k1, k2) * i.col.rgb;
+            if (sm == 1 && lit != 0 && dot(i.n, i.n) > 0.25)    // this stage's own lamps and moon on him, where they are
+                c.rgb = pow(pow(max(c.rgb, 0.0), 2.2) + dynamic(i.p, normalize(i.n), pow(tc.rgb, 2.2), 0.6, true, shadow >> 4) * 0.7, 1.0 / 2.2);
+            c.rgb = mkx_fog(c.rgb, i.p, k2.x, float4(0.0, 0.0, 0.0, 1.0));
+            if (layer >= 3.0)
+                c.a = 1.0;
+            return c;
+        }
+        if (sm != 1)                    // ENHANCED LIGHTING off
+            c.rgb = pow(pow(max(c.rgb, 0.0), 2.2) + mkadd, 1.0 / 2.2);
+    }
     if (sm == 2)
         return pack_depth(i.pos.z, i.sh.x);
     if (sm == 3)                        // AMBIENT OCCLUSION: the distance, packed
@@ -1030,12 +1070,14 @@ float4 ps(PSIn i) : SV_Target
 #ifdef UMK3_RT
         {
             float3 Nr = dot(i.n, i.n) > 0.25 ? normalize(i.n) : (dot(fn, fn) > 1e-20 ? normalize(fn) : float3(0.0, 0.0, 1.0));
-            lt = rt_light(i.p, Nr, shadow >> 4, i.pos.xy);
+            if (mkx <= 0 || lb_mkcast.w <= 0.0)     // that game's come from a map
+                lt = rt_light(i.p, Nr, shadow >> 4, i.pos.xy);
         }
 #endif
         if (lt < 0.0)
             lt = light_at(p, qx, qy, shadow >> 4);
         bool fighter = (shadow >> 4) != 0;
+        lt = max(1.0 - (1.0 - lt) * (1.0 + (mkx > 0 ? lb_mkcast.w : 0.0)), 0.0);   // as deep as Mortal Kombat X's
         lt = min(lt, contact_at(i.pos.xy, fighter));   // CONTACT SHADOWS
         // in linear light (gamma 2.2), as the walkthrough's: the relief and
         // the highlight are light added and taken away, and only there do
@@ -1053,6 +1095,7 @@ float4 ps(PSIn i) : SV_Target
 #endif
             lin = lin * rl + sp * smoothstep(0.75, 1.0, lt);
         }
+        lin += mkadd;
         lin *= pow(lt, 2.2);
         if (lit != 0) {
             float3 N = dot(i.n, i.n) > 0.25 ? normalize(i.n) : float3(0.0, 0.0, 0.0);
@@ -1091,7 +1134,7 @@ float4 ps(PSIn i) : SV_Target
 
                 }
 #endif
-                lin += dynamic(i.p, N, al, sm2, fighter, shadow >> 4);
+                lin += dynamic(i.p, N, al, sm2, fighter, shadow >> 4) * (lb_mkcast.w > 0.0 && mkx > 0 ? pow(lt, 2.2) : 1.0);
                 // AMBIENT OCCLUSION over everything, last (as ff.frag)
                 float ao = max(lerp(1.0, ao_at(i.pos.xy, fighter), fighter ? lb_aoparm2.y : 1.0), lb_aoparm.z);
                 int refl_on = 0;
@@ -1119,6 +1162,13 @@ float4 ps(PSIn i) : SV_Target
             lin += rt_aura(i.p);
 #endif
         c.rgb = pow(lin, 1.0 / 2.2);
+    }
+    if (mkx > 0 && sm < 2)
+        {
+        float3 fN = dot(i.n, i.n) > 0.25 ? normalize(i.n) : normalize(fn + float3(0.0, 0.0, 1e-9));
+        if (dot(fN, i.p - lb_mkeye.xyz) > 0.0)
+            fN = -fN;
+        c.rgb = mkx_fog(c.rgb, i.p, k2.x, k2.x > 4.5 ? float4(0.0, 0.0, 0.0, 1.0) : mkx_form(pow(max(tc.rgb, 0.0), 2.2), fN, i.p));
     }
     if (layer >= 3.0)                   // DLSS 5's layers: an opaque draw covers its pixels whole
         c.a = 1.0;

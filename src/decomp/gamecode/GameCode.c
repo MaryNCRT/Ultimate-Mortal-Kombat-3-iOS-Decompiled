@@ -7666,11 +7666,15 @@ static void RenderLevelExtra(const char *rec, long i)
                 0);
 }
 
+void port_mkx_stage(int on, float floor);
+void port_mkx_ground(float floor);
+
 void RenderLevelBG(void)
 {
     float m1[16], m2[16], m3[16];
     long  i;
 
+    port_mkx_stage(1, SceneGroundOffset);   /* port: ILUMINACION MKX (runtime/mkx_light.c) */
     limeEnableDepthWrites();
     limeEnableDepthTest();
     limeEnableAlphaBlending_Basic();
@@ -7799,6 +7803,8 @@ void RenderLevelBG(void)
     }
 
     limeEnableAlphaBlending_Basic();
+    port_mkx_ground(SceneGroundOffset);
+    port_mkx_stage(0, SceneGroundOffset);
 }
 
 

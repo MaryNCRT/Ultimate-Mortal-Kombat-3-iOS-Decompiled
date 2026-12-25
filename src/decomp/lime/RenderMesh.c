@@ -370,6 +370,9 @@ void LIME_RenderMesh(MESHSETINFO *set, int index,
                      TEXTURE *tex0, TEXTURE *tex1, long flags)
 {
     MESHINFO *mesh = set->meshes[index];       /* MESHSETINFO+0x48 */
+    const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTURE **tex);
+
+    mesh = (MESHINFO *)port_mkx_fx(set, mesh, &tex0);   /* port: runtime/mkx_fx.c */
     LIME_RenderMeshSingle(mesh, tex0, tex1, 1.0f, flags);
 }
 
@@ -1035,6 +1038,7 @@ int  lime_port_edge_clamp(const float *uv, int stride,
                           const unsigned short *idx, int n);
 void lime_port_edge_restore(int clamped);
 extern limeVECTOR3 *RenderVerts;
+extern float port_mkx_fade[4];          /* port: runtime/mkx_light.c */
 
 /* Port, not in the binary: a modded skin drawn part by part, each part
  * with its own texture (runtime/skin_mats.c); 0 when it has no parts.
@@ -1106,6 +1110,13 @@ void LIME_RenderMeshSingleIndexed(void *rec, TEXTURE *tex, float alpha,
         f.z = fade->z * 255.0f;
         CreateFadedRGBS(light, TempRGBS, alpha, nverts, f);
         glColorPointer(4, GL_UNSIGNED_BYTE, 0, TempRGBS);
+        {   /* port: ILUMINACION MKX lights him itself, but for the fades
+             * (0.7 up is this game's stage light: GameCode.c LightPlayers) */
+            const float g = alpha < 0.0f ? 0.0f : alpha > 0.7f ? 1.0f : alpha / 0.7f;
+            port_mkx_fade[0] = g * (fade->x < 0.0f ? 1.0f + fade->x : 1.0f);
+            port_mkx_fade[1] = g * (fade->y < 0.0f ? 1.0f + fade->y : 1.0f);
+            port_mkx_fade[2] = g * (fade->z < 0.0f ? 1.0f + fade->z : 1.0f);
+        }
 
         glVertexPointer(3, GL_SHORT, 0, RenderVerts);
         glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (float)GL_MODULATE);

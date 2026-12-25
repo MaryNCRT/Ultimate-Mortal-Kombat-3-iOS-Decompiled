@@ -7,13 +7,15 @@
  *   files  what UE Viewer took out of that package (lib/mkx.js), as
  *          { names: [...], read: async name -> bytes }
  *   dress  async (mdl, picture) => {}: the materials' pictures, made as that
- *          game colours them, and the parts not drawn here taken away.
+ *          game colours them, and the parts not drawn here taken away; and
+ *          what ILUMINACIÓN MKX lights them by (hdlight.js), their `lit`.
  *          picture turns { w, h, data } into what a material's image is */
 import { tgaPixels } from './image.js';
 import { matDiffuse } from './psk.js';
 import { MKX_BONES } from './mkxbones.js';
 import { glowPicture } from './hdglow.js';
 import { tints } from './hdtints.js';
+import { litPictures, numbers } from './hdlight.js';
 import { UNSEEN, cloth, eyes, fit, hair, material, params, plates } from './mkxlooks.js';
 
 const base = n => n.split(/[\\/]/).pop();
@@ -48,12 +50,12 @@ export async function reader(look, files) {
     async function dress(mdl, image) {
         const names = mdl.materials.map(m => (UNSEEN.test(m.name) ? null : material(m.name, look)));
         for (const m of mdl.meshes) without(m, k => !names[k]);
-        const made = new Map(), sheets = new Map();
+        const made = new Map(), sheets = new Map(), lit = new Map();
         for (const [i, m] of mdl.materials.entries()) {
             const n = names[i];
             if (!n) continue;
             const mat = await text(n + '.mat') || await text(m.name + '.mat');
-            const d = await picture(matDiffuse(mat)), p = params(await text(n + '.props.txt'));
+            const d = await picture(matDiffuse(mat)), props = await text(n + '.props.txt') || '', p = params(props);
             const maskName = (/=\s*(\w+_P[ms]{2}k)\s*$/mi.exec(mat) || [])[1], mask = await picture(maskName);
             if (/beard/i.test(n) && p.Diffuse_Tint && !p.Highlight_Tint) p.Highlight_Tint = p.Diffuse_Tint.map(c => c * 2);     /* as his hair's is */
             m.alpha = false;
@@ -68,6 +70,13 @@ export async function reader(look, files) {
                 if (!isHair && !isEyes) sheets.set(key, { d, pic, mats: [] });
             }
             m.image = made.get(key);
+            /* its light: the normal map and the details' shade with it */
+            const normal = await picture((/^Normal=(\w+)/mi.exec(mat) || [])[1] || p.NormalMap);
+            const detail = await Promise.all(['PRIMARY', 'ALTERNATE'].map(z => (p[z + '_DetailAO_Blend'] ? picture(p[z + '_DetailNormalMap']) : null)));
+            const group = isHair || isEyes ? n : matDiffuse(mat);
+            if (!lit.has(group)) lit.set(group, { d, own: isHair || isEyes ? m.image : null, mats: [] });
+            lit.get(group).mats.push({ i, kind, p: isHair || isEyes ? {} : p, mask: isHair || isEyes ? null : mask, eyes: isEyes ? mask : null, normal, detail,
+                numbers: numbers(p, isEyes ? 1 : isHair ? 2 : 0, (/Parent = .*\.(\w+)'/.exec(props) || [])[1]) });
             if (/glow/i.test(n) && mask) {
                 /* Kano's comes in four colours: look.glow says which */
                 const g = params(await text((look.glow ? n.replace(/_MIC$/i, `_${look.glow}_MIC`) : n) + '.props.txt'));
@@ -87,6 +96,15 @@ export async function reader(look, files) {
         for (const [key, s] of sheets) {
             const t = tints(mdl, s.mats, s.d, s.pic, look);
             if (t) mdl.tints.push({ image: made.get(key), zones: await image(t.zones), lines: t.lines });
+        }
+        for (const s of lit.values()) {
+            const pics = litPictures(mdl, s.mats, s.d, look), sheet = await image(pics.sheet), colour = s.own || await image(pics.colour);
+            for (const m of s.mats) mdl.materials[m.i].lit = { colour, sheet, numbers: m.numbers };
+            if (s.own) continue;
+            const same = [...sheets.values()].flatMap(q => q.mats).filter(q => s.mats.some(m => m.i === q.i));
+            const own = q => { const p = s.mats.find(m => m.i === q.i).p; return p.PRIMARY_AlbedoTint || p.ALTERNATE_AlbedoTint ? p : null; };
+            const t = tints(mdl, same.map(q => ({ ...q, own: own(q) })), s.d, pics.colour, look);
+            if (t) mdl.tints.push({ image: colour, zones: await image(t.zones), lines: t.lines });
         }
     }
     return { name: stem + '.psk', bytes: await files.read(mesh), beside: { 'skeleton.bones.txt': new TextEncoder().encode(MKX_BONES) }, dress };

@@ -138,6 +138,33 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- ILUMINACION MKX: the stages, one by one; THE GRAVEYARD done
+
+The option lights fighters and stages with the data of the player's own
+Mortal Kombat X. Each stage keeps this game's colours (ENHANCED LIGHTING's
+path) and takes what its lighting file asks for (`launcher/lighting/README.txt`,
+the `mkx_*` keys). Mary goes stage by stage; the Graveyard is approved, the
+others have only a first pass. What she taught is in her skill
+`umk3-stage-lighting`.
+
+What that game's data says of its light (`WorldInfo`, light components): the
+static light is baked; ONE spot a stage casts shadows (maps of 1020 to 2020);
+the fighters take the lights 1.3 to 3 times stronger; bloom, a vignette about
+two centres, a table of colours; range fog only in the Pit.
+
+Built from it, own code: `shaders/mkx.hlsli` (`mkx_form` a prelight for what
+stands, `mkx_fog` the mist walked per pixel, the dark of distance, horizon,
+vignette), `mkx_fx.c` (that game's sky, moon, fire, lava, water by texture
+name; the ground past a floor), `rgl_ff.c` (`mkx_caster`, the shadows from
+that light; `mkx_spot`), `hdfx.js` and `hdlight.js` (the pictures and rigs).
+Fixed on the way: `TempRGBS` overflowed and stages lost their fires and mist.
+
+Checked on the Graveyard: Direct3D 12 and Vulkan alike, no flicker over 8
+frames, 18.5 ms a frame (17.5 before), off as it was. Not checked: the other
+stages with their final look, ENHANCED LIGHTING off, the menu's row, the
+launcher's tests; `rigBytes` and `fxBytes` run only from `test/mkxrigs.mjs`,
+the launcher does not call them yet.
+
 ### 2026-12-25 -- HD MODELS: Mortal Kombat X's cloth and glows; its lighting read
 
 Port tooling and port code, not in the binary. Everything comes from the

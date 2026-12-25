@@ -46,6 +46,7 @@
 #include "platform/platform.h"
 #include "debug_menu.h"
 #include "settings_menu.h"
+#include "mkx_light.h"
 #include "mods.h"                       /* HD MODELS */
 #include "profiles.h"
 #include "render/rgl.h"
@@ -118,6 +119,7 @@ enum { PAGE_VIDEO, PAGE_GFX, PAGE_TEX, PAGE_AUDIO, PAGE_GAME, PAGE_CTL, N_PAGES,
 enum {
     R_DISPLAY, R_MONITOR, R_RES, R_APPLY, R_RRES, R_AA, R_TEXQ, R_ASPECT, R_UI, R_HIDE, R_LANG, R_REND, R_SMOOTH, R_SMODEL,
     R_HDMODEL,                          /* HD MODELS (mods.c mods_skin_hd) */
+    R_MKXLIGHT,                         /* MKX LIGHTING (mkx_light.c) */
     R_VSYNC,                            /* VSYNC (render/rgl.h rgl_vsync) */
     R_LOWLAT,                           /* LOW LATENCY (rgl_low_latency) */
     R_PLAYER, R_LAYOUT, R_KEY, R_KRESET, R_DEVICE, R_PICONS, R_PADB, R_PRESET,
@@ -786,10 +788,12 @@ static const char *row_help(int kind)
     case R_GPU:     return tx("QUE TARJETA DIBUJA EL JUEGO (VULKAN Y DIRECT3D 12). CAMBIA AL REINICIAR.",
                               "THE CARD THAT DRAWS THE GAME (VULKAN, DIRECT3D 12). CHANGES AT THE NEXT START.");
     case R_HDMODEL: return mods_skin_hd_count()
-                        ? tx("LUCHADORES DE MK9 DE PS VITA. DESDE LA PROXIMA PELEA.",
-                             "FIGHTERS FROM MK9 ON PS VITA. FROM THE NEXT FIGHT.")
-                        : tx("SIN MODELOS: IMPORTA TU CARPETA DE PS VITA EN EL LAUNCHER.",
-                             "NO MODELS: IMPORT YOUR PS VITA FOLDER IN THE LAUNCHER.");
+                        ? tx("LUCHADORES DE MORTAL KOMBAT X. DESDE LA PROXIMA PELEA.",
+                             "FIGHTERS FROM MORTAL KOMBAT X. FROM THE NEXT FIGHT.")
+                        : tx("SIN MODELOS: NECESITA MORTAL KOMBAT X INSTALADO.",
+                             "NO MODELS: IT NEEDS MORTAL KOMBAT X INSTALLED.");
+    case R_MKXLIGHT: return tx("LUCES, MATERIALES Y TONOS DE MORTAL KOMBAT X EN LUCHADORES Y ESCENARIOS.",
+                               "MORTAL KOMBAT X'S LIGHTS, MATERIALS AND TONES, ON FIGHTERS AND STAGES.");
     case R_SMODEL:  return tx("REDONDEA LOS MODELOS. EL NIVEL 2 PONE MAS POLIGONOS.",
                               "ROUNDS THE MODELS. LEVEL 2 ADDS MORE POLYGONS.");
     case R_SHARPA:  return port_smooth_models ? tx("DESDE QUE ANGULO SE RESPETA UN BORDE AL SUAVIZAR.",
@@ -931,6 +935,10 @@ static void build(void)
         head(tx("MODELOS", "MODELS"));
         add(R_HDMODEL, 0, tx("MODELOS HD", "HD MODELS"), "%s", sw(port_hd_models && mods_skin_hd_count()));
         g_rows[g_n - 1].en = mods_skin_hd_count() != 0;
+        if (mods_skin_hd_count() && port_mkx_has()) {   /* only with that game's files here */
+            add(R_MKXLIGHT, 0, tx("ILUMINACION MKX", "MKX LIGHTING"), "%s", sw(port_mkx_light && port_hd_models));
+            g_rows[g_n - 1].en = port_hd_models != 0;
+        }
         /* the HD models need no smoothing: the option goes while they are on
          * (the setting is kept for when they are off) */
         if (!(port_hd_models && mods_skin_hd_count())) {
@@ -1189,7 +1197,7 @@ static int has_value(int kind)
 {
     switch (kind) {
     case R_DISPLAY: case R_MONITOR: case R_RES: case R_RRES: case R_AA: case R_TEXQ:
-    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_HDMODEL: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_HSMOKE: case R_XMAS: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
+    case R_ASPECT: case R_UI: case R_HIDE: case R_LANG: case R_REND: case R_SMOOTH: case R_SMODEL: case R_HDMODEL: case R_MKXLIGHT: case R_VSYNC: case R_LOWLAT: case R_NOOB: case R_HSMOKE: case R_XMAS: case R_TAGREGEN: case R_TAGTIME: case R_CORNER: case R_CLICKS: case R_SLIDE: case R_AUDIODEV: case R_GPU: case R_PLAYER: case R_LAYOUT:
     case R_GQ: case R_CONTACT: case R_RTX: case R_BLOOM: case R_TONEMAP: case R_DLSS5: case R_DLSS5_STAGE: case R_DLSS5_FIGHT: case R_DLSS5_PRESET: case R_DLSS5_NR: case R_DLSS5_SCALE:
     case R_RTSHADOW: case R_AO: case R_AODBG: case R_DEVICE: case R_PICON: case R_PCOLOR: case R_PSHADE: case R_PCOLOR2:
     case R_PICONS:
@@ -1519,6 +1527,12 @@ static void change(int kind, int d)
             g_dirty = 1;
         }
         return;
+    case R_MKXLIGHT:                    /* at once, from the next frame */
+        if (port_hd_models) {
+            port_mkx_light = !port_mkx_light;
+            g_dirty = 1;
+        }
+        return;
     case R_SMODEL:                      /* at once (smooth_models.c) */
         port_smooth_models = wrap(port_smooth_models + d, 3);
         g_dirty = 1;
@@ -1821,6 +1835,12 @@ static int drop_fill(int kind)
         snprintf(L[1], 48, "%s", tx("ACTIVADOS", "ON"));
         n = 2;
         g_drop_cur = port_hd_models ? 1 : 0;
+        break;
+    case R_MKXLIGHT:
+        snprintf(L[0], 48, "%s", tx("DESACTIVADA", "OFF"));
+        snprintf(L[1], 48, "%s", tx("ACTIVADA", "ON"));
+        n = 2;
+        g_drop_cur = port_mkx_light ? 1 : 0;
         break;
     case R_SMODEL:
         snprintf(L[0], 48, "%s", tx("DESACTIVADO", "OFF"));
@@ -2936,6 +2956,7 @@ static void save_ini(void)
     put("vsync", "%d", rgl_vsync);
     put("low_latency", "%d", rgl_low_latency);
     put("hd_models", "%d", port_hd_models);
+    put("mkx_light", "%d", port_mkx_light);
     put("smooth_models", "%d", port_smooth_models);
     put("sharp_edge_angle", "%d", (int)(port_sharp_angle + 0.5f));
     put("sharp_edge_strength", "%d", (int)(port_sharp_strength * 100.0f + 0.5f));

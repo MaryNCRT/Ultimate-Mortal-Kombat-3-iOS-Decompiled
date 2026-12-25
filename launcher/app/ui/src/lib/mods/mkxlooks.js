@@ -86,9 +86,9 @@ export function fit(p, max) {
 /* UE Viewer's <material>.props.txt: its numbers and colours by name */
 export function params(text) {
     const out = {};
-    const re = /ParameterValue = (\{[^}]*\}|[-\d.e]+)\s+ParameterName = (\w+)/g;
+    const re = /ParameterValue = (\{[^}]*\}|[-\d.e]+|Texture2D'[^']*')\s+ParameterName = (\w+)/g;
     for (let m; (m = re.exec(text));)
-        out[m[2]] = m[1][0] === '{' ? [...m[1].matchAll(/[RGB]=([-\d.e]+)/g)].map(x => +x[1]) : +m[1];
+        out[m[2]] = m[1][0] === 'T' ? m[1].slice(10, -1).split('.').pop() : m[1][0] === '{' ? [...m[1].matchAll(/[RGB]=([-\d.e]+)/g)].map(x => +x[1]) : +m[1];
     return out;
 }
 
@@ -136,14 +136,16 @@ function lights(d) {
     for (let left = all / 10; k > 1 && (left -= n[k]) > 0;) k--;
     return LIN[k];
 }
-/* Everything else, lit up as far as its own light parts leave room. kind 'skin', 'metal' or 'cloth'. */
+/* Everything else, lit up as far as its own light parts leave room. kind
+ * 'skin', 'metal' or 'cloth'. look.raw: only what the look changes of it, as
+ * light as it comes (ILUMINACIÓN MKX lights it itself, hdlight.js). */
 export function cloth(d, kind, look = {}) {
     const out = new Uint8ClampedArray(d.w * d.h * 4), h = look.hue, arm = look.armour;
     const most = kind === 'skin' ? 1.55 : kind === 'metal' ? look.metal || 1.15 : 2.1, sat = kind === 'skin' ? 1.12 : look.metal && kind === 'metal' ? 1 : 1.3;
-    const gain = arm ? 1.1 : look.metal && kind === 'metal' ? look.metal : Math.max(kind === 'skin' ? 1 : 0.7, Math.min(most, 0.42 / lights(d)));
+    const raw = look.raw, gain = raw ? 1 : arm ? 1.1 : look.metal && kind === 'metal' ? look.metal : Math.max(kind === 'skin' ? 1 : 0.7, Math.min(most, 0.42 / lights(d)));
     for (let i = 0; i < out.length; i += 4) {
         let r = LIN[d.data[i]], g = LIN[d.data[i + 1]], b = LIN[d.data[i + 2]];
-        if (kind === 'metal') { r *= 0.35 + r; g *= 0.35 + g; b *= 0.35 + b; }
+        if (kind === 'metal' && !raw) { r *= 0.35 + r; g *= 0.35 + g; b *= 0.35 + b; }
         const hi = Math.max(r, g, b), lo = Math.min(r, g, b), c = hi - lo;
         if (arm) {
             /* the painted plates are the light, colourless ones */
@@ -171,6 +173,10 @@ export function cloth(d, kind, look = {}) {
             r *= 1 + (look.flesh[0] - 1) * k; g *= 1 + (look.flesh[1] - 1) * k; b *= 1 + (look.flesh[2] - 1) * k;
         }
         if (skin && look.skin) { r *= look.skin[0]; g *= look.skin[1]; b *= look.skin[2]; }
+        if (raw) {
+            out[i] = OUT[Math.round(Math.min(1, r) * 4096)]; out[i + 1] = OUT[Math.round(Math.min(1, g) * 4096)]; out[i + 2] = OUT[Math.round(Math.min(1, b) * 4096)]; out[i + 3] = 255;
+            continue;
+        }
         put(out, i, r * gain, g * gain, b * gain, arm ? 1.05 : sat);
     }
     return { w: d.w, h: d.h, data: out };

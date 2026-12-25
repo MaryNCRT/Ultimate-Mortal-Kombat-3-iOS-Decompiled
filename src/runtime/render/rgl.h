@@ -135,6 +135,12 @@ typedef struct {
                                             * (HUD, texts, menus: kept from
                                             * the neural pass), 0 the fight's
                                             * scene. Direct3D 12 only */
+    /* ILUMINACION MKX (rgl_mkx, shaders/mkx.hlsli): the texture with the
+     * part's normals, zones and shade (0: the draw is lit as ever), what its
+     * material says, and the texture with what the room gives back */
+    int   mkx;
+    float mk[12];
+    int   mkx_room;
 } rgl_frag;
 
 /* A texture's sampling, packed: filter and wrap as GL has them. */
@@ -247,7 +253,39 @@ typedef struct {
                                             * from world (column-major) */
     float tess[4];                         /* on, the height's scale, its mid
                                             * level, the mip it is read at */
-} rgl_light_block;                         /* 1168 bytes */
+    /* ILUMINACION MKX: the eye; then that game's axes in this world, away
+     * from the camera, along the fight and up, with in w how many of its
+     * centimetres a unit is, how many lights, and how strong they are on a
+     * fighter; and the lights, four float4 each (hdlight.js) */
+    float mkeye[4], mkaway[4], mkright[4], mkup[4];
+    float mktone[4];                    /* the colour its light takes on this stage, how much of it */
+    float mkfog[4], mkfog2[4];          /* its mist: colour (linear), how thick; from how far, 1 / how tall, the floor, the time */
+    float mknight[4];                   /* how much darker what stands far back is, from how far, over how much, the moon's glow */
+    float mkmoon[4];                    /* where the stage's moon is, 1 if it has one */
+    float mkhaze[4];                    /* what the ground's end and the sky's foot go into, as seen, how much */
+    float mkvig[4];                     /* how much darker the picture's sides are, how wide the middle, where it ends; how much what stands is lit beforehand */
+    float mkcast[4];                    /* towards the light that casts the shadows, how much deeper they are */
+    float mkform[4];                    /* the colour of what is lit beforehand (linear); the mist lying on the ground */
+    float mk[RGL_MAX_LIGHTS * 4][4];
+} rgl_light_block;
+
+/* ILUMINACION MKX (runtime/mkx_light.c): the fighters from Mortal Kombat X lit
+ * as there. rgl_mkx_rig gives the stage's lights (n of 16 floats) and the GL
+ * texture of what the room gives back; rgl_mkx makes the draws from now on lit
+ * so -- `sheet` a GL texture, `mat` the eight numbers and the kind -- and with
+ * 0 the usual again. rgl_mkx_ok: this renderer can. */
+int  rgl_mkx_ok(void);
+void rgl_mkx_rig(const float *lights, int n, float boost, unsigned room, int tones);
+void rgl_mkx(unsigned sheet, const float mat[9]);
+/* the draws from here on are the stage, lit so (1) or as ever (-1), or it is over (0); how high its floor is */
+void rgl_mkx_stage(int on);
+/* the stage on the screen is lit so: its tones are in it already */
+int  rgl_mkx_lit(void);
+/* its lighting file's mkx_ground: r, g, b as seen, and how far it goes */
+int  rgl_mkx_ground(float q[4]);
+extern float rgl_mkx_floor;
+extern char rgl_stage_now[64];          /* the stage loaded, "PIT_LEVEL_SCENE"; "" none */
+extern int  rgl_want_mips;              /* the textures loaded now get their smaller copies */
 
 extern rgl_backend rgl_vk;
 #ifdef _WIN32

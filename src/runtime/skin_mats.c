@@ -55,6 +55,7 @@
 #include "palettes.h"
 #include "hd_tints.h"
 #include "hd_rig.h"
+#include "mkx_light.h"
 
 TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 
@@ -85,6 +86,7 @@ typedef struct {
 static Mats g_mats[MATS_MAX];
 static const Mats *g_use;
 static int g_ice, g_col;
+static int g_lit;                       /* ILUMINACION MKX (mkx_light.c) */
 static int g_pal;                       /* the palette the fighter wears (3.. palettes.c), 0 none */
 
 static Mats *find(const void *skin)
@@ -397,6 +399,7 @@ void port_skin_mats_loaded(const void *skin, const char *filename)
     blk[0] = skin;
     blk[1] = *(void *const *)skin;      /* SKININFO+0x00, the second block */
     glow_load(skin, filename);
+    port_mkx_loaded(skin, filename);
     while (fgets(line, sizeof line, f)) {
         Part pt;
         char tex[96], tex2[96];
@@ -445,6 +448,7 @@ void port_skin_mats_forget(const void *skin)
     Mats *m;
     if (!skin)
         return;
+    port_mkx_forget(skin);
     glow_drop(skin);
     glow_drop(*(void *const *)skin);
     custom_set(skin, 0);
@@ -497,7 +501,9 @@ static void part(const Part *pt, const void *tris, unsigned type, long first,
         return;
     if (first + count > nfaces)
         count = nfaces - first;
-    if (pt->tex[g_col][g_ice]) {
+    if (g_lit && port_mkx_part(first, g_pal ? g_pal : g_col ? 2 : 0))
+        ;
+    else if (pt->tex[g_col][g_ice]) {
         TEXTURE *t = pt->tex[g_col][g_ice];
         if (!g_ice && (g_col || g_pal) && port_hd_tinted(pt->name)) {   /* HD MODELS: its own colours */
             if (pt->tex[0][0])
@@ -566,6 +572,8 @@ int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
     if (!m || !m->n)
         return 0;
     load_parts(m);
+    g_lit = !g_ice && !map && type == GL_UNSIGNED_SHORT
+            && port_mkx_begin(m->skin, (const unsigned short *)tris, (long)nfaces);
     /* the opaque parts, then the ones that see through */
     for (pass = 0; pass < 2; pass++) {
         if (pass == 1) {
@@ -591,6 +599,9 @@ int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
         limeDisableAlphaBlending();
         glDisable(GL_ALPHA_TEST);
     }
+    if (g_lit)
+        port_mkx_end();
+    g_lit = 0;
     if (!g_ice && !map && type == GL_UNSIGNED_SHORT)
         glow_draw(m->skin, (const unsigned short *)tris, (long)nfaces);
     glBindTexture(GL_TEXTURE_2D, tex_name);

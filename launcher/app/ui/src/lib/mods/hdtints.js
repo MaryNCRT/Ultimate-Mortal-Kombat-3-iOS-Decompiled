@@ -24,7 +24,7 @@ const TOP = 0.45;
 
 /* whose texels are whose: a material's triangles on their picture, and a few
  * texels round them, for the sheet's smaller copies */
-function owners(mdl, mats, w, h) {
+export function owners(mdl, mats, w, h) {
     const own = new Uint8Array(w * h);
     for (const m of mdl.meshes)
         for (let t = 0; t < m.tm.length; t++) {

@@ -1101,7 +1101,7 @@ static int vk_open(void *window, int width, int height)
         VkCommandBufferAllocateInfo ai;
         VkFenceCreateInfo fi;
         VkSemaphoreCreateInfo si;
-        VkDescriptorSetLayoutBinding b[5];
+        VkDescriptorSetLayoutBinding b[7];
         VkDescriptorSetLayoutCreateInfo dl;
         VkPushConstantRange pc;
         VkPipelineLayoutCreateInfo pl;
@@ -1144,7 +1144,11 @@ static int vk_open(void *window, int width, int height)
         b[4].binding = 4;
         memset(&dl, 0, sizeof dl);
         dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        dl.bindingCount = 5;
+        b[5] = b[0];                    /* 5 6 ILUMINACION MKX: a part's sheet, the room */
+        b[5].binding = 5;
+        b[6] = b[0];
+        b[6].binding = 6;
+        dl.bindingCount = 7;
         dl.pBindings = b;
         vkCreateDescriptorSetLayout(g_dev, &dl, NULL, &g_dsl);
         pc.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -1159,7 +1163,7 @@ static int vk_open(void *window, int width, int height)
         vkCreatePipelineLayout(g_dev, &pl, NULL, &g_layout);
         cache_open();
         ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        ps[0].descriptorCount = DPOOL_SETS * 4;
+        ps[0].descriptorCount = DPOOL_SETS * 6;
         ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         ps[1].descriptorCount = DPOOL_SETS;
         memset(&dp, 0, sizeof dp);
@@ -1828,8 +1832,9 @@ static VkSampler get_sampler(const rgl_samp *s)
 }
 
 static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, VkImageView shadow2,
-                               VkImageView screen)
+                               VkImageView screen, int sheet, int room)
 {
+    static int last_sheet, last_room;
     static VkImageView last_shadow2, last_screen;
     static int last_tex = -1;
     static rgl_samp last_s;
@@ -1837,14 +1842,14 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
     static VkImageView last_shadow;
     static unsigned last_serial;
     VkDescriptorSetAllocateInfo ai;
-    VkDescriptorImageInfo ii[4];
+    VkDescriptorImageInfo ii[6];
     VkDescriptorBufferInfo bi;
-    VkWriteDescriptorSet w[5];
+    VkWriteDescriptorSet w[7];
     VkDescriptorSet set = VK_NULL_HANDLE;
     rgl_samp point;
 
     if (tex == last_tex && last_serial == g_serial && g_dpool_used && shadow == last_shadow
-        && shadow2 == last_shadow2 && screen == last_screen && memcmp(&last_s, s, sizeof *s) == 0)
+        && shadow2 == last_shadow2 && screen == last_screen && sheet == last_sheet && room == last_room && memcmp(&last_s, s, sizeof *s) == 0)
         return last;
     if (g_dpool_used >= DPOOL_SETS) {
         flush(0);
@@ -1895,7 +1900,21 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
     w[4] = w[1];
     w[4].dstBinding = 4;
     w[4].pImageInfo = &ii[3];
-    vkUpdateDescriptorSets(g_dev, 5, w, 0, NULL);
+    ii[4] = ii[0];
+    ii[4].imageView = g_tex[sheet].im.view;
+    w[5] = w[1];
+    w[5].dstBinding = 5;
+    w[5].pImageInfo = &ii[4];
+    ii[5] = ii[1];
+    point.mag_linear = point.min_linear = 1;
+    ii[5].sampler = get_sampler(&point);
+    ii[5].imageView = g_tex[room].im.view;
+    w[6] = w[1];
+    w[6].dstBinding = 6;
+    w[6].pImageInfo = &ii[5];
+    vkUpdateDescriptorSets(g_dev, 7, w, 0, NULL);
+    last_sheet = sheet;
+    last_room = room;
     last_shadow2 = shadow2;
     last_screen = screen;
     last_tex = tex;
@@ -2008,7 +2027,17 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
         }
         screen = im->view;
     }
-    set = get_set(tex, s, shadow, shadow2, screen);
+    {
+        int x[2], i;
+        x[0] = f->mkx;
+        x[1] = f->mkx ? f->mkx_room : 0;
+        for (i = 0; i < 2; i++)
+            if (x[i] <= 0 || x[i] >= g_ntex || !g_tex[x[i]].used || !g_tex[x[i]].im.img)
+                x[i] = g_white;
+            else
+                g_tex[x[i]].serial = g_serial;
+        set = get_set(tex, s, shadow, shadow2, screen, x[0], x[1]);
+    }
     if (!set)
         return;
     off = g_voff;

@@ -1382,6 +1382,10 @@ static void read_config(const char *dir)
             extern int port_hd_models;
             port_hd_models = atoi(v) == 1;
         }
+        else if (strcmp(line, "mkx_light") == 0) {      /* mkx_light.c */
+            extern int port_mkx_light;
+            port_mkx_light = atoi(v) == 1;
+        }
         else if (strcmp(line, "smooth_models") == 0) { /* smooth_models.c */
             extern int port_smooth_models;
             port_smooth_models = atoi(v) < 0 ? 0 : atoi(v) > 2 ? 2 : atoi(v);
