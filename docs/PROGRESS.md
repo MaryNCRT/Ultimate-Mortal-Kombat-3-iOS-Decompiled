@@ -138,6 +138,33 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- HD MODELS: Mortal Kombat X's cloth and glows; its lighting read
+
+Port tooling and port code, not in the binary. Everything comes from the
+player's own installed game; nothing of it is in this repository.
+
+- **Cloth** (`hd_cloth.c`, `hdcloth.js`): the mesh, capsules, radii, stiffness,
+  gravity and friction are that game's (Havok setup data in `ClothAsset`). The
+  step that moves it is ours, and so are: damping per tick, 0.2 of a fighter's
+  travel left behind, capsules grown up to a quarter to the skin, a cloth that
+  goes with the leg it is by when that jumps, and the side kept on a raised leg.
+  A capsule whose channel is of kind 3 hits all the points but the fixed ones.
+  Seen standing, walking, ducking and after an uppercut. Left: for a frame or
+  two of a quick move cloth is still up to 13 cm (Kano) in the capsule; the
+  cyborgs' dreads up to 7 cm.
+- **Glows** (`skin_mats.c`, `hdglow.js`): the mask's green in `EmissiveColor`
+  (eyes) or `GLOW_Color`: Ermac, Mileena, Sindel, bearded Sub-Zero, Jax's arms.
+  How an emission becomes a colour on screen (`1 - exp(-1.5 e)`) and the small
+  light round the eyes are ours. That game's particles (Ermac's hands) are not in.
+- **Its lighting, read and not used yet.** `mkxdump.mjs BGND_<x> WorldInfo .`:
+  bloom strength/threshold, vignette, fog bands, `ColorCorrectionLUT`,
+  `LightingScaleBoost_Fighters` (Pit 1.35, LinKueiTemple 1.85, SkyTemple 2.65),
+  `NonDirVertLightingIntensity`, a cube array for reflections. The lights that
+  reach fighters are in each stage's `*_DynLighting` level. UE3's page on colour
+  grading has the filmic curve, its Bloom page the three gaussians.
+- Next: MKX LIGHTING (fighters, then stages), weapons, its own menu, conversion
+  inside the launcher.
+
 ### 2026-12-25 -- MK9 Vita pipeline: package reader and PSK import (still no Vita model)
 
 [research/MK9-VITA-ASSET-EXTRACTION.md](research/MK9-VITA-ASSET-EXTRACTION.md) has
