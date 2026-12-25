@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('umk3', {
     cancelBuild: () => ipcRenderer.invoke('build:cancel'),
     verifyBuild: () => ipcRenderer.invoke('build:verify'),
     play: () => ipcRenderer.invoke('play'),
+    godotStatus: () => ipcRenderer.invoke('godot:status'),
+    godotPlay: () => ipcRenderer.invoke('godot:play'),
     patrons: {
         list: () => ipcRenderer.invoke('patrons:list'),
         open: () => ipcRenderer.invoke('patrons:open'),

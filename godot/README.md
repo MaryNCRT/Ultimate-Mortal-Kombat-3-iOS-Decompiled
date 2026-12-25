@@ -1,0 +1,66 @@
+# The game inside Godot
+
+Godot is the engine from 2026-12-25 on (Mary). First everything moves as it
+is; then each part is made again with Godot's own nodes, a little at a time.
+It is a version apart: the launcher's PLAY keeps starting the one it compiles,
+and PLAY IN GODOT starts this one, with a folder of its own.
+
+## How it works now
+
+`src/` is compiled as a GDExtension, `bin/umk3-godot.dll`, with one class,
+`UMK3Game` (`src/runtime/platform/godot_host.c`). `main.gd` runs one frame of
+it a frame and shows what it drew.
+
+- **The loop.** The game's `main()` runs on a stack of its own, on Godot's
+  main thread. Each `plat_swap` goes back to Godot, the next frame goes on
+  from there.
+- **The picture.** The Vulkan backend (`rgl_vk.c`) uses Godot's own device
+  and queue instead of making them, and draws into an image that Godot
+  samples as a `Texture2DRD`. The shaders are the same ones.
+- **The window.** Godot's. Size and fullscreen from the game's options are
+  asked of Godot (`window_request`). Keys and mouse are read from the same
+  window's messages, pads and sound as before.
+- **Memory.** The game keeps addresses in 32 bits: the library is linked at a
+  fixed address below 4 GB and the loop's stack is made there too.
+
+**Not here yet:** RTX, displacement and DLSS 5, which are Direct3D 12 only
+(Godot runs on Vulkan here); Linux; an exported exe (Godot's export templates
+are needed for it, so today it runs with Godot 4.8 installed).
+
+## Nothing of the .ipa in the library
+
+The library is compiled once, for everyone, with its data tables empty.
+`tables.js` writes them so, with a list of which bytes of the iOS binary go
+where, and stops the build if a byte would be left unfilled. At each start
+`godot_host.c` fills them from the player's own binary.
+
+The first screen (`setup.gd`) asks for the `.ipa` once, checks its version,
+and takes `res/` and that binary (`UMK3.ios`) into the game folder. Nothing is
+compiled. On its first start the game makes the fighters' colours 3 to 6
+there, as the launcher's build does.
+
+## What is built in
+
+`base/`, made by `build.js`, git-ignored: `textures/` (the launcher's
+`aditional textures`: HD menu and loading pictures, portraits, stages, button
+pictures) and `mods/Essentials`. The game looks there when the game folder has
+no file of that name (`godot_base`).
+
+## Build and run
+
+    node godot/build.js <UMK3 1.2.59 .ipa> [launcher's game folder]
+
+then open this folder in Godot 4.8 and press Play. With a game folder, the
+project is also put in its `godot/`, where the launcher finds it
+(`launcher/app/lib/godot.js`), and that folder's added textures and Essentials
+go into `base/`.
+
+The game folder is `game/` here, or the one in `game_dir.txt` (chosen with
+I ALREADY HAVE THE GAME INSTALLED), or `UMK3_GAME_DIR`. The library is not
+reloaded while the editor is open: close the editor to build again.
+
+Test aids: `UMK3_GODOT_IPA=<file>` answers the first screen by itself,
+`UMK3_GODOT_SHOTS="8,20"` saves what Godot shows at those seconds as
+`godot-8.png` in the game folder and closes after the last (that way of
+closing, with the game still running, can end in a crash; the window's X does
+not). The game's own `UMK3_*` ones work too.

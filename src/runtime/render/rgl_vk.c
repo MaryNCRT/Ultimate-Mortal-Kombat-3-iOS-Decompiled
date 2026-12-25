@@ -47,6 +47,9 @@
 #include "rgl.h"
 #include "rgl_shaders_vk.h"
 #include "../platform/platform.h"
+#ifdef UMK3_GODOT
+#include "../platform/godot_host.h"
+#endif
 
 const char *const *(*rgl_vk_instance_exts)(unsigned *count);
 int (*rgl_vk_make_surface)(void *window, void *instance, void *surface);
@@ -449,9 +452,17 @@ static void frame_begin(void)
     /* against the window's size when the chain was made, not the chain's
      * own: the surface can give an extent a pixel off the window's, and the
      * chain was then made again every frame */
-    if (w > 0 && h > 0 && (g_need_resize || !g_swap || w != g_made_w || h != g_made_h
+    if (w > 0 && h > 0 && (g_need_resize || !(g_swap || g_nimages) || w != g_made_w || h != g_made_h
                            || g_made_vsync != rgl_vsync))
         recreate_swapchain();
+#ifdef UMK3_GODOT
+    g_image ^= 1;                       /* two images in turn: the one Godot
+                                         * shows is never being drawn */
+    g_img_layout[g_image] = VK_IMAGE_LAYOUT_UNDEFINED;
+    g_frame_on = 1;
+    cmd_begin();
+    return;
+#endif
     if (!g_swap)                        /* none for now: tried next frame */
         return;
     r = vkAcquireNextImageKHR(g_dev, g_swap, ~0ull, g_sem_acquire, VK_NULL_HANDLE, &g_image);
@@ -496,6 +507,20 @@ static void present(void)
     VkResult r;
     int k, n = rgl_swap_interval < 1 ? 1 : rgl_swap_interval > 4 ? 4 : rgl_swap_interval;
 
+#ifdef UMK3_GODOT
+    (void)pi; (void)r; (void)k; (void)n;
+    if (!g_frame_on)                    /* a swap with nothing drawn (paused */
+        return;                         /* out of focus): the last one stays */
+    cmd_begin();
+    end_pass();
+    barrier(g_images[g_image], VK_IMAGE_ASPECT_COLOR_BIT, 1, g_img_layout[g_image],
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g_img_layout[g_image] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    flush(0);
+    g_frame_on = 0;
+    godot_picture((uint64_t)g_images[g_image], (int)g_extent.width, (int)g_extent.height);
+    return;
+#endif
     if (!g_hold.img || !rgl_vsync)
         n = 1;
     for (k = 0; k < n; k++) {
@@ -693,6 +718,49 @@ static void free_swapchain(void)
     free_image(&g_hold);
 }
 
+#ifdef UMK3_GODOT
+/* Inside Godot there is no swapchain: the window is a pair of images Godot
+ * samples. Old ones stay a few resizes, for what Godot still has on its way. */
+static vk_image g_win[4][2];
+static int g_win_at;
+
+static int recreate_swapchain(void)
+{
+    int w = 1, h = 1, i;
+
+    vkDeviceWaitIdle(g_dev);
+    free_swapchain();
+    plat_size(&w, &h);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    g_extent.width = (unsigned)w;
+    g_extent.height = (unsigned)h;
+    g_win_at = (g_win_at + 1) & 3;
+    make_image(&g_wdepth, w, h, 1, g_depth_fmt, VK_SAMPLE_COUNT_1_BIT,
+               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+    g_win_pass = get_pass(g_swap_fmt, VK_SAMPLE_COUNT_1_BIT, 1);
+    for (i = 0; i < 2; i++) {
+        vk_image *im = &g_win[g_win_at][i];
+        if (im->img)
+            free_image(im);
+        make_image(im, w, h, 1, g_swap_fmt, VK_SAMPLE_COUNT_1_BIT,
+                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                   | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                   VK_IMAGE_ASPECT_COLOR_BIT);
+        g_images[i] = im->img;
+        g_fbs[i] = make_fb(g_win_pass, im->view, g_wdepth.view, w, h);
+        g_img_layout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    g_nimages = 2;
+    g_image = 0;
+    godot_pictures_made();
+    g_made_w = w;
+    g_made_h = h;
+    g_made_vsync = rgl_vsync;
+    g_need_resize = 0;
+    return g_fbs[0] != VK_NULL_HANDLE && g_fbs[1] != VK_NULL_HANDLE;
+}
+#else
 static int recreate_swapchain(void)
 {
     VkSurfaceCapabilitiesKHR caps;
@@ -787,6 +855,8 @@ static int recreate_swapchain(void)
     g_need_resize = 0;
     return 1;
 }
+
+#endif
 
 /* ------------------------------------------------------------- open/close */
 
@@ -917,6 +987,10 @@ static int vk_open(void *window, int width, int height)
         printf("vulkan: no vulkan-1.dll / libvulkan.so.1\n");
         return 0;
     }
+#ifdef UMK3_GODOT
+    /* Godot made the instance and the device; the game draws on them */
+    g_inst = (VkInstance)(uintptr_t)godot_gpu.instance;
+#else
     memset(&app, 0, sizeof app);
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "Ultimate Mortal Kombat 3";
@@ -941,6 +1015,7 @@ static int vk_open(void *window, int width, int height)
     ii.ppEnabledExtensionNames = iexts;
     if (!vk_ok(vkCreateInstance(&ii, NULL, &g_inst), "vkCreateInstance"))
         return 0;
+#endif
     LOAD_I(vkDestroyInstance); LOAD_I(vkEnumeratePhysicalDevices); LOAD_I(vkGetPhysicalDeviceProperties);
     LOAD_I(vkGetPhysicalDeviceFeatures); LOAD_I(vkGetPhysicalDeviceQueueFamilyProperties);
     LOAD_I(vkGetPhysicalDeviceMemoryProperties); LOAD_I(vkGetPhysicalDeviceFormatProperties);
@@ -949,6 +1024,16 @@ static int vk_open(void *window, int width, int height)
     LOAD_I(vkGetPhysicalDeviceSurfaceFormatsKHR); LOAD_I(vkGetPhysicalDeviceSurfacePresentModesKHR);
     LOAD_I(vkEnumerateDeviceExtensionProperties);
 
+#ifdef UMK3_GODOT
+    g_gpu = (VkPhysicalDevice)(uintptr_t)godot_gpu.physical;
+    g_dev = (VkDevice)(uintptr_t)godot_gpu.device;
+    g_family = godot_gpu.family;
+    vkGetPhysicalDeviceProperties(g_gpu, &g_props);
+    vkGetPhysicalDeviceMemoryProperties(g_gpu, &g_mem);
+    vkGetPhysicalDeviceFeatures(g_gpu, &have);
+    g_aniso_ok = have.samplerAnisotropy != 0;   /* Godot turns it on */
+    g_present_wait = 0;
+#else
 #ifdef _WIN32
     {
         VkWin32SurfaceCreateInfoKHR si;
@@ -1055,6 +1140,7 @@ static int vk_open(void *window, int width, int height)
         g_present_wait = vkWaitForPresentKHR_ != NULL;
     }
     printf("vulkan: present wait %s\n", g_present_wait ? "on" : "not available");
+#endif
     LOAD_D(vkDestroyDevice); LOAD_D(vkGetDeviceQueue); LOAD_D(vkDeviceWaitIdle);
     LOAD_D(vkCreateSwapchainKHR); LOAD_D(vkDestroySwapchainKHR); LOAD_D(vkGetSwapchainImagesKHR);
     LOAD_D(vkAcquireNextImageKHR); LOAD_D(vkQueuePresentKHR); LOAD_D(vkQueueSubmit); LOAD_D(vkQueueWaitIdle);
@@ -1078,6 +1164,10 @@ static int vk_open(void *window, int width, int height)
     LOAD_D(vkCmdBindDescriptorSets); LOAD_D(vkCmdBindVertexBuffers); LOAD_D(vkCmdDraw); LOAD_D(vkCmdBindIndexBuffer); LOAD_D(vkCmdDrawIndexed);
     LOAD_D(vkCmdClearAttachments); LOAD_D(vkCmdPipelineBarrier); LOAD_D(vkCmdCopyBufferToImage);
     LOAD_D(vkCmdCopyImageToBuffer); LOAD_D(vkCmdBlitImage); LOAD_D(vkCmdResolveImage);
+#ifdef UMK3_GODOT
+    g_queue = (VkQueue)(uintptr_t)godot_gpu.queue;
+    g_swap_fmt = VK_FORMAT_R8G8B8A8_UNORM;  /* as godot/main.gd takes it */
+#else
     vkGetDeviceQueue(g_dev, g_family, 0, &g_queue);
 
     /* the window's format: plain 8-bit BGRA or RGBA, as OpenGL's */
@@ -1091,6 +1181,7 @@ static int vk_open(void *window, int width, int height)
         }
     if (g_swap_fmt == VK_FORMAT_UNDEFINED)
         g_swap_fmt = VK_FORMAT_B8G8R8A8_UNORM;
+#endif
     if (!pick_depth()) {
         printf("vulkan: no depth format\n");
         return 0;
@@ -1252,7 +1343,11 @@ static void vk_close(void)
     free_swapchain();
     for (i = 0; i < g_npass; i++)
         vkDestroyRenderPass(g_dev, g_pass[i].rp, NULL);
+#ifdef UMK3_GODOT
+    /* the image shown last stays: Godot still samples it as it closes */
+#else
     vkDestroySwapchainKHR(g_dev, g_swap, NULL);
+#endif
     while (g_nretired > 0) {
         g_nretired--;
         free_buffer(g_retired[g_nretired].b, g_retired[g_nretired].m);
@@ -1278,9 +1373,11 @@ static void vk_close(void)
     vkDestroySemaphore(g_dev, g_sem_done, NULL);
     vkDestroyFence(g_dev, g_fence, NULL);
     vkDestroyCommandPool(g_dev, g_pool, NULL);
+#ifndef UMK3_GODOT
     vkDestroyDevice(g_dev, NULL);
     vkDestroySurfaceKHR(g_inst, g_surf, NULL);
     vkDestroyInstance(g_inst, NULL);
+#endif
     g_dev = VK_NULL_HANDLE;
 }
 

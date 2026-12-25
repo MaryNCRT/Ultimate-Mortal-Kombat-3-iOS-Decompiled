@@ -16,6 +16,9 @@
 #include "ui_alert.h"
 #include "../render/rgl.h"
 #include "../neural_mod.h"
+#ifdef UMK3_GODOT
+#include "godot_host.h"
+#endif
 static int borderless_row(void);        /* below: borderless's extra row */
 
 #include <stdint.h>
@@ -329,6 +332,36 @@ static void plat_profile_dump(int slow)
     printf("\n");
 }
 
+#ifdef UMK3_GODOT
+/* Inside Godot: its window, whose messages pass by here first */
+static WNDPROC g_godot_proc;
+static int     g_swapped;               /* a swap since the last poll */
+
+static LRESULT CALLBACK godot_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_KEYDOWN: case WM_KEYUP: case WM_CHAR:
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_RBUTTONDOWN: case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MOUSEMOVE: case WM_MOUSEWHEEL:
+    case WM_ACTIVATE: case WM_CLOSE:
+        wndproc(h, msg, wp, lp);
+    }
+    return CallWindowProcW(g_godot_proc, h, msg, wp, lp);
+}
+
+static bool godot_open(int width, int height)
+{
+    g_wnd = (HWND)godot_window;
+    g_godot_proc = (WNDPROC)SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)godot_wndproc);
+    QueryPerformanceFrequency(&g_freq);
+    QueryPerformanceCounter(&g_start);
+    if (!plat_open_borderless)
+        godot_window_want(0, width, height);
+    rgl_renderer = RGL_VULKAN;          /* on Godot's own device (rgl_vk.c) */
+    return rgl_open(g_wnd, godot_w, godot_h) != 0;
+}
+#endif
+
 static void no_power_throttling(void)
 {
     struct { ULONG Version, ControlMask, StateMask; } st = { 1, 1, 0 };   /* EXECUTION_SPEED, off */
@@ -346,6 +379,10 @@ bool plat_open(const char *title, int width, int height)
 
     no_power_throttling();
     prof_start();
+#ifdef UMK3_GODOT
+    (void)inst; (void)title;
+    return godot_open(width, height);
+#endif
 
     WNDCLASSA wc;
     ZeroMemory(&wc, sizeof(wc));
@@ -446,6 +483,10 @@ static int borderless_row(void)
 
 void plat_fullscreen(void)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(1, 0, 0);
+    return;
+#endif
     MONITORINFO mi;
 
     mi.cbSize = sizeof mi;
@@ -464,6 +505,10 @@ void plat_fullscreen(void)
  * Windows restores the desktop's mode if the game exits any way at all. */
 void plat_fullscreen_exclusive(void)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(2, 0, 0);
+    return;
+#endif
     RECT r;
     MONITORINFOEXA mi;
 
@@ -488,6 +533,10 @@ void plat_fullscreen_exclusive(void)
 
 void plat_display(int mode, int w, int h)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(mode, w, h);
+    return;
+#endif
     if (g_mode.dmSize) {                /* out of exclusive fullscreen */
         ChangeDisplaySettingsExA(g_mode_dev[0] ? g_mode_dev : NULL, NULL, NULL, 0, NULL);
         g_mode.dmSize = 0;
@@ -622,6 +671,14 @@ void (*plat_ask_hook)(int begin);
 
 bool plat_poll(void)
 {
+#ifdef UMK3_GODOT
+    /* Godot reads the messages. A loop that polls without a swap (the wait
+     * for the next tick) gives Godot its frame here. */
+    if (!g_swapped)
+        godot_yield();
+    g_swapped = 0;
+    return !g_quit;
+#endif
     MSG msg;
     while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
@@ -650,6 +707,10 @@ bool plat_swap(void)
 
     if (rgl_renderer != RGL_OPENGL) {
         rgl_present();                  /* waits for the frame, as glFinish */
+#ifdef UMK3_GODOT
+        g_swapped = 1;
+        godot_yield();
+#endif
         return true;
     }
     {   /* VSYNC (rgl_vsync), when it changes: the driver's own until then */
@@ -670,6 +731,11 @@ bool plat_swap(void)
 
 void plat_size(int *width, int *height)
 {
+#ifdef UMK3_GODOT
+    if (width)  *width  = godot_w;
+    if (height) *height = godot_h;
+    return;
+#endif
     RECT r;
     GetClientRect(g_wnd, &r);
     if (width)  *width  = r.right - r.left;
@@ -691,6 +757,11 @@ double plat_time(void)
 void plat_close(void)
 {
     rgl_close();
+#ifdef UMK3_GODOT
+    SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)g_godot_proc);
+    g_wnd = NULL;                       /* Godot's to close */
+    return;
+#endif
     if (g_rc) { wglMakeCurrent(NULL, NULL); wglDeleteContext(g_rc); g_rc = NULL; }
     if (g_dc) { ReleaseDC(g_wnd, g_dc); g_dc = NULL; }
     if (g_wnd) { DestroyWindow(g_wnd); g_wnd = NULL; }
@@ -897,6 +968,9 @@ int plat_key(int code)
  * (Mary). Asked again only when the window changes monitor. */
 int plat_refresh_hz(void)
 {
+#ifdef UMK3_GODOT
+    return 0;                           /* Godot paces the frames */
+#endif
     static HMONITOR last;
     static int last_hz;
     HMONITOR mon = g_wnd ? MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST) : NULL;

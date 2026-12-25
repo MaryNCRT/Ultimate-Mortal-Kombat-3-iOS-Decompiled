@@ -138,6 +138,45 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### 2026-12-25 -- The game inside Godot
+
+Mary's order: Godot is the engine from now on, not LIME alone; first everything
+as it is, then each part made again with Godot's own nodes. The 2.5D GDScript
+remake of before is not used. How it is built: [godot/README.md](../godot/README.md).
+
+- **As it is:** the C code as a GDExtension, on Godot's window and Vulkan
+  device. The merge brought in all of the unpublished Mortal Kombat X work.
+- **The first screen** takes the `.ipa` once; nothing is compiled, and the
+  library holds no table of the game's (`godot/tables.js`: 1,120 arrays, 162 KB,
+  filled from the player's binary at each start). Checked: the 5,092 files of
+  `res/` equal the `.ipa`'s, in 3 to 4 s; another version's binary and a file
+  that is no `.ipa` are refused with their message.
+- **Built in** (Mary): the launcher's added textures and Essentials.
+- **The launcher:** PLAY IN GODOT beside PLAY (`lib/godot.js`), its folder a
+  copy made once of the player's own things, `res/` with the painted colours
+  included. Put in Mary's copy (`app.asar.before-godot` is the one before);
+  she has opened it from there.
+- **Seen in captures:** the menus, select screen, loading pictures, a fight with
+  HD MODELS and MKX LIGHTING at 1080p, and one without mods at 180 fps. The
+  window's X closes the game in half a second.
+- **Online:** two copies on one PC met on the local network, and the fight
+  started with rollback on (`UMK3_RB_SYNCTEST`: about 200 frames run twice,
+  differences in two names, on frames 0 and 1 only, not looked into). Not
+  seen: a whole fight at full speed, or one with HD MODELS on both sides (the
+  run was cut short).
+- **The black screen** (Mary): three likely causes changed. A swap with nothing
+  drawn, as when the game pauses out of focus, gave Godot an empty picture
+  (`rgl_vk.c present`): the last one stays now. The game drew on the image Godot
+  was showing: two take turns. The seconds before the first picture were black:
+  a screen says the game is opening. Captures while opening and out of focus
+  show a picture; Mary has not confirmed it.
+- **Not checked:** sound (the tests were muted), pads, the internet's online
+  between two PCs, replays, fullscreen changes from OPTIONS.
+- **Open:** closing Godot while the game still runs (the tests' own way out)
+  crashed once; one texture is reported leaked at the end.
+- The MOD HUB's repository was made private by Mary's order while tests go on:
+  the hub and Essentials' updates fail for everyone until it is public again.
+
 ### 2026-12-25 -- HD MODELS: hats, Cyrax's net, finishers' speed
 
 Built; **not run in a fight by the agent** (Mary asked for it straight in her

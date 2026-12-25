@@ -28,6 +28,13 @@
 #ifndef UMK3_SAVESTATE_H
 #define UMK3_SAVESTATE_H
 
+/* Inside Godot (platform/godot_host.c) the process's exe is Godot's: "the
+ * exe" the game asks for is this library, in the game's folder. */
+#ifdef UMK3_GODOT
+#define GetModuleFileNameA umk3_module_file
+#define GetModuleHandleA   umk3_module_handle
+#endif
+
 /* A game global's `long`, as the port's own files must name it: the game's
  * files (UMK3_STATE_FILE) are compiled with `long` as `int` on 64-bit Linux
  * (below), the others are not. A port file that said `extern long GameMode`

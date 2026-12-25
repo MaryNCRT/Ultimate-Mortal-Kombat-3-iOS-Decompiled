@@ -4310,6 +4310,25 @@ int main(int argc, char **argv)
             printf("colours: %d profile pictures written\n", prof_make_files());
             return 0;
         }
+#ifdef UMK3_GODOT
+    /* the same in Godot, where nothing is built: once a game folder, on its
+     * first start (the .ipa's screen waits, godot/main.gd) */
+    {
+        char mark[1200];
+        FILE *f;
+
+        snprintf(mark, sizeof mark, "%s/.colours", root);
+        if ((f = fopen(mark, "r")) == NULL) {
+            int port_pal_make_files(void);
+            lime_platform_set_asset_root(root);
+            port_pal_make_files();
+            printf("colours: %d profile pictures written\n", prof_make_files());
+            f = fopen(mark, "w");
+        }
+        if (f)
+            fclose(f);
+    }
+#endif
     plat_open_borderless = g_cfg_borderless && !g_cfg_full;
     if (!plat_open("Ultimate Mortal Kombat 3", g_cfg_w, g_cfg_h)) {
         fprintf(stderr, "could not open a window\n");

@@ -628,6 +628,20 @@ export async function doPlay() {
     setStatus('playing', tx('statusPlaying'));
 }
 
+/* the version inside Godot (lib/godot.js); the first time its folder is made */
+export async function doPlayGodot(first) {
+    if (app.build.on) return;
+    selectBlip();
+    setStatus('playing', tx(first ? 'gdFirst' : 'gdOpening'));
+    const r = await api.godotPlay();
+    if (r.ok) {
+        setStatus('playing', tx('statusPlaying'));
+        return;
+    }
+    setStatus('need', tx({ engine: 'gdEngine', running: 'gdRunning' }[r.why] || 'gdFail'));
+    failChord();
+}
+
 /* ------------------------------------------------------------ profile -- */
 
 /* profiles.ini (lib/profiles.js), shared with the game's settings menu.

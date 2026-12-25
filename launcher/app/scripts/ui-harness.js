@@ -68,6 +68,7 @@ const calls = {
     hdModelsInstall: (id, files) => hdmodels.install(root, id, Object.fromEntries(Object.entries(files)
         .map(([n, b]) => [n, new Uint8Array(Buffer.from(b.__bytes, 'base64'))]))),
     modsList: () => mods.list(root),
+    godotStatus: () => require('../lib/godot').status(root),
     modsSkinCreate: fields => mods.skinCreate(root, fields),
     modsInfo: (folder, fields) => mods.setInfo(root, folder, fields),
     resFiles: () => mods.resFiles(root),

@@ -230,12 +230,13 @@ async function compileGame({
     targetArch = 'x64',
     targetOs = process.platform === 'win32' ? 'windows' : 'linux',
     zigExe,
+    godot = false,          /* the GDExtension instead of the exe (godot/README.md) */
     onProgress = () => {},
 }) {
     const isWindows = targetOs === 'windows';
     const isLow32 = targetArch === 'x64';
     g_mtimes = new Map();
-    const objDir = path.join(buildDir, isLow32 ? 'obj64' : 'obj');
+    const objDir = path.join(buildDir, godot ? 'obj64-godot' : isLow32 ? 'obj64' : 'obj');
     fs.mkdirSync(objDir, { recursive: true });
 
     // 1. Gather all source files
@@ -291,6 +292,8 @@ async function compileGame({
             path.join(rootDir, 'src/runtime/platform/ui_alert.c'),
             path.join(rootDir, 'src/runtime/render/rgl_d3d12.c')
         );
+        if (godot)
+            sources.push(path.join(rootDir, 'src/runtime/platform/godot_host.c'));
     } else {
         sources.push(
             path.join(rootDir, 'src/runtime/platform/sdl_gl.c'),
@@ -323,6 +326,8 @@ async function compileGame({
         path.join(buildDir, 'level_info.c'),
         path.join(buildDir, 'seq_data.c')
     );
+    if (godot)
+        sources.push(path.join(buildDir, 'godot_tables.c'));
 
     // Globals (low32 or standard)
     if (isLow32) {
@@ -393,6 +398,8 @@ async function compileGame({
             '-fno-jump-tables'
         );
     }
+    if (godot)
+        baseFlags.push('-DUMK3_GODOT');
 
     const objFiles = [];
     const tasks = [];
@@ -417,6 +424,8 @@ async function compileGame({
          * there, so a new version does not compile every other file again. */
         if (baseName === 'game_main') {
             fileFlags.push('-DUMK3_VERSION=' + require('../package.json').version);
+            if (godot)
+                fileFlags.push('-Dmain=umk3_main');
         }
         if (baseName === 'text') {
             fileFlags.push('-DUMK3_NO_LONG_REMAP');
@@ -518,7 +527,7 @@ async function compileGame({
 
     // 3. Linking
     onProgress({ phase: 'Linking final executable...', pct: 92 });
-    const exeName = isWindows ? (isLow32 ? 'umk3-game64.exe' : 'umk3-game.exe') : 'umk3-game';
+    const exeName = godot ? 'umk3-godot.dll' : isWindows ? (isLow32 ? 'umk3-game64.exe' : 'umk3-game.exe') : 'umk3-game';
     const outExe = path.join(destDir, exeName);
 
     const linkArgs = [...objFiles, '-o', outExe];
@@ -530,6 +539,8 @@ async function compileGame({
         );
         if (isLow32) {
             linkArgs.push('-Wl,--image-base,0x400000', '-Wl,--no-dynamicbase');
+            if (godot)
+                linkArgs.push('-shared');
         }
         // the 32-bit game is already large-address-aware (4 GB on 64-bit
         // Windows): zig's linker sets it and takes no flag for it
@@ -643,7 +654,7 @@ async function compileGame({
      * sheets they come from -- res/Textures and a texture mod's folder -- so
      * a player can paint over them; files already there are kept. The game
      * does it (it reads the sheets), with no window. */
-    if (fs.existsSync(path.join(destDir, 'res', 'Info.plist'))) {
+    if (!godot && fs.existsSync(path.join(destDir, 'res', 'Info.plist'))) {
         onProgress({ phase: 'Writing colours 3-6', pct: 99 });
         try {
             const { spawnSync } = require('child_process');

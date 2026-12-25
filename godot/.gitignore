@@ -1,0 +1,8 @@
+.godot/
+bin/
+game_dir.txt
+build/
+base/
+game/
+godot-*.png
+*.import

@@ -10,6 +10,12 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
+- **Godot version** (PLAY > PLAY IN GODOT): the game inside Godot Engine 4.8, a
+  version apart with its own mods, saves and settings, copied from yours the
+  first time. It asks for the `.ipa` once and compiles nothing. The HD menu and
+  loading pictures, the portraits and Essentials are part of it. No RTX,
+  displacement or DLSS 5 there yet. Opened by Mary from the launcher; not
+  reported on yet.
 - **HD MODELS** (GRAPHICS): models from another Mortal Kombat in place of the
   fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
   made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.

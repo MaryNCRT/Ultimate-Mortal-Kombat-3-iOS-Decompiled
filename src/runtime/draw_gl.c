@@ -1073,6 +1073,11 @@ void lime_glyph_shadow(uint8_t *px, int w, int h)
  * (FrontEnd.c, the continue screens), from "aditional textures" beside the
  * game's res folder. Loaded once and kept, as the game's own. NULL when it
  * is not there. */
+#ifdef UMK3_GODOT
+const char *godot_base(const char *rel, char *out, size_t n);   /* platform/godot_host.c */
+void godot_yield(void);
+#endif
+
 static TEXTURE *load_picture(const char *file, const char *dir)
 {
     char key[300], full[1200];
@@ -1114,9 +1119,17 @@ static TEXTURE *load_picture(const char *file, const char *dir)
         }
         if (!got) {
             snprintf(full, sizeof full, "%s/%s%s", lime_platform_asset_root(), dir, file);
-            if (!try_one(full, &img))
-                return NULL;
+            got = try_one(full, &img);
         }
+#ifdef UMK3_GODOT
+        if (!got && strcmp(dir, "../aditional textures/") == 0) {
+            char rel[300];              /* the one built into the game */
+            snprintf(rel, sizeof rel, "textures/%s", file);
+            got = try_one(godot_base(rel, full, sizeof full), &img);
+        }
+#endif
+        if (!got)
+            return NULL;
     }
     if (strncmp(file, "glyphs/", 7) == 0)
         lime_glyph_shadow(img.rgba, img.width, img.height);
@@ -1810,6 +1823,9 @@ int port_pal_make_files(void)
                         } else
                             printf("colours: could not write %s\n", out);
                         free(px);
+#ifdef UMK3_GODOT
+                        godot_yield();  /* the window stays alive meanwhile */
+#endif
                     }
                 }
                 free(img.rgba);

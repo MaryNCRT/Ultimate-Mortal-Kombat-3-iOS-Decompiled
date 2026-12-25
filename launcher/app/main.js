@@ -17,6 +17,7 @@ const fs = require('fs');
 const ini = require('./lib/ini');
 const dlss5 = require('./lib/dlss5');
 const hdmodels = require('./lib/hdmodels');
+const godot = require('./lib/godot');
 const rootm = require('./lib/root');
 const bld = require('./lib/build');
 const upd = require('./lib/update');
@@ -1125,6 +1126,39 @@ async function startGame(online) {
     return { ok: true };
 }
 ipcMain.handle('play', () => startGame(null));
+
+/* PLAY > GODOT VERSION (lib/godot.js): a version apart, with its own folder;
+ * the account and the leaderboards stay with this one. */
+ipcMain.handle('godot:status', () => godot.status(g_root));
+let g_godotStarting = false;
+ipcMain.handle('godot:play', async () => {
+    if (g_child || g_godotStarting)
+        return { ok: false, why: 'running' };
+    g_godotStarting = true;
+    try {
+        const r = await godot.start(g_root, ini.load(path.join(g_root, 'umk3.ini')).ipa);
+        if (!r.ok)
+            return r;
+        const child = g_child = r.child;
+        const hide = setTimeout(() => g_win && g_win.hide(), 800);
+        const back = () => {
+            clearTimeout(hide);
+            if (g_child !== child)
+                return;
+            g_child = null;
+            if (g_win) {
+                g_win.show();
+                g_win.focus();
+                g_win.webContents.send('game:closed');
+            }
+        };
+        child.once('exit', back);
+        child.once('error', back);
+        return { ok: true };
+    } finally {
+        g_godotStarting = false;
+    }
+});
 ipcMain.handle('account:invite', async (_ev, code) => {
     const r = await account.invite(g_root, String(code || ''));
     return r.ok ? { ...(await startGame({})), ok: true } : r;

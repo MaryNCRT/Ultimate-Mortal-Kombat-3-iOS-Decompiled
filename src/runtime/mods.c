@@ -898,6 +898,9 @@ static int skin_find(const char *name, int tex, char *out, size_t n)
  * ESSENTIAL (essential=1: always on, never moved or turned off -- the
  * game's working needs it). */
 static char g_root[PATH_MAX_];          /* <game>/mods */
+#ifdef UMK3_GODOT
+const char *godot_base(const char *rel, char *out, size_t n);   /* platform/godot_host.c */
+#endif
 static int  g_changed;                  /* mods.ini written since the start */
 
 static void mod_ini(const char *dir, char *name, size_t nn, int *pack, int *essential, int *skin);
@@ -1212,6 +1215,30 @@ void mods_init(const char *res_root)
         if (g_mods_on < MOD_MAX)
             snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
     }
+#ifdef UMK3_GODOT
+    /* the essential mods built into the game, under every other; a copy of
+     * one in mods/ (a newer version) is used in its place */
+    {
+        char base[PATH_MAX_], own[PATH_MAX_];
+
+        godot_base("mods", base, sizeof base);
+        ndirs = list_dirs(base, dirs, MOD_MAX);
+        for (i = 0; i < ndirs && g_mods_on < MOD_MAX; i++) {
+            FILE *f2;
+            snprintf(own, sizeof own, "%s/%s/mod.ini", root, dirs[i]);
+            if ((f2 = fopen(own, "r")) != NULL) {
+                fclose(f2);
+                continue;
+            }
+            snprintf(path, sizeof path, "%s/%s", base, dirs[i]);
+            g_walk_skins = 1;
+            walk(path, 1, 0);
+            g_walk_skins = 0;
+            snprintf(g_on[g_mods_on++], PATH_MAX_, "%s", path);
+            printf("mods: %s, built in\n", dirs[i]);
+        }
+    }
+#endif
     if (g_mods_on)
         printf("mods: %d on, %d files\n", g_mods_on, (int)g_files.used);
     if (g_nskins)
@@ -1244,6 +1271,13 @@ static int online_essential(const char *key, const char *hit)
         return 1;                       /* only drawn (xmas_hat.c) */
     if (!dot || (strcmp(dot, ".wav") != 0 && strcmp(dot, ".mp3") != 0 && strcmp(dot, ".txt") != 0))
         return 0;
+#ifdef UMK3_GODOT
+    {
+        char base[PATH_MAX_];           /* built in: essential, all of them */
+        if (strncmp(hit, godot_base("mods/", base, sizeof base), strlen(base)) == 0)
+            return 1;
+    }
+#endif
     if (!lr || strncmp(hit, g_root, lr) != 0 || (hit[lr] != '/' && hit[lr] != '\\'))
         return 0;
     a = hit + lr + 1;

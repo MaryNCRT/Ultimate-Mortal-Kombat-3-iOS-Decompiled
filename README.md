@@ -35,6 +35,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
 | **PC port** (`src/runtime/`) | **Playable — v0.8.6 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
+| **Godot version** (`godot/`) | First tests | Godot Engine is the engine from here on: the same C code runs inside Godot 4.8 as an extension, apart from the PC port, to be made again part by part ([godot/README.md](godot/README.md)). |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -124,6 +125,12 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
 ## Known problems (0.8.6 beta)
+
+- **The Godot version** has no RTX, displacement or DLSS 5 (Direct3D 12
+  only), needs Godot 4.8 installed, and is Windows only for now.
+- **MOD HUB:** its repository is private while tests go on (2026-12-25), so
+  the launcher's list and downloads, ESSENTIALS included, fail until it is
+  public again.
 
 - **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
   Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
@@ -273,6 +280,7 @@ The launcher's interface is a SvelteKit app built with `npm run ui` in `launcher
 │   ├── build/            build-time extractors (.ipa, Mach-O, the 229 data tables)
 │   ├── decomp/           reverse-engineering tools (armrecomp, difftest, factdiff, disassembler)
 │   └── neural/           builds ReShade and DLSS5 ReShade AIO for DLSS 5
+├── godot/                the game inside Godot Engine: project, first screen, build
 ├── launcher/             the desktop launcher (Electron + SvelteKit), updater, release packager
 ├── tests/                differential tests, format tests, unit tests
 ├── docs/                 documentation (below)

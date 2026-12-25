@@ -244,6 +244,16 @@ static void load(void)
     if (!root)
         return;
     snprintf(path, sizeof path, "%s/../aditional textures/palettes.ini", root);
+#ifdef UMK3_GODOT
+    {
+        const char *godot_base(const char *, char *, size_t);
+        FILE *f = fopen(path, "r");
+        if (f)
+            fclose(f);
+        else                            /* the one built into the game */
+            godot_base("textures/palettes.ini", path, sizeof path);
+    }
+#endif
     read_file(path);
     /* the player's own, beside umk3.ini: over the shipped one */
     snprintf(path, sizeof path, "%s/../palettes.ini", root);

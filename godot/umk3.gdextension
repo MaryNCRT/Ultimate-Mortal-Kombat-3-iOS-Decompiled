@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "umk3_godot_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+
+windows.x86_64 = "res://bin/umk3-godot.dll"
