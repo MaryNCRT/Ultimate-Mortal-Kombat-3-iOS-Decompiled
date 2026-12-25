@@ -28,6 +28,9 @@ extern long port_hdrig_tick;            /* game_main.c: the game's ticks, what m
 /* DrawSkinnedMesh2: the block's vertices in that pose, x y z each; NULL when
  * it is no such model */
 const float *port_hdrig_verts(const void *skin);
+/* RenderExtras: 1 when he is on a spear just now, `out` his chest in the last
+ * pose */
+int port_hdrig_caught(const void *skin, float out[3]);
 /* hd_spear.c: where bone `bone` of the model is in the last pose; 0 when there
  * is none */
 int port_hdrig_bone_at(const void *skin, int bone, float out[3]);

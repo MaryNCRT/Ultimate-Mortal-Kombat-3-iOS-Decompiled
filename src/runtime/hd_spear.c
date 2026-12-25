@@ -93,10 +93,10 @@ void port_hdspear_loaded(const void *skin, const char *skinfile)
     fclose(f);
 }
 
-int port_hdspear_draw(const void *skin, const float *m, const float start[3], const float end[3], int tip)
+int port_hdspear_draw(const void *skin, const float *m, const float start[3], const float end[3], int stuck, int tip)
 {
     Spear *s = NULL;
-    float from[3], to[3], way, len, size, g[16] = { 0 };
+    float from[3], to[3], x[3], y[3], z[3], flat, way, len, size, g[16] = { 0 };
     int i, k, n, hand = 0;
 
     for (i = 0; skin && i < SPEARS && !s; i++)
@@ -128,23 +128,35 @@ int port_hdspear_draw(const void *skin, const float *m, const float start[3], co
             memcpy(from, w, sizeof from);
         hand = 1;
     }
-    if (hand) {
+    if (hand && !stuck) {
         to[1] = from[1];
         to[2] = from[2];
     }
     size = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
-    len = (to[0] - from[0]) * way;
     if (size <= 0.0f)
         return 1;
-    if (len < 0.0f)                     /* still in the hand */
-        len = 0.0f;
-    if (len == 0.0f)
-        to[0] = from[0];
+    if ((to[0] - from[0]) * way <= 0.0f)        /* still in the hand */
+        memcpy(to, from, sizeof to);
+    for (len = 0.0f, i = 0; i < 3; i++)
+        len += (to[i] - from[i]) * (to[i] - from[i]);
+    len = sqrtf(len);
+    for (i = 0; i < 3; i++)
+        x[i] = len > 1e-5f ? (to[i] - from[i]) / len : i == 0 ? way : 0.0f;
+    /* across: x by the world's up, z; then its own up */
+    flat = sqrtf(x[0] * x[0] + x[1] * x[1]);
+    z[0] = flat > 1e-5f ? x[1] / flat : 0.0f;
+    z[1] = flat > 1e-5f ? -x[0] / flat : 1.0f;
+    z[2] = 0.0f;
+    y[0] = z[1] * x[2] - z[2] * x[1];
+    y[1] = z[2] * x[0] - z[0] * x[2];
+    y[2] = z[0] * x[1] - z[1] * x[0];
 
     glPushMatrix();
-    g[0] = way * size;                  /* its x where it goes, its y up: the */
-    g[6] = size;                        /* world's z; its z across */
-    g[9] = -way * size;
+    for (i = 0; i < 3; i++) {
+        g[i] = x[i] * size;
+        g[4 + i] = y[i] * size;
+        g[8 + i] = z[i] * size;
+    }
     memcpy(g + 12, to, sizeof to);
     g[15] = 1.0f;
     glMultMatrixf(g);

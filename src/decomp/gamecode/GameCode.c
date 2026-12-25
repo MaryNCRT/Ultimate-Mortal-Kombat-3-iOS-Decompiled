@@ -4223,8 +4223,16 @@ void RenderExtras(void)
             const char *c = (const char *)(uintptr_t)(unsigned long)((const long *)p)[1];
             /* the world's z is up; the sprites stand on y, a quarter tall */
             float from[3] = { SpearStartPos[i][0], 0.0f, y + 0.125f }, to[3] = { SpearEndPos[i][0], 0.0f, y + 0.125f };
+            float chest[3];
+            const long *o = (const long *)(Players + (1 - i) * 0x5f0);
+            const char *oc = (const char *)(uintptr_t)(unsigned long)o[1];
+            int stuck = oc && port_hdrig_caught(((void *P32 *)oc)[0x30 / 4], chest), k;
+            for (k = 0; stuck && k < 3; k++) {
+                const float *m = (const float *)&o[0x548 / 4];
+                to[k] = chest[0] * m[k] + chest[1] * m[4 + k] + chest[2] * m[8 + k] + m[12 + k];
+            }
             if (c && port_hdspear_draw(((void *P32 *)c)[0x30 / 4], (const float *)&((const long *)p)[0x548 / 4],
-                                       from, to, phase <= 1)) {
+                                       from, to, stuck, phase <= 1)) {
                 limeEnableAlphaBlending_Basic();
                 continue;
             }

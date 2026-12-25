@@ -17,13 +17,16 @@
  *   a vertex  f32 x 3, u16 x 4 bones (0xffff none), f32 x 4 weights
  *   a clip    u32 kind (0 stance, 1 face, 2 walk ahead, 3 walk back, 4 run, 5 a
  *             move played once, 6 the same but only on a spear, 7 pulled
- *             by it),
+ *             by it, 8 thrown through the air: his hips where the game has
+ *             them, 9 ducking, 10 rising, 11 crouched, a loop, 12 lying:
+ *             his hips over where the game has them),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
  *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
  *             from the parent
  *   a run     u32 clip, first, last: the frames of the fighter's own that clip
  *             stands for
+ *   i32 the bone of his chest, where a spear sticks (-1: none), i32 his hips
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
 import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
@@ -32,16 +35,32 @@ import { sample } from './mkxanim.js';
 /* moves that are the same in both games, taken whole: that game's sequence
  * (`from` its package), the frames of it in the order played, in the ticks this
  * game's takes (measured in TRAINING), on the frames first..last of the
- * fighter's clip. who: only his; without it anyone's, made for hips that high.
- * stay: the game moves him along the ground. */
+ * fighter's clip, from its end when below 0. Without `from` it is one of the
+ * fighter's own, the first of its names there is; without `of`, all its
+ * frames. who: only his; without it anyone's, made for hips that high.
+ * way: along the ground he goes as there from where the game has him (knocked)
+ * or, the game dragging him, comes back to it by the end (dragged). */
 const range = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
 export const MOVES = [
     /* Scorpion's spear: thrown (it leaves the hand at 24), then both hands pull */
-    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Miss', of: range(8, 24, 9), ticks: 7, clip: /^SCSPEAR$/i, first: 0, last: 3 },
-    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit', of: range(0, 60, 31), ticks: 26, clip: /^SCSPEAR$/i, first: 4, last: 8 },
+    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Miss', of: range(8, 24, 17), ticks: 7, clip: /^SCSPEAR$/i, first: 0, last: 3 },
+    { kind: 5, who: 'SCORPION', from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit', of: range(0, 60, 61), ticks: 26, clip: /^SCSPEAR$/i, first: 4, last: 8 },
+    /* an uppercut, or anything that throws him on his back: up and over, the
+     * ground, and up again */
+    { kind: 8, from: 'FightingArt_ScriptAssets', seq: 'Chin07_Uppercut_Land_Back', of: range(0, 33, 34), ticks: 67, clip: /[^P]KNOCKDOWN$/i, first: 0, last: -3, hips: 114.2 },
+    { kind: 12, from: 'FightingArt_ScriptAssets', seq: 'Chin07_Uppercut_Land_Back', of: range(33, 54, 22), ticks: 12, clip: /[^P]KNOCKDOWN$/i, first: -2, last: -1, hips: 114.2 },
+    { kind: 12, seq: ['Getup_Back_FeetFacing', 'Getup_Back_FeetFacing_FS', 'Getup_Back_FeetFacing_MaleT'], ticks: 24, clip: /GETUP$/i, first: 0, last: -1 },
+    /* down, up and what he does while he is there */
+    { kind: 9, seq: ['Stance2Duck'], ticks: 7, clip: /[A-Z]DUCK$/i, first: 0, last: -1 },
+    { kind: 11, seq: ['Duckstance'], clip: /[A-Z]DUCK$/i, first: 0, last: -1 },
+    { kind: 10, seq: ['Duck2Stance'], ticks: 5, clip: /[A-Z]DUCK$/i, first: 0, last: -1 },
+    /* the uppercut: the fist at its highest when this game's is, `hit` ticks in,
+     * and held up there as long; then back to his stance */
+    { kind: 9, seq: ['Duck_BackPunch_1', 'Duck_BackPunch'], hit: 6, ticks: 66, clip: /UPPERCUT$/i, first: 0, last: -1 },
+    { kind: 10, seq: ['Duck_BackPunch_Out_1', 'Duck_BackPunch_1_Out', 'Duck_BackPunch_Out'], ticks: 6, clip: /UPPERCUT$/i, first: 0, last: -1 },
     /* who it caught: run through where he stands, then dragged */
-    { kind: 6, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(0, 28, 27), ticks: 26, clip: /KNOCKDOWN$/i, first: 0, last: 0, stay: true, hips: 114.2 },
-    { kind: 7, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(28, 92, 33), ticks: 24, clip: /KNOCKDOWN$/i, first: 0, last: 0, stay: true, hips: 114.2 },
+    { kind: 6, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(0, 28, 29), ticks: 26, clip: /KNOCKDOWN$/i, first: 0, last: 0, way: 'knocked', hips: 114.2 },
+    { kind: 7, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(28, 92, 65), ticks: 24, clip: /KNOCKDOWN$/i, first: 0, last: 0, way: 'dragged', hips: 114.2 },
 ];
 
 const sub = (a, b) => a.map((x, i) => x - b[i]);
@@ -99,7 +118,8 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         for (let n = 0; n < frames; n++) {
             /* what he covers is the game's to move */
             const w = pose(seqs, once ? once.of[n] : n).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
-            if (once && once.stay) for (let i = 0, x = w[hips].T[0]; i < w.length; i++) if (!over.has(i)) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
+            if (once && once.way) for (let i = 0, x = w[hips].T[0] - once.way(w[hips].T[0], n / (frames - 1)); i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
+            if (once && once.up === false) for (let i = 0, y = w[hips].T[1]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0], w[i].T[1] - y, w[i].T[2]] };
             bones.forEach((i, j) => {
                 const l = parent[i] < 0 ? place(w[i]) : from(w[i], w[parent[i]]);
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
@@ -148,13 +168,39 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             }
 
             for (const m of MOVES) {
-                const seq = clips.moves && clips.moves[m.seq], own = f.clips.find(c => m.clip.test(c.name));
+                const names = [].concat(m.seq), seq = clips.moves && names.map(n => clips.moves[n]).find(x => x), own = f.clips.find(c => m.clip.test(c.name));
                 if (!seq || !own || (m.who && m.who !== f.ch.id)) continue;
-                const s = m.who ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
+                const s = m.who || !m.from ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
                 /* where the fighter's own hips are, when the game moves him */
-                const x = m.stay ? framePose(f.rig, own.from)[f.names.indexOf('hips')] : null;
-                bake(m.kind, [...(clips.cloth ? [clips.cloth] : []), s], body, x ? w => ({ R: w.R, T: add(w.T, [x.T[0], move[1], move[2]]) }) : place, 0,
-                    { of: m.of, secs: m.ticks / 60, stay: m.stay });
+                const l = [...(clips.cloth ? [clips.cloth] : []), s];
+                const start = pose(l, 0)[hips].T[0], at0 = m.way ? pose(l, m.of[0])[hips].T[0] - start : 0;
+                const way = { knocked: x => x - start, dragged: (_, p) => at0 * (1 - p) }[m.way];
+                const x = m.way ? framePose(f.rig, own.from)[f.names.indexOf('hips')] : null;
+                const count = own.to - own.from + 1, back = n => own.from + (n < 0 ? count + n : n);
+                if (m.kind === 8 || m.kind === 12) {
+                    /* the way is the game's: his hips are put where it has them */
+                    bake(m.kind, l, body, w => ({ R: w.R, T: add(w.T, [0, m.kind === 12 ? move[1] : 0, move[2]]) }), 0,
+                        { of: m.of || range(0, s.frames - 1, s.frames), secs: m.ticks / 60, way: () => 0, up: m.kind === 12 });
+                    runs.push([out.length - 1, back(m.first), back(m.last)]);
+                    continue;
+                }
+                if (!m.from) {
+                    if (m.kind === 11) bake(11, l, body, place);
+                    else {
+                        let of = range(0, s.frames - 1, s.frames);
+                        if (m.hit) {
+                            const fists = ['lefthand', 'righthand'].map(n => at.get(n)), half = s.frames >> 1;
+                            const high = of.slice(0, half).map(n => { const w = pose(l, n); return Math.max(...fists.map(i => w[i].T[1])); });
+                            const top = high.indexOf(Math.max(...high));
+                            of = range(0, m.ticks, m.ticks + 1).map(t => (t <= m.hit ? top * t / m.hit : top + 4 * (t - m.hit) / (m.ticks - m.hit)));
+                        }
+                        bake(m.kind, l, body, place, 0, { of, secs: m.ticks / 60 });
+                    }
+                    runs.push([out.length - 1, back(m.first), back(m.last)]);
+                    continue;
+                }
+                bake(m.kind, l, body, x ? w => ({ R: w.R, T: add(w.T, [x.T[0], move[1], move[2]]) }) : place, 0,
+                    { of: m.of, secs: m.ticks / 60, way });
                 runs.push([out.length - 1, own.from + m.first, own.from + m.last]);
             }
         }
@@ -165,7 +211,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     if (always.length) bake(1, always, (i, named) => named && (inHead(i) || /^c_/i.test(mdl.bones[i].name)), x => x);
 
     const nb = mdl.bones.length, nv = r.points.length;
-    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12), d = new DataView(buf);
+    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8), d = new DataView(buf);
     let o = 0;
     const u = x => { d.setUint32(o, x, true); o += 4; }, i32 = x => { d.setInt32(o, x, true); o += 4; }, fl = (...l) => { for (const x of l) { d.setFloat32(o, x, true); o += 4; } };
     for (const c of 'HDR1') d.setUint8(o++, c.charCodeAt(0));
@@ -183,5 +229,6 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     }
     for (const c of out) { u(c.kind); u(c.frames); u(c.bones.length); fl(c.fps); for (const b of c.bones) u(b); for (const x of c.data) fl(x); }
     for (const x of runs) x.forEach(u);
+    i32(at.has('spine3') ? at.get('spine3') : -1); i32(hips);
     return new Uint8Array(buf);
 }

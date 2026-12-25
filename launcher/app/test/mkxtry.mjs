@@ -19,7 +19,7 @@ for (const id of ids) try { const look=LOOKS[id], dir=path.join(exp,look.pkg); c
   const file=new Map(), names2=new Map(); mdl.materials.forEach((m,i)=>{ if(!m.image) return; if(!file.has(m.image)){const n=`${st}_M${file.size+1}.png`; file.set(m.image,n); fs.writeFileSync(path.join(d,n),png(m.image));} names2.set(i,file.get(m.image)); });
   fs.writeFileSync(path.join(d,st+'.skin'),r.bytes); fs.writeFileSync(path.join(d,st+'.skin.mats'),matsText(r.parts,mdl,i=>names2.get(i)||'-')); if(r.bones)fs.writeFileSync(path.join(d,st+'.skin.bones'),bonesText(r.bones));
   const [stance,wf,wf2,wb,wb2,run]=await seq(look.anim,'Stance','WalkFwd_Loop','WalkFwd','WalkBwd_Loop','WalkBwd','RunFwd'), [face,cloth]=await seq(look.pkg,'Idle','Cloth_Stance'); if(cloth) for(const n of [...cloth.tracks.keys()]) if(!/^c_/i.test(n)) cloth.tracks.delete(n);
-  const moves={}; for(const m of MOVES) if(!m.who||m.who===id) [moves[m.seq]]=await seq(m.from,m.seq);
+  const moves={}; for(const m of MOVES) if(!m.who||m.who===id){ const n=[].concat(m.seq).filter(x=>!(x in moves)); if(n.length) (await seq(m.from||look.anim,...n)).forEach((x,i)=>{moves[n[i]]=x;}); }
   fs.writeFileSync(path.join(d,st+'.skin.hdrig'),hdrigBytes(f,mdl,r,{stance,face,cloth,ahead:wf||wf2,back:wb||wb2,run,moves}));
   if(look.hat){ const hd=path.join(exp,look.anim), hn=fs.readdirSync(hd,{recursive:true}).map(String), g=n=>new Uint8Array(fs.readFileSync(path.join(hd,hn.find(x=>path.basename(x)===n)))); 
     fs.writeFileSync(path.join(d,st+'.skin.hat'),hatBytes(f,mdl,r,readPsk(g(look.hat.mesh+'.psk')),look.hat.socket,st+'_HAT.png')); fs.writeFileSync(path.join(d,st+'_HAT.png'),png(dye(tgaPixels(g(look.hat.picture+'.tga')),'cloth'))); }
