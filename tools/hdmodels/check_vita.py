@@ -93,9 +93,13 @@ def psk_facts(path):
             "rigged": bool(faces and n.get("REFSKELT") and n.get("RAWWEIGHTS", 0) >= n.get("PNTS0000", 0) > 0)}
 
 
-def umodel(exe, path, out, game="mk"):
+def umodel(exe, path, out, game=None):
     """UE Viewer's export into a new folder.  spiritovod's build takes -vita,
-    which its help does not list; the public one says the option is unknown."""
+    which its help does not list; the public one says the option is unknown.
+    It finds the game by itself; if that gives no rigged PSK, tag mk is tried."""
+    if not game:
+        r = umodel(exe, path, out, "auto")
+        return r if r["usable"] else {**umodel(exe, path, out, "mk"), "first_try": r}
     r = {"exe": exe, "sha1": sha1(exe)}
 
     def run(*a):
@@ -111,9 +115,9 @@ def umodel(exe, path, out, game="mk"):
     r["version"] = text.splitlines()[1:2]
     _, tags = run("-taglist")
     r["game_tags"] = [s.strip() for s in tags.splitlines() if "mortal" in s.lower()]
-    folder = os.path.join(out, "umodel-" + time.strftime("%Y%m%d-%H%M%S"))
+    folder = os.path.join(out, "umodel-" + time.strftime("%Y%m%d-%H%M%S-") + game)
     os.makedirs(folder)
-    args = ["-export", f"-game={game}", "-dds", "-nooverwrite", f"-path={os.path.dirname(os.path.abspath(path))}",
+    args = ["-export", *([] if game == "auto" else [f"-game={game}"]), "-dds", "-nooverwrite", f"-path={os.path.dirname(os.path.abspath(path))}",
             f"-out={folder}", "-vita", os.path.basename(path)]
     code, text = run(*args)
     with open(os.path.join(folder, "umodel.log"), "w", encoding="utf-8") as f:
@@ -154,7 +158,7 @@ def main():
     a.add_argument("--encrypted")
     a.add_argument("--wait", type=float, default=0, metavar="MINUTES")
     a.add_argument("--umodel")
-    a.add_argument("--game", default="mk", help="UE Viewer's tag for the game")
+    a.add_argument("--game", help="UE Viewer's tag for the game, or auto (first auto, then mk)")
     o = a.parse_args()
     if not wait_for(o.file, o.wait):
         print(f"NO FILE   {o.file}")

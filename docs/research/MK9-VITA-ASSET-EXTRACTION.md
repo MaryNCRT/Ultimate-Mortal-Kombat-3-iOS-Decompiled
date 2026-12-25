@@ -153,7 +153,8 @@ UE3, and it says `error` rather than guess when they do not hold together.
 
     python tools/hdmodels/check_vita.py <file> --out <folder> --umodel <umodel_materials.exe>
 
-exports with it into a new folder (`-export -game=mk -vita -dds`) and counts what each PSK has. Knowing the game's
+exports with it into a new folder (`-export -vita -dds`, then with
+`-game=mk` if that gave nothing) and counts what each PSK has. Knowing the game's
 name is not a pass: a PSK with points, bones and a weight for every point is.
 
 If it cannot, `ue3pkg.py --dump` gives the `SkeletalMesh` bytes, and the layout has
