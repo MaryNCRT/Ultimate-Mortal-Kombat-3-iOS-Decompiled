@@ -49,7 +49,7 @@ extern int port_hdcloth_calm;           /* hd_cloth.c */
 #define CLIPS 64
 /* clips' kinds past the walks', as in hdrig.js: 5 a move once, 6 and 7 on a
  * spear, then */
-enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL };
+enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL, MADE };
 #define MOOD 0.08f                      /* into and out of such a face */
 #define QUICK 0.05f                     /* the same, into a move played once */
 /* the game's own time (Rig.timed): into a blow at once, for it to
@@ -855,6 +855,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     static Mat base[BONES];
     static short in[CLIPS][BONES];
     const Clip *body = NULL, *face = NULL, *level = NULL;
+    const Run *made = NULL;
     float part[CLIPS + 1], hip[3] = { 0, 0, 0 }, reach[3], *weight;
     float stands = 0;
     int reaches;
@@ -940,6 +941,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         } else if (c->kind == UP && !g_walk[own_].up)
             continue;
         body = c;
+        made = c->kind == MADE ? u : NULL;
     }
     g_walk[own_].was = frame;
     if (mood == g_walk[own_].mood && mood >= 0)
@@ -948,7 +950,25 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         g_walk[own_].moody = 0;
         g_walk[own_].mood = mood;
     }
-    if (body && body->kind >= 5 && body->kind != HELD) {
+    if (made) {
+        /* made by hand (hdmade.js): the pose of the frame the game shows, so it
+         * lasts what the game's does, and after the last of them one a tick */
+        double n = body->frames > 1 ? body->frames - 1 : 1, x, to_ = (double)(frame - (long)made->first);
+        long gone;
+        k = (int)(body - r->clip);
+        gone = port_hdrig_tick - g_walk[own_].seen[k];
+        x = g_walk[own_].once[k] * n;
+        if (!g_walk[own_].seen[k] || gone > 12 || (frame != (long)made->last && x > to_ + 1.5))
+            x = to_;                    /* another one, or from its start again */
+        else if (!GamePaused)
+            for (; gone > 0; gone--)
+                if (x < to_ - 0.05)
+                    x += (to_ - x) * 0.7;
+                else if (frame == (long)made->last)
+                    x = x < to_ - 0.001 ? to_ : x + 1;
+        g_walk[own_].once[k] = (float)(x < n ? x / n : 1);
+        g_walk[own_].seen[k] = port_hdrig_tick;
+    } else if (body && body->kind >= 5 && body->kind != HELD) {
         /* from its start, unless he was in it a moment ago: the game goes
          * back and forth between two frames */
         k = (int)(body - r->clip);

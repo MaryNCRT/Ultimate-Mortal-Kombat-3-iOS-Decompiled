@@ -10,20 +10,20 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Latest, 2026-12-26 -- Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
+## Latest, 2026-12-26 -- A character select of its own, Kitana's uppercut, uppercuts that looked as if they hit
+
+PROGRESS, same title. Installed; Mary tries it now. Next: Sheeva's skirt; the launcher's converter (`hdrig.js`, `hdmade.js`)
+into the launcher she uses; other screen shapes, F4 and mouse in the select. The tower after it is still the old one.
+
+## Before it, 2026-12-26 -- Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
 
 PROGRESS, same title. Installed; Mary tries it now. To make Sheeva again: `tools/hdmodels/mk11/README.md`. Open: the front
 of her skirt folds for an instant when she rises from a duck; the spear and hammer with HD off, not seen.
 
 ### Fixes to make (Mary's list; all first, then one review at the end)
 
-1. **HD Kitana's uppercut ends late** (Mary, playing, 2026-12-26). Wanted: exactly the original's length, and back in the
-   state before it on the same tick, so nothing goes out of step. "Within 3 ticks", as PROGRESS measured, is not enough:
-   the aim is 0. Start: `Rig.timed` in `hd_rig.c`, `hd_lag` with `UMK3_LOG_RIG`.
-   **How (Mary's decision):** drop Mortal Kombat X's uppercut for her. She does the original game's own uppercut, the same
-   poses and the same length, adapted to the HD body by hand so that it looks natural (shoulders, elbows, wrists, hips, feet
-   on the floor, hair and cloth, face), not a raw copy of the original's joints. Only Kitana; compare both in Blender first.
-2. **Uppercuts that sometimes miss with HD models on**: not reproduced yet.
+1. ~~HD Kitana's uppercut~~ and 2. ~~uppercuts that miss~~: done, PROGRESS "a character select of its own". Sindel and Reptile
+   still reach 34 and 46 units further than the original with theirs.
 3. **HD Sheeva's skirt** folds for an instant when she rises from a duck.
 
 ## Before it, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons

@@ -10,6 +10,28 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- Godot: a character select of its own, Kitana's uppercut by hand, uppercuts that looked as if they hit
+
+**State: installed in Mary's copy (`Test\godot`), new version only; seen in captures, not yet played by her.** What was
+there before: `WORK\claude-tests\menu\instalado antes 2` (scripts, DLL, the 24 `.hdrig`).
+
+- **Character select** (`godot/select.gd`, `godot/fighter.gd`, `fighter.gdshaderinc`, `src/runtime/godot_select.h`): in the
+  Rooftop of the menu, the camera goes in and the first fighter walks in; browsing dissolves one into the next. He is a mesh in
+  the scene, posed by the game each frame (`rgl_catch` in `rgl_ff.c`, `him`/`lend` in `godot_host.c`), under the stage's light
+  and with his shadow on the floor. Three rows; then his page: outfit, colours and created palettes apart, the last with a
+  window of their own. The pictures are made from the models in use (`game/looks`). Original graphics: original models and the
+  portraits made from them, never mixed with HD. CharacterSelect.mp3 comes by itself. The old select is still in the code.
+- **Options**: language (at once, the select too) and resolution. Going back to START is covered by START.
+- **HD Kitana's uppercut** (`launcher/app/ui/src/lib/mods/hdmade.js`, kind 15 in `hd_rig.c`): the original's five frames,
+  246-250, by hand in Blender (`WORK\claude-tests\gancho`), and the same worked out by the converter (0.03 units apart). It
+  follows the game's frame: in at tick 714 and out at 782, as the original.
+- **Uppercuts that miss**: with the same keys, 11 uppercuts at 11 distances gave the same frames on the same ticks with HD on
+  and off; one missed in both. What was wrong was the picture: Mortal Kombat X steps in with its uppercut, so the fist was seen
+  up to 63 units past the fight's (Cyrax, Sektor, Smoke; Liu Kang 50). Every HD fighter's hips now go where the original's
+  are. Left over: 20 or less for most, Sindel 34, Reptile 46 (`alcance.py`). Cyrax and Liu Kang seen in the game.
+- **Not done**: Sheeva's skirt; the launcher Mary has open still has the old converter, so converting the models again there
+  brings the old uppercuts back; screens other than 16:9; F4 and the mouse in the select; a real pad.
+
 ## 2026-12-26 -- Godot: Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
 
 **State: installed in Mary's copy (`Test\godot`), new version only (Legacy has none of it); seen in captures, not yet

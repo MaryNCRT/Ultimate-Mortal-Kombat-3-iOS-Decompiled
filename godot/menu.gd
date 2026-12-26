@@ -35,8 +35,8 @@ const TEXT := {
 		"language": "Language", "music": "Music", "sfx": "Effects", "screen": "Screen", "full": "Full", "window": "Window", "tongue": "English",
 		"about_language": "The language of the menus and of the game text.", "about_music": "The volume of the music.",
 		"about_sfx": "The volume of hits, voices and crowd.", "about_screen": "The game on the whole screen or in a window.",
-		"size": "Resolution", "about_size": "How large the game is drawn. Automatic uses your screen's.", "auto": "Automatic",
-		"pad": "Buttons", "about_pad": "The buttons shown: your controller's. Auto picks them by itself."},
+		"size": "Resolution", "about_size": "How large the game is drawn. Automatic uses the size of your screen.", "auto": "Automatic",
+		"pad": "Buttons", "about_pad": "The buttons shown on screen, as on your controller. Auto picks them by itself."},
 }
 ## a profile's picture, by its number (runtime/profiles.c, k_pal)
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",

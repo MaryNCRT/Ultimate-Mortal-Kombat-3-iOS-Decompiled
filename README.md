@@ -126,9 +126,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.8.6 beta)
 
-- **Uppercuts sometimes miss with HD models on** (Mary, 2026-12-26, Godot version). The HD stances no longer reach out in front of the original models, which is the likely cause; no miss has been reproduced yet, so it stays open.
-- **HD Kitana's uppercut still ends late** (Mary, 2026-12-26, Godot version): it must last exactly as long as the original's
-  and be back in the state before it on the same tick.
+- **HD uppercuts** (Godot version): they no longer step in further than the original's; Sindel's and Reptile's fists are still
+  seen a little past where the fight has them. Which uppercuts land is the same with HD on and off.
 - **Sheeva HD** (Godot version, from the player's Mortal Kombat 11): the front of her skirt folds for an instant when she
   rises from a duck.
 - **The Godot version** has no RTX, displacement or DLSS 5 (Direct3D 12

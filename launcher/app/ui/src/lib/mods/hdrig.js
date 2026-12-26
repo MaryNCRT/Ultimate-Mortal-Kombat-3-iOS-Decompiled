@@ -20,7 +20,8 @@
  *             by it, 8 thrown through the air: his hips where the game has
  *             them, 9 ducking, 10 rising, 11 crouched, a loop, 12 lying:
  *             his hips over where the game has them, 13 a face for the
- *             moves in its runs), 14 his neck and head level),
+ *             moves in its runs), 14 his neck and head level, 15 made by hand (hdmade.js): a
+ *             frame for each of the game's, then one a tick while it holds the last),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
  *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
@@ -35,9 +36,10 @@
  *             Kombat 11's faces: clips.morphs, [{ bone, unit, move: Map(the
  *             file's point -> its way) }], all in the file's measures)
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
-import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
+import { mul3, tr3, vmul, matToQuat, quatToMat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
 import { sample } from './mkxanim.js';
+import { madeFor, madeMove } from './hdmade.js';
 
 /* moves that are the same in both games, taken whole: that game's sequence
  * (`from` its package), the frames of it in the order played, in the ticks this
@@ -249,7 +251,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
 
             for (const m of MOVES) {
                 const names = [].concat(m.seq), seq = clips.moves && names.map(n => clips.moves[n]).find(x => x), all = f.clips.filter(c => m.clip.test(c.name)), own = all[0];
-                if (!seq || !own || (m.who && m.who !== f.ch.id) || (clips.stands && m.kind >= 9 && m.kind <= 11)) continue;
+                if (!seq || !own || (m.who && m.who !== f.ch.id) || (clips.stands && m.kind >= 9 && m.kind <= 11) || madeFor(f.ch.id, m.clip)) continue;
                 const s = m.who || !m.from ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
                 /* where the fighter's own hips are, when the game moves him */
                 const l = [...(clips.cloth ? [clips.cloth] : []), s];
@@ -281,7 +283,17 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                             const top = high.indexOf(Math.max(...high));
                             of = range(0, m.ticks, m.ticks + 1).map(t => (t <= m.hit ? top * t / m.hit : top + 4 * (t - m.hit) / (m.ticks - m.hit)));
                         }
-                        bake(m.kind, l, body, place, 0, { of, secs: m.ticks / 60 });
+                        /* that game steps in with its uppercut, up to 50 of these units: the
+                         * fist was seen on who it did not reach. His hips go where the
+                         * fighter's own are, and back to his stance from the last of them */
+                        let way;
+                        if (/UPPERCUT/.test(m.clip.source)) {
+                            const g = range(0, own.to - own.from, own.to - own.from + 1).map(k => framePose(f.rig, own.from + k)[f.names.indexOf('hips')].T[0] - move[0]);
+                            const past = pose(l, of[0])[hips].T[0] - g[g.length - 1];
+                            way = m.hit ? (_, p) => { const x = Math.min(p * m.ticks / m.hit, 1) * (g.length - 1), k = Math.min(Math.floor(x), g.length - 2); return g[k] + (g[k + 1] - g[k]) * (x - k); }
+                                : (x, p) => x - past * (1 - p);
+                        }
+                        bake(m.kind, l, body, place, 0, { of, secs: m.ticks / 60, way });
                     }
                     runs.push([out.length - 1, back(m.first), back(m.last)]);
                     continue;
@@ -292,6 +304,39 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             }
         }
     }
+    /* the one made by hand. Its hands are shut as they are in the frame of all
+     * her own animations where the fingers are nearest the palm, the thumb over them */
+    if (runs.length && MOVES.some(m => madeFor(f.ch.id, m.clip))) {
+        const fist = new Map(), J = n => { const x = joint.get(f.names.indexOf(n)); return x ? x.i : -1; };
+        for (const s of ['left', 'right']) {
+            const bone = n => at.get(s + 'hand' + n), hand = bone(''), tips = ['index3', 'middle3', 'ring3', 'pinky3'].map(bone);
+            const fingers = mdl.bones.map((_, i) => i).filter(i => i !== hand && used[i] && under(i, hand));
+            let best = Infinity;
+            for (const c of out) {
+                if (c.kind === 1 || c.kind === 13 || c.kind === 14) continue;
+                const index = new Map(c.bones.map((b, j) => [b, j]));
+                if (!fingers.every(i => index.has(i))) continue;
+                for (let n = 0; n < c.frames; n += 4) {
+                    const l = new Map(fingers.map(i => { const o = (n * c.bones.length + index.get(i)) * 7, q = c.data.subarray(o, o + 7); return [i, { R: quatToMat(q[0], q[1], q[2], q[3]), T: [q[4], q[5], q[6]] }]; }));
+                    const place = i => { let p = [0, 0, 0]; for (; i !== hand; i = parent[i]) p = add(vmul(p, l.get(i).R), l.get(i).T); return p; };
+                    const d = tips.reduce((a, i) => a + Math.hypot(...place(i)), 0) + 2 * Math.hypot(...sub(place(bone('thumb3')), place(bone('middle2'))));
+                    if (d < best) { best = d; for (const [i, x] of l) fist.set(i, x.R); }
+                }
+            }
+        }
+        const made = madeMove(f, { parent, of, rest, fist, joint: J, points: r.points, rootY: r.bones ? r.bones.rootY : 1, rel: rest.map((w, i) => (used[i] ? from(w, r.rest[of[i]]) : w)) });
+        if (made) {
+            const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && !inHead(i) && !/^c_/i.test(mdl.bones[i].name));
+            const data = new Float32Array(made.frames.length * bones.length * 7);
+            made.frames.forEach((w, n) => bones.forEach((i, j) => {
+                const l = parent[i] < 0 ? w[i] : from(w[i], w[parent[i]]);
+                data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
+            }));
+            out.push({ kind: 15, frames: made.frames.length, fps: 60, bones, data });
+            runs.push([out.length - 1, made.from, made.to]);
+        }
+    }
+
     /* the face, and the hair and clothes hanging as they do when he stands:
      * that game leaves them to its physics */
     const always = [clips.cloth, clips.face].filter(x => x);
