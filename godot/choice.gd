@@ -118,6 +118,8 @@ const ULTIMATE := 1
 
 var words: Dictionary
 var at := ULTIMATE                      # which is under the light
+var air: Environment                    # the room's, and its two cold lights:
+var colds: Array[SpotLight3D] = []      # red while Reborn is under the light
 var glide := float(ULTIMATE)            # and where the room is on its way there
 var clock := 0.0
 var motion := 0.0                       # how much the room moves, 0..1
@@ -571,6 +573,7 @@ func build_room() -> void:
 	add_child(room)
 
 	var env := Environment.new()
+	air = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.004, 0.006, 0.01)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -618,6 +621,7 @@ func build_room() -> void:
 	for x: float in [-3.6, 3.6]:
 		var cold := SpotLight3D.new()
 		light(cold, Color(0.36, 0.60, 0.92), 3.4, Vector3(x, 4.6, 2.4), Vector3(x * 0.85, 0.7, -2.2))
+		colds.append(cold)
 		cold.spot_range = 9
 		cold.spot_angle = 38
 		cold.spot_angle_attenuation = 0.7
@@ -714,6 +718,13 @@ func place(delta: float) -> void:
 				o.position.y += k * 0.16
 		else:
 			o.rotation.y = lerpf(0.55, -signf(off) * 0.62 if off else 0.55, side) + sway * 0.6
+	var red := smoothstep(0.0, 1.0, clampf(glide, 0, 1))
+	air.background_color = Color(0.004, 0.006, 0.01).lerp(Color(0.011, 0.003, 0.003), red)
+	air.ambient_light_color = Color(0.42, 0.60, 0.80).lerp(Color(0.86, 0.36, 0.30), red)
+	air.fog_light_color = Color(0.03, 0.045, 0.065).lerp(Color(0.075, 0.018, 0.016), red)
+	for c in colds:
+		c.light_color = Color(0.36, 0.60, 0.92).lerp(Color(1.0, 0.17, 0.12), red)
+		c.light_energy = lerpf(3.4, 5.4, red)
 	var on := (1.0 if at == ULTIMATE else 0.72) * (1 + maxf(leaving, 0) * 1.5)
 	lamp.light_energy = lerpf(lamp.light_energy, 13.0 * on, 1 - exp(-delta * 7))
 	shaft.set_shader_parameter("power", lamp.light_energy / 13.0)
