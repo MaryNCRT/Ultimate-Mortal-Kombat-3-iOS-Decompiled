@@ -966,6 +966,10 @@ int plat_key(int code)
 {
     if (code < 0 || code >= PK_COUNT)
         return 0;
+#ifdef UMK3_GODOT
+    if (godot_menu > 1)                 /* Godot's main menu is up: the keys are its */
+        return 0;
+#endif
     return (g_key[g_vk[code]] || g_tap[g_vk[code]]) ? 1 : 0;
 }
 
@@ -1571,8 +1575,22 @@ static int pad_read(PAD_SLOT *ps, PLAT_PAD *out)
     return pad_winmm(ps, out);
 }
 
-int plat_pad_read(PLAT_PAD *out)  { return pad_read(&g_slot[0], out); }
-int plat_pad2_read(PLAT_PAD *out) { return pad_read(&g_slot[1], out); }
+/* With Godot's main menu up the pads are its too: still connected, nothing held */
+static int pad_mine(int r, PLAT_PAD *out)
+{
+#ifdef UMK3_GODOT
+    if (godot_menu > 1) {
+        out->up = out->down = out->left = out->right = 0;
+        out->buttons = 0;
+    }
+#else
+    (void)out;
+#endif
+    return r;
+}
+
+int plat_pad_read(PLAT_PAD *out)  { return pad_mine(pad_read(&g_slot[0], out), out); }
+int plat_pad2_read(PLAT_PAD *out) { return pad_mine(pad_read(&g_slot[1], out), out); }
 
 /* --list-pads: every WinMM pad by the name Windows gives it (an Xbox pad
  * listed as "xinput", since that is how the game reads it), then any XInput

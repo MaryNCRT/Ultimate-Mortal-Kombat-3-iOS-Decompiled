@@ -5211,6 +5211,9 @@ int main(int argc, char **argv)
              * jump its counter to 491, the frame that deletes them and
              * hands over to the loading screen. The game's own path, only
              * sooner; a port option, not in the binary. */
+#ifdef UMK3_GODOT
+            g_cfg_skip_intro = 1;       /* its START screen is the opening (godot/menu.gd) */
+#endif
             if (g_cfg_skip_intro && CurrentTask == 0 && SplashCount > 0
                 && SplashCount < 491)
                 SplashCount = 491;

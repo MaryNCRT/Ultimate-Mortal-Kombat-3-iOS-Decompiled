@@ -31,6 +31,10 @@ void godot_picture(uint64_t image, int w, int h);
  * monitor, 2 exclusive fullscreen */
 void godot_window_want(int mode, int w, int h);
 
+/* Godot's own main menu: 0 the game's is used, 1 Godot's, 2 Godot's and it is
+ * up, and the keys and pads are its (godot/menu.gd) */
+extern int godot_menu;
+
 /* what comes built into the game (base/ beside the library): textures/, the
  * added pictures, and mods/, the essential ones. The path of `rel` in it; a
  * file of the player's own in the game folder goes first. */

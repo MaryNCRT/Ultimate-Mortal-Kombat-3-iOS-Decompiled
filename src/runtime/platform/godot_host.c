@@ -10,6 +10,14 @@
  *   start(dir, hwnd, instance, physical, device, queue, family, w, h) -> bool
  *   tick(w, h) -> bool        one frame; false once the game has ended
  *   image() / image_width() / image_height() / image_serial()
+ *   menu(v) -> int            Godot's own main menu (godot/menu.gd): 0 the
+ *                             game's, 1 Godot's, 2 Godot's and it is up (keys
+ *                             and pads are not the game's). 1 back when the
+ *                             game is at its main menu
+ *   go(n)                     from there: 1 ARCADE from the start, 2 go on
+ *   arcade() -> int           0, or the stage to go on from, and one
+ *   picture(from, to) -> int  a texture of the game's, as raw RGBA in a file:
+ *                             width | height << 16, or 0
  *   window_request() -> int   the window the game asks for, once: -1 none,
  *                             else mode | w << 4 | h << 20
  *
@@ -38,6 +46,9 @@
 #include "../../thirdparty/godot/gdextension_interface.h"
 #include "godot_host.h"
 #include "godot_tables.h"
+#include "../lime/pvr.h"
+#include "platform.h"
+#include "../settings_menu.h"
 
 extern IMAGE_DOS_HEADER __ImageBase;
 void *umk3_reserve_low(size_t size);    /* savestate.c */
@@ -544,30 +555,68 @@ static int64_t m_choose(const arg *a)
     return w;
 }
 
+/* Godot's own main menu (FrontEnd.c, FE_Task_Main_Menu) */
+int godot_menu, godot_menu_go;
+int godot_menu_here(void);
+int godot_menu_arcade(void);
+static int64_t m_menu(const arg *a)
+{
+    godot_menu = (int)a[0].i;
+    return godot_booted == 2 && godot_menu_here();
+}
+static int64_t m_go(const arg *a)     { godot_menu_go = (int)a[0].i; return 0; }
+static int64_t m_arcade(const arg *a) { (void)a; return godot_booted ? godot_menu_arcade() : 0; }
+
+/* A .pvr of the player's copy, for Godot's own stages (godot/rooftop.gd) */
+static int64_t m_picture(const arg *a)
+{
+    LimeImage im;
+    FILE *f;
+    size_t n;
+    int ok;
+
+    if (!lime_pvr_load(a[0].s, &im))
+        return 0;
+    n = (size_t)im.width * im.height * 4;
+    f = fopen(a[1].s, "wb");
+    ok = f && fwrite(im.rgba, 1, n, f) == n;
+    if (f && fclose(f))
+        ok = 0;
+    n = (size_t)im.width | (size_t)im.height << 16;
+    lime_image_free(&im);
+    return ok ? (int64_t)n : 0;
+}
+
 /* The first screen's options (godot/choice.gd): 0 the language (0 English,
- * 1 Spanish), 1 the music's volume and 2 the effects', 0..100. The game takes
+ * 1 Spanish), 1 the music's volume and 2 the effects', 0..100, 3 the window
+ * (0 a window, 1 the whole screen). The game takes
  * them on its own turn (game_main.c, godot_options_take), and keeps them. */
 extern int port_music_pct, port_sfx_pct;                        /* lime_menu.c */
 const char *port_language(void);                                /* game_main.c */
 void port_language_set(const char *code);
 void port_volume_apply(void);
 void set_menu_save(void);
-static int g_option[3] = { -1, -1, -1 };
+static int g_option[4] = { -1, -1, -1, -1 };
 static int64_t m_option(const arg *a)
 {
     const char *l = port_language();
     int k = (int)a[0].i;
 
-    if (k < 0 || k > 2)
+    if (k < 0 || k > 3)
         return -1;
     if (g_option[k] >= 0)
         return g_option[k];
+    if (k == 3) {
+        struct port_gfx g;
+        port_gfx_get(&g);
+        return g.mode != 0;
+    }
     return k == 1 ? port_music_pct : k == 2 ? port_sfx_pct
          : !l[0] ? -1 : (l[0] | 32) == 'e' && (l[1] | 32) == 's';
 }
 static int64_t m_set_option(const arg *a)
 {
-    if (a[0].i >= 0 && a[0].i <= 2)
+    if (a[0].i >= 0 && a[0].i <= 3)
         g_option[a[0].i] = (int)a[1].i;
     return 0;
 }
@@ -577,15 +626,21 @@ void godot_options_take(void)
 
     if (!godot_booted)                  /* its texts are still being read */
         return;
-    for (k = 0; k < 3; k++) {
+    for (k = 0; k < 4; k++) {
         if (g_option[k] < 0)
             continue;
         if (k == 0)
             port_language_set(g_option[0] ? "ES" : "EN");
         else if (k == 1)
             port_music_pct = g_option[1];
-        else
+        else if (k == 2)
             port_sfx_pct = g_option[2];
+        else {
+            struct port_gfx g;
+            port_gfx_get(&g);
+            g.mode = g_option[3] ? 1 : 0;
+            port_gfx_set(&g, 1);
+        }
         g_option[k] = -1;
         any = 1;
     }
@@ -632,6 +687,10 @@ static const struct method {
     { "ticks", m_ticks, 0, 0, 0 },
     { "close", m_close, 0, 0, 0 },
     { "choose", m_choose, 0, 0, 0 },
+    { "menu", m_menu, 1, 0, 0 },
+    { "go", m_go, 1, 0, 0 },
+    { "arcade", m_arcade, 0, 0, 0 },
+    { "picture", m_picture, 2, 2, 0 },
     { "option", m_option, 1, 0, 0 },
     { "set_option", m_set_option, 2, 0, 0 },
 };

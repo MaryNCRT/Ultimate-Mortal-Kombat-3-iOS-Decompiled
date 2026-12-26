@@ -7,6 +7,7 @@ extends Control
 
 const Setup := preload("res://setup.gd")
 const Choice := preload("res://choice.gd")
+const Menu := preload("res://menu.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -17,6 +18,10 @@ var serial := -1
 var folder := ""
 var setup: Control
 var choice: Control                     # the first screen, while it is up
+var menu: Control                       # the main menu (menu.gd): over the game while it is at its own
+var menu_at := "start"                  # where it opens next
+var menu_up := false
+var own_menu := OS.get_environment("UMK3_GODOT_MENU") != "none" and OS.get_environment("UMK3_FIGHT").is_empty()
 var game_held := false
 var resting := false                    # the first screen again, from MORE GAMES: the game waits
 var taken := {}                        # tests: the pictures, by when
@@ -156,6 +161,10 @@ func close_setup() -> void:
 
 func open_choice() -> void:
 	picture.visible = false             # the room is 3D: behind every Control
+	if menu:
+		menu.rest()
+		menu_up = false
+	get_viewport().disable_3d = false
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), OS.has_environment("UMK3_LOG_PACE"))
 	choice = Choice.new()
@@ -198,9 +207,17 @@ func open_choice() -> void:
 	choice = null
 	window_request(window_asked)
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-	picture.visible = true
+	get_viewport().disable_3d = true
+	picture.visible = past_logos()
 	resting = false
 	game.hold(0)
+	menu_at = "start"
+
+
+## The game's first frame is the publisher's logo, and it stayed up while the
+## menus loaded: nothing of the game is shown until that is over.
+func past_logos() -> bool:
+	return game.booted() == 2
 
 
 ## Where this is: the exported exe's folder, or the project's.
@@ -245,11 +262,54 @@ func _process(delta: float) -> void:
 			choice.live = true
 	if game.image() != 0:
 		take_image()
+	picture.visible = past_logos() and not menu_up and choice == null
+	if own_menu:
+		mind_menu()
 	window_request(game.window_request())
 	if game.choose() and choice == null:    # MORE GAMES, in the main menu
 		resting = true
 		open_choice()
 	test_shots()
+
+
+## The main menu is Godot's (menu.gd): up while the game is at its own, which
+## then draws nothing and leaves the keys alone (FrontEnd.c, PortGodotMenu).
+func mind_menu() -> void:
+	var here: int = game.menu(2 if menu_up else 1)
+	if choice or here == int(menu_up):
+		return
+	if here:
+		if menu == null:
+			menu = Menu.new()
+			menu.game = game
+			menu.dir = folder
+			menu.res = folder.path_join("res")
+			add_child(menu)
+			menu.arcade_wanted.connect(func(how: int): game.go(how))
+			menu.back_wanted.connect(func():
+				resting = true
+				menu_at = "start"
+				open_choice())
+		game.menu(2)
+		var test := OS.get_environment("UMK3_GODOT_MENU")   # tests: the page it opens at
+		var on := test.trim_suffix("!").get_slice(" ", 0)    # "options", "menu 2!": that page, on that row
+		menu.enter(on if on in ["start", "menu", "arcade", "options"] else menu_at)
+		menu.at = test.get_slice(" ", 1).to_int() if test.contains(" ") else menu.at
+		if test.ends_with("!"):         # and picks what is under the cursor, every 3 s until a game opens
+			OS.set_environment("UMK3_GODOT_MENU", "")
+			pick_alone()
+		menu_at = "menu"                # from a game, straight to its entries
+	else:
+		menu.rest()
+	menu_up = here != 0
+	picture.visible = not menu_up
+
+
+func pick_alone() -> void:
+	await get_tree().create_timer(3.0).timeout
+	while menu_up and menu.leaving < 0:
+		menu.choose()
+		await get_tree().create_timer(3.0).timeout
 
 
 ## Tests: UMK3_GODOT_SHOTS="8,20" saves what Godot shows at those seconds (8.25 too)

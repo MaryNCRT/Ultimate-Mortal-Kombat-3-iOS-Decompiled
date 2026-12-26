@@ -6252,6 +6252,58 @@ static void DrawMainMenuLogo(void)
                    0.0f, 0.0f, 1.0f, 1.0f, col);
 }
 
+#ifdef UMK3_GODOT
+/* Port, not in the binary: the Godot version's own main menu (godot/menu.gd).
+ * It is drawn over this task, which stays under it for the music, the fades
+ * and what the menu resets, draws nothing and reads no touches. */
+extern int godot_menu, godot_menu_go;   /* platform/godot_host.c */
+extern int PortPractice;
+extern long JustWon;                    /* 0x000ff9b0 */
+extern long newGameFlag;                /* 0x000ff850 */
+void Load_SaveData(void);
+
+int godot_menu_here(void)
+{
+    return CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
+}
+
+/* What ARCADE has to go on with: 0 nothing, else the tower's stage and one */
+int godot_menu_arcade(void)
+{
+    return GameStarted ? (int)Stage + 1 : 0;
+}
+
+static void PortGodotMenu(void)
+{
+    int go = godot_menu_go;
+
+    if (!go || FE_FadeAdd != 0.0f)
+        return;
+    godot_menu_go = 0;
+    flawlessVictories = 0;
+    PortPractice = 0;
+    PortTag = PortSimul = 0;
+    GameMode = 0;                       /* arcade (FE_Task_Play) */
+    JustWon = 0;
+    if (go == 2 && GameStarted) {       /* go on: FE_Task_Single_Player's left half */
+        Load_SaveData();
+        TowerState = -1;
+        PushFETaskDeferred(0x1c);
+        return;
+    }
+    if (GameStarted) {                  /* a new one over it: its right half */
+        GameStarted = 0;
+        Destiny     = -1;
+        Stage       = 0;
+        Write_SaveData();
+        PopulateTower();
+        winStreak   = 0;
+    }
+    newGameFlag = 1;
+    PushFETaskDeferred(0x1b);
+}
+#endif
+
 void FE_Task_Main_Menu(void)
 {
     long sel;
@@ -6266,6 +6318,13 @@ void FE_Task_Main_Menu(void)
 
     if (EASOC_MayhemNeedsUserName())
         EASOC_MayhemReset();
+
+#ifdef UMK3_GODOT
+    if (godot_menu) {
+        PortGodotMenu();
+        return;
+    }
+#endif
 
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
@@ -8109,6 +8168,9 @@ void Task_FEMain(void)
        : FETaskFunctionList[FE_CurrentTask];
     hideTicker = (fn == FE_Task_Main_Menu) ? 0 : 1;
     (*fn)();                            /* the table entry, not a named call */
+#ifdef UMK3_GODOT
+    if (!godot_menu)                    /* its own menu is over this one */
+#endif
     if (fn == FE_Task_Main_Menu)        /* port: the player's banner, top right */
         PortMainBanner();
 
