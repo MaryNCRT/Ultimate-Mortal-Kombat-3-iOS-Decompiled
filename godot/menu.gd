@@ -17,7 +17,7 @@ const TEXT := {
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
 		"about_options": "Idioma, sonido, pantalla y mando.",
-		"about_games": "Vuelve a elegir entre Ultimate y Legacy.",
+		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde.",
 		"language": "Idioma", "music": "Música", "sfx": "Efectos", "screen": "Pantalla", "full": "Completa", "window": "Ventana", "tongue": "Español",
@@ -29,7 +29,7 @@ const TEXT := {
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
 		"about_options": "Language, sound, screen and controller.",
-		"about_games": "Go back and choose between Ultimate and Legacy.",
+		"about_games": "Go back and choose between Reborn and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
 		"about_new": "Start another tower. The one you have halfway is lost.",
 		"language": "Language", "music": "Music", "sfx": "Effects", "screen": "Screen", "full": "Full", "window": "Window", "tongue": "English",
@@ -463,7 +463,7 @@ func take(picture_: Texture2D) -> void:
 
 # ------------------------------------------------------------------- draw
 
-## START: the skeletons in the dark, coming and going in a violet haze, and
+## START: the skeletons in the dark, coming and going in a red haze, and
 ## the light that comes out from behind the 3
 const TITLE := """shader_type canvas_item;
 uniform sampler2D bones : source_color, filter_linear_mipmap, repeat_enable;
@@ -493,10 +493,10 @@ void fragment() {
 	float seen = smoothstep(0.40, 0.68, haze);
 	float l = mix(pow(lf, 1.15) * 1.0, pow(ln, 1.25) * 3.1, seen);
 	float blood = smoothstep(0.50, 0.70, haze2);
-	vec3 violet = mix(vec3(0.05, 0.02, 0.22), vec3(0.60, 0.34, 1.0), clamp(l * 1.3, 0.0, 1.0));
-	vec3 red = mix(vec3(0.12, 0.0, 0.03), vec3(1.0, 0.16, 0.24), clamp(l * 1.3, 0.0, 1.0));
-	vec3 c = mix(violet, red, blood * 0.72) * l * 1.25;
-	c += mix(vec3(0.10, 0.03, 0.25), vec3(0.26, 0.01, 0.07), blood) * smoothstep(0.36, 0.80, haze2) * 0.75;
+	vec3 ember = mix(vec3(0.13, 0.008, 0.006), vec3(1.0, 0.36, 0.26), clamp(l * 1.3, 0.0, 1.0));
+	vec3 red = mix(vec3(0.12, 0.0, 0.01), vec3(1.0, 0.13, 0.10), clamp(l * 1.3, 0.0, 1.0));
+	vec3 c = mix(ember, red, blood * 0.72) * l * 1.25;
+	c += mix(vec3(0.15, 0.012, 0.010), vec3(0.28, 0.012, 0.016), blood) * smoothstep(0.36, 0.80, haze2) * 0.75;
 	// black round the edges and in a band behind the letters' foot
 	vec2 e = p / vec2(wide * 0.5, 0.5);
 	c *= 1.0 - smoothstep(0.45, 1.02, length(e * vec2(0.92, 1.0)));
@@ -508,11 +508,11 @@ void fragment() {
 			+ beam(a, PI - 0.36, 0.012) + beam(a, PI - 0.55, 0.009) * 0.9 + beam(a, 1.45, 0.008) * 0.6 + beam(a, 1.75, 0.010) * 0.8 + beam(a, 1.88, 0.006) * 0.6
 			+ beam(a, -2.35, 0.010) * 0.8;
 	float live = 0.82 + 0.18 * noise(vec2(a * 9.0, t * 0.7));
-	c += (vec3(0.30, 0.20, 1.0) * 0.9 + vec3(0.7, 0.5, 1.0) * exp(-r * 5.0)) * b * exp(-r * 2.1) * live * 0.85;
-	c += vec3(0.42, 0.14, 0.72) * exp(-r * r * 9.0) * 0.55;
+	c += (vec3(1.0, 0.10, 0.07) * 0.9 + vec3(1.0, 0.48, 0.36) * exp(-r * 5.0)) * b * exp(-r * 2.1) * live * 0.85;
+	c += vec3(0.62, 0.05, 0.05) * exp(-r * r * 9.0) * 0.55;
 	// START pressed: it opens and fills everything
 	float open = smoothstep(0.0, 0.42, flare);
-	c += (vec3(0.60, 0.30, 1.0) * b * 1.2 + vec3(0.42, 0.13, 0.80) * exp(-r * mix(9.0, 0.55, open)) * 1.5) * open;
+	c += (vec3(1.0, 0.24, 0.16) * b * 1.2 + vec3(0.80, 0.09, 0.06) * exp(-r * mix(9.0, 0.55, open)) * 1.5) * open;
 	c += (hash(floor(UV * size) + floor(fract(t) * 91.0) * 37.0) - 0.5) * 0.018;
 	COLOR = vec4(c, shown);
 }"""
@@ -601,7 +601,7 @@ func draw_title(u: float) -> void:
 	var mid := size.x * 0.5
 	title.size = size
 	title_look.set_shader_parameter("size", size)
-	title_look.set_shader_parameter("heart", Vector2(0.5, 0.455))
+	title_look.set_shader_parameter("heart", Vector2(0.5, 0.410))
 	title_look.set_shader_parameter("flare", flare if page == "start" else 0.42)
 	var gone := 1.0 if page == "start" else smoothstep(0.0, 0.42, flare)
 	title_look.set_shader_parameter("shown", gone)
@@ -611,15 +611,14 @@ func draw_title(u: float) -> void:
 	var out := 1 - smoothstep(0.05, 0.38, flare)
 	var grow := 1 + flare * 0.35
 	var breath := 0.85 + 0.15 * sin(clock * 1.3)
-	piece("start_ultimate", Vector2(mid, 128 * u), 880 * u * grow, Color(0.86, 0.84, 1.0, 0.45), smoothstep(0.5, 1.2, clock) * out)
-	piece("start_three", Vector2(mid, 492 * u), 506 * u * lerpf(1.10, 1.0, come) * grow, Color(0.86, 0.62, 1.0, 0.95 * breath), come * out)
-	piece("start_mk", Vector2(mid, 858 * u), 872 * u * grow, Color(0.86, 0.80, 0.36, 0.42), smoothstep(0.7, 1.4, clock) * out)
+	var w := 1500 * u * lerpf(1.06, 1.0, come) * grow
+	piece("start_reborn", Vector2(mid, 478 * u), w, Color(1.0, 0.10, 0.12, 0.60 * breath), come * out)
 	piece("start_midway", Vector2(size.x - 168 * u, 74 * u), 190 * u, Color.WHITE, smoothstep(1.0, 1.6, clock) * out)
 	# the glint on the medallion's rim
 	var turn_ := fposmod(clock, 5.0)
 	var g := sin(clampf((turn_ - 1.6) / 0.9, 0, 1) * PI)
 	if g > 0:
-		var c := Vector2(mid + 90 * u, 409 * u)
+		var c := Vector2(mid + 64 * u, 318 * u)
 		for i in 4:
 			var d := Vector2.RIGHT.rotated(i * PI / 2)
 			draw_polygon([c + d * 118 * u * g, c + d.orthogonal() * 5 * u, c - d.orthogonal() * 5 * u],

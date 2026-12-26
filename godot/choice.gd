@@ -73,7 +73,7 @@ const TEXT := {
 		"about_shaders": "They are prepared by themselves and kept in the game folder. Compile them again if something looks wrong or stutters.",
 		"shaders_wait": "Waiting", "shaders_ready": "Compile again"},
 }
-const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3"]
+const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3 Reborn"]
 ## LEGACY's own switches: its umk3.ini key, what it is on and off, how it
 ## starts, its name and what it does. The new version has none: there no
 ## fighter nor feature can be taken out. No HD models of other games: it is the original.
@@ -634,7 +634,7 @@ func build_room() -> void:
 			"bezel": stuff("", Color(0.02, 0.02, 0.022), 0.4), "door": stuff("", Color(0.07, 0.07, 0.075), 0.4, 0.5),
 			"marquee": lit("legacy_marquee", 0.75), "screen": lit("legacy_screen", 1.0),
 			"red": stuff("", Color(0.70, 0.05, 0.04), 0.25), "blue": stuff("", Color(0.08, 0.16, 0.62), 0.25)}),
-		model("box.glb", {"cover": stuff("ultimate", Color.WHITE, 0.34), "spine": stuff("ultimate_spine", Color.WHITE, 0.4),
+		model("box.glb", {"cover": stuff("reborn", Color.WHITE, 0.34), "spine": stuff("reborn_spine", Color.WHITE, 0.4),
 			"edge": stuff("", Color(0.05, 0.012, 0.014), 0.5)}),
 	]
 	for o in things:
@@ -1069,7 +1069,7 @@ func draw_page(u: float) -> void:
 
 func about_version(x: float, w: float, a: float, u: float) -> void:
 	var y := 262 * u
-	for line: String in ["Ultimate", "Mortal Kombat 3"] + (["iOS Legacy"] if shown == LEGACY else []):
+	for line: String in ["Ultimate", "Mortal Kombat 3"] + ["iOS Legacy" if shown == LEGACY else "Reborn"]:
 		say(line, Vector2(x, y), 62 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
 		y += 74 * u
 	var state: String = words.ultimate if shown == ULTIMATE or has_legacy else words.legacy
