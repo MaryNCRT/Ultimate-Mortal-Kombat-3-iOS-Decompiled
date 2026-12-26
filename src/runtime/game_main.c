@@ -101,6 +101,8 @@
  * deleted once the error it shows has been found and fixed.
  */
 
+extern int godot_menu;                  /* platform/godot_host.c */
+int godot_select_here(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5239,6 +5241,11 @@ int main(int argc, char **argv)
             }
             /* the front end's fade, last: over the pictures, banners,
              * frames and hints above too (FrontEnd.c PortFadeOnTop) */
+#ifdef UMK3_GODOT
+            if (godot_menu && godot_select_here())
+                ;                       /* its picture goes over Godot's own screen */
+            else
+#endif
             if (CurrentTask == 3 && FE_Fade < 1.0f)
                 ui_fade_layer(1.0f - FE_Fade);
             dlss5_notice();             /* port: DLSS 5's one-time preparation, said */

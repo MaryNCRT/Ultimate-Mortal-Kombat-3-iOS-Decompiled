@@ -263,6 +263,8 @@ func _process(delta: float) -> void:
 	if game.image() != 0:
 		take_image()
 	picture.visible = past_logos() and not menu_up and choice == null
+	if menu_up:
+		menu.take(picture.texture)
 	if own_menu:
 		mind_menu()
 	window_request(game.window_request())
@@ -276,7 +278,7 @@ func _process(delta: float) -> void:
 ## then draws nothing and leaves the keys alone (FrontEnd.c, PortGodotMenu).
 func mind_menu() -> void:
 	var here: int = game.menu(2 if menu_up else 1)
-	if choice or here == int(menu_up):
+	if choice or (here != 0) == menu_up:
 		return
 	if here:
 		if menu == null:
@@ -293,7 +295,7 @@ func mind_menu() -> void:
 		game.menu(2)
 		var test := OS.get_environment("UMK3_GODOT_MENU")   # tests: the page it opens at
 		var on := test.trim_suffix("!").get_slice(" ", 0)    # "options", "menu 2!": that page, on that row
-		menu.enter(on if on in ["start", "menu", "arcade", "options"] else menu_at)
+		menu.enter("select" if here == 2 else on if on in ["start", "menu", "arcade", "options"] else menu_at)
 		menu.at = test.get_slice(" ", 1).to_int() if test.contains(" ") else menu.at
 		if test.ends_with("!"):         # and picks what is under the cursor, every 3 s until a game opens
 			OS.set_environment("UMK3_GODOT_MENU", "")

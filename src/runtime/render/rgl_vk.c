@@ -133,6 +133,7 @@ typedef struct {
     int used, w, h, levels;
     vk_image im;
     unsigned serial;                    /* the frame that last drew with it */
+    int born, lent;                     /* its image's number; Godot draws with it */
 } vk_tex;
 
 typedef struct {
@@ -356,6 +357,9 @@ static void put_bytes(unsigned char *to, const void *from, size_t n);
 static void sets_wait(void);
 #endif
 
+#ifdef UMK3_GODOT
+static void going(int all);
+#endif
 static void free_image(vk_image *im)
 {
 #ifdef UMK3_GODOT
@@ -1435,6 +1439,9 @@ static void vk_close(void)
         vkDestroyPipeline(g_dev, g_cpipe[--g_ncpipe].p, NULL);
     for (i = 0; i < g_nsamps; i++)
         vkDestroySampler(g_dev, g_samps[i].s, NULL);
+#ifdef UMK3_GODOT
+    going(1);
+#endif
     for (i = 0; i < g_ntex; i++)
         if (g_tex[i].used)
             free_image(&g_tex[i].im);
@@ -1768,6 +1775,60 @@ void vk_free_cb(VkCommandBuffer cb)
         g_free_cbs(g_dev, g_pool, 1, &cb);
 }
 
+#ifdef UMK3_GODOT
+/* Godot's own scene draws with some of these textures (the fighter of the
+ * character select, godot/fighter.gd): one of them goes a few seconds after it
+ * is let go, when nothing there can still be reading it */
+static struct { vk_image im; int left; } *g_going;
+static int g_ngoing, g_cgoing, g_born;
+
+unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born)
+{
+    if (i <= 0 || i >= g_ntex || !g_tex[i].used || !g_tex[i].im.img)
+        return 0;
+    g_tex[i].lent = 1;
+    *w = g_tex[i].w;
+    *h = g_tex[i].h;
+    *levels = g_tex[i].levels;
+    *born = g_tex[i].born;
+    return (unsigned long long)g_tex[i].im.img;
+}
+
+static void going(int all)
+{
+    int i;
+
+    for (i = 0; i < g_ngoing; i++)
+        if (all || --g_going[i].left <= 0) {
+            free_image(&g_going[i].im);
+            g_going[i--] = g_going[--g_ngoing];
+        }
+}
+#endif
+
+static void let_go(vk_tex *t)
+{
+#ifdef UMK3_GODOT
+    if (t->lent && t->im.img) {
+        if (g_ngoing == g_cgoing) {
+            int n = g_cgoing ? g_cgoing * 2 : 64;
+            void *q = realloc(g_going, (size_t)n * sizeof *g_going);
+            if (q) {
+                g_going = q;
+                g_cgoing = n;
+            }
+        }
+        if (g_ngoing < g_cgoing) {
+            g_going[g_ngoing].im = t->im;
+            g_going[g_ngoing++].left = 240;
+            memset(&t->im, 0, sizeof t->im);
+        }
+        t->lent = 0;
+    }
+#endif
+    free_image(&t->im);
+}
+
 /* a texture the recorded commands still read: run them first */
 static void before_write(vk_tex *t)
 {
@@ -1784,7 +1845,11 @@ static void vk_tex_image(int i, int w, int h, int levels, const unsigned char *c
     t = &g_tex[i];
     before_write(t);
     if (t->im.img && (t->w != w || t->h != h || t->levels != levels))
-        free_image(&t->im);
+        let_go(t);
+#ifdef UMK3_GODOT
+    if (!t->im.img)
+        t->born = ++g_born;
+#endif
     if (!t->im.img && !make_image(&t->im, w, h, levels, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT,
                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                   VK_IMAGE_ASPECT_COLOR_BIT))
@@ -1818,7 +1883,7 @@ static void vk_tex_free(int i)
     if (i <= 0 || i >= g_ntex || !g_tex[i].used)
         return;
     before_write(&g_tex[i]);
-    free_image(&g_tex[i].im);
+    let_go(&g_tex[i]);
     g_tex[i].used = 0;
 }
 
@@ -2608,7 +2673,13 @@ static void vk_read(int t, const rgl_rect *r, unsigned char *out)
     free_buffer(b, m);
 }
 
-static void vk_present(void) { present(); }
+static void vk_present(void)
+{
+    present();
+#ifdef UMK3_GODOT
+    going(0);
+#endif
+}
 static void vk_finish(void) { }
 static void vk_shadow_map(int t) { g_shadow = t > 0 && t < g_ntg && g_tg[t].used ? t : 0; }
 static void vk_shadow_map2(int t) { g_shadow2 = t > 0 && t < g_ntg && g_tg[t].used ? t : 0; }

@@ -11,6 +11,7 @@ signal back_wanted                      # the versions again: START left, or ask
 signal arcade_wanted(how: int)          # 1 from the start, 2 go on
 
 const Rooftop := preload("res://rooftop.gd")
+const Select := preload("res://select.gd")
 const TEXT := {
 	"es": {"arcade": "Arcade", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
@@ -22,6 +23,7 @@ const TEXT := {
 		"language": "Idioma", "music": "Música", "sfx": "Efectos", "screen": "Pantalla", "full": "Completa", "window": "Ventana", "tongue": "Español",
 		"about_language": "El idioma de los menús y de los textos del juego.", "about_music": "El volumen de la música.",
 		"about_sfx": "El volumen de los golpes, las voces y el público.", "about_screen": "El juego en toda la pantalla o en una ventana.",
+		"size": "Resolución", "about_size": "A qué tamaño se dibuja el juego. Automática usa el de tu pantalla.", "auto": "Automática",
 		"pad": "Botones", "about_pad": "Los botones que se ven: los de tu mando. Auto los elige por él."},
 	"en": {"arcade": "Arcade", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
@@ -31,8 +33,9 @@ const TEXT := {
 		"about_go_on": "Pick up your tower at fight %d.",
 		"about_new": "Start another tower. The one you have halfway is lost.",
 		"language": "Language", "music": "Music", "sfx": "Effects", "screen": "Screen", "full": "Full", "window": "Window", "tongue": "English",
-		"about_language": "The language of the menus and of the game's text.", "about_music": "The music's volume.",
+		"about_language": "The language of the menus and of the game text.", "about_music": "The volume of the music.",
 		"about_sfx": "The volume of hits, voices and crowd.", "about_screen": "The game on the whole screen or in a window.",
+		"size": "Resolution", "about_size": "How large the game is drawn. Automatic uses your screen's.", "auto": "Automatic",
 		"pad": "Buttons", "about_pad": "The buttons shown: your controller's. Auto picks them by itself."},
 }
 ## a profile's picture, by its number (runtime/profiles.c, k_pal)
@@ -67,6 +70,8 @@ var cloth: ColorRect
 var cloth_look: ShaderMaterial
 var over := ""
 var player := {}
+var picker: Control                     # the character select (select.gd), one more page
+var near := 0.0                         # the camera closer, for it
 var look := -1                          # F4: 1 the HD look, 0 the game's own, -1 there is no HD
 
 
@@ -84,6 +89,19 @@ func _ready() -> void:
 	cloth = sheet(CLOTH)
 	cloth_look = cloth.material
 	cloth_look.set_shader_parameter("weave", pictures.get("wall"))
+	picker = Select.new()
+	picker.game = game
+	picker.roof = roof
+	picker.dir = dir
+	picker.pictures = pictures
+	picker.glyphs = glyphs
+	picker.visible = false
+	add_child(picker)
+	picker.left.connect(func():
+		page = "menu"
+		at = kept.get("menu", 0)
+		glide = at
+		turned = 0.0)
 	focus_mode = FOCUS_ALL
 
 
@@ -115,6 +133,9 @@ func enter(where: String) -> void:
 	turned = 1.0
 	speak()
 	look = game.option(5)
+	near = 1.0 if where == "select" else 0.0
+	picker.rest()
+	fit()
 	pad_awake = false
 	read_player()
 	roof.own_light(look == 0)
@@ -131,6 +152,8 @@ func rest() -> void:
 	visible = false
 	roof.visible = false
 	roof.set_process(false)
+	picker.rest()
+	get_viewport().scaling_3d_scale = 1.0
 	set_process(false)
 	mouse_default_cursor_shape = CURSOR_ARROW
 	get_viewport().disable_3d = true
@@ -153,7 +176,7 @@ func read_player() -> void:
 			if p.size() > 2:
 				var face: String = FACES[clampi(p[2].to_int(), 0, FACES.size() - 1)]
 				var alt := p[7].to_int() if p.size() > 7 else 0
-				player = {"name": p[1], "face": null}
+				player = {"name": p[1], "face": null, "favourite": p[-1] if p.size() > 8 and p[-1] != "-" else face}
 				var names := [face + ("_C%d" % (alt + 1) if alt > 0 else ""), face]
 				for f: String in (["original/" + names[0], "original/" + face] if look == 0 else []) + names:
 					var path := folder().get_base_dir().path_join("base/textures/portraits/%s.png" % f)
@@ -175,7 +198,8 @@ func items() -> Array:
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
 		"options":
 			return [["language", words.language, words.about_language], ["music", words.music, words.about_music],
-					["sfx", words.sfx, words.about_sfx], ["screen", words.screen, words.about_screen], ["pad", words.pad, words.about_pad]]
+					["sfx", words.sfx, words.about_sfx], ["screen", words.screen, words.about_screen],
+					["size", words.size, words.about_size], ["pad", words.pad, words.about_pad]]
 	return []
 
 
@@ -198,6 +222,9 @@ func choose() -> void:
 	if page == "start":
 		start()
 		return
+	if page == "select":
+		picker.accept()
+		return
 	if hung < 0.6:
 		return
 	match items()[at][0]:
@@ -214,6 +241,11 @@ func choose() -> void:
 
 
 func go(how: int) -> void:
+	if how == 1:                        # to the character select: here, the camera only comes closer
+		kept.menu = 0
+		page = "select"
+		arcade_wanted.emit(1)
+		return
 	going = how
 	leaving = 0.0
 
@@ -225,10 +257,22 @@ func change(way: int, picked := false) -> void:
 		game.set_option(at, 1 - game.option(at))
 		speak()
 	elif at == 4:
+		game.set_option(6, posmod(game.option(6) + way, SIZES.size()))
+		fit()
+	elif at == 5:
 		game.set_option(4, next_style(way))
 		speak()
 	elif not picked:
 		game.set_option(at, clampi(roundi(game.option(at) / 10.0) * 10 + way * 10, 0, 100))
+
+
+## The resolution, on the roof too: the game takes it for the fights by itself
+const SIZES := [0, 720, 900, 1080, 1440, 2160]
+const NAMES := ["", "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"]
+
+func fit() -> void:
+	var tall_: int = SIZES[clampi(game.option(6), 0, SIZES.size() - 1)]
+	get_viewport().scaling_3d_scale = clampf(tall_ / maxf(DisplayServer.window_get_size().y, 1), 0.25, 2.0) if tall_ else 1.0
 
 
 func leave() -> void:
@@ -239,9 +283,10 @@ func leave() -> void:
 			if flare == 0:
 				back_wanted.emit()
 		"menu":
-			page = "start"
+			page = "start"              # its sheet covers all at once: nothing is seen being put away
 			flare = 0.0
 			clock = 0.0
+			hung = 0.0
 		_: turn("menu")
 
 
@@ -263,13 +308,20 @@ func loudness() -> int:
 
 
 func where() -> Array:
+	if page == "select":
+		var w: Array = picker.where()
+		return [w[0] + 1, w[1], w[2], w[3]]
 	var set_ := []
-	for i in 6:
+	for i in 7:
 		set_.append(game.option(i))
 	return [0 if page == "start" else 1 if page == "menu" else 2, at, set_, "back" if leaving >= 0 and going == 0 else "play" if leaving >= 0 else "start" if flare > 0 and page == "start" else ""]
 
 
 func turn_of(what: String) -> void:
+	if page == "select":
+		if picker.visible:
+			picker.turn_of(what)
+		return
 	var n := items().size()
 	match what:
 		"accept": choose()
@@ -293,6 +345,8 @@ func other_look() -> void:
 	game.set_option(5, look)
 	roof.own_light(look == 0)
 	read_player()
+	if picker.visible:
+		picker.light(look)
 
 
 func touched(e: InputEvent) -> void:
@@ -301,6 +355,13 @@ func touched(e: InputEvent) -> void:
 		turn_of(said)
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:
 		other_look()
+	elif page == "select":
+		if e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			if picker.visible:
+				picker.clicked(e.position, e is InputEventMouseButton)
+				mouse_default_cursor_shape = CURSOR_POINTING_HAND if picker.over else CURSOR_ARROW
+		else:
+			return
 	elif e is InputEventMouseMotion:
 		over = spot_at(e.position)
 		if over.begins_with("row"):
@@ -343,13 +404,15 @@ func _process(delta: float) -> void:
 	elif page != "start":
 		flare = move_toward(flare, 0.0, delta * 0.7)
 	down = move_toward(down, 0.0 if page == "start" else 1.0, delta * (4.0 if page == "start" else 0.42))
-	hung = move_toward(hung, 1.0 if page != "start" and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 else 3.0))
+	near = move_toward(near, 1.0 if page == "select" else 0.0, delta * 1.05)
+	hung = move_toward(hung, 1.0 if page != "start" and page != "select" and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" else 3.0))
 	turned = move_toward(turned, 1.0, delta * 4.0)
 	glide = lerpf(glide, at, 1 - exp(-delta * 20))
 	var ease_ := 1 - exp(-delta * 10)
 	wide = lerpf(wide, WIDE if page == "options" else SLIM, ease_)
 	tall = lerpf(tall, 128 + maxi(items().size(), 2) * STEP + 200, ease_)
-	roof.look(down)
+	roof.look(down, near)
+	mind_picker(delta)
 	if leaving >= 0:
 		leaving += delta
 		if leaving > 0.5 and going >= 0 and not Input.is_anything_pressed():
@@ -361,6 +424,30 @@ func _process(delta: float) -> void:
 				back_wanted.emit()
 				return
 	queue_redraw()
+
+
+## The select comes when the game is at its own, under it, and stays until
+## its last frame has gone
+func mind_picker(delta: float) -> void:
+	picker.pad = pad
+	picker.pad_style = pad_style
+	picker.pad_auto = pad_auto
+	picker.spanish = spanish
+	if page == "select":
+		if not picker.visible and game.sel(0) and hung < 0.2:
+			picker.enter(look, player.get("favourite", ""))
+	elif picker.visible and picker.leaving < 0:
+		picker.leaving = 200.0          # back: it goes out
+	if picker.visible:
+		picker.tick(delta)
+		if picker.leaving >= 200 and picker.come <= 0:
+			picker.rest()
+
+
+## The game's picture of this frame (main.gd)
+func take(picture_: Texture2D) -> void:
+	if picker and picker.visible:
+		picker.take(picture_)
 
 
 # ------------------------------------------------------------------- draw
@@ -477,7 +564,7 @@ func _draw() -> void:
 		draw_title(u)
 	if hung > 0:
 		draw_banner(u)
-	if page != "start":
+	if page != "start" and hung > 0:
 		draw_strips(u)
 	if leaving > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.0, 0.45, leaving)))
@@ -583,10 +670,10 @@ func draw_banner(u: float) -> void:
 
 ## What a row of the options is set to
 func value(i: int, end: float, y: float, on: bool, hot: Color, low: Color, a: float, u: float) -> void:
-	var v: int = game.option(i)
-	if i in [0, 3, 4]:
+	var v: int = game.option([0, 1, 2, 3, 6, 4][i])
+	if i == 0 or i > 2:
 		var mid := end - 130 * u
-		var said: String = words.tongue if i == 0 else PADS[clampi(v, 0, 5)] if i == 4 else words.full if v else words.window
+		var said: String = words.tongue if i == 0 else NAMES[clampi(v, 0, 5)] if i == 4 and v > 0 else words.auto if i == 4 else PADS[clampi(v, 0, 5)] if i == 5 else words.full if v else words.window
 		var tall_ := minf(30.0, 30.0 * 196 * u / width(said, 30 * u)) * u
 		say(said, Vector2(mid, y + 37 * u - tall_ / 2), tall_, hot, low, 1)
 		for s: float in [-1.0, 1.0]:

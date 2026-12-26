@@ -668,6 +668,8 @@ void limePlayTune(const char *name, long vol, long loop)
         return;
     snprintf(g_tune_name, sizeof g_tune_name, "%s", name);
     g_tune_serial++;
+    if (getenv("UMK3_LOG_SOUND"))
+        printf("limePlayTune: %s\n", name);
     snprintf(rel, sizeof rel, "res/audio/%s", name);
     lime_platform_resolve(rel, g_tune_path, sizeof g_tune_path);
     g_tune_loop = loop;

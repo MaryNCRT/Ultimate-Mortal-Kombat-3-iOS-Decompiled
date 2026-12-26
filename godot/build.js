@@ -91,7 +91,7 @@ async function main() {
         const to = path.join(path.resolve(process.argv[3]), 'godot');
         fs.mkdirSync(path.join(to, 'bin'), { recursive: true });
         for (const f of fs.readdirSync(__dirname))
-            if (/\.(gd|gd\.uid|tscn|gdshader|gdshader\.uid|gdextension|gdextension\.uid|godot|md)$/.test(f) && f !== '.godot')
+            if (/\.(gd|gd\.uid|tscn|gdshaderinc|gdshaderinc\.uid|gdshader|gdshader\.uid|gdextension|gdextension\.uid|godot|md)$/.test(f) && f !== '.godot')
                 fs.copyFileSync(path.join(__dirname, f), path.join(to, f));
         for (const f of ['umk3-godot.dll', 'umk3-godot.pdb', 'EOSSDK-Win64-Shipping.dll', 'eos.ini'])
             if (fs.existsSync(path.join(bin, f)))

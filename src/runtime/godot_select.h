@@ -1,0 +1,371 @@
+/* godot_select.h -- the Godot version's own character select (godot/select.gd).
+ * Port, not in the binary. Included at the end of FrontEnd.c, whose skins and
+ * palettes it needs.
+ *
+ * The screen is Godot's: THE ROOFTOP in 3D, the roster, the outfits. The game
+ * stays at its own Character Select under it (task 0x1b: the music, the fades
+ * and what choosing a fighter sets), and draws one thing: the fighter, alone,
+ * over nothing (alpha 0), seen by the camera Godot sees the roof with. Godot
+ * lays that picture over the roof.
+ *
+ * It also makes the outfits' pictures: a frame asked for as a "shot" is that
+ * fighter in that outfit and colour, standing, by a camera of its own. What the
+ * last frame drew is godot_select_get(SEL_DRAWN). */
+
+#include <math.h>
+
+enum {                                  /* godot_select_set; godot/select.gd has the same */
+    SEL_WHO, SEL_OUTFIT, SEL_PALETTE, SEL_CONFIRM, SEL_BACK, SEL_WALK, SEL_VOICE,
+    SEL_EYE = 8,                        /* 8..10 the eye, 11..13 what it looks at, from his feet, */
+    SEL_FOV = 14,                       /* in Godot's axes, millimetres; its fov in hundredths */
+    SEL_SHOT = 16, SEL_SHOT_WHO, SEL_SHOT_OUTFIT, SEL_SHOT_PALETTE,
+    SEL_N
+};
+enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X };
+
+#define SEL_METRE (1.0f / 0.95f)        /* the game's units in one of Godot's metres */
+
+extern float PortProjScale;
+extern float limePerspectiveMatrix[16];
+extern uint32_t walk_forward_info[];
+void LIMEDS_SetCameraOrientation(float ex, float ey, float ez, float ax, float ay, float az,
+                                 float ux, float uy, float uz);
+void LIME_GLAPI glClearColor(float r, float g, float b, float a);
+void rgl_sky_stage(const char *name, int loaded);
+void port_mkx_stage(int on, float floor);
+int  port_fe_walk_list(long who, long *out, int max);   /* Players.c */
+int  port_hd_look(void);                /* mods.c: 1 HD, 0 the game's own, -1 none */
+extern long port_fe_walk_who, port_fe_walk_fid;
+
+static int   g_sel[SEL_N] = { -1 };
+static int   g_sel_drawn = -1;
+static int   g_sel_lit;                 /* the roof's light is on */
+static float g_sel_x;                   /* how far he is from his place, in units; 0 there */
+static float g_sel_step;                /* ticks since his last step's frame */
+static int   g_sel_frame;
+
+int godot_select_here(void)
+{
+    return CurrentTask == 3 && GameMode == 0
+        && ((FE_CurrentTask == 0x1b) || (FE_CurrentTask == 0 && PendingPush == 0x1b));
+}
+
+void godot_select_set(int k, int v)
+{
+    if (k >= 0 && k < SEL_N)
+        g_sel[k] = v;
+}
+
+int godot_select_get(int k)
+{
+    int who = g_sel[SEL_WHO];
+
+    switch (k) {
+    case SEL_HERE:       return godot_select_here();
+    case SEL_DRAWN:      return g_sel_drawn;
+    case SEL_WALKING:    return g_sel_x != 0.0f;
+    case SEL_X:          return (int)(g_sel_x / SEL_METRE * 1000.0f);
+    }
+    if (who < 0 || who >= 27)
+        return 0;
+    if (k == SEL_OUTFIT_NOW)
+        return PortSkinPick[0][who];
+    return k == SEL_PALETTE_NOW ? *pick_of(0, who) : 0;
+}
+
+static void sel_text(FILE *f, const char *s)
+{
+    fputc('"', f);
+    for (; s && *s; s++) {
+        if (*s == '"' || *s == '\\')
+            fputc('\\', f);
+        if ((unsigned char)*s >= 32)
+            fputc(*s, f);
+    }
+    fputc('"', f);
+}
+
+static const char *sel_base(int ch)
+{
+    return ch == 0x17 ? "NOOBSAIBOT" : ch == 0x1a ? "RAIN" : PlayerDefs[ch].texBase;
+}
+
+/* Who can be chosen, with his outfits and the palettes made for him: a file
+ * Godot reads (a method here gives back numbers only). */
+int godot_select_roster(const char *path)
+{
+    static const signed char order[] = { 15, 19, 1, 2, 3, 16, 18, 0, 17, 20, 21, 4, 23, 7, 6, 5, 8, 9, 26,
+                                         10, 11, 12, 13, 14, 22 };
+    FILE *f = fopen(path, "wb");
+    size_t i;
+    int k;
+
+    if (!f)
+        return 0;
+    fputs("[", f);
+    for (i = 0; i < sizeof order; i++) {
+        int ch = order[i], ids[SKINS_MAX], uids[SKINS_MAX], n, made;
+        char key[128];
+
+        n = skins_of(ch, ids);
+        made = cp_of(ch, uids, SKINS_MAX);
+        fprintf(f, "%s\n{\"who\":%d,\"id\":", i ? "," : "", ch);
+        sel_text(f, sel_base(ch));
+        fputs(",\"name\":", f);
+        sel_text(f, ch == 0x16 ? "HUMAN SMOKE" : ch == 0x15 ? "CLASSIC SUB-ZERO" : ch == 0x1a ? "RAIN" : CharacterNames[ch]);
+        key[0] = 0;
+        if (mods_skin_hd(sel_base(ch)) > 0)     /* the model that stands in for his own */
+            mods_skin_key(mods_skin_hd(sel_base(ch)), key, sizeof key);
+        fprintf(f, ",\"outfit\":%d,\"palette\":%d,\"outfits\":[{\"id\":0,\"name\":\"\",\"key\":",
+                PortSkinPick[0][ch], *pick_of(0, ch));
+        sel_text(f, key);
+        fprintf(f, ",\"colours\":%d}", pal_count(PlayerDefs[ch].texBase));
+        for (k = 0; k < n; k++) {
+            fprintf(f, ",{\"id\":%d,\"name\":", ids[k]);
+            sel_text(f, mods_skin_title(ids[k]));
+            fputs(",\"key\":", f);
+            key[0] = 0;
+            mods_skin_key(ids[k], key, sizeof key);
+            sel_text(f, key);
+            fprintf(f, ",\"colours\":%d}", mods_skin_colors(ids[k]));
+        }
+        fputs("],\"made\":[", f);
+        for (k = 0; k < made; k++) {
+            const CPAL *p = cp_find(uids[k]);
+            if (!p)
+                continue;
+            fprintf(f, "%s{\"uid\":%d,\"skin\":%d,\"name\":", k ? "," : "", uids[k], p->from / 16);
+            sel_text(f, p->name);
+            fprintf(f, ",\"mark\":\"%.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d\"}",
+                    p->hue, p->sat, p->light, p->str1, p->hue2, p->sat2, p->light2, p->str2,
+                    p->hue3, p->sat3, p->light3, p->str3, p->from);
+        }
+        fputs("]}", f);
+    }
+    fputs("\n]\n", f);
+    return fclose(f) == 0;
+}
+
+static void sel_voice(long c)
+{
+    float v = MusicVol[Settings[3]] / 100.0f;
+    long s;
+
+    if (Settings[3] == 0)
+        return;
+    if (c == 23 && PortNoobVoice == -2)
+        PortNoobVoice = lime_port_tune_exists("Sknoob.wav") ? limeLoadSound("Sknoob") : -1;
+    if (c == 26 && PortRainVoice == -2)
+        PortRainVoice = lime_port_tune_exists("Skrain.wav") ? limeLoadSound("Skrain") : -1;
+    s = c == 23 ? PortNoobVoice : c == 26 ? PortRainVoice : c == 0x16 ? SFXHandle[0x48 / 4]
+      : c == 0x15 ? SFXHandle[0x20 / 4] : SFXHandle[0x10 / 4] + c;
+    if (s >= 0)
+        limePlaySound(s, v, 1.0f, 0);
+}
+
+/* He walks in as he walks in a fight: his own steps, their ticks and his own
+ * speed (walk_forward_info), so the feet hold the floor. */
+static void sel_walk(long who)
+{
+    long fids[24];
+    int n = port_fe_walk_list(who, fids, 24);
+    long rate = (long)walk_forward_info[who * 2];
+    float speed = (float)(int32_t)(walk_forward_info[who * 2 + 1] << 4) / 65536.0f * PlayerSize;
+    float tick = 1.0f / limeFPSScaleFactor;
+
+    port_fe_walk_fid = -1;
+    if (g_sel_x == 0.0f)
+        return;
+    if (n < 2 || speed <= 0.0f || rate <= 0) {
+        g_sel_x = 0.0f;
+        return;
+    }
+    g_sel_step += tick;
+    while (g_sel_step >= (float)rate) {
+        g_sel_step -= (float)rate;
+        g_sel_frame = (g_sel_frame + 1) % n;
+    }
+    g_sel_x += speed * tick;
+    if (g_sel_x >= 0.0f) {
+        g_sel_x = 0.0f;
+        return;
+    }
+    port_fe_walk_who = who;
+    port_fe_walk_fid = fids[g_sel_frame % n];
+}
+
+void rgl_catch(int on);
+
+#define SEL_TURN 38.0f                  /* degrees */
+
+/* give: to Godot, which draws him in its own scene, and not here */
+static void sel_draw(int give, long who, int outfit, int palette, float x, const int *cam)
+{
+    char *ch = TheFECharacters + who * FE_CHARACTER_STRIDE;
+    const PLAYERDEF *def = &PlayerDefs[who];
+    int ids[SKINS_MAX], n = skins_of(who, ids), skin;
+    void *lent, *P32 *anim;
+    void *P32 own;
+    float turn = -SEL_TURN * (1.0f - fminf(fabsf(x) / 0.6f, 1.0f));     /* he walks in sideways */
+    float scale = def->scale * PlayerSize, was = PortProjScale, base;
+
+    if (port_hd_look() == 1 && fe_hd(0, who))   /* the HD models and the game's own are never mixed */
+        outfit = 0;
+    skin = fe_hd(outfit > 0 && outfit <= n ? ids[outfit - 1] : 0, who);
+    lent = skin ? PortFESkinAnim(who, skin) : NULL;
+    if (port_fe_walk_fid < 0 && !HaveFrameInList((const long *)(ch + 0x5f4), *(const long *)(ch + 0x664)))
+        return;
+    PortProjScale = 1.0f;
+    LIMEDS_Set3dMode();
+    base = fabsf(limePerspectiveMatrix[0] / limePerspectiveMatrix[11]);   /* its w is 2 z, not z */
+    PortProjScale = base > 0.0f ? 1.0f / tanf(cam[6] / 100.0f * 0.5f * 0.01745329f) / base : 1.0f;
+    LIMEDS_Set3dMode();
+    PortProjScale = was;
+    SceneGroundOffset = 0.0f;
+    ShadowOffset = 0.0f;
+    LIMEDS_SetCameraOrientation(cam[0] * 0.001f * SEL_METRE, -cam[2] * 0.001f * SEL_METRE, cam[1] * 0.001f * SEL_METRE,
+                                cam[3] * 0.001f * SEL_METRE, -cam[5] * 0.001f * SEL_METRE, cam[4] * 0.001f * SEL_METRE,
+                                0.0f, 0.0f, 1.0f);
+
+    *(long *)ch = who;
+    GetCharacterOffsetPos((int)who, (limeVECTOR3 *)(ch + 0x5c8));
+    *(float *)(ch + 0x5c8) = x;         /* his feet where Godot's roof has them (the old screen's are its own) */
+    *(float *)(ch + 0x5cc) = 0.0f;
+    *(float *)(ch + 0x5d0) = 0.0f;
+    LIME_PushMatrix();
+    glMatrixMode(0x1700);
+    glLoadIdentity();
+    glScalef(scale, scale, scale);
+    glRotatef(turn, 0.0f, 0.0f, 1.0f);  /* from the side, as he fights, towards who looks */
+    glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+    *(long *)(ch + 0x540) = 0;
+    limeGetCurrentModelMatrix((float *)(ch + 0x548));
+    *(long *)(ch + 0x578) = *(const long *)(ch + 0x5c8);
+    *(long *)(ch + 0x57c) = *(const long *)(ch + 0x5d0);
+    *(long *)(ch + 0x580) = *(const long *)(ch + 0x5cc);
+    LIME_PopMatrix(1);
+    *(float *)(ch + 0x5d8) = 0.65f;
+    *(float *)(ch + 0x5dc) = 0.65f;
+    *(float *)(ch + 0x5e0) = 0.7f;
+    *(float *)(ch + 0x5d4) = 1.0f;
+
+    own = *(void *P32 *)(ch + 4);
+    if (lent)
+        *(void *P32 *)(ch + 4) = (void *P32)lent;
+    anim = *(void *P32 *P32 *)(ch + 4);
+    *(long *)(ch + 0x52c) = 0;
+    *(void *P32 *)(ch + 0x528) = pal_sheet_of(0, palette > 0 ? palette : 1, who, anim[0x14 / 4], anim[0x24 / 4], 0);
+    if (give)
+        rgl_catch(1);
+    RenderPlayer(ch, 1, 0);
+    if (give)
+        rgl_catch(0);
+    *(void *P32 *)(ch + 4) = own;
+}
+
+static void sel_light(int on)
+{
+    if (on == g_sel_lit)
+        return;
+    g_sel_lit = on;
+    rgl_sky_stage("IPAD_ROOFTOP_LEVEL_SCENE", on);  /* THE ROOFTOP's own, as in a fight there */
+    if (!on)
+        port_mkx_stage(0, 0.0f);
+}
+
+/* 0: Godot's screen is not over this one, the game's own is drawn */
+static int PortGodotSelect(void)
+{
+    static const int face[7] = { 0, 1190, 4500, 0, 1060, 0, 3100 };
+    long who = g_sel[SEL_WHO];
+    int k;
+
+    if (!godot_menu || GameMode != 0)
+        return 0;
+    g_sel_drawn = -1;
+    SetupLockedCharacters();
+    if (g_sel[SEL_BACK]) {
+        g_sel[SEL_BACK] = 0;
+        if (PendingPop == -1 && FE_TaskStackPointer > 0) {
+            PopFETaskDeferred();
+            Character_SelectWait = 0;
+            CharacterConfirmed = CharacterSelected = opponentCharacter = -1;
+        }
+    }
+    if (who < 0 || who >= 27)
+        return 1;
+    if (g_sel[SEL_OUTFIT] >= 0) {
+        PortSkinPick[0][who] = g_sel[SEL_OUTFIT];
+        PortSkinTouched[0][who] = 1;
+        g_sel[SEL_OUTFIT] = -1;
+    }
+    if (g_sel[SEL_PALETTE] >= 0) {
+        *pick_of(0, who) = g_sel[SEL_PALETTE];
+        g_sel[SEL_PALETTE] = -1;
+    }
+    if (CharacterSelected != who || PortSoloPalette != *pick_of(0, who))
+        set_palette(0, 0, who, *pick_of(0, who));
+    CharacterSelected = who;
+    if (g_sel[SEL_VOICE]) {
+        g_sel[SEL_VOICE] = 0;
+        sel_voice(who);
+    }
+    if (g_sel[SEL_WALK]) {              /* in from that many millimetres to his left */
+        g_sel_x = -g_sel[SEL_WALK] * 0.001f * SEL_METRE;
+        g_sel_step = 0.0f;
+        g_sel_frame = 0;
+        g_sel[SEL_WALK] = 0;
+    }
+    sel_walk(who);
+    FrameCompensationFE += 2.0f / limeFPSScaleFactor;
+    while (FrameCompensationFE > 1.0f) {
+        FrameCompensationFE -= 1.0f;
+        AnimateFECharacters(1.0f);
+    }
+
+    sel_light(port_hd_look() == 1);
+    limeSetColourMask(1, 1, 1, 1);
+    limeEnableDepthWrites();
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(0x4100);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    if (g_sel_lit)
+        port_mkx_stage(1, 0.0f);
+    k = g_sel[SEL_SHOT];
+    if (k > 0) {
+        long w = g_sel[SEL_SHOT_WHO];
+        g_sel[SEL_SHOT] = 0;
+        if (w >= 0 && w < 27)
+            sel_draw(0, w, g_sel[SEL_SHOT_OUTFIT], g_sel[SEL_SHOT_PALETTE], 0.0f, face);
+        g_sel_drawn = k;
+    } else if (g_sel[SEL_FOV] > 0) {
+        sel_draw(1, who, PortSkinPick[0][who], *pick_of(0, who), g_sel_x, &g_sel[SEL_EYE]);
+        g_sel_drawn = 0;
+    }
+    if (g_sel_lit)
+        port_mkx_stage(0, 0.0f);
+
+    if (g_sel[SEL_CONFIRM] && FE_FadeAdd >= 0.0f && PendingPush == -1) {
+        g_sel[SEL_CONFIRM] = 0;
+        CharacterConfirmed = who;
+        Character1 = who;
+        PortArcadePalette = PortPaletteOf(0, who, -1);
+        if (newGameFlag != 0) {
+            Write_SaveData();
+            PopulateTower();
+            newGameFlag = 0;
+        }
+        TowerState = -1;
+        PushFETaskDeferred(0x1c);
+        printf("select (godot): %s, outfit %d, palette %d\n", PlayerDefs[who].texBase,
+               PortSkinPick[0][who], *pick_of(0, who));
+    }
+    return 1;
+}
+
+/* the screen left: the roof's light goes with it */
+void godot_select_rest(void)
+{
+    if (g_sel_lit && !(CurrentTask == 3 && FE_CurrentTask == 0x1b))
+        sel_light(0);
+}

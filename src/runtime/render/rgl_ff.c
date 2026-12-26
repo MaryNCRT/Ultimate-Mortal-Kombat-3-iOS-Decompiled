@@ -1497,6 +1497,31 @@ static struct {
     mat4 inv, last;                     /* the world from the eye, ENHANCED LIGHTING or not */
 } MK;
 
+/* THE FIGHTER GIVEN AWAY: between rgl_catch(1) and rgl_catch(0) what is drawn
+ * is kept in place of drawn -- its corners in the world, its triangles, its
+ * pictures and its material -- for Godot to draw in a scene of its own
+ * (godot/fighter.gd: the character select's, on the Rooftop). */
+#define CATCH_DRAWS 60
+#define CATCH_HEAD 16
+#define CATCH_DRAW 20
+static struct {
+    int on, nv, ni, nd, cv, ci;
+    mat4 inv;
+    float *v;                           /* 12 a corner: p u, n v, colour */
+    unsigned *i;
+    union { int i; float f; } d[CATCH_DRAWS][CATCH_DRAW];
+} CA;
+
+void rgl_catch(int on)
+{
+    if (on) {
+        CA.nv = CA.ni = CA.nd = 0;
+        if (!invert(&g_mv.s[g_mv.top], &CA.inv))
+            CA.inv = k_ident;
+    }
+    CA.on = on;
+}
+
 void rgl_shadow_camera(int on)
 {
     mat4 inv;
@@ -1549,6 +1574,10 @@ static void shadow_prep(int tris)
     mat4 w;
 
     g_sh_on = 0;
+    if (CA.on) {
+        g_shm = mul(&CA.inv, &g_mv.s[g_mv.top]);
+        return;
+    }
     if ((MK.on || MK.stage) && !SH.scene) {           /* where he is, all the same */
         if (!g_scene_cam)
             MK.inv = k_ident;
@@ -4215,7 +4244,7 @@ static void put(rgl_vtx *o, const float p[4], const float c[4], float s, float t
     o->rgba[0] = ub(c[0]); o->rgba[1] = ub(c[1]); o->rgba[2] = ub(c[2]); o->rgba[3] = ub(c[3]);
     o->u = x[0] * s + x[4] * t + x[12];
     o->v = x[1] * s + x[5] * t + x[13];
-    if (g_sh_on || MK.on || MK.stage) {
+    if (g_sh_on || MK.on || MK.stage || CA.on) {
         const float *h = g_shm.m;
         o->s[0] = h[0] * p[0] + h[4] * p[1] + h[8] * p[2] + h[12] * p[3];
         o->s[1] = h[1] * p[0] + h[5] * p[1] + h[9] * p[2] + h[13] * p[3];
@@ -4291,6 +4320,111 @@ static unsigned char bf(GLenum f)
     }
     return RGL_BF_ONE;
 }
+
+#ifdef UMK3_GODOT
+unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born);
+static void catch_draw(const rgl_pipe *p, const rgl_frag *f, const rgl_samp *sm, int handle, const rgl_vtx *v, int n)
+{
+    int ni = g_sub_idx ? g_sub_ni : n, i, turn = p->cull == RGL_CULL_BACK, w, h, l, born = 0;
+    float *o;
+
+    if (CA.nd >= CATCH_DRAWS || (p->blend && p->dst == RGL_BF_ONE))
+        return;                         /* a glow is no part of him */
+    if (CA.nv + n > CA.cv) {
+        float *q = (float *)realloc(CA.v, (size_t)(CA.nv + n) * 2 * 12 * sizeof *q);
+        if (!q)
+            return;
+        CA.v = q;
+        CA.cv = (CA.nv + n) * 2;
+    }
+    if (CA.ni + ni > CA.ci) {
+        unsigned *q = (unsigned *)realloc(CA.i, (size_t)(CA.ni + ni) * 2 * sizeof *q);
+        if (!q)
+            return;
+        CA.i = q;
+        CA.ci = (CA.ni + ni) * 2;
+    }
+    o = CA.v + CA.nv * 12;
+    for (i = 0; i < n; i++, o += 12) {
+        int k;
+        memcpy(o, v[i].p, 3 * sizeof *o);
+        o[3] = v[i].u;
+        memcpy(o + 4, v[i].n, 3 * sizeof *o);
+        o[7] = v[i].v;
+        for (k = 0; k < 4; k++)
+            o[8 + k] = v[i].rgba[k] / 255.0f;
+    }
+    for (i = 0; i < ni; i++) {          /* Godot's front winds the other way */
+        int at = turn && i % 3 ? i + (i % 3 == 1 ? 1 : -1) : i;
+        CA.i[CA.ni + i] = (unsigned)CA.nv + (g_sub_idx ? g_sub_idx[at] : (unsigned)at);
+    }
+    memset(CA.d[CA.nd], 0, sizeof CA.d[0]);
+    CA.d[CA.nd][0].i = CA.ni;
+    CA.d[CA.nd][1].i = ni;
+    CA.d[CA.nd][2].i = f->tex_mode == RGL_TEX_NONE ? 0 : handle;
+    CA.d[CA.nd][3].i = f->mkx;
+    if (rgl_vk_lend(CA.d[CA.nd][2].i, &w, &h, &l, &born))
+        CA.d[CA.nd][4].i = born;
+    if (rgl_vk_lend(f->mkx, &w, &h, &l, &born))
+        CA.d[CA.nd][5].i = born;
+    CA.d[CA.nd][6].i = p->blend | (p->cull != RGL_CULL_NONE) << 1 | (sm->wrap_s_clamp || sm->wrap_t_clamp) << 2
+                     | (f->tex_mode == RGL_TEX_REPLACE) << 3 | (f->alpha_func != 0) << 4;
+    CA.d[CA.nd][7].f = f->alpha_ref;
+    for (i = 0; i < 9; i++)
+        CA.d[CA.nd][8 + i].f = f->mk[i];
+    CA.nd++;
+    CA.nv += n;
+    CA.ni += ni;
+}
+
+/* What was kept, to Godot: 0 the head, the lights and the draws, 1 the corners
+ * (whole rows of 512, three texels each), 2 the triangles */
+const void *rgl_caught(int k, long long *bytes)
+{
+    static union { int i; float f; } head[CATCH_HEAD + RGL_MAX_LIGHTS * 16 + CATCH_DRAWS * CATCH_DRAW];
+    unsigned hash = 2166136261u;
+    ff_tex *room = MK.n ? tex(MK.room, 0) : NULL;
+    int i, w, h, l, born = 0;
+
+    if (k == 2) {
+        *bytes = (long long)CA.ni * 4;
+        return CA.i;
+    }
+    if (k == 1) {
+        int rows = (CA.nv + 511) / 512;
+        if (rows * 512 > CA.cv) {
+            float *q = (float *)realloc(CA.v, (size_t)rows * 512 * 12 * sizeof *q);
+            if (!q)
+                return NULL;
+            CA.v = q;
+            CA.cv = rows * 512;
+        }
+        *bytes = (long long)rows * 512 * 48;
+        return CA.v;
+    }
+    memset(head, 0, sizeof head);
+    for (i = 0; i < CA.ni; i++)
+        hash = (hash ^ CA.i[i]) * 16777619u;
+    for (i = 0; i < CA.nd; i++)
+        hash = (hash ^ (unsigned)CA.d[i][0].i) * 16777619u;
+    head[0].i = CA.nv;
+    head[1].i = CA.ni;
+    head[2].i = CA.nd;
+    head[3].i = (int)(hash & 0x7fffffff);
+    if (room && rgl_vk_lend(room->handle, &w, &h, &l, &born)) {
+        head[4].i = room->handle;
+        head[5].i = born;
+    }
+    head[6].i = MK.n;
+    head[7].f = MK.boost;
+    head[8].i = MK.tones;
+    head[9].i = MK.lit || g_sky_stage;
+    memcpy(&head[CATCH_HEAD], MK.l, (size_t)MK.n * sizeof MK.l[0]);
+    memcpy(&head[CATCH_HEAD + RGL_MAX_LIGHTS * 16], CA.d, (size_t)CA.nd * sizeof CA.d[0]);
+    *bytes = (long long)(CATCH_HEAD + RGL_MAX_LIGHTS * 16 + CA.nd * CATCH_DRAW) * 4;
+    return head;
+}
+#endif
 
 /* the assembled primitives to the backend */
 /* The Waterfront's water (meshes water000..031): a row of quads, each the
@@ -4535,6 +4669,13 @@ static void submit(int topo, rgl_vtx *v, int n)
             printf("mkx: verts %.2f..%.2f %.2f..%.2f %.2f..%.2f n %.2f %.2f %.2f\n", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], v[0].n[0], v[0].n[1], v[0].n[2]);
         }
     }
+#ifdef UMK3_GODOT
+    if (CA.on) {
+        if (topo == RGL_TRIS)
+            catch_draw(&p, &f, &sm, handle, v, n);
+        return;
+    }
+#endif
     /* RTX DISPLACEMENT: the stage's solid lit draws as patches (rgl.h) --
      * not the fighters, the far backdrop, what is blended, or the lines */
     if (rgl_tess && rgl_rt_on() && topo == RGL_TRIS && f.lit == 1 && !SH.caster && !backdrop
@@ -4727,7 +4868,7 @@ static int tris_indexed(int count, GLenum t, const void *idx)
      * world). The game's front faces wind counter-clockwise; a mirrored
      * fighter (yaw 0 and a mirror) winds the other way, which the matrix's
      * determinant tells */
-    if (g_sh_on && rgl_shadows && !(g_na.on && g_na.p) && count <= SMOOTH_NORMALS_MAX * 3) {
+    if (((g_sh_on && rgl_shadows) || CA.on) && !(g_na.on && g_na.p) && count <= SMOOTH_NORMALS_MAX * 3) {
         const float *h = g_shm.m;
         float det = h[0] * (h[5] * h[10] - h[6] * h[9]) - h[4] * (h[1] * h[10] - h[2] * h[9])
                   + h[8] * (h[1] * h[6] - h[2] * h[5]);
@@ -4766,7 +4907,7 @@ static int tris_indexed(int count, GLenum t, const void *idx)
      * the copying (a smoothed body is ~180,000 indices over ~32,000
      * vertices). The stage and the glows keep the expanded path: their
      * lights and notes read each corner */
-    if (B && B->draw_indexed && !no_indexed() && n >= 3 && ((g_sh_on && SH.caster && SH.scene) || (MK.on && !SH.scene))
+    if (B && B->draw_indexed && !no_indexed() && n >= 3 && ((g_sh_on && SH.caster && SH.scene) || (MK.on && !SH.scene) || CA.on)
         && !(S.blend && bf(S.dst) == RGL_BF_ONE)
         && !(S.cull && S.cull_mode == E_FRONT_AND_BACK)) {
         static unsigned *local, *oidx;

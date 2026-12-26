@@ -482,6 +482,7 @@ func embers() -> void:
 ## The eye: from the vortex (0) down to the roof (1), then a slow sway
 const HIGH := [Vector3(2.6, 2.7, 4.6), Vector3(2.0, 9.5, -14.0), 52.0]
 const ROOF := [Vector3(3.2, 1.62, 5.7), Vector3(2.85, 1.78, -8.0), 36.0]
+const NEAR := [Vector3(3.05, 1.25, 4.75), Vector3(2.85, 0.17, -8.0), 36.0]      # choosing a fighter (select.gd)
 
 func _ready() -> void:
 	build()
@@ -491,12 +492,15 @@ func _ready() -> void:
 	look(0.0)
 
 
-func look(down: float) -> void:
+func look(down: float, near := 0.0) -> void:
 	var from: Array = ROOF
 	var test := OS.get_environment("UMK3_ROOFTOP_EYE").split_floats(" ", false)
 	if test.size() == 7:
 		from = [Vector3(test[0], test[1], test[2]), Vector3(test[3], test[4], test[5]), test[6]]
 	var k := smoothstep(0.0, 1.0, down)
+	if near > 0:
+		var n := smoothstep(0.0, 1.0, near)
+		from = [from[0].lerp(NEAR[0], n), from[1].lerp(NEAR[1], n), lerpf(from[2], NEAR[2], n)]
 	var sway := Vector3(sin(clock * 0.13) * 0.16, sin(clock * 0.19 + 1.0) * 0.04, 0)
 	eye.fov = lerpf(HIGH[2], from[2], k)
 	eye.look_at_from_position(HIGH[0].lerp(from[0], k) + sway, HIGH[1].lerp(from[1], k) + sway * 0.35)

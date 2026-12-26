@@ -6280,9 +6280,14 @@ extern long JustWon;                    /* 0x000ff9b0 */
 extern long newGameFlag;                /* 0x000ff850 */
 void Load_SaveData(void);
 
+int godot_select_here(void);            /* runtime/godot_select.h */
+void godot_select_rest(void);
+
+/* 1 at the main menu, 2 at the character select (or on the way to it) */
 int godot_menu_here(void)
 {
-    return CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
+    godot_select_rest();
+    return godot_select_here() ? 2 : CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
 }
 
 /* What ARCADE has to go on with: 0 nothing, else the tower's stage and one */
@@ -7686,9 +7691,18 @@ static void start_glyph(void)
               (float)FE_Y((float)(0x130 - BUTTON_PLAY.h / 2)) + (h - g) * 0.5f, g);
 }
 
+#ifdef UMK3_GODOT
+static int PortGodotSelect(void);       /* runtime/godot_select.h */
+#endif
+
 void FE_Task_Character_Select(void)
 {
     long back = 0;
+
+#ifdef UMK3_GODOT
+    if (PortGodotSelect())
+        return;
+#endif
 
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
@@ -28083,3 +28097,7 @@ void FE_Task_Replays(void)
            x + w * 0.5f, 252.0f, 1, 0.36f, w, OnDim, 1.0f);
     xp_back();
 }
+
+#ifdef UMK3_GODOT
+#include "../../runtime/godot_select.h"
+#endif

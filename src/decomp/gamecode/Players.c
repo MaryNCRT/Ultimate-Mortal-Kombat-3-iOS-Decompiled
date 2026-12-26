@@ -1169,6 +1169,28 @@ extern const IdleSet IdlesPerPlayer[];  /* 0x00171288 */
 extern long *IdleLists[27];             /* 0x0014e0d8, below */
 extern long  SizeofIdleLists[27];       /* 0x0014e140 */
 
+#ifdef UMK3_GODOT
+/* Port, not in the binary: the select screen's fighter walks in (Godot's,
+ * runtime/godot_select.h), so his walk's frames are loaded beside the idle
+ * ones. His walk is animation 1 of his table, ended by 0 or a jump (1). */
+extern uint32_t *P32 character_anitabs1[];      /* logic/other.c */
+long port_fe_walk_who = -1, port_fe_walk_fid = -1;
+
+int port_fe_walk_list(long who, long *out, int max)
+{
+    const uint32_t *p = (const uint32_t *)(uintptr_t)character_anitabs1[who][1];
+    int n = 0;
+
+    while (p && n < max && *p > 0x12) {
+        long fid = (long)(*p++ & 0x3fff);      /* ani2_ob: the rest are flags */
+        if (fid >= FRAME_REMAP_ENTRIES)
+            return 0;
+        out[n++] = fid;
+    }
+    return n;
+}
+#endif
+
 void LoadFrontEndCharacters(long who)
 {
     char *fc;
@@ -1190,6 +1212,15 @@ void LoadFrontEndCharacters(long who)
     dst = (long *)(fc + 0x5f0 + 4);
     while (*src != -1)
         *dst++ = *src++;
+#ifdef UMK3_GODOT
+    {
+        long *end = (long *)(fc + 0x650) - 1;
+        int n = port_fe_walk_list(who, dst, (int)(end - dst));
+        if (n == 0)
+            printf("select: no walk for fighter %ld\n", who);
+        dst += n;
+    }
+#endif
     *dst = -1;
 
     /* Port, not in the binary: NOOB SAIBOT ON THE ROSTER (FrontEnd.c).
@@ -1436,6 +1467,10 @@ void AnimateFECharacters(float dt)
             *(long *)(fc + 0x664) = list[(long)*cursor];
         }
 
+#ifdef UMK3_GODOT
+        if (i == port_fe_walk_who && port_fe_walk_fid >= 0)
+            *(long *)(fc + 0x664) = ((const short *)((ANIMATEDCHARACTER *)(uintptr_t)(unsigned long)((long *)fc)[1])->frameList)[port_fe_walk_fid];
+#endif
         ((long *)fc)[0x14 / 4] = *(long *)(fc + 0x664);
 
         saved = AnimSmoothWindowSize;

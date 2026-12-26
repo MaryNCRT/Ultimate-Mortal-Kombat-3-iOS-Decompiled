@@ -231,6 +231,13 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     return float4(roof_shown(c), 1.0);
 }
 
+// The vortex's own light on a fighter, what a shadow takes from him
+float3 roof_sun(float3 al, float3 n, float hollow, float high, float t)
+{
+    float deep = lerp(0.45, 1.0, hollow) * lerp(0.62, 1.0, smoothstep(0.0, 0.9, high));
+    return al * float3(1.35, 0.110, 0.040) * roof_burn(t) * clamp((dot(n, roof_from(t)) + 0.25) / 1.25, 0.0, 1.0) * deep * (1.0 + roof_bolt(t) * 0.9);
+}
+
 // A fighter in that same light, over the one he has: what the open air gives
 // each face by where it looks, before any lamp -- red from the sky behind him,
 // cold from the night before him, little from the ground, none in his hollows
@@ -250,7 +257,7 @@ float3 roof_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hol
     float up = (n.y * 0.5 + 0.5) * 0.6 + clamp(dot(n, l1) * 0.5 + 0.5, 0.0, 1.0) * 0.4;
     c *= lerp(0.42, 1.25, smoothstep(0.18, 0.88, up)) * lerp(0.6, 1.0, deep);
     c += al * air * deep * (1.0 + bolt * 0.8);
-    c += al * float3(1.35, 0.110, 0.040) * burn * clamp((dot(n, l0) + 0.25) / 1.25, 0.0, 1.0) * deep * (1.0 + bolt * 0.9);
+    c += roof_sun(al, n, hollow, high, t);
     c += al * float3(0.532, 0.615, 0.868) * clamp(dot(n, l1), 0.0, 1.0) * 0.34 * deep;
     float edge = pow(1.0 - clamp(dot(lerp(g, n, 0.5), v), 0.0, 1.0), 2.4) * clamp(dot(g, l0) * 0.7 + 0.55, 0.0, 1.0);
     return c + float3(1.45, 0.120, 0.045) * edge * (0.17 + al) * hollow * burn * (1.0 + bolt);
