@@ -1083,6 +1083,8 @@ static int open_session_log(void)
            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     return 1;
 }
+#else
+static void log_flush(void) { fflush(stdout); }
 #endif
 
 /* UMK3_TAPS: "120:240,160;300:100,40" taps (240,160) at tick 120, and so on.
