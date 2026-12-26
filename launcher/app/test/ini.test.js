@@ -54,6 +54,7 @@ test('round-trip through save/load is lossless', () => {
     c.hideControls = true;
     c.smoothAnims = true;
     c.smoothModels = 2;
+    c.hdModels = true;
     c.widescreen = true;
     c.debug = true;
     c.skipIntro = true;

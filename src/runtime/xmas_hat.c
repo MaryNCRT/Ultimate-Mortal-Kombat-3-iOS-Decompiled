@@ -8,7 +8,9 @@
  * the hat sits on each fighter -- a bone and a matrix in that bone's space,
  * fitted by tools/mods/xmas_hat.py. Drawn after the body with the bones the
  * body was just posed with, so it goes where the head goes, whatever the
- * animation.
+ * animation. HD MODELS' fighters have lines of their own (HD_KANO...), on the
+ * head bone of the model itself, fitted by tools/mods/xmas_hat_hd.py: theirs
+ * and the game's are apart, one can be moved without the other.
  *
  * Worn when the player's palette says so (PALETTE STUDIO), and by every
  * playable fighter on 24 and 25 December. It is only drawn: nothing here is
@@ -27,7 +29,12 @@
 #include "custom_palettes.h"
 #include "rollback.h"
 #include "xmas_hat.h"
+#include "hd_rig.h"
+#include "mkx_light.h"
 
+#ifndef GL_NORMAL_ARRAY
+#define GL_NORMAL_ARRAY 0x8075
+#endif
 #ifndef GL_TEXTURE0
 #define GL_TEXTURE0 0x84C0
 #endif
@@ -67,6 +74,75 @@ static void read_fit(FILE *f)
                    &g_fit[g_nfit].bone, m, m + 1, m + 2, m + 3, m + 4, m + 5, m + 6, m + 7, m + 8,
                    m + 9, m + 10, m + 11) == 14 && g_fit[g_nfit].bone >= 0 && g_fit[g_nfit].bone < 150)
             g_nfit++;
+    }
+}
+
+/* the hat's own shade, as the fighters from Mortal Kombat X bring theirs: how
+ * much of what is round each place the hat itself hides (its folds, under
+ * the brim, inside) */
+static float g_shade[HV];
+
+static void shade_hat(const int *src)
+{
+    int i, j, k, r;
+
+    for (i = 0; i < H.n; i++) {
+        const float *n = H.nrm[i];
+        int hid = 0, all = 0;
+
+        for (j = 0; j < i && src[j] != src[i]; j++)
+            ;
+        if (j < i) {                    /* the same place */
+            g_shade[i] = g_shade[j];
+            continue;
+        }
+        for (r = 0; r < 64; r++) {      /* all round, evenly */
+            float z = 1.0f - (r + 0.5f) / 32.0f, a = r * 2.399963f, q = sqrtf(1.0f - z * z);
+            float d[3], o[3], up;
+
+            d[0] = q * cosf(a);
+            d[1] = q * sinf(a);
+            d[2] = z;
+            up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+            if (up < 0.1f)
+                continue;
+            all++;
+            memcpy(o, H.pos[i], sizeof o);
+            for (k = 0; k < H.n; k += 3) {
+                const float *A = H.pos[k], *B = H.pos[k + 1], *C = H.pos[k + 2];
+                float e[3], f[3], p[3], t[3], s[3], det, u, v, w;
+                int c;
+
+                if (src[k] == src[i] || src[k + 1] == src[i] || src[k + 2] == src[i])
+                    continue;
+                for (c = 0; c < 3; c++) {
+                    e[c] = B[c] - A[c];
+                    f[c] = C[c] - A[c];
+                    t[c] = o[c] - A[c];
+                }
+                p[0] = d[1] * f[2] - d[2] * f[1];
+                p[1] = d[2] * f[0] - d[0] * f[2];
+                p[2] = d[0] * f[1] - d[1] * f[0];
+                det = e[0] * p[0] + e[1] * p[1] + e[2] * p[2];
+                if (fabsf(det) < 1e-12f)
+                    continue;
+                u = (t[0] * p[0] + t[1] * p[1] + t[2] * p[2]) / det;
+                if (u < 0.0f || u > 1.0f)
+                    continue;
+                s[0] = t[1] * e[2] - t[2] * e[1];
+                s[1] = t[2] * e[0] - t[0] * e[2];
+                s[2] = t[0] * e[1] - t[1] * e[0];
+                v = (d[0] * s[0] + d[1] * s[1] + d[2] * s[2]) / det;
+                if (v < 0.0f || u + v > 1.0f)
+                    continue;
+                w = (f[0] * s[0] + f[1] * s[1] + f[2] * s[2]) / det;
+                if (w > 1e-4f) {
+                    hid++;
+                    break;
+                }
+            }
+        }
+        g_shade[i] = 1.0f - 0.65f * (all ? (float)hid / all : 0.0f);
     }
 }
 
@@ -113,6 +189,8 @@ static void read_obj(FILE *f)
         memcpy(H.nrm[i], vn[src[i]], sizeof H.nrm[0]);
         norm3(H.nrm[i]);
     }
+    if (src && vn)
+        shade_hat(src);
     free(v);
     free(t);
     free(vn);
@@ -128,6 +206,11 @@ int xmas_hat_have(void)
         return H.ok;
     H.tried = 1;
     if (mods_find("XMAS_HAT.ini", p, sizeof p) && (f = fopen(p, "r")) != NULL) {
+        read_fit(f);
+        fclose(f);
+    }
+    /* HD MODELS' fighters', in a file of their own */
+    if (mods_find("XMAS_HAT_HD.ini", p, sizeof p) && (f = fopen(p, "r")) != NULL) {
         read_fit(f);
         fclose(f);
     }
@@ -185,7 +268,7 @@ int xmas_hat_for(int n)
 }
 
 /* ---- which head: the added skin's own line, else the game's model's */
-static struct { const void *skin; char stem[48]; } g_skin[64];
+static struct { const void *skin; char stem[48]; long on; } g_skin[64];
 static int g_skin_next;
 
 void xmas_hat_skin(const void *skin, const char *file, int added)
@@ -200,6 +283,7 @@ void xmas_hat_skin(const void *skin, const char *file, int added)
         return;
     i = g_skin_next++ % 64;
     g_skin[i].skin = skin;
+    g_skin[i].on = -100;
     mods_skin_stem(added, g_skin[i].stem, sizeof g_skin[i].stem);
 }
 
@@ -229,6 +313,12 @@ static int fit_of(const char *model, const void *skin)
         return -1;
     e = strstr(model, "_STANDARD");
     return fit_named(model, e ? (size_t)(e - model) : strlen(model));
+}
+
+/* on a bone of the model's own skeleton, not one of the fighter's */
+static int fit_hd(int f)
+{
+    return strncmp(g_fit[f].name, "HD_", 3) == 0;
 }
 
 /* ---- each fighter's palette, kept while he is ice (its sheet has none) */
@@ -319,9 +409,33 @@ static unsigned sheet_of(const float c[4], int live)
     return s[k].gl;
 }
 
-static void hat_draw(int n, const float m[12], const float fade[3], float alpha)
+/* a sheet as the fighters' (mkx_light.c): flat, all one cloth, nothing darker */
+static unsigned flat_sheet(void)
 {
-    static float pos[HV][3];
+    static GLuint gl;
+
+    if (!gl) {
+        unsigned char px[4 * 4 * 4];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            px[i * 4] = px[i * 4 + 1] = 128;
+            px[i * 4 + 2] = 0;
+            px[i * 4 + 3] = 255;
+        }
+        glGenTextures(1, &gl);
+        port_image_to_gl(gl, px, 4, 4);
+    }
+    return gl;
+}
+
+/* skin: a fighter whose light the hat takes too, or NULL */
+static void hat_draw(int n, const float m[12], const float fade[3], float alpha, const void *skin)
+{
+    /* wool: rough, hardly shines, some light goes through it */
+    static const float wool[9] = { 0.8f, 0.8f, 0.12f, 0.12f, 0.0f, 0.0f, 0.35f, 0.35f, 0.0f };
+    static float pos[HV][3], nrm[HV][3];
+    int lit;
     static unsigned char col[HV][4];
     int i, j;
     float c[CP_N], hc[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
@@ -332,6 +446,7 @@ static void hat_draw(int n, const float m[12], const float fade[3], float alpha)
     if (n >= CP_LIVE && cp_colour(n, c) && c[CP_HAT + 0] != 2.0f)
         memcpy(hc, &c[CP_HAT - 4], sizeof hc);
     gl = sheet_of(hc, n == CP_LIVE);
+    lit = skin && port_mkx_lights(skin);
 
     for (i = 0; i < H.n; i++) {
         const float *p = H.pos[i], *q = H.nrm[i];
@@ -341,9 +456,12 @@ static void hat_draw(int n, const float m[12], const float fade[3], float alpha)
             nn[j] = q[0] * m[j] + q[1] * m[3 + j] + q[2] * m[6 + j];
         }
         norm3(nn);
-        l = 0.80f + 0.20f * nn[1];      /* a little darker under than over */
+        memcpy(nrm[i], nn, sizeof nn);
+        l = (0.80f + 0.20f * nn[1]) * 1.25f;    /* a little darker under than over */
+        if (lit)
+            l = g_shade[i];
         for (j = 0; j < 3; j++) {
-            float v = 255.0f * l * fade[j] * 1.25f;
+            float v = 255.0f * l * fade[j];
             col[i][j] = (unsigned char)(v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v);
         }
         col[i][3] = (unsigned char)(alpha <= 0.0f ? 0.0f : alpha >= 1.0f ? 255.0f : alpha * 255.0f);
@@ -365,7 +483,17 @@ static void hat_draw(int n, const float m[12], const float fade[3], float alpha)
     glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (float)GL_MODULATE);
     glEnable(GL_TEXTURE_2D);
     glDisable(GL_CULL_FACE);            /* the brim's inside shows */
+    if (lit) {
+        glEnableClientState(GL_NORMAL_ARRAY);
+        glNormalPointer(GL_FLOAT, 0, nrm);
+        port_mkx_thing(flat_sheet(), wool);
+        glBindTexture(GL_TEXTURE_2D, gl);
+    }
     glDrawArrays(GL_TRIANGLES, 0, H.n);
+    if (lit) {
+        port_mkx_thing(0, NULL);
+        glDisableClientState(GL_NORMAL_ARRAY);
+    }
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
     glDisableClientState(GL_VERTEX_ARRAY);
@@ -386,22 +514,53 @@ static void then12(const float *a, const float *b, float *o)
                          + (i == 3 ? b[9 + j] : 0.0f);
 }
 
+/* Sindel's hair is a mane swept up and back: no hat goes over it */
+const float *xmas_hat_tucks(const void *skin)
+{
+    int i, f;
+
+    for (i = 0; skin && i < 64; i++)
+        if (g_skin[i].skin == skin && strcmp(g_skin[i].stem, "HD_SINDEL") == 0
+            && port_hdrig_tick - g_skin[i].on < 30 && (f = fit_named("HD_SINDEL", 9)) >= 0)
+            return g_fit[f].m;
+    return NULL;
+}
+
+int xmas_hat_on(const void *skin)
+{
+    int i;
+
+    for (i = 0; skin && i < 64; i++)
+        if (g_skin[i].skin == skin)
+            return port_hdrig_tick - g_skin[i].on < 30;
+    return 0;
+}
+
 void xmas_hat_draw(const void *who, const char *model, const void *skin,
                    const float *bones, const float fade[3], float alpha)
 {
-    int f = fit_of(model, skin);
-    float m[12];
+    int f = fit_of(model, skin), i;
+    float m[12], head[12];
 
     if (f < 0)
         return;
-    then12(g_fit[f].m, bones + g_fit[f].bone * 12, m);
-    hat_draw(*pal_of(who, model), m, fade, alpha);
+    if (fit_hd(f)) {
+        if (!port_hdrig_bone(skin, g_fit[f].bone, head))
+            return;
+        bones = head;
+        for (i = 0; i < 64; i++)
+            if (g_skin[i].skin == skin)
+                g_skin[i].on = port_hdrig_tick;
+    } else
+        bones += g_fit[f].bone * 12;
+    then12(g_fit[f].m, bones, m);
+    hat_draw(*pal_of(who, model), m, fade, alpha, fit_hd(f) ? skin : NULL);
 }
 
 /* ---- Kung Lao's: taken off, held, thrown, spinning */
 int port_scene_hat_seat(void *scene, float m[16], int *bone);   /* RenderScene.c */
 
-static struct { const void *who, *tex; int n; float m[12], fade[3]; } g_prop[4];
+static struct { const void *who, *tex, *skin; int n; float m[12], fade[3]; } g_prop[4];
 static int g_prop_at;
 
 /* the hat in his own hat's mesh: worn on the bone, seen from the mesh that
@@ -441,6 +600,10 @@ void xmas_hat_prop_for(const void *who, const char *model, const void *skin, con
 {
     int f = fit_of(model, skin), i;
 
+    int hd = f >= 0 && fit_hd(f);
+
+    if (hd)                             /* in his hand it is the game's bones */
+        f = fit_of(model, NULL);
     for (i = 0; i < 4 && g_prop[i].who != who; i++)
         ;
     if (i == 4) {
@@ -457,6 +620,7 @@ void xmas_hat_prop_for(const void *who, const char *model, const void *skin, con
     }
     g_prop[i].who = who;
     g_prop[i].tex = tex;
+    g_prop[i].skin = hd ? skin : NULL;
     g_prop[i].n = *pal_of(who, model);
     memcpy(g_prop[i].fade, fade, sizeof g_prop[i].fade);
 }
@@ -489,6 +653,6 @@ void xmas_hat_prop(float alpha)
 {
     if (g_prop_at < 0)
         return;
-    hat_draw(g_prop[g_prop_at].n, g_prop[g_prop_at].m, g_prop[g_prop_at].fade, alpha);
+    hat_draw(g_prop[g_prop_at].n, g_prop[g_prop_at].m, g_prop[g_prop_at].fade, alpha, g_prop[g_prop_at].skin);
     glEnable(GL_CULL_FACE);             /* as the scene has it */
 }

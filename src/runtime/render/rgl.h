@@ -135,6 +135,12 @@ typedef struct {
                                             * (HUD, texts, menus: kept from
                                             * the neural pass), 0 the fight's
                                             * scene. Direct3D 12 only */
+    /* ILUMINACION MKX (rgl_mkx, shaders/mkx.hlsli): the texture with the
+     * part's normals, zones and shade (0: the draw is lit as ever), what its
+     * material says, and the texture with what the room gives back */
+    int   mkx;
+    float mk[12];
+    int   mkx_room;
 } rgl_frag;
 
 /* A texture's sampling, packed: filter and wrap as GL has them. */
@@ -142,6 +148,7 @@ typedef struct {
     unsigned char mag_linear, min_linear, mip; /* mip: 0 none, 1 nearest, 2 linear */
     unsigned char wrap_s_clamp, wrap_t_clamp;
     unsigned char aniso;                   /* 1..16 */
+    unsigned char sharp;                   /* its larger copies, in quarters of a level (rgl_strands) */
 } rgl_samp;
 
 /* GL rectangles, lower-left origin, on the current target. */
@@ -209,6 +216,18 @@ typedef struct rgl_backend {
     /* RTX REFLECTIONS: the target holding the scene mirrored under its floor,
      * sampled by the floor (t5); 0 none. NULL: no reflections */
     void (*reflect_map)(int target);
+    /* the vertices (and indices) the draws after this one are made of, sent
+     * once: a draw whose v (and idx) are inside them reads that copy. They
+     * must not change until the next call; NULL ends it. NULL: each draw
+     * sends its own */
+    void (*geometry)(const rgl_vtx *v, int nv, const unsigned *idx, int ni);
+    /* the shadow casters, triangles in the world (xyz and the caster's id a
+     * vertex), sent once: draws read runs of them, placed by the GPU with
+     * the matrix `m` (column-major, to clip space). NULL: rgl_ff places
+     * them on the CPU and calls draw */
+    void (*casters)(const float *xyzid, int n);
+    void (*draw_casters)(const rgl_pipe *p, const rgl_frag *f, const rgl_rect *viewport,
+                         const rgl_rect *scissor, const float m[16], int fighters, int first, int n);
 } rgl_backend;
 
 /* DYNAMIC LIGHTS (ENHANCED LIGHTING, rgl_ff.c): point, spot and directional
@@ -247,7 +266,44 @@ typedef struct {
                                             * from world (column-major) */
     float tess[4];                         /* on, the height's scale, its mid
                                             * level, the mip it is read at */
-} rgl_light_block;                         /* 1168 bytes */
+    /* ILUMINACION MKX: the eye; then that game's axes in this world, away
+     * from the camera, along the fight and up, with in w how many of its
+     * centimetres a unit is, how many lights, and how strong they are on a
+     * fighter; and the lights, four float4 each (hdlight.js) */
+    float mkeye[4], mkaway[4], mkright[4], mkup[4];
+    float mktone[4];                    /* the colour its light takes on this stage, how much of it */
+    float mkfog[4], mkfog2[4];          /* its mist: colour (linear), how thick; from how far, 1 / how tall, the floor, the time */
+    float mknight[4];                   /* how much darker what stands far back is, from how far, over how much, the moon's glow */
+    float mkmoon[4];                    /* where the stage's moon is, 1 if it has one */
+    float mkhaze[4];                    /* what the ground's end and the sky's foot go into, as seen, how much */
+    float mkvig[4];                     /* how much darker the picture's sides are, how wide the middle, where it ends; how much what stands is lit beforehand */
+    float mkcast[4];                    /* towards the light that casts the shadows, how much deeper they are */
+    float mkform[4];                    /* the colour of what is lit beforehand (linear); the mist lying on the ground */
+    float mkmore[4];                    /* pale stone held down; the lit air taken out; its stones brought out; the fighters' shading */
+    float mkrim[4];                     /* the edge the light behind gives them (linear), how strong */
+    float mk[RGL_MAX_LIGHTS * 4][4];
+} rgl_light_block;
+
+/* ILUMINACION MKX (runtime/mkx_light.c): the fighters from Mortal Kombat X lit
+ * as there. rgl_mkx_rig gives the stage's lights (n of 16 floats) and the GL
+ * texture of what the room gives back; rgl_mkx makes the draws from now on lit
+ * so -- `sheet` a GL texture, `mat` the eight numbers and the kind -- and with
+ * 0 the usual again. rgl_mkx_ok: this renderer can. */
+int  rgl_mkx_ok(void);
+void rgl_mkx_rig(const float *lights, int n, float boost, unsigned room, int tones);
+void rgl_mkx(unsigned sheet, const float mat[9]);
+/* the draws from here on are the stage, lit so (1) or as ever (-1), or it is over (0); how high its floor is */
+void rgl_mkx_stage(int on);
+/* the stage on the screen is lit so: its tones are in it already */
+int  rgl_mkx_lit(void);
+/* its lighting file's mkx_ground: r, g, b as seen, and how far it goes */
+int  rgl_mkx_ground(float q[4]);
+int  rgl_mkx_hall(float q[5]);
+int  rgl_mkx_torch(float q[4]);
+extern float rgl_mkx_floor;
+extern char rgl_stage_now[64];          /* the stage loaded, "PIT_LEVEL_SCENE"; "" none */
+extern int  rgl_strands;                /* hair being drawn: its strands not blurred into a block */
+extern int  rgl_want_mips;              /* the textures loaded now get their smaller copies */
 
 extern rgl_backend rgl_vk;
 #ifdef _WIN32
@@ -323,6 +379,7 @@ extern double rgl_shadow_ms;           /* this frame's map and held draws, for t
  * work; 0 where the backend does not measure it */
 extern double rgl_present_work_ms;
 extern double rgl_game_ms;             /* game_main.c: this frame's ticks (logic and draws), for the log */
+extern int    rgl_unseen;              /* a tick whose picture is not shown: its draws are let go */
 extern int    rgl_game_ticks;          /* and how many ran */
 extern long   rgl_smooth_tris;         /* smooth_models.c: the frame before's smoothed triangles */
 extern void (*rgl_profile_dump)(int slow);  /* UMK3_PROFILE's (win32_gl.c), NULL without */

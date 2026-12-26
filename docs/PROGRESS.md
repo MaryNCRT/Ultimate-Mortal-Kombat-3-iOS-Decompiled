@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-24 (release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-26 (Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons. Before that, the Godot version's START screen and main menu. Before that, release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -9,6 +9,162 @@ its binary addresses and the checks that were run. A later entry can
 correct an earlier one; the current state is always the summary to trust.
 
 ---
+
+## 2026-12-26 -- Godot: Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
+
+**State: installed in Mary's copy (`Test\godot`), new version only (Legacy has none of it); seen in captures, not yet
+played by her.** What was there before is in `WORK\claude-tests\mk11` (`instalado antes`, `retratos antes`).
+
+- **Mortal Kombat 11 as a source** (`godot/sources.gd`, `choice.gd`): found by itself in Steam's libraries, shown under
+  HD MODELS with the fighters it gives. `mods.c hd_model()` now compares whole names ("mk1" is inside "mk11").
+- **Sheeva** (`tools/hdmodels/mk11`, `launcher/app/test/mk11try.mjs`): her fifth costume, 35k points and 62k triangles
+  (thinned from 131k), four arms on this game's four, her stance, walk, run, duck, block, uppercut, getting up and
+  victory from that game. Maroon, as in Mary's picture: the package has the red palette alone, so the maroon and
+  colours 2 to 6 are tinted, the maroon measured on that game's own pictures of the costume.
+- **Her faces** are not bones there: `hd_rig.c` ("MRPH" in the .hdrig) moves the points themselves. At rest, blinking,
+  three of attack, five of pain, victory. `UMK3_LOG_RIG` prints `hd_face`.
+- **Her skirt** is a net of ours on that game's bones, since its cloth files are in a newer form that is not read. On
+  rising from a duck the front piece is folded for about a fifth of a second.
+- **Size** 1.04: her stance is upright and the original's bent; as tall as her in both would be impossible.
+- **Settings apart by source**: `mkxtry.mjs` (Mortal Kombat X), `mkmtry.mjs` (Mobile, and Mortal Kombat 1's Stryker),
+  `mk1motaro.mjs`, `mk11try.mjs`: what is put right in one does not reach the others. The engine's own part is shared.
+- **Time**: `Rig.timed` is every HD fighter's now. Measured, 27 of them (Shao Kahn and Motaro have few blows to
+  measure): a blow in 1-2 ticks, the stance in 3-4, no pose that lasts one tick alone.
+- **HD objects** (fans, spear, hammer) only on HD models: the fans seen right with HD on and off; the spear and the
+  hammer were not caught in a capture with it off.
+- **Portraits** (`portraits/<ID>.png`, HD on only; off, `portraits/original`): Kitana's is Mortal Kombat X's picture of the
+  costume she wears, Stryker's Mortal Kombat 1's own, Sheeva's a render of her model (that game's is 128x256).
+
+## 2026-12-26 -- Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons
+
+**State: installed in Mary's copy (`Test\godot`); seen in captures of the worktree's build, not yet by her.** What was
+there before is in `WORK\claude-tests\rooftop` (`instalado antes`, `HD KITANA antes`, `HD SCORPION antes`).
+
+- **One Rooftop**: `godot/rooftop.gdshaderinc` lights it under the menu and in the fight (`mkx.hlsli` takes it in;
+  `rgl_ff.c roof_kind()` says which piece is which). Mortal Kombat X's red sky with Mary's clouds over it, prelit
+  stone, `roof_fighter` for who stands there. Its vortex burns and sways (`roof_burn`, `roof_from`) on stage and fighters
+  alike, and the fight's moving lights reach the stone and the floor. Its smoke is a scene of its own, drawn when
+  `MK.stage` is off: `MK.lit` is what tells.
+- **Intro**: with HD models on it is the fight's `RenderPlayer` with the fight's matrix and another camera
+  (`port_intro_player`). Before, both fighters shared one state, and the second began crouched, hair up.
+- **Time** (Kitana and Scorpion only, `Rig.timed`): every change of pose took 7 ticks. Now a blow is on the game's pose in
+  1-2 and the stance is back in 3-5; rising from a duck or a block no longer goes down again for one tick. The
+  uppercut ends within 3 ticks of the original's. `UMK3_LOG_RIG` prints `hd_lag`: each tick's frame, clip and distance
+  to the original's joints. `UMK3_HD_UNTIMED=1` is the old blend. (All of them since the entry above.)
+- **Hair and cloth** of those two: carried with the head when it goes more than 4 units a tick, and never thrown up on.
+- **In front of the original**: an HD stance, its walk, duck and block stand back one fixed distance (`lean()`), so they are
+  never before the original model. The fight's hit boxes are the game's and were never the models'.
+- **Sizes**: Kitana 1.07, Scorpion 0.955 (he was a sixth too tall). **Kitana's fans** are her MKX ones (`hdfan.js`): each of the
+  game's fan pieces, as open and as large, in `KITANA_STANDARD.meshset` of her HD folder. Made by
+  `launcher/app/test/mkxtry.mjs`; the launcher's own conversion does not make rigs yet.
+- **Subway to Street**: the cloth's floor was the street's while he was still under it.
+- **F4 in the menus**: the original light and the portraits made from the original models; again, the new ones.
+- **Pad in every menu**, choice of buttons, sounds. **Buttons** for PlayStation and Xbox drawn by
+  `tools/godot/glyphs.py` into `godot/ui/glyphs`, taken before the old set.
+- **Checked** (scripted, by tick): Kitana's and Scorpion's punch, kick, uppercut, duck kick, jump kick, special, block; the intro;
+  Subway to Street; first screen, menu and options with a pretend pad; Linux compiles.
+  **Not checked**: a real pad, the select and the pause with it, F4 pressed in the open menu (both looks were seen apart), CONTINUE.
+- **Known: uppercuts sometimes miss with HD models on** (Mary). The likely cause is HD stances reaching out in front of
+  where the fight has them; that is corrected, but no miss has been reproduced, so it stays open. The menu's embers are not in the fight.
+- **Tests on a locked PC**: Windows presents four frames a second; run Godot with `--disable-vsync --max-fps 120`.
+
+## 2026-12-26 -- The Godot version's own START screen and main menu
+
+**State: installed in Mary's copy (`Test\godot`); START seen there, the rest in the worktree's build. She has seen
+it on screen while it was made (she likes the sky's red: leave it) and tries it next.**
+
+- **START** (`godot/menu.gd`): the logo in pieces, the skeletons and the light behind the 3 drawn by a shader. Its art
+  is made by `tools/godot_ui/make_start.py <res/Textures>` from the .ipa's logo and pictures downloaded by hand to
+  `godot/base/ui/art`; both git-ignored, as all original art. Without them the screen has no logo.
+- **The menu**: a cloth banner at the left (Mortal Kombat 1's layout), over THE ROOFTOP empty and in 3D
+  (`godot/rooftop.gd`: the player's own .meshset, .scene, .events and textures; sky, vortex, smoke, lights live).
+  Entries: ARCADE (go on or new, when a tower is halfway), OPTIONS (language, music, effects, screen), GAME SELECTION
+  (back to the first screen). The profile is above it. **The other modes are still in the game and will be put in this menu
+  one by one, when Mary says.** `UMK3_GODOT_MENU=none` shows the old menu.
+- **With the game** (`FrontEnd.c PortGodotMenu`, `godot_host.c menu/go/arcade/picture`): the game waits at its own main
+  menu, which draws nothing and reads no keys; ARCADE takes the binary's own path to the select or the tower.
+- **The publisher's logo** no longer shows: its one frame stayed up while the menus loaded. Nothing of the game is shown
+  until `booted() == 2`. Legacy keeps it.
+- **Two faults met**: a canvas sheet whose material got its Shader before the shader's code stayed white (give it
+  the code first); a billboard without `billboard_keep_scale` loses the stage's scale and covered the sky in red.
+- **Checked**: first screen, START, menu, ARCADE, back from the select, GAME SELECTION; keys and mouse with real
+  events, the menu alone. **Not checked**: a real pad, CONTINUE with a tower halfway, back from a finished fight,
+  options kept after closing, other window shapes.
+
+## 2026-12-25 -- Legacy apart, the first screen's menus, Nightwolf's face
+
+**State: installed in Mary's copy (`Test\godot`) and opened there: first screen, a fight, Legacy and back.** What was
+there is in `Test-respaldo-antes-Legacy-2026-12-25_2243`.
+
+- **Legacy's code is its own**: branch `legacy`, from `v0.8.6-beta`, in the worktree `D:\MK3 PROJECT\LEGACY`; local,
+  not pushed. `node build-legacy.js <ipa>` compiles it into its `game/`. Nothing of this branch reaches it. Its
+  repository, the new version's and the first screen's will be three, later.
+- **Legacy's select screen** is the binary's 7 x 4 with the .ipa's portraits, always; `select_grid=` is ignored there.
+  ESSENTIALS stays, whole (Rain's and Human Smoke's portraits are in it).
+- **Playing Legacy** (`main.gd play_legacy`): another program, in `godot/legacy/` with its own `umk3.ini`, mods, saves and
+  `res/` (copied the first time). The first screen closes; `play.cmd` opens it again when Legacy ends, by MORE GAMES
+  or closed. Seen working both ways. Each version's graphics settings go to its own `umk3.ini`: checked.
+- **The first screen is the whole screen**, without borders; the game's own window settings are worn after it.
+- **Version pages**: categories, options on the other side; REQUIRED FILES (.ipa shared; MKX, MK1 and MK Mobile's APK for
+  the new version, optional: `sources.gd`, `UMK3_HD_SOURCES`); HD MODELS all together, no switch each.
+- **Nightwolf's face, as MK Mobile has it**: measured in his 124 animations, no lid or brow ever moves, nor in the
+  shared reactions; his mesh has no morphs. The jaw alone does, 20 degrees, in his specials (`mkmtry.mjs mouth`,
+  `hdrig.js clips.mouth`: arrow, lightning, reflect, shoulder). Seen in a fight with the arrow. He stands and walks as
+  there: `pies.py` is no longer run on him.
+- **The other mouths** (Mary: as MK Mobile has them, no blinking; only in specials). Shang Tsung: his jaw, from his
+  Supermove (`SHT1_Supermove`, 12 degrees), throwing fire or a ground blast. Jade is masked: left as she was.
+- **Stryker and Motaro have Mortal Kombat 1's own mouths** (Mary: teeth and tongue too, as that game does it). There
+  the upper teeth hang from the skull, the lower from `Jaw_lod`, the tongue is four bones under it, and lips and chin
+  have bones of their own; the light models had them all on the head. `claude-tests/mk1/arma_boca.py` and
+  `arma_mot_boca.py` keep those 32 bones (the points are the same, byte for byte); `gesto.py` puts a face of
+  `<fighter>/Facial/Expressions` on them. Stryker: gun Attack1 (lips shut), low baton Attack2, grenade and baton rush
+  (`OBAIRSTICK`) Attack3, `OBSTICKFLIP` Attack4 (a yell). Motaro: tail shot Attack4, grab Attack5 (teeth shut).
+  Seen in fights: Stryker's grenade and baton rush, Shang Tsung's fire, Motaro's grab. Not seen: Stryker's gun with
+  this face, `OBSTICKFLIP`, Motaro's tail shot, Nightwolf's other three.
+- `mk1motaro.mjs` came from another worktree; with the old model it gives the installed Motaro byte for byte.
+- `hdface.js` puts Mortal Kombat X's face bones on a model without them (blinks, brows, lips). It works in the viewer
+  and is used by nobody: Mary chose no blinking.
+- Seen in fights, with the MKX lighting: Sub-Zero's and Kabal's heads up, Shao Kahn's height. F4 in the middle
+  of a fight, both ways (`hdview` in `UMK3_KEYS`). MORE GAMES from the new version goes back to the first screen (Mary saw it).
+- Conversion from MKX, MK1 and the APK is still done by the tools, not by the game.
+
+## 2026-12-25 -- Godot: HD models' sizes and heads, Shao Kahn's death, MORE GAMES
+
+**State: compiled; none of it seen in the game yet.** Poses and sizes were
+measured and looked at in Blender only.
+
+- **Shao Kahn's death** does not draw the fighter: `SK_LOOP.meshset` has his
+  body as one still mesh, `Object01`, SHADEAD's last frame a little moved.
+  `hdstatue.js` poses the HD model on it, bone by bone, into `<skin>.statue`;
+  `runtime/hd_statue.c` draws it from `LIME_RenderMesh`. With F4 or HD MODELS off
+  the game's mesh is drawn, in palette 2 if he fought in it.
+- **CPU Stryker in Endurance**: `Preload1Character` asks for the HD skin too.
+- **Original Shao Kahn grey**: the CPU gave him palette 2, which he has not got.
+  `tools/mods/kahn_palette2.py` paints `SHAOKAHN_GAME_DIFFUSE2.png` (player's files).
+- **Heads and heights**: `clips.upright` / `clips.stands` in `hdrig.js`; the feet
+  of Kabal by `tools/mods/hd_blender/pies.py`, to be run again
+  each time he is converted.
+- **MORE GAMES**: `EASDK_GetMoreGames` raises `port_choose_version`; `main.gd`
+  stops the game's ticks and opens the first screen again.
+- Open: KANO, SINDEL, LIUKANG, KITANA, MILEENA and KUNGLAO HD look down too.
+
+## 2026-12-25 -- Godot: the first screen, no loading screens, a limit on video memory
+
+- **First screen** (`godot/choice.gd`): ULTIMATE or iOS LEGACY, a 3D room; only ULTIMATE plays, LEGACY says it is
+  not available yet. The game loads behind it (`UMK3Game.hold` / `booted`). Letters, stone and models are ours
+  (`tools/godot_ui/make_art.py`, `make_models.py`, in `godot/ui`); the covers are the original art, made into
+  `godot/base/ui` (git-ignored) by `make_covers.py <res/Textures>`; without them the objects are plain.
+  8.8 ms a frame (36 before the letters became meshes). While the game loads (1.2 s) the room stands still.
+- **No loading screens**: menus load in one go behind the first screen; a fight's load runs over black after the
+  tower. Measured: 0.33 to 0.9 s with fighters already seen, 1.9 to 2.6 s the first time each is met.
+- **Read ahead** (`tex_ahead.c`): the tower loads the next fight's sheets, and now its big files; what was learned
+  is saved at the end of each load.
+- **Video memory**: skins' sheets were never freed. Past 2/5 of the card's memory, those of skins not fighting are
+  let go after each load (`lime_tex_trim`, tests: `UMK3_TEX_MB`). Seen working over two tower fights.
+- **Overflow review**: read by hand: `tex_ahead.c`, the new parts of `draw_gl.c`, `godot_host.c`'s file reading. Clang's
+  overflow warnings over the loading, drawing, sound, mods and settings files: none. **Not reviewed**: the rest of
+  the runtime, the decompiled game code, main-memory growth over a long session.
+- **Not checked**: the first run from an .ipa with this screen, online, a pad on the first screen, the launcher's PLAY.
 
 ## Current state
 
@@ -137,6 +293,271 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 
 ## Detailed log (newest first)
+
+### 2026-12-25 -- The Godot version's lag: the GPU does the shadows, nothing waits
+
+Mary: "a horrible lag", with HD MODELS and every light on. Measured on a
+Ryzen 7 / RTX 5070, 1080p, the user's settings, Kano against Kitana:
+
+| | before | after |
+|---|---|---|
+| a fight's frame (Mary's own log: 24.1 ms) | ~41 fps | 60 fps, 9-10 ms of work |
+| the scene's draws, shadows, occlusion | 10 ms | 0.9 ms |
+| waiting for the GPU at the end of a frame | ~10 ms, menus too | 0.1 ms |
+| a menu's frame, work | ~12 ms | ~2 ms |
+| a fight's load | 1.5-1.7 s | 0.8 s (textures learnt) |
+| stops of ~0.5 s in the intro | 2 | none; one or two of 0.1-0.2 s left |
+
+- **Two frames in flight** (`rgl_vk.c` `vk_set`, Godot only). The queue is
+  Godot's too, and its last submit waits there for the screen; the game
+  waited for its own commands behind it. A present is not waited for now;
+  anything freed, and a read back, waits for both sets.
+- **The shadow casters go to the GPU once** (`casters`, `draw_casters`,
+  `shaders/cast.vert`): world triangles, 16 bytes a vertex, a matrix per
+  instance. The CPU placed 64,000 triangles for the sun's map and twelve cube
+  faces each frame. Runs of 1,024 triangles with a box say what a face sees.
+- **The scene's vertices are sent once** (`geometry`), for the occlusion's
+  depth and for the draws; big copies on several cores.
+- The well's and the lava's picture (`mkx_fx.c`) is made on several cores.
+- **The log** is emptied by its own thread: a slow frame printed that it was
+  slow, and that write made the next one slow.
+- **A fight's textures are read ahead** (`tex_ahead.c`) from the tower, the
+  VERSUS screens and the fight's first step, on up to 12 low priority
+  threads. An HD MODELS fighter's sheets are his folder's; the rest is learnt
+  in `umk3-fight-ahead.txt`, so the first fight with someone new is slower.
+- **The crash on closing**: Godot unloaded the library while its threads ran.
+  It is pinned now (`stay_loaded`); no crash in the dozen runs since.
+- Diagnostics: `UMK3_LOG_LOAD=1` times each loading step, `UMK3_PROFILE`
+  works in Godot, slow frames say how much was Godot's.
+- Read for this: Godot 4.8's pages on threads, WorkerThreadPool, CPU, the
+  renderers, RenderingDevice, compute, MultiMesh, occlusion, godot-cpp,
+  background loading and pipelines. MultiMesh and occlusion culling do not
+  apply: two fighters and one stage, drawn by the game's own renderer.
+- Not checked: Mary's own run, LAN with HD MODELS, other stages than the
+  Balcony, the read-ahead from the tower itself (fights were started straight).
+- Next, asked for by Mary: LEGACY / ULTIMATE as the first screen, no loading
+  screens, Arcade's load behind the tower.
+
+### 2026-12-25 -- The game inside Godot
+
+Mary's order: Godot is the engine from now on, not LIME alone; first everything
+as it is, then each part made again with Godot's own nodes. The 2.5D GDScript
+remake of before is not used. How it is built: [godot/README.md](../godot/README.md).
+
+- **As it is:** the C code as a GDExtension, on Godot's window and Vulkan
+  device. The merge brought in all of the unpublished Mortal Kombat X work.
+- **The first screen** takes the `.ipa` once; nothing is compiled, and the
+  library holds no table of the game's (`godot/tables.js`: 1,120 arrays, 162 KB,
+  filled from the player's binary at each start). Checked: the 5,092 files of
+  `res/` equal the `.ipa`'s, in 3 to 4 s; another version's binary and a file
+  that is no `.ipa` are refused with their message.
+- **Built in** (Mary): the launcher's added textures and Essentials.
+- **The launcher:** PLAY IN GODOT beside PLAY (`lib/godot.js`), its folder a
+  copy made once of the player's own things, `res/` with the painted colours
+  included. Put in Mary's copy (`app.asar.before-godot` is the one before);
+  she has opened it from there.
+- **Seen in captures:** the menus, select screen, loading pictures, a fight with
+  HD MODELS and MKX LIGHTING at 1080p, and one without mods at 180 fps. The
+  window's X closes the game in half a second.
+- **Online:** two copies on one PC met on the local network, and the fight
+  started with rollback on (`UMK3_RB_SYNCTEST`: about 200 frames run twice,
+  differences in two names, on frames 0 and 1 only, not looked into). Not
+  seen: a whole fight at full speed, or one with HD MODELS on both sides (the
+  run was cut short).
+- **The black screen** (Mary): three likely causes changed. A swap with nothing
+  drawn, as when the game pauses out of focus, gave Godot an empty picture
+  (`rgl_vk.c present`): the last one stays now. The game drew on the image Godot
+  was showing: two take turns. The seconds before the first picture were black:
+  a screen says the game is opening. Captures while opening and out of focus
+  show a picture; Mary has not confirmed it.
+- **Not checked:** sound (the tests were muted), pads, the internet's online
+  between two PCs, replays, fullscreen changes from OPTIONS.
+- **Open:** closing Godot while the game still runs (the tests' own way out)
+  crashed once; one texture is reported leaked at the end.
+- The MOD HUB's repository was made private by Mary's order while tests go on:
+  the hub and Essentials' updates fail for everyone until it is public again.
+
+### 2026-12-25 -- HD MODELS: hats, Cyrax's net, finishers' speed
+
+Built; **not run in a fight by the agent** (Mary asked for it straight in her
+copy). Only the hats of Cyrax and Ermac had been seen in the game, before the
+hat's light was added.
+
+- **Christmas hats on HD models**: fitted head by head in Blender
+  (`tools/mods/xmas_hat_hd.py`) on the model's own head bone, in
+  `XMAS_HAT_HD.ini`; the normal models' `XMAS_HAT.ini` is untouched. Under MKX
+  LIGHTING the hat takes the fighter's light and has a shade of its own, made
+  as it loads (`xmas_hat.c shade_hat`, `mkx_light.c port_mkx_thing`). Sindel's mane is
+  kept under the brim while she wears it, frame by frame (`hd_rig.c tuck`).
+- **The old model for a moment** (Cyrax's net): iOS hides the skin in frames
+  279 and 280 and draws a scene mesh that is the whole robot. For an HD model
+  such pieces are skipped and he is drawn himself (`RenderScene.c himself`,
+  `Players.c`): also Sektor, Smoke, Jax, Mileena, Reptile. Pieces whose pose is
+  not the skeleton's in that frame (shocked, swollen, the fall to the knees)
+  still show the old model.
+- **Cyrax's net throw** is Mortal Kombat X's `Specialmove_Crx_Net`: 53 ticks,
+  the net out at tick 8, as here (`hdrig.js` MOVES); HD CYRAX made again.
+- **Finishers at ~4 FPS**: not polygons. A late frame ran up to 12 ticks and
+  drew the whole picture in each, though one is shown. Unseen ticks draw
+  nothing now (`rgl_unseen`). The gain is not measured yet.
+- **Changing fighter**: a mod's light is baked a frame at a time as it is
+  drawn, not all 500 at once (0.3-0.9 s) (`Players.c port_bake_frame`).
+- **MK Mobile 7.4.1**: both `.pak` have an AES-encrypted index; no OBB and
+  nothing unencrypted. Left there.
+
+### 2026-12-25 -- THE BALCONY done; Mortal Kombat X in the launcher; cold starts
+
+**THE BALCONY** (ILUMINACION MKX), approved by Mary: two standing torches at the
+arch, the hall behind almost black, the well's liquid and flames, soft shadows
+(`soft_at` in ff.hlsl / ff.frag, only where a stage sets `mkx_body`). Its
+shadows flickered: the well's moving picture was uploaded in the middle of a
+frame, which let the held stage go before its fighters were in the shadow map.
+`held_flush` (rgl_ff.c) now lets the held draws go only when one of them uses
+that texture. Direct3D 12 and Vulkan run; ENHANCED LIGHTING off, the frame time
+and the camera at the stage's ends were not checked.
+
+**The launcher**: GRAPHICS > MORTAL KOMBAT X (`lib/mkx.js`,
+`HdModels.svelte`) finds the player's own copy through Steam's libraries, has
+the HD MODELS and MKX LIGHTING switches, and makes the stages' lights from that
+copy by itself, once. It does NOT make the fighters yet: that conversion
+(`test/mkxtry.mjs`) starts from meshes and pictures exported with another
+program, so a player without those mods has none. Next: read the skeletal
+meshes, materials and textures from the packages (`mkxpkg.js`) and run the
+conversion in the window. The PS Vita page and its texts are no longer used.
+
+**Slow starts**: Mary's log had the menus at 60 s. Warm they take 1.4 s; from
+her hard disk, cold, 9 s, a fight 6 s; that day an extraction was using the
+same disk. `lib/warm.js` reads the game's files once while the launcher is
+open, and stops when the game starts.
+
+**Mortal Kombat Mobile 7.4.1** (UE4, two .pak version 11): index and entries
+are AES encrypted. Not opened, and no key looked for: left out, as MK1 is.
+
+### 2026-12-25 -- ILUMINACION MKX: the stages, one by one; THE GRAVEYARD done
+
+The option lights fighters and stages with the data of the player's own
+Mortal Kombat X. Each stage keeps this game's colours (ENHANCED LIGHTING's
+path) and takes what its lighting file asks for (`launcher/lighting/README.txt`,
+the `mkx_*` keys). Mary goes stage by stage; the Graveyard is approved, the
+others have only a first pass. What she taught is in her skill
+`umk3-stage-lighting`.
+
+What that game's data says of its light (`WorldInfo`, light components): the
+static light is baked; ONE spot a stage casts shadows (maps of 1020 to 2020);
+the fighters take the lights 1.3 to 3 times stronger; bloom, a vignette about
+two centres, a table of colours; range fog only in the Pit.
+
+Built from it, own code: `shaders/mkx.hlsli` (`mkx_form` a prelight for what
+stands, `mkx_fog` the mist walked per pixel, the dark of distance, horizon,
+vignette), `mkx_fx.c` (that game's sky, moon, fire, lava, water by texture
+name; the ground past a floor), `rgl_ff.c` (`mkx_caster`, the shadows from
+that light; `mkx_spot`), `hdfx.js` and `hdlight.js` (the pictures and rigs).
+Fixed on the way: `TempRGBS` overflowed and stages lost their fires and mist.
+
+Checked on the Graveyard: Direct3D 12 and Vulkan alike, no flicker over 8
+frames, 18.5 ms a frame (17.5 before), off as it was. Not checked: the other
+stages with their final look, ENHANCED LIGHTING off, the menu's row, the
+launcher's tests; `rigBytes` and `fxBytes` run only from `test/mkxrigs.mjs`,
+the launcher does not call them yet.
+
+### 2026-12-25 -- HD MODELS: Mortal Kombat X's cloth and glows; its lighting read
+
+Port tooling and port code, not in the binary. Everything comes from the
+player's own installed game; nothing of it is in this repository.
+
+- **Cloth** (`hd_cloth.c`, `hdcloth.js`): the mesh, capsules, radii, stiffness,
+  gravity and friction are that game's (Havok setup data in `ClothAsset`). The
+  step that moves it is ours, and so are: damping per tick, 0.2 of a fighter's
+  travel left behind, capsules grown up to a quarter to the skin, a cloth that
+  goes with the leg it is by when that jumps, and the side kept on a raised leg.
+  A capsule whose channel is of kind 3 hits all the points but the fixed ones.
+  Seen standing, walking, ducking and after an uppercut. Left: for a frame or
+  two of a quick move cloth is still up to 13 cm (Kano) in the capsule; the
+  cyborgs' dreads up to 7 cm.
+- **Glows** (`skin_mats.c`, `hdglow.js`): the mask's green in `EmissiveColor`
+  (eyes) or `GLOW_Color`: Ermac, Mileena, Sindel, bearded Sub-Zero, Jax's arms.
+  How an emission becomes a colour on screen (`1 - exp(-1.5 e)`) and the small
+  light round the eyes are ours. That game's particles (Ermac's hands) are not in.
+- **Its lighting, read and not used yet.** `mkxdump.mjs BGND_<x> WorldInfo .`:
+  bloom strength/threshold, vignette, fog bands, `ColorCorrectionLUT`,
+  `LightingScaleBoost_Fighters` (Pit 1.35, LinKueiTemple 1.85, SkyTemple 2.65),
+  `NonDirVertLightingIntensity`, a cube array for reflections. The lights that
+  reach fighters are in each stage's `*_DynLighting` level. UE3's page on colour
+  grading has the filmic curve, its Bloom page the three gaussians.
+- Next: MKX LIGHTING (fighters, then stages), weapons, its own menu, conversion
+  inside the launcher.
+
+### 2026-12-25 -- MK9 Vita pipeline: package reader and PSK import (still no Vita model)
+
+[research/MK9-VITA-ASSET-EXTRACTION.md](research/MK9-VITA-ASSET-EXTRACTION.md) has
+the formats, the steps and every check. Port tooling, not in the binary.
+
+- `tools/hdmodels/ue3pkg.py`: UE3 packages, zlib and LZO; opens 2033 of 2033 of
+  HOMEFRONT's, and none of the Vita dump's 1085 (still encrypted). MK9's header
+  follows UE Viewer's source and was only run on made-up files.
+- REPLACE MODEL opens `.psk` / `.pskx` (`psk.js`); eight fighters go out and back
+  with every weight. A stand-in PSK with foreign bone names and a bone map was
+  seen in a fight as Scorpion's HD model.
+- `tools/hdmodels/psk2glb.mjs` for Blender.
+- The UE Viewer with Vita support found: spiritovod's `umodel_materials` build,
+  2026-02-02 (meshes) and 02-03 (textures), forum topic 775; the public one has
+  none. It runs here (switch `-vita`), so far only on HOMEFRONT. PSK normals (`VTXNORMS`) are read.
+- `tools/hdmodels/check_vita.py` judges the first readable file; the steps on the
+  console (VitaShell, Open decrypted) are in the study.
+- The import runs by itself in the launcher (guide, progress, stop, install);
+  its reader is missing (`mods/hdreader.js` null). Tested with made-up packages.
+- Step by step on Windows, with what is checked, reported and unknown:
+  research/MK9_VITA_EXTRACTION_PIPELINE.md. 0 of 1085 packages readable.
+- Open: readable files from Mary's console; whether that build exports a rigged PSK;
+  a PSK written by UE Viewer itself. Kano uses MK9's default look (Mary).
+
+### 2026-12-25 -- HD MODELS from Mortal Kombat X: shade, faces, colours, glow, smoke
+
+The source is now the player's own installed Mortal Kombat X (Steam), not the
+MK9 Vita copy: the fighters below are converted outside the launcher's window
+by `launcher/app/test/mkxtry.mjs`; the launcher still offers the Vita import.
+**Not done:** automatic conversion in the launcher, the MKX menu, MKX lighting.
+
+- **Shade** (`hdshade.js`, end of `.hdrig`): the game's meshes carry no baked
+  prelight (no vertex colours in the 404 exported), so this one is ours, 48
+  rays a vertex, the mouth with the face open. Sindel has none.
+- **Faces** (`hdrig.js` FACES, clip kind 13): the game's expressions; which
+  UMK3 move plays each is our choice. At rest the mouth is `Blink`'s, shut.
+- **Colours 2-6** (`hdtints.js`, `hd_tints.c`, `<sheet>.tints`): 2 is the
+  game's own `*_AP_MIC` tint, 3-6 UMK3's colours the same way.
+- **Triborg** (`mkxlooks.js` plates): each cyborg's own variant tints; the
+  colours painted over them before are gone (Mary: too saturated).
+- **Glow** (`hdglow.js`, `skin_mats.c`, `.glow`): the `*Glow*` materials, each
+  spot a light of its own. Kano's (red set) burns brighter in his LASER frames;
+  that brighter case is written and **not yet seen in the game**.
+- **Smoke** (`hdsmoke.js`, `hd_smoke.c`, `.smoke`): both Smokes, with the
+  numbers of TB_SM_AmbientSmoke_Spline_FX. Our choices: the two sheets (its
+  emitters name no material), four times its opacity, puffs a centimetre. The
+  game's own particles are still made, unseen: their random numbers are the fight's.
+- Checked: all 19 seen standing in practice mode, colours 2-6 on Liu Kang and
+  Scorpion and some on eight others; launcher tests 50 pass, 2 skipped.
+- No revenant Smoke animations found in the packages searched.
+
+### 2026-12-25 -- HD MODELS: the study, the bone map, the setting (no Vita model yet)
+
+Mary asked for the classic UMK3 costumes of Mortal Kombat (2011) for PS Vita in
+place of the iOS models, from the player's own copy. The whole study is
+[mods/HD-MODELS.md](mods/HD-MODELS.md); the way of working is the skill
+`.claude/skills/umk3-cross-game-asset-pipeline`.
+
+- **Blocked:** the dump in `PS VITA/` is encrypted throughout (the console's
+  file protection), so no model, rig, weight or animation of it has been read
+  and no HD model exists. It needs a readable copy from the player's console.
+- **Bone map:** `<model>.bones.txt` / `skeleton.bones.txt` beside a model say
+  which fighter bone each of its bones moves with (launcher `bonemap.js`,
+  `retarget.js` `mapBones`). Before, an unreadable skeleton lost its weights.
+- **HD MODELS** (GRAPHICS, `hd_models` in umk3.ini): mods with `type=skin`,
+  `hd=1` stand in for a fighter's default look, never for an added skin
+  (`mods.c` `mods_skin_hd`). A damaged `.skin` is refused.
+- **IMPORT FOLDER** in the launcher's GRAPHICS (`lib/hdmodels.js`): says whether
+  the folder is the game and whether its files can be read.
+- Checked in scripted fights with Noob's MK4 skin standing in. Not seen: the
+  settings pages, the select screen, TAG TEAM, online. Not played by Mary.
 
 ### 2026-12-25 -- Noob Saibot's added skins: legs, necks and arms weighted again (ESSENTIALS 1.4.1)
 

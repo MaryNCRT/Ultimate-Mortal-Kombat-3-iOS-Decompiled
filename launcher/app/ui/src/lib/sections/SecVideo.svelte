@@ -12,6 +12,8 @@
     import Switch from '#lib/components/Switch.svelte';
     import { help } from '#lib/help.svelte.js';
     import SharpSliders from '#lib/components/SharpSliders.svelte';
+    import { hd } from '#lib/mods/hdimport.svelte.js';
+    import HdModels from '#lib/components/HdModels.svelte';
     import AudioSliders from '#lib/components/AudioSliders.svelte';
     import SecControls from '#lib/sections/SecControls.svelte';
 
@@ -58,7 +60,8 @@
     async function dlRefresh() {
         try { dl = (await api.dlss5Status?.()) || null; } catch { dl = null; }
     }
-    $effect(() => { if (app.gfxTab === 'gfx') dlRefresh(); });
+    $effect(() => { if (app.gfxTab === 'gfx') { dlRefresh(); } });
+
     const dlOff = $derived(!!dl && (dl.status === 'need_nvidia_gpu' || dl.status === 'not_installed'));
     async function dlImport() {
         selectBlip();
@@ -152,7 +155,13 @@
         <Setting k="smooth" id="smooth" toggle>
             <Switch id="smooth" checked={!!c.smoothAnims} onchange={v => save({ smoothAnims: v })} />
         </Setting>
+        <h3>MORTAL KOMBAT X</h3>
+        <HdModels />
+        {#if !(c.hdModels && hd.status?.ready)}
         <h3>{tx('secModel')}</h3>
+        {/if}
+        <!-- the HD models need no smoothing: off and out of sight while they are on -->
+        {#if !(c.hdModels && hd.status?.ready)}
         <Setting k="smodel" id="smodel">
             <select id="smodel" class="sel" value={c.smoothModels || 0}
                     onchange={e => save({ smoothModels: e.currentTarget.selectedIndex })}>
@@ -160,6 +169,7 @@
             </select>
         </Setting>
         <SharpSliders disabled={!c.smoothModels} />
+        {/if}
         <h3>{tx('secLight')}</h3>
         <Setting k="rtshadow" id="rtshadow" toggle>
             <Switch id="rtshadow" checked={!!c.rtShadows} onchange={v => save({ rtShadows: v })} />

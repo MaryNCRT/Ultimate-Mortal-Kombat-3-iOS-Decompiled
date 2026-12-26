@@ -1,0 +1,5 @@
+/* which packages name a thing: node mkxfind.mjs <regexp> <part> <parts> */
+import fs from 'node:fs'; import { openPackage } from '../ui/src/lib/mods/mkxpkg.js';
+const D='E:/SteamLibrary/steamapps/common/MK10/Asset/',re=new RegExp(process.argv[2],'i'),[k,n]=process.argv.slice(3).map(Number); const l=fs.readdirSync(D).filter(x=>/\.xxx$/i.test(x)&&!/^(SND|UI_)/i.test(x)).filter((_,i)=>i%n===k); let ok=0,bad=0; const t0=Date.now();
+for(const x of l){ if(Date.now()-t0>50000){console.log('sin tiempo',l.length-ok-bad);break;} try{const f=fs.openSync(D+x,'r'); try{const p=await openPackage((o,n)=>{const b=Buffer.alloc(n);const k=fs.readSync(f,b,0,n,o);return new Uint8Array(b.buffer,b.byteOffset,k)}); ok++; const h=p.exports.filter(e=>re.test(e.name)&&/SkeletalMesh$|AnimSequence|AnimSet|MaterialInstance|Texture2D/.test(e.type)).map(e=>e.type+':'+e.name); if(h.length)console.log(x,h.length,h.slice(0,4).join(' '));}finally{fs.closeSync(f);} }catch(e){bad++;} }
+console.log('parte',k,'leidos',ok,'no leidos',bad);

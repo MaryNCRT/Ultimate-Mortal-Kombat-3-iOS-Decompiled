@@ -142,3 +142,6 @@ LABORATORIO MAME/
 # DLSS 5's shipped files (our ReShade build, DLSS5-Feeder), staged for a
 # release by tools/neural/stage_dlss5.py: binaries, never committed
 launcher/dlss5/
+/godot/choice.ini
+/godot/legacy/
+/godot/sources.ini

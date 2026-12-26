@@ -18,6 +18,8 @@ void PortTagRoundStart(void);
 int snprintf(char *buf, size_t n, const char *fmt, ...);  /* port: training */
 #include "../../runtime/smooth_models.h"
 #include "../../runtime/xmas_hat.h"            /* port */
+#include "../../runtime/hd_rig.h"               /* port */
+#include "../../runtime/hd_spear.h"             /* port */
 #include "../../runtime/fatal_trainer.h"      /* port: the FATALITY TRAINER */   /* port: SMOOTH MODELS, what covers a skin */
 void rgl_shadow_caster(int on);         /* port: REAL-TIME SHADOWS, render/rgl.h */
 
@@ -3263,6 +3265,10 @@ void Task_LoadingScreen(void);
  * alpha is overwritten. Transcribed once; the duplication does nothing.
  */
 extern float PortFEExtraX;             /* FrontEnd.c, port only */
+#ifdef UMK3_GODOT
+extern int godot_booted, godot_hold;    /* platform/godot_host.c */
+extern float *FE_FadeAddP;
+#endif
 
 void Task_LoadSplashScreen(void)
 {
@@ -3270,6 +3276,17 @@ void Task_LoadSplashScreen(void)
     long n;
     void *tex;
 
+#ifdef UMK3_GODOT
+    /* Port, not in the binary: everything is loaded first, behind the Godot
+     * version's first screen, and the logos lead straight to the menus */
+    if (godot_booted == 0) {
+        CurrentTask = 1;
+        NextTask    = 1;
+        return;
+    }
+    if (godot_hold)
+        return;
+#endif
     colour[0] = colour[1] = colour[2] = colour[3] = 1.0f;   /* C.243 */
 
     SetupFEScale();
@@ -3299,6 +3316,14 @@ void Task_LoadSplashScreen(void)
         } else {
             limeDeleteTexture(SplashTexture1);
             limeDeleteTexture(SplashTexture2);
+#ifdef UMK3_GODOT
+            godot_booted = 2;
+            SplashCount++;
+            CurrentTask = 3;
+            FE_Fade      = 0.0f;
+            *FE_FadeAddP = 0.033333335f;
+            return;
+#endif
             CurrentTask = 1;
             NextTask    = 1;
             Task_LoadingScreen();
@@ -3653,6 +3678,9 @@ void LIME_GLAPI glMultMatrixf(const float *m);
  * game itself cuts. IsLiaProblem is not asked: see the end of
  * port_smooth_pose. */
 int port_smooth_anims;
+extern int lime_port_unit_turns;        /* RenderSkinned.c, port */
+extern int port_hd_models;              /* runtime/mods.c */
+int mods_skin_hd_count(void);
 extern int port_scene_no_hat;           /* RenderScene.c, port */
 extern int port_scene_whole_props;      /* RenderScene.c, port */
 extern unsigned long port_frame_no;     /* runtime/lime_menu.c, limeBegin */
@@ -3745,7 +3773,12 @@ static void port_smooth_pose(long *w)
         st[i].held++;
     }
 
+    lime_port_unit_turns = 0;
     if (!port_smooth_anims)
+        return;
+    /* With HD MODELS on, the game's own models are drawn as the binary draws
+     * them (Mary's rule): nothing of the port's on them */
+    if (port_hd_models && mods_skin_hd_count() && !port_hdrig_has(((void *P32 *)a)[0x30 / 4]))
         return;
     /* The select screen and the intro run PlayerAutoSmoothAnims with their
      * own windows (40, 20), and it blends nearly all the time; leaving that
@@ -3763,6 +3796,7 @@ static void port_smooth_pose(long *w)
         || !smooth_frame_ok(a, st[i].prev, w[0], &s2b) || s2a != s2b)
         return;
 
+    lime_port_unit_turns = 1;
     w[0x520 / 4] = st[i].prev;
     ((float *)w)[0x524 / 4] = 1.0f - (float)(st[i].held + 1)
                                      / (float)st[i].dur;
@@ -3843,6 +3877,8 @@ static int port_hat_on(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c)
 }
 
 int port_scene_hat_on_head(const void *scene, long frame);      /* RenderScene.c, port */
+int port_scene_is_himself(const void *scene, long frame);
+void port_hd_view_sync(void);          /* Players.c, port */
 
 static void port_hat(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c, float alpha)
 {
@@ -3897,8 +3933,14 @@ long RenderPlayer(PLAYER *p, long attach, long flag)
     limeEnableDepthWrites();
 
     port_smooth_pose(w);                /* port: SMOOTH ANIMATIONS */
+    port_hdrig_ground(p, ((void *P32 *)c)[0x30 / 4], (const float *)&w[0x548 / 4]);   /* port */
     rgl_shadow_caster(1);               /* port: REAL-TIME SHADOWS, a caster */
     vis = IsFrameVisible(c, w[0x51c / 4], w[0x520 / 4]);
+    /* port: the skin is hidden for a piece that is him whole: an HD model is
+     * drawn himself there (Players.c, RenderScene.c) */
+    if (!vis && !flag && w[0x51c / 4] >= 0 && port_hdrig_has(((void *P32 *)c)[0x30 / 4])
+        && port_scene_is_himself(((void *P32 *)c)[0x10 / 4], w[0x51c / 4]))
+        vis = 1;
     def = &PlayerDefs[w[0]];
 
     if (vis == 0) {
@@ -4195,6 +4237,15 @@ void RenderExtras(void)
 
         if (DrawSpear[i] == 0)
             continue;
+        {   /* port: hd_rig.c. Scorpion's own frames say when he pulls; for
+             * another's spear, that it comes back */
+            static float far_[2];
+            const long *q = (const long *)p;
+            float d = SpearEndPos[i][0] - SpearStartPos[i][0];
+            d = d < 0.0f ? -d : d;
+            port_hdrig_speared(q[0] == 18 ? q[0x51c / 4] >= 203 && q[0x51c / 4] <= 207 : d < far_[i] - 0.001f);
+            far_[i] = d;
+        }
 
         if (((const long *)p)[0x540 / 4] != 0) {
             if (SpearStartPos[i][0] < SpearEndPos[i][0])
@@ -4207,6 +4258,24 @@ void RenderExtras(void)
         phase = SpearWhichTexture[i] % 3;       /* magic 0x55555556 */
         tex   = SpearTexture[phase];
         y     = (float)((double)ShadowOffset + 1.35);
+        {   /* port: HD MODELS' Scorpion has a spear in three dimensions */
+            const char *c = (const char *)(uintptr_t)(unsigned long)((const long *)p)[1];
+            /* the world's z is up; the sprites stand on y, a quarter tall */
+            float from[3] = { SpearStartPos[i][0], 0.0f, y + 0.125f }, to[3] = { SpearEndPos[i][0], 0.0f, y + 0.125f };
+            float chest[3];
+            const long *o = (const long *)(Players + (1 - i) * 0x5f0);
+            const char *oc = (const char *)(uintptr_t)(unsigned long)o[1];
+            int stuck = oc && port_hdrig_caught(((void *P32 *)oc)[0x30 / 4], chest), k;
+            for (k = 0; stuck && k < 3; k++) {
+                const float *m = (const float *)&o[0x548 / 4];
+                to[k] = chest[0] * m[k] + chest[1] * m[4 + k] + chest[2] * m[8 + k] + m[12 + k];
+            }
+            if (c && port_hdspear_draw(((void *P32 *)c)[0x30 / 4], (const float *)&((const long *)p)[0x548 / 4],
+                                       from, to, stuck, phase <= 1)) {
+                limeEnableAlphaBlending_Basic();
+                continue;
+            }
+        }
 
         /* the shaft: width is however far the spear reaches */
         limeDrawFaceMeSpriteWH(tex, FaceMeMatrix, SpearEndPos[i][0], 0.0f,
@@ -5849,10 +5918,53 @@ void LIME_GLAPI glRotatef(float a, float x, float y, float z);
  */
 extern float IntroPlayer2PosX, IntroPlayer2PosZ;  /* 0x0014f938, 0x0014f93c */
 
+/* port: with HD MODELS on, a fighter of the intro is the fight's: the same
+ * place, the same matrix, the same RenderPlayer, only the camera is another.
+ * Drawn the intro's own way he was in no place the HD model knew of, both
+ * fighters went by one state of the HD animation (the one who came second
+ * began in the other's), and all of it began again when the fight did. */
+void limeScaleMatrixXYZ(float *m, float sx, float sy, float sz);
+static void port_intro_player(long *w, const float *at)
+{
+    float mtx[16], s;
+    float *f = (float *)w;
+    const PLAYERDEF *def = &PlayerDefs[w[0]];
+    const long *anim = (const long *)(uintptr_t)(unsigned long)w[1];
+    int second = (char *)w != Players;
+
+    w[0x540 / 4] = second ? 1 : 0;
+    if (anim[2] == 24)                  /* mirrored in his own data */
+        w[0x540 / 4] ^= 1;
+    f[0x5c8 / 4] = at[0];
+    f[0x5cc / 4] = at[1];
+    f[0x5d0 / 4] = SceneGroundOffset;
+    w[0x534 / 4] = 0;
+    w[0x528 / 4] = second && w[0x530 / 4] != 0 ? w[0x530 / 4] : anim[0x14 / 4];
+    s = def->scale * PlayerSize;
+    limeMatrixLoadIdentity(mtx);
+    memcpy(&mtx[12], &f[0x5c8 / 4], 3 * sizeof(float));
+    limeScaleMatrixXYZ(mtx, w[0x540 / 4] ? -s : s, s, s);
+    RotMatrixX(M_Rot90, 1.5707964f);
+    limeMatrixMult(M_Rot90, mtx, &f[0x548 / 4]);
+    f[0x5d4 / 4] = 1.0f;
+    port_scene_whole_props = port_smooth_anims;
+    RenderPlayer((PLAYER *)w, 1, 0);
+    port_scene_whole_props = 0;
+}
+
 void RenderIntroCharacterPlayer(void)
 {
     long *p0 = (long *)Players;
     long *p1 = (long *)(Players + 0x5f0);
+
+    if (port_hd_models && mods_skin_hd_count()) {       /* port */
+        float at[2][2] = { { IntroPlayer1PosX, IntroPlayer1PosZ }, { IntroPlayer2PosX, IntroPlayer2PosZ } };
+        if (IntroCamCount > 1 && p0[1] != 0)
+            port_intro_player(p0, at[0]);
+        if ((IntroCamCount > 2 || IntroCamCount == 0) && p1[1] != 0)
+            port_intro_player(p1, at[1]);
+        return;
+    }
 
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
@@ -6521,6 +6633,12 @@ void Task_LoadingScreen_DRAWSCREEN(long a, long percent)
     long i;
 
     SetupFEScale();
+#ifdef UMK3_GODOT
+    /* Port: no loading screens there (Mary). The loads run whole between the
+     * fade out and the fade in (lime_port_load_more), over black. */
+    (void)a; (void)percent; (void)buf; (void)lines; (void)i;
+    return;
+#endif
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
 
@@ -7005,6 +7123,11 @@ void Task_GameInit(void)
         /* Port: the local versus' VERSUS screen, the stage chosen (Mary) */
         if (PortVsGate())
             return;
+        {   /* Port, not in the binary: the fight's textures, on every core */
+            void PortFightAhead(long c1, long c2), tex_ahead_stage(int stage);
+            PortFightAhead(Character1, Character2);
+            tex_ahead_stage((int)*LevelSelectP);
+        }
         rb_setup();                     /* Port, not in the binary */
         PortTrainReset();               /* Port: training's input column */
         if (GameMode == 1) {            /* Port: rollback netcode */
@@ -7030,10 +7153,17 @@ void Task_GameInit(void)
          * (lime_port_load_more, draw_gl.c); the device ran one. */
         lime_port_load_more(1);
         do {
+            double plat_time(void);
+            const double t0 = plat_time();
             done = GameInit_LoadABit(GI_LoadCount);
+            if (getenv("UMK3_LOG_LOAD"))
+                printf("load: fight step %d, %.0f ms\n", (int)GI_LoadCount, (plat_time() - t0) * 1000.0);
             GI_LoadCount++;
         } while (!done && lime_port_load_more(0));
         if (done) {
+            {   void tex_ahead_loaded(void);
+                tex_ahead_loaded();
+            }
             lime_port_load_done("fight");
             GameInitState = 2;
         }
@@ -7636,11 +7766,15 @@ static void RenderLevelExtra(const char *rec, long i)
                 0);
 }
 
+void port_mkx_stage(int on, float floor);
+void port_mkx_ground(float floor);
+
 void RenderLevelBG(void)
 {
     float m1[16], m2[16], m3[16];
     long  i;
 
+    port_mkx_stage(1, SceneGroundOffset);   /* port: ILUMINACION MKX (runtime/mkx_light.c) */
     limeEnableDepthWrites();
     limeEnableDepthTest();
     limeEnableAlphaBlending_Basic();
@@ -7769,6 +7903,8 @@ void RenderLevelBG(void)
     }
 
     limeEnableAlphaBlending_Basic();
+    port_mkx_ground(SceneGroundOffset);
+    port_mkx_stage(0, SceneGroundOffset);
 }
 
 
@@ -12952,10 +13088,12 @@ void IntroRender(void)
 
         eye[0] = w * IntroEye[0] + t * Camera[0];
         eye[1] = w * IntroEye[1] + t * Camera[1];
-        eye[2] = w * (IntroEye[2] + SceneGroundOffset) + t * Camera[2];
+        /* the ground's offset goes on the camera it hands over to: IntroEye and
+         * IntroAt carry theirs already (0x25ac0-0x25ae0, 0x25b2a-0x25b32) */
+        eye[2] = w * IntroEye[2] + t * (Camera[2] + SceneGroundOffset);
         at[0]  = w * IntroAt[0]  + t * CameraLookAt[0];
         at[1]  = w * IntroAt[1]  + t * CameraLookAt[1];
-        at[2]  = w * IntroAt[2]  + t * CameraLookAt[2];
+        at[2]  = w * IntroAt[2]  + t * (CameraLookAt[2] + SceneGroundOffset);
 
         LIMEDS_SetCameraOrientation(eye[0], eye[1], eye[2],
                                     at[0],  at[1],  at[2],
@@ -13879,6 +14017,7 @@ void RenderLevelPlayers(void)
         return;
     if (GameObjects == NULL)
         return;
+    port_hd_view_sync();                /* port: Players.c, F4 */
 
     DrawSpear[0] = 0;
     DrawSpear[1] = 0;

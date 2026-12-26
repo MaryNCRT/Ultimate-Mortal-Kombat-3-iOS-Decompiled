@@ -163,6 +163,9 @@ static void *gl_proc(const char *name)
     return p;
 }
 
+/* this tick's picture is never shown (game_main.c): what it draws is let go */
+int rgl_unseen;
+
 /* GLV(name, (typed params), (args)) for void, GLR(ret, ...) for the rest */
 #define GLV(name, params, args)                                             \
     void ff_##name params;                                                  \
@@ -170,6 +173,22 @@ static void *gl_proc(const char *name)
     {                                                                       \
         typedef void (GLREAL *fn_t) params;                                 \
         static fn_t fn;                                                     \
+        if (rgl_renderer != RGL_OPENGL) {                                   \
+            ff_##name args;                                                 \
+            return;                                                         \
+        }                                                                   \
+        if (fn == NULL)                                                     \
+            fn = (fn_t)gl_proc(#name);                                      \
+        fn args;                                                            \
+    }
+#define GLD(name, params, args)                                             \
+    void ff_##name params;                                                  \
+    void name params                                                        \
+    {                                                                       \
+        typedef void (GLREAL *fn_t) params;                                 \
+        static fn_t fn;                                                     \
+        if (rgl_unseen)                                                     \
+            return;                                                         \
         if (rgl_renderer != RGL_OPENGL) {                                   \
             ff_##name args;                                                 \
             return;                                                         \
@@ -207,8 +226,8 @@ GLV(glDeleteTextures, (GLsizei n, const GLuint *t), (n, t))
 GLV(glDepthMask, (GLboolean f), (f))
 GLV(glDisable, (GLenum c), (c))
 GLV(glDisableClientState, (GLenum a), (a))
-GLV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
-GLV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const GLvoid *i), (m, n, t, i))
+GLD(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
+GLD(glDrawElements, (GLenum m, GLsizei n, GLenum t, const GLvoid *i), (m, n, t, i))
 GLV(glEnable, (GLenum c), (c))
 GLV(glEnableClientState, (GLenum a), (a))
 GLV(glEnd, (void), ())
@@ -324,6 +343,9 @@ double rgl_game_ms;
 int    rgl_game_ticks;
 long   rgl_smooth_tris;
 void (*rgl_profile_dump)(int slow);
+#ifdef UMK3_GODOT
+extern double godot_away_ms;            /* platform/godot_host.c */
+#endif
 double port_prof_ms[5];                /* this frame's: smoothing, sounds, loads */
 
 void rgl_present(void)
@@ -373,7 +395,13 @@ void rgl_present(void)
                        "%.0f sounds, %.0f loading\n",
                        t1 - last, rgl_shadow_ms, t1 - t0, rgl_game_ms, rgl_game_ticks,
                        rgl_smooth_tris, port_prof_ms[0], port_prof_ms[1], port_prof_ms[2]);
+#ifdef UMK3_GODOT
+                printf("slow frame: %.0f of it in Godot\n", godot_away_ms);
+#endif
             }
+#ifdef UMK3_GODOT
+            godot_away_ms = 0.0;
+#endif
             memset(port_prof_ms, 0, sizeof port_prof_ms);
             if (rgl_profile_dump)               /* UMK3_PROFILE (win32_gl.c) */
                 rgl_profile_dump(t1 - last > (getenv("UMK3_PROFILE_MS") ? atof(getenv("UMK3_PROFILE_MS")) : 100.0));

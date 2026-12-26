@@ -8,7 +8,7 @@ import { decodePvr } from './formats.js';
 export const PICTURE_EXT = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'ico', 'avif', 'svg', 'tga'];
 
 /* TGA: true colour or grey, plain or RLE, 8/16/24/32 bits */
-function decodeTga(b) {
+export function tgaPixels(b) {
     const idLen = b[0], cmap = b[1], type = b[2];
     const w = b[12] | (b[13] << 8), h = b[14] | (b[15] << 8), bpp = b[16], desc = b[17];
     if (cmap || ![2, 3, 10, 11].includes(type) || !w || !h) return null;
@@ -34,7 +34,11 @@ function decodeTga(b) {
         if (c & 128) { for (let k = 0; k < n; k++) put(p); p += px; }
         else for (let k = 0; k < n; k++) { put(p); p += px; }
     }
-    return new ImageData(out, w, h);
+    return { w, h, data: out };
+}
+function decodeTga(b) {
+    const p = tgaPixels(b);
+    return p && new ImageData(p.data, p.w, p.h);
 }
 
 const MIME = [

@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "lime_glapi.h"   /* the GL calls' calling convention */
+#include "../../runtime/hd_smoke.h"   /* port */
 
 /* The pool is 0x6000 bytes of 0x30-byte records -- 512 of them -- and this
  * function touches exactly one word in each. Only that word is named; nothing
@@ -152,6 +153,17 @@ void AddParticles(long type, float x, float y, float z, float speed, long arg);
  * `AddParticles(8, x, y, z, 60.0f, -1)` -- type 8, the same 60.0f speed the
  * blood functions use, and -1 where they pass a count.
  */
+/* port, not in the binary: HD MODELS' Smokes have Mortal Kombat X's own smoke
+ * (runtime/hd_smoke.c); this one's particles are made all the same, unseen */
+static void hd_puff(int who)
+{
+    const long *p = (const long *)(const void *)(PlayersP + who * 0x5f0);
+    const char *c = (const char *)(uintptr_t)(unsigned long)p[1];
+
+    if (c)
+        port_hdsmoke_puff(who, ((void *P32 *)c)[0x30 / 4], (const float *)&p[0x548 / 4]);
+}
+
 void DoSmokesSmoke(long id1, long id2)
 {
     if (GamePaused != 0)
@@ -183,6 +195,7 @@ void DoSmokesSmoke(long id1, long id2)
             double z = (double)pos[2] + 1.4;
             long r = limeRand() & 0xf;
 
+            hd_puff(0);                     /* port */
             AddParticles(8, pos[0] + xoff, pos[1] + SmokeAdjustZ,
                          (float)(z + ((double)r / 15.0) * -0.7),
                          60.0f, -1);
@@ -215,6 +228,7 @@ void DoSmokesSmoke(long id1, long id2)
             double z = (double)pos[2] + 1.4;
             long r = limeRand() & 0xf;
 
+            hd_puff(1);                     /* port */
             AddParticles(8, pos[0] + xoff, pos[1] + SmokeAdjustZ,
                          (float)(z + ((double)r / 15.0) * -0.7),
                          60.0f, -1);
@@ -353,6 +367,7 @@ void AddParticles(long type, float x, float y, float z, float speed, long arg)
             return;
     }
     p = &Particles[i];
+    port_hdsmoke_slot(i);               /* port: hd_smoke.c */
 
     p->field0c = type;
     p->field10 = x;
@@ -623,6 +638,8 @@ void MaintainParticles(void)
                 p->field00 = p->field00 * 1.05f;/* and swells */
             }
 
+            if (port_hdsmoke_hides(i))      /* port: hd_smoke.c */
+                continue;
             limeDrawFaceMeSprite(*SmokeTexture, FaceMeMatrix,
                                  p->field10, p->field14, p->field18,
                                  0.0f, 0.0f, 1.0f, 1.0f,
@@ -671,6 +688,7 @@ void MaintainParticles(void)
         void port_noob_fx_draw(void);
         port_noob_fx_draw();
     }
+    port_hdsmoke_draw();                /* port: hd_smoke.c */
 
     limeEnableDepthWrites();
     limeEnableDepthTest();

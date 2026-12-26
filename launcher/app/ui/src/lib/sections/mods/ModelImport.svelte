@@ -27,7 +27,7 @@
     import { app, tx } from '#lib/app.svelte.js';
     import { api } from '#lib/platform.js';
     import { selectBlip } from '#lib/sound.js';
-    import { readModel, buildSkin, withSkin, solidPicture, poseName } from '#lib/mods/modelin.js';
+    import { readModel, boneMapStart, buildSkin, withSkin, solidPicture, poseName } from '#lib/mods/modelin.js';
     import { makeFloor, placeFloor, weightColors, heatColor, heatColors, applyLook, makeRigLines, poseRigLines } from '#lib/mods/viewkit.js';
     import { framePose, framePoseBlend, posedVerts, vmul, mul3, tr3, tPose } from '#lib/mods/rig.js';
     import { decodePicture } from '#lib/mods/image.js';
@@ -73,6 +73,7 @@
     /* ARM / LEG ANGLE and ROLL (buildSkin o.adjust), degrees */
     let adjust = $state({ armAngle: 0, armRoll: 0, legAngle: 0, legRoll: 0, auto: false });
     let tab = $state('rig');                 /* the side's tab: 'mats' or 'rig' */
+    let mapInfo = $state(null);             /* the file's bone map (boneMapStart), or null */
     let joints = $state({});                /* bone -> [dx, dy, dz] (buildSkin o.joints) */
     let turns = $state({});                 /* bone -> [x, y, z] degrees (buildSkin o.turns) */
     let sel = $state(-1);                   /* the joint being moved */
@@ -1309,12 +1310,18 @@
             /* every material its own texture, as the model has them; a game
              * texture is replaced only when chosen */
             for (const m of mdl.materials) m.rep = '';
+            mapInfo = boneMapStart(f, mdl);
             if (saved) await restoreSaved();
+            else if (mapInfo) {
+                joints = mapInfo.joints; turns = mapInfo.turns;
+                if (mapInfo.scale) scale = mapInfo.scale;
+                if (mapInfo.keep !== undefined) keep = mapInfo.keep;
+            }
             await makeThumbs();
             await rebuild();
             /* a skeleton in the file: its own rig and bones (KEEP
              * PROPORTIONS), the model as it is */
-            if (!saved && res && res.rig) { keep = true; await rebuild(); }
+            if (!saved && res && res.rig && !(mapInfo && mapInfo.keep !== undefined)) { keep = true; await rebuild(); }
         } catch (e) {
             err = String(e && e.message || e);
         } finally {
@@ -1360,7 +1367,8 @@
                     {:else if err}<span class="msg bad">{err}</span>{/if}
                 </div>
                 {#if res}
-                    <div class="info">{res.verts} verts · {res.tris} tris · {res.matched ? res.matched + '/' + res.of + ' ' + tx(res.rig === 'humanoid' ? 'imHumanoid' : 'imBones') : tx('imNoBones')}{res.auto ? ' · ' + res.auto + ' ' + tx('imAuto') : ''}</div>
+                    <div class="info">{res.verts} verts · {res.tris} tris · {res.matched ? res.matched + '/' + res.of + ' ' + tx(res.rig === 'humanoid' ? 'imHumanoid' : 'imBones') : tx('imNoBones')}{res.auto ? ' · ' + res.auto + ' ' + tx('imAuto') : ''}{mapInfo ? ' · ' + tx('imBoneMap') : ''}</div>
+                    {#if mapInfo && mapInfo.notes.length}<div class="info bad" style="top: 30px">{mapInfo.notes.slice(0, 4).join(' · ')}</div>{/if}
                 {/if}
                 {#if pf}
                     <div class="play">

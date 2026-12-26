@@ -171,6 +171,12 @@ static void *load_file(const char *path)
         return NULL;
     }
 
+#ifdef UMK3_GODOT
+    {
+        void tex_ahead_file(const char *path, long size);
+        tex_ahead_file(path, n);
+    }
+#endif
     /* **One byte more than the file, zeroed.**
      *
      * This is not defensive padding, it reproduces a guarantee the original
@@ -732,6 +738,21 @@ void LIME_GLAPI glShadeModel(unsigned mode)                  { (void)mode; }
 void LIME_GLAPI glCullFace(unsigned mode)                    { (void)mode; }
 
 #endif  /* !UMK3_REAL_GL */
+/* port: a file read and thrown away, on a thread (runtime/tex_ahead.c): the
+ * system keeps it in memory for when the game opens it */
+void lime_file_warm(const char *path)
+{
+    char full[1100], some[32768];
+    FILE *f;
+
+    resolve(path, full, sizeof(full));
+    if (!(f = fopen(full, "rb")))
+        return;
+    while (fread(some, 1, sizeof some, f) == sizeof some)
+        ;
+    fclose(f);
+}
+
 /* port: its time, for the slow-frame line (rgl_front.c) */
 void *limeLoadFile(const char *path)
 {

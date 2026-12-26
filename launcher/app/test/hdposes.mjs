@@ -1,0 +1,13 @@
+/* what Blender needs to show an HD fighter beside the game's own, every move: node hdposes.mjs <res> <mod folder> <ID> <out.json>
+ * the game's frames as the HD bones' worlds (hd_rig.c's way), and the game's own mesh in the same frames */
+import fs from 'node:fs'; import path from 'node:path';
+import { loadFighter } from '../ui/src/lib/mods/assets.js'; import { parseSkin } from '../ui/src/lib/mods/formats.js'; import { framePose, quatToMat, mul3, tr3, vmul, skinPositions } from '../ui/src/lib/mods/rig.js';
+const [,,res,dir,id,out]=process.argv; const src={files:fs.readdirSync(res).concat(['Textures','framelists'].flatMap(d=>fs.readdirSync(path.join(res,d)).map(n=>d+'/'+n))),read:async p=>{try{return new Uint8Array(fs.readFileSync(path.join(res,p)))}catch{return null}}};
+const f=await loadFighter(src,{id,file:id+'_STANDARD'}), b=fs.readFileSync(path.join(dir,'HD_'+id+'.skin.hdrig')), nb=b.readUInt32LE(4), rooty=b.readFloatLE(20);
+const loc=o=>({R:quatToMat(...[0,4,8,12].map(i=>b.readFloatLE(o+i))),T:[16,20,24].map(i=>b.readFloatLE(o+i))}), mul=(a,c)=>({R:mul3(a.R,c.R),T:vmul(a.T,c.R).map((x,i)=>x+c.T[i])}), inv=a=>({R:tr3(a.R),T:vmul(a.T,tr3(a.R)).map(x=>-x)});
+const B=Array.from({length:nb},(_,i)=>{const o=24+i*68;return{p:b.readInt32LE(o),g:b.readInt32LE(o+4),j:b.readInt32LE(o+8),rest:loc(o+12),rel:loc(o+40)}}), L0=B.map(x=>x.p<0?x.rest:mul(x.rest,inv(B[x.p].rest)));
+const game=P=>{const W=[],base=[];B.forEach((x,i)=>{if(x.g<0){W[i]=base[i]=x.rest;return;}base[i]=mul(x.rel,P[x.g]);base[i].T[1]+=P[0].T[1]*(rooty-1);W[i]=x.p<0?base[i]:mul({R:mul3(base[i].R,tr3(base[x.p].R)),T:L0[i].T},W[x.p]);});return W;};
+const blocks=parseSkin(new Uint8Array(fs.readFileSync(path.join(dir,'HD_'+id+'.skin')))), r=x=>+x.toFixed(3);
+const clips=f.clips.map(c=>{const n=c.to-c.from, at=[...new Set([0,.33,.66,1].map(k=>c.from+Math.round(n*k)))]; return {name:c.name,frames:at.map(k=>{const P=framePose(f.rig,k);return{k,hd:game(P).map(w=>[...w.R,...w.T].map(r)),own:Array.from(skinPositions(f.rig,P),r)}})}});
+fs.writeFileSync(out,JSON.stringify({id,names:B.map(x=>f.names[x.g]||''),joint:B.map(x=>x.j),tri:Array.from(blocks[0].tri),uv:Array.from(blocks[0].triUv,r),ownTri:f.rig.skin.flatMap((x,k)=>Array.from(x.tri,t=>t+f.rig.blockBase[k])),mats:fs.readFileSync(path.join(dir,'HD_'+id+'.skin.mats'),'utf8').split('\n').filter(l=>/^\d/.test(l)).map(l=>l.trim().split(/\s+/)),clips}));
+console.log(id,'clips',clips.length,'cuadros',clips.reduce((a,c)=>a+c.frames.length,0),'tri HD',blocks[0].numTris,'verts',blocks[0].numVerts,b.readUInt32LE(8),'tri juego',(f.rig.tri||[]).length, Object.keys(f.rig).join(), Object.keys(f).join());

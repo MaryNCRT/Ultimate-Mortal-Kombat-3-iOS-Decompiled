@@ -26,6 +26,7 @@ Each keeps its own licence, which is compatible with the GPL.
 | SDL 2.30.9 headers (the Linux build) | `src/runtime/platform/linux-include/SDL2/` | zlib (`SDL2/LICENSE.txt`) |
 | Mesa `GL/gl.h`, Khronos `GL/glext.h`, `KHR/khrplatform.h` | `src/runtime/platform/linux-include/` ([README](src/runtime/platform/linux-include/README.md)) | MIT (in each file) |
 | Vulkan headers | `src/runtime/platform/vulkan-include/` | Apache-2.0 or MIT (`LICENSE.md`) |
+| Godot Engine's GDExtension interface header | `src/thirdparty/godot/gdextension_interface.h` | MIT (in the file) |
 | stb_truetype | `src/runtime/platform/stb/stb_truetype.h` | MIT or public domain (end of the file) |
 | SDL_GameControllerDB | `src/runtime/platform/gamecontrollerdb.txt` | zlib (`gamecontrollerdb-LICENSE.txt`) |
 | DLSS5 ReShade AIO feeder shader, modified | `launcher/neural/DLSS5_AIO_Feed.fx` | Apache-2.0 (kibblerz/DLSS5-Reshade-AIO; the header says what changed) |

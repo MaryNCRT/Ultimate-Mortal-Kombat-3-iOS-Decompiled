@@ -1,0 +1,257 @@
+// THE ROOFTOP, one light for both places it is seen in: under the main menu
+// (rooftop.gd) and in a fight with HD MODELS (runtime/render/shaders/mkx.hlsli
+// reads this same file). A change here is a change in the two of them; after
+// one, the game's own are built with src/runtime/render/shaders/build.py.
+//
+// In HLSL's names; whoever reads it gives first, for its own language:
+//   ROOF_PIC(uv, gx, gy)   the piece's picture, as it is
+//   ROOF_SKY(uv)           the red sky, Mortal Kombat X's, as it is
+// Places are metres from the stage's middle: right, up, towards the eye.
+// What a piece is: 6 the sky, 7 the vortex, 8 9 10 the city from near to far,
+// 11 the floor, 12 smoke, 13 the parapet, 14 gargoyles, 15 the temple,
+// 16 the building. What comes back is as the screen shows it, and its alpha.
+
+float roof_noise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = p - i;
+    float4 h = frac(sin(float4(dot(i, float2(12.71, 31.17)), dot(i + float2(1.0, 0.0), float2(12.71, 31.17)),
+                               dot(i + float2(0.0, 1.0), float2(12.71, 31.17)), dot(i + float2(1.0, 1.0), float2(12.71, 31.17)))) * 4375.85);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
+}
+
+float roof_fbm(float2 p)
+{
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+        s += a * roof_noise(p);
+        p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + 7.3;
+        a *= 0.5;
+    }
+    return s;
+}
+
+float3 roof_linear(float3 c)
+{
+    return pow(max(c, float3(0.0, 0.0, 0.0)), float3(2.2, 2.2, 2.2));
+}
+
+// a flash inside the vortex now and then, dying
+float roof_bolt(float t)
+{
+    float n = floor(t / 7.3);
+    float s = t - n * 7.3 - 4.5 * roof_noise(float2(n * 3.7, 1.5));
+    float b = max(0.55 + 0.45 * roof_noise(float2(n * 5.1, 9.5)) - s * 1.7, 0.0);
+    return s < 0.0 ? 0.0 : b * b * (0.75 + 0.25 * sin(s * 47.0));
+}
+
+// Mortal Kombat X's red sky all round, two of it going by one another as its
+// own does, lit by what flashes in the vortex; and over it the clouds that
+// turn about the vortex, a ceiling seen from under it
+float3 roof_heavens(float3 d, float3 hole, float t)
+{
+    float high = clamp(asin(clamp(d.y, -1.0, 1.0)) / 1.15, 0.0, 1.0);
+    float2 uv = float2(atan2(d.x, -d.z) / 3.14159265, 0.985 - 0.97 * high);
+    float3 far = roof_linear(ROOF_SKY(float2(frac(uv.x + t * 0.0009), uv.y)));
+    float3 near = roof_linear(ROOF_SKY(float2(frac(0.37 - uv.x * 1.5 + t * 0.0023), uv.y * 0.93)));
+    float3 c = far * 1.25 + near * 0.75 + float3(0.16, 0.006, 0.004) * (1.0 - smoothstep(-0.02, 0.20, d.y));
+    c *= lerp(1.0, 0.35, smoothstep(0.30, 0.80, d.y));
+
+    float2 q = d.xz / max(d.y + 0.16, 0.06) - hole.xz / max(hole.y + 0.16, 0.06);
+    float r = length(q);
+    float a = 2.6 / (0.6 + r) + t * 0.022;
+    q = float2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
+    float n = roof_fbm(q * 1.1 + float2(t * 0.012, 0.0));
+    float m = roof_fbm(q * 2.7 - float2(0.0, t * 0.02) + n * 1.6);
+    float thick = smoothstep(0.34, 0.78, n * 0.62 + m * 0.45);
+    float lit = exp(-r * 0.55);
+    float bolt = roof_bolt(t);
+    float3 cloud = lerp(float3(0.010, 0.004, 0.005), float3(0.42, 0.030, 0.014), smoothstep(0.40, 0.75, m) * (0.16 + lit)) + float3(1.0, 0.30, 0.20) * bolt * lit * m * 0.6;
+    return lerp(c * (1.0 + bolt * 0.5), cloud, thick * smoothstep(-0.02, 0.10, d.y) * 0.85);
+}
+
+// The vortex burns: its light on everything here goes up and down and round
+// with it, never twice alike. How much, about 1, and where from
+float roof_burn(float t)
+{
+    return 0.86 + 0.34 * roof_noise(float2(t * 1.7, 3.1)) + 0.16 * (roof_noise(float2(t * 6.3, 9.7)) - 0.5);
+}
+float3 roof_from(float t)
+{
+    return normalize(float3(-0.1685 + 0.20 * sin(t * 0.63) + 0.10 * (roof_noise(float2(t * 1.3, 5.0)) - 0.5), 0.6319, -0.7583));
+}
+
+// ACES, a little contrast and colour
+float3 roof_shown(float3 c)
+{
+    float3 v = float3(dot(c, float3(0.59719, 0.35458, 0.04823)), dot(c, float3(0.07600, 0.90834, 0.01566)), dot(c, float3(0.02840, 0.13383, 0.83777))) * 1.8;
+    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+    v = float3(dot(v, float3(1.60475, -0.53108, -0.07367)), dot(v, float3(-0.10208, 1.10813, -0.00605)), dot(v, float3(-0.00327, -0.07276, 1.07602)));
+    v = pow(clamp(v / 0.7966, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)), float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
+    v = lerp(float3(0.5, 0.5, 0.5), v, 1.08);
+    float g = dot(v, float3(0.333333, 0.333333, 0.333333));
+    return clamp(lerp(float3(g, g, g), v, 1.04), float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+}
+
+float roof_grey(float2 uv, float2 gx, float2 gy)
+{
+    return dot(ROOF_PIC(uv, gx, gy).rgb, float3(0.3, 0.55, 0.15));
+}
+
+// uv, gx, gy: where the picture is read, and how that changes on the screen;
+// at, px, py: the place, the same; n0: the way its face looks; eye: the eye's
+// place; lt, ao: how much of the lights and of the open air reaches it; t: seconds
+float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 px, float3 py, float3 n0, float3 eye, float lt, float ao, float t)
+{
+    float3 hole = float3(1.937, 4.137, -11.225);    // the vortex, 5.27 across its half
+    float3 e = at - eye;
+    float far = length(e);
+    float3 d = e / max(far, 0.001);
+    float3 h = normalize(hole - eye);
+    if (kind < 6.5)
+        return float4(roof_shown(roof_heavens(d, h, t)), 1.0);
+    if (kind < 7.5) {                   // its picture wound up, drawn as light over the sky
+        float2 p = (uv - 0.5) * 2.0;
+        float r = length(p);
+        float wind = atan2(p.y, p.x) - t * 0.16 - 1.1 / (r + 0.22);
+        float2 q = float2(cos(wind), sin(wind));
+        float arms = roof_fbm(q * (2.0 + r * 5.0) + t * 0.05);
+        float edge = 1.0 - smoothstep(0.62, 1.0, r + (arms - 0.5) * 0.35);
+        float open = smoothstep(0.17, 0.33, r + (arms - 0.5) * 0.06);
+        float3 c = roof_linear(ROOF_PIC(q * r * 0.5 + 0.5, gx, gy).rgb) * lerp(0.35, 1.9, arms) * edge * open;
+        c += float3(1.25, 0.20, 0.07) * exp(-(r - 0.31) * (r - 0.31) / 0.0056) * lerp(0.25, 1.5, arms) * open * roof_burn(t);
+        c += float3(1.0, 0.34, 0.24) * roof_bolt(t) * edge * smoothstep(0.45, 0.8, arms) * 1.8;
+        c += roof_heavens(d, h, t) * (1.0 - edge * lerp(0.75, 1.0, 1.0 - open) * 0.85);
+        return float4(roof_shown(c), smoothstep(0.0, 0.05, edge));
+    }
+    float4 pic = ROOF_PIC(uv, gx, gy);
+    float3 al = roof_linear(pic.rgb);
+    if (kind < 10.5) {                  // the farther the darker, against the sky; its windows keep their light
+        float near = kind < 8.5 ? 1.0 : kind < 9.5 ? 0.62 : 0.34;
+        float l = dot(al, float3(0.3, 0.55, 0.15));
+        float red = clamp((al.r - max(al.g, al.b)) * 2.6, 0.0, 1.0);
+        float lamp = smoothstep(0.16, 0.42, min(al.r, al.g) - al.b) * smoothstep(0.25, 0.6, l);
+        float2 cell = floor(uv * 90.0);
+        float own = roof_noise(cell);
+        lamp *= step(0.12, frac(own + t * 0.011 * (0.3 + own)));
+        float3 wall = lerp(float3(0.34, 0.20, 0.21) * l, float3(0.62, 0.075, 0.04) * (l * 1.5 + 0.05), red);
+        wall *= lerp(0.35, 1.0, smoothstep(-2.0, 2.5, at.y));
+        return float4(roof_shown(wall * near + float3(0.13, 0.012, 0.010) * (1.0 - near) + float3(1.7, 0.95, 0.38) * lamp * (0.5 + near)), 1.0);
+    }
+    if (kind > 11.5 && kind < 12.5)
+        return float4(roof_shown(dot(al, float3(0.3, 0.55, 0.15)) * float3(0.42, 0.075, 0.060)),
+                      0.62 * smoothstep(0.0, 0.24, frac(uv.x)) * smoothstep(0.0, 0.24, 1.0 - frac(uv.x)));     // no edge of its card
+
+    // stone. Its face, and the relief its picture suggests: its lights stand out
+    float3 f = cross(px, py);
+    f *= rsqrt(max(dot(f, f), 1e-20));
+    if (dot(f, d) > 0.0)
+        f = -f;
+    float3 g = dot(n0, n0) > 0.25 ? normalize(n0) : f;
+    if (dot(g, f) < 0.0)
+        g = -g;
+    float sg = gx.x * gy.y - gy.x * gx.y < 0.0 ? -1.0 : 1.0;
+    float3 a = (px * gy.y - py * gx.y) * sg;
+    float3 b = (py * gx.x - px * gy.x) * sg;
+    a -= g * dot(g, a);
+    b -= g * dot(g, b);
+    a *= rsqrt(max(dot(a, a), 1e-20));
+    b *= rsqrt(max(dot(b, b), 1e-20));
+    float grey = roof_grey(uv, gx, gy);
+    float2 slope = float2(roof_grey(uv + float2(0.0025, 0.0), gx, gy), roof_grey(uv + float2(0.0, 0.0025), gx, gy)) - grey;
+    slope *= 3.2 / (1.0 + far * 0.10);
+
+    float pool = 0.0;
+    float rough = 0.62;
+    float f0 = 0.028;
+    float foot = 1.0;                   // lit beforehand: how much of the open air reaches so low
+    if (kind < 11.5) {                  // the floor after the rain: worn dry at places, a mirror at others
+        float up = smoothstep(0.7, 0.95, g.y);
+        pool = smoothstep(0.44, 0.62, roof_fbm(at.xz * 0.9) + (0.42 - dot(al, float3(0.333, 0.333, 0.333))) * 0.35) * up;
+        al *= lerp(0.62, 1.0, roof_fbm(at.xz * 3.1 + at.y * 2.0)) * float3(0.95, 0.96, 1.0) * lerp(0.34, 0.14, pool);
+        rough = lerp(0.82, 0.30, pool);
+        f0 = lerp(0.016, 0.034, pool);
+        foot = lerp(0.55, 1.0, smoothstep(-2.3, 0.6, at.z));    // darker under the parapet
+    } else if (kind < 13.5) {
+        al *= float3(0.604, 0.638, 0.787);
+        foot = lerp(0.45, 1.25, smoothstep(-0.05, 1.0, at.y));
+    } else if (kind < 14.5) {
+        al *= float3(0.89, 0.93, 1.11);
+        foot = lerp(0.38, 1.0, smoothstep(0.1, 1.5, at.y));
+    } else if (kind < 15.5) {
+        al *= float3(0.89, 0.604, 0.571);
+        foot = lerp(0.18, 1.0, smoothstep(-1.2, 2.6, at.y));
+    } else {
+        al *= float3(0.342, 0.233, 0.274);
+        foot = lerp(0.15, 1.0, smoothstep(-2.0, 3.0, at.y));
+    }
+    float3 n = normalize(g - (a * slope.x + b * slope.y) * (1.0 - pool * 0.95));
+    float3 v = -d;
+    float nv = max(dot(n, v), 0.001);
+
+    // before any lamp, as the fighters are: red from the sky behind, cold from
+    // the night before it, little from below; dark in the hollows, worn unevenly
+    float worn = lerp(0.72, 1.18, roof_fbm(float2(at.x + at.z * 0.7, at.y) * 1.7));
+    float hollow = lerp(0.42, 1.0, smoothstep(0.04, 0.34, grey));
+    float3 air = lerp(float3(0.215, 0.026, 0.017), float3(0.085, 0.092, 0.135), clamp(n.z * 0.65 + 0.5, 0.0, 1.0));
+    air = lerp(float3(0.026, 0.008, 0.009), air, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    float bolt = roof_bolt(t);
+    float3 c = al * air * foot * worn * hollow * ao * (1.0 + bolt * 0.8);
+
+    // the vortex from behind and above; the night from the front, cold
+    float3 l0 = roof_from(t);
+    float3 l1 = float3(-0.5455, 0.6364, 0.5455);
+    float3 c0 = float3(1.35, 0.0803, 0.0265) * lt * roof_burn(t) * (1.0 + bolt * 0.9);
+    float3 c1 = float3(0.532, 0.615, 0.868) * lerp(0.35, 1.0, lt);
+    float shade = lerp(foot, 1.0, 0.45) * lerp(1.0, ao, 0.5) * lerp(hollow, 1.0, 0.5);
+    c += al * shade * (c0 * clamp((dot(n, l0) + 0.18) / 1.18, 0.0, 1.0) + c1 * clamp(dot(n, l1), 0.0, 1.0));
+    float a2 = max(rough * rough * rough * rough, 0.004);
+    float k = clamp(dot(n, normalize(l0 + v)), 0.0, 1.0);
+    k = k * k * (a2 - 1.0) + 1.0;
+    c += c0 * min(a2 / (k * k) * f0 * 0.25 * clamp(dot(n, l0), 0.0, 1.0) / max(nv, 0.2), 1.0) * shade;
+    k = clamp(dot(n, normalize(l1 + v)), 0.0, 1.0);
+    k = k * k * (a2 - 1.0) + 1.0;
+    c += c1 * min(a2 / (k * k) * f0 * 0.18 * clamp(dot(n, l1), 0.0, 1.0) / max(nv, 0.2), 1.0) * shade;
+    if (kind > 12.5) {                  // the edge the sky behind gives what stands
+        float edge = dot(g, v);
+        float rim = pow(1.0 - clamp(edge, 0.0, 1.0), 3.0) * smoothstep(0.0, 0.22, edge) * smoothstep(-0.3, 0.6, g.y + 0.3);
+        c += float3(0.62, 0.060, 0.030) * rim * foot * (0.10 + al) * (1.0 + bolt) * (kind > 15.5 ? 0.4 : 1.0);
+    }
+    if (pool > 0.01) {                  // the sky and the vortex in the water
+        float3 r = reflect(d, n);
+        r.y = max(r.y, 0.02);
+        float2 x = r.xz * ((hole.y - at.y) / r.y) - (hole.xz - at.xz);
+        float o = length(x) / 5.27;
+        float3 sky = roof_heavens(normalize(r), h, t) + float3(1.25, 0.20, 0.07) * exp(-(o - 0.33) * (o - 0.33) / 0.03) * 1.1;
+        c += sky * (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * pool * lerp(0.45, 1.0, lt) * 1.5 * foot;
+    }
+    c = lerp(c, float3(0.0106, 0.0009, 0.0009), clamp((far - 7.0) / 39.0, 0.0, 1.0) * 0.72);
+    return float4(roof_shown(c), 1.0);
+}
+
+// A fighter in that same light, over the one he has: what the open air gives
+// each face by where it looks, before any lamp -- red from the sky behind him,
+// cold from the night before him, little from the ground, none in his hollows
+// -- and then the vortex, on what looks at it and on his edges. c: him, linear;
+// al: his picture; n: his face with its relief, g: without; v: to the eye;
+// hollow: his sheet's; high: metres over the ground
+float3 roof_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hollow, float high, float t)
+{
+    float bolt = roof_bolt(t);
+    float burn = roof_burn(t);
+    float3 l0 = roof_from(t);
+    float3 l1 = float3(-0.5455, 0.6364, 0.5455);
+    float foot = lerp(0.62, 1.0, smoothstep(0.0, 0.9, high));
+    float deep = lerp(0.45, 1.0, hollow) * foot;
+    float3 air = lerp(float3(0.30, 0.036, 0.024), float3(0.110, 0.115, 0.160), clamp(n.z * 0.65 + 0.5, 0.0, 1.0));
+    air = lerp(float3(0.260, 0.022, 0.018), air, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    float up = (n.y * 0.5 + 0.5) * 0.6 + clamp(dot(n, l1) * 0.5 + 0.5, 0.0, 1.0) * 0.4;
+    c *= lerp(0.42, 1.25, smoothstep(0.18, 0.88, up)) * lerp(0.6, 1.0, deep);
+    c += al * air * deep * (1.0 + bolt * 0.8);
+    c += al * float3(1.35, 0.110, 0.040) * burn * clamp((dot(n, l0) + 0.25) / 1.25, 0.0, 1.0) * deep * (1.0 + bolt * 0.9);
+    c += al * float3(0.532, 0.615, 0.868) * clamp(dot(n, l1), 0.0, 1.0) * 0.34 * deep;
+    float edge = pow(1.0 - clamp(dot(lerp(g, n, 0.5), v), 0.0, 1.0), 2.4) * clamp(dot(g, l0) * 0.7 + 0.55, 0.0, 1.0);
+    return c + float3(1.45, 0.120, 0.045) * edge * (0.17 + al) * hollow * burn * (1.0 + bolt);
+}

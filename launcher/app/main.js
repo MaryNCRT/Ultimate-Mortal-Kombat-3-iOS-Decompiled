@@ -16,11 +16,15 @@ const path = require('path');
 const fs = require('fs');
 const ini = require('./lib/ini');
 const dlss5 = require('./lib/dlss5');
+const hdmodels = require('./lib/hdmodels');
+const godot = require('./lib/godot');
 const rootm = require('./lib/root');
 const bld = require('./lib/build');
 const upd = require('./lib/update');
 const prof = require('./lib/profiles');
 const mods = require('./lib/mods');
+const mkx = require('./lib/mkx');
+const { warm } = require('./lib/warm');
 const hub = require('./lib/hub');
 const patrons = require('./lib/patrons');
 const netlogs = require('./lib/netlogs');
@@ -676,6 +680,20 @@ ipcMain.handle('dlss5:import', async () => {
         return { canceled: true, results: [] };
     return { canceled: false, results: await dlss5.importFiles(g_root, picked.filePaths) };
 });
+/* GRAPHICS > HD MODELS (lib/hdmodels.js): the player's PS Vita folder */
+ipcMain.handle('hdmodels:status', () => hdmodels.status(g_root));
+ipcMain.handle('hdmodels:import', async () => {
+    const picked = g_win && await pickFile({ title: 'Mortal Kombat (PS Vita)', properties: ['openDirectory'] });
+    if (!picked || picked.canceled || !picked.filePaths.length)
+        return { canceled: true };
+    return { canceled: false, result: hdmodels.importFolder(g_root, picked.filePaths[0]) };
+});
+ipcMain.handle('hdmodels:package', (_ev, name) => hdmodels.readPackage(g_root, name));
+ipcMain.handle('hdmodels:install', (_ev, id, files) => hdmodels.install(g_root, id, files));
+/* GRAPHICS > MORTAL KOMBAT X (lib/mkx.js): the player's own copy, from Steam */
+ipcMain.handle('mkx:status', () => mkx.status(g_root));
+ipcMain.handle('mkx:range', (_ev, name, at, n) => mkx.range(name, at, n));
+ipcMain.handle('mkx:light', (_ev, files) => mkx.installLight(g_root, files));
 ipcMain.handle('dlss5:open', () => {
     const p = path.join(g_root, dlss5.DIR);
     fs.mkdirSync(p, { recursive: true });
@@ -1067,6 +1085,13 @@ function wideBackgrounds(root) {
 }
 
 let g_child = null;
+/* the game's files into memory while the player is still here (lib/warm.js) */
+function warmGame() {
+    const on = mods.readOrder(g_root).filter(m => m.on).map(m => path.join(g_root, 'mods', m.folder));
+    warm([path.join(g_root, 'res'), path.join(g_root, 'aditional textures'), ...on], () => !!g_child)
+        .then(r => dbg('warm: ' + r.files + ' files, ' + Math.round(r.bytes / 1048576) + ' MB'))
+        .catch(e => dbg('warm: ' + e));
+}
 async function startGame(online) {
     if (!ini.gameReady(g_root, arch()))
         return { ok: false };
@@ -1101,6 +1126,39 @@ async function startGame(online) {
     return { ok: true };
 }
 ipcMain.handle('play', () => startGame(null));
+
+/* PLAY > GODOT VERSION (lib/godot.js): a version apart, with its own folder;
+ * the account and the leaderboards stay with this one. */
+ipcMain.handle('godot:status', () => godot.status(g_root));
+let g_godotStarting = false;
+ipcMain.handle('godot:play', async () => {
+    if (g_child || g_godotStarting)
+        return { ok: false, why: 'running' };
+    g_godotStarting = true;
+    try {
+        const r = await godot.start(g_root, ini.load(path.join(g_root, 'umk3.ini')).ipa);
+        if (!r.ok)
+            return r;
+        const child = g_child = r.child;
+        const hide = setTimeout(() => g_win && g_win.hide(), 800);
+        const back = () => {
+            clearTimeout(hide);
+            if (g_child !== child)
+                return;
+            g_child = null;
+            if (g_win) {
+                g_win.show();
+                g_win.focus();
+                g_win.webContents.send('game:closed');
+            }
+        };
+        child.once('exit', back);
+        child.once('error', back);
+        return { ok: true };
+    } finally {
+        g_godotStarting = false;
+    }
+});
 ipcMain.handle('account:invite', async (_ev, code) => {
     const r = await account.invite(g_root, String(code || ''));
     return r.ok ? { ...(await startGame({})), ok: true } : r;
@@ -1398,21 +1456,37 @@ ipcMain.handle('game:tables', () => mods.gameTables(g_root));
 /* a model or an animation from Blender, for the viewer to bring in */
 const PICTURES = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'ico', 'avif', 'svg', 'tga'];
 
-/* A model's textures and .mtl, from its own folder and a textures folder
+/* A model's textures, .mtl and bone maps, from its own folder and a textures folder
  * beside it, for the importer to find by name: { name: bytes }, 40 files
  * and 128 MB at most. */
+/* UE Viewer puts a package's meshes, materials and pictures each in a folder of
+ * its own, side by side: for a PSK those are looked in too, the materials first
+ * so the pictures' limit does not leave them out */
+function besideFolders(file) {
+    const own = ['', 'textures', 'Textures', 'tex', 'images'];
+    if (!/\.pskx?$/i.test(file) || !/^(SkeletalMesh|StaticMesh)/i.test(path.basename(path.dirname(file))))
+        return own;
+    return [...own, '../Material3', '../MaterialInstanceConstant', '../Texture2D'];
+}
 function besideModel(file) {
     const out = {};
     let n = 0, size = 0;
     const dir = path.dirname(file);
-    for (const sub of ['', 'textures', 'Textures', 'tex', 'images']) {
+    for (const sub of besideFolders(file)) {
         let names = [];
         try { names = fs.readdirSync(path.join(dir, sub)); } catch (_) { continue; }
         for (const nm of names) {
             const ext = path.extname(nm).slice(1).toLowerCase();
-            if (ext !== 'mtl' && !PICTURES.includes(ext))
-                continue;
             const p = path.join(dir, sub, nm);
+            /* a bone map (ui/src/lib/mods/bonemap.js): small, and never
+             * left out for the pictures' limits */
+            if (!sub && /\.bones\.txt$/i.test(nm)) {
+                try { if (fs.statSync(p).size <= 1 << 20) out[nm] = new Uint8Array(fs.readFileSync(p)); } catch (_) { /* unreadable */ }
+                continue;
+            }
+            /* .mat: UE Viewer's list of a material's pictures (psk.js) */
+            if (ext !== 'mtl' && ext !== 'mat' && !PICTURES.includes(ext))
+                continue;
             let st;
             try { st = fs.statSync(p); } catch (_) { continue; }
             if (!st.isFile() || n >= 40 || size + st.size > 128 << 20 || out[nm])
@@ -1433,7 +1507,7 @@ ipcMain.handle('file:pick', async (_ev, kind) => {
         filters: kind === 'picture'
             ? [{ name: 'Pictures', extensions: PICTURES }, { name: 'All files', extensions: ['*'] }]
             : kind === 'model'
-                ? [{ name: 'Models (FBX, GLB, OBJ)', extensions: ['fbx', 'glb', 'obj'] }]
+                ? [{ name: 'Models (FBX, GLB, OBJ, PSK)', extensions: ['fbx', 'glb', 'obj', 'psk', 'pskx'] }]
                 : [{ name: 'FBX', extensions: ['fbx'] }],
     });
     if (!r || r.canceled)
@@ -1514,6 +1588,7 @@ if (!gotLock) {
         dbg('ready root=' + g_root);
         createWindow();
         setTimeout(autoEssentials, 4000);
+        setTimeout(warmGame, 1500);
         setTimeout(pollFriends, 5000);
         setInterval(pollFriends, 15000);
         app.on('activate', () => {

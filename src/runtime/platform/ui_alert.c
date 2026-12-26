@@ -475,6 +475,14 @@ static const al_glyph *al_glyph_get(const char *name, int len)
     g->name[len] = 0;
     snprintf(full, sizeof full, "%s/../aditional textures/glyphs/%s.png",
              lime_platform_asset_root(), g->name);
+#ifdef UMK3_GODOT
+    if (!lime_png_load(full, &g->rgba, &g->w, &g->h)) {
+        char rel[128];                  /* the one built into the game */
+        const char *godot_base(const char *, char *, size_t);
+        snprintf(rel, sizeof rel, "textures/glyphs/%s.png", g->name);
+        godot_base(rel, full, sizeof full);
+    }
+#endif
     if (!lime_png_load(full, &g->rgba, &g->w, &g->h) || g->w <= 0 || g->h <= 0)
         g->rgba = NULL;
     else

@@ -47,3 +47,30 @@ Every key is optional; ";" starts a comment.
   cone=20,35             a spot's inner and outer angle, in degrees
   shadows=1              a point light that casts the fighters' shadows
                          ahead of the glows (two at most at once)
+
+ILUMINACION MKX (only with that option on; distances from the eye, the
+fighters stand at about 7, colours 0 to 255):
+
+  mkx_tone=r,g,b,much        the colour its light takes on the fighters
+  mkx_lamps=, mkx_bloom=     that game's lamps on the stage, the bloom
+  mkx_soft=                  the far picture out of focus
+  mkx_moon=r,g,b,power       the directional light's own colour
+  mkx_sky=                   how much the sky tints the stage
+  mkx_spot=r,g,b,power,ahead,high,cone in,cone out   a soft light on the fight
+  mkx_shadow=                that game's one shadow light, how much deeper
+  mkx_fog=r,g,b,thick,from,tall      the mist
+  mkx_night=dark,from,over,glow      what is far darker, the moon's glow
+  mkx_haze=r,g,b,much        what the ground's end and the sky's foot go into
+  mkx_vig=dark,middle,end,prelight   the sides; how much is lit beforehand
+  mkx_form=r,g,b,low         the prelight's colour; the mist on the ground
+  mkx_ground=r,g,b,far       a ground under everything
+  mkx_hall=x,y,wide,tall,below   a closed hall far behind, for an interior
+  mkx_torch=x,x,y,tall       two standing torches with that game's fire
+  mkx_from=away,right,up     where the shadow light goes (indoors, over a wall)
+  mkx_dim=                   pale stone held down
+  mkx_clear=0..1             the lit air (RTX) taken out
+  mkx_stones=0..1            the stones' faces against their joints
+  mkx_body=0..1              the fighters' shading, soft shadows, small lights
+                             without grain
+  mkx_rim=r,g,b,much         a light on the fighters' edges
+  [light] mkx=1              a light only MKX LIGHTING has

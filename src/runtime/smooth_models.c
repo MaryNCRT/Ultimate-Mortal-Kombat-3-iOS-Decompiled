@@ -34,6 +34,7 @@
 #include "../thirdparty/blender/umk3_subsurf.h"
 #include "smooth_models.h"
 #include "skin_mats.h"
+#include "mods.h"                       /* HD MODELS */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -825,6 +826,10 @@ static int smooth_draw(const void *skin, const void *rec, long second,
         return 0;                       /* a mod's model: drawn as made */
     if (!second)
         cover_repose(skin);             /* the hat where it is this frame */
+    /* HD MODELS on: no smoothing for anyone, as the menu says, and the game's
+     * own models (a mod's left above) are drawn as the binary has them */
+    if (port_hd_models && mods_skin_hd_count())
+        return 0;
     if (!port_smooth_models) {
         if (!second)                    /* what the bones carry covers the body */
             tuck(skin, (int)*(const umk3_long *)r);

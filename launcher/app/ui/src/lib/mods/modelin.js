@@ -28,9 +28,11 @@ import { readFbx, fbxScene, similarity, writeSkin, clusters, globalM, geomM, mm,
 import { posedVerts, makeRig, meshTopology, vertexWeights, rotBetween, axisAngle, mul3, vmul, tr3, localOf, withOffsets, withRootY } from './rig.js';
 export { parseBonesText } from './rig.js';
 import { mapBones } from './retarget.js';
+import { boneMapBeside, resolveBoneMap } from './bonemap.js';
 import { parseSkin } from './formats.js';
 import { decodePicture } from './image.js';
 import { eulerMat } from './corrective.js';
+import { readPsk, matDiffuse } from './psk.js';
 
 const PICTURE = /\.(png|jpe?g|jfif|webp|gif|bmp|ico|avif|svg|tga)$/i;
 
@@ -42,12 +44,22 @@ export async function readModel(file) {
     if (ext === 'fbx') mdl = await fbxModel(fbxScene(await readFbx(file.bytes)), beside);
     else if (ext === 'glb') mdl = await glbModel(file.bytes, beside);
     else if (ext === 'obj') mdl = await objModel(file.bytes, beside);
-    else throw new Error('FBX, GLB or OBJ');
+    else if (ext === 'psk' || ext === 'pskx') mdl = await pskModel(file.bytes, beside);
+    else throw new Error('FBX, GLB, OBJ, PSK or PSKX');
     if (!mdl.meshes.some(m => m.tm.length)) throw new Error('the file has no faces');
     if (!mdl.materials.length) mdl.materials.push({ name: 'default', image: null, file: '' });
     for (const m of mdl.materials) m.alpha = !!m.alpha || seeThrough(m.image);
     mdl.format = ext;
+    mdl.boneMap = boneMapBeside(file.name, beside);     /* <model>.bones.txt, or null */
     return mdl;
+}
+
+/* what a model's bone map sets in the importer, on this fighter: { joints,
+ * turns, keep, scale (undefined: not said), notes, unused }, or null */
+export function boneMapStart(f, mdl) {
+    if (!mdl.boneMap) return null;
+    const r = resolveBoneMap(mdl.boneMap, mdl.bones.map(b => b.name), f.names);
+    return { joints: r.move, turns: r.turn, keep: mdl.boneMap.options.keep, scale: mdl.boneMap.options.scale, notes: r.notes, unused: r.unused };
 }
 
 /* a texture the file names, from beside it: by its name, any folder */
@@ -444,6 +456,23 @@ async function objModel(bytes, beside) {
         meshes.push(meshOf(o.name || 'mesh', Array.from(P.array), null, tv, tuv, tn, tm));
     }
     return { bones: [], meshes, materials };
+}
+
+/* ---------------------------------------------------------- PSK, PSKX -- */
+
+/* Unreal meshes as UE Viewer writes them (psk.js).  The file only names its
+ * materials: the picture is the one <material>.mat says, else the one called
+ * as the material.  Without normals in it buildSkin makes them, as for any
+ * file. */
+async function pskModel(bytes, beside) {
+    const p = readPsk(bytes);
+    const materials = [];
+    for (const name of p.materials) {
+        const mat = Object.entries(beside).find(([n]) => n.toLowerCase() === name.toLowerCase() + '.mat');
+        const file = (mat && matDiffuse(new TextDecoder().decode(mat[1]))) || name;
+        materials.push({ name, file, image: await picture(findBeside(beside, file)) });
+    }
+    return { bones: p.bones, meshes: [meshOf('mesh', p.pos, p.inf, p.tv, p.tuv, p.nrm && p.tv.flatMap(v => p.nrm.slice(v * 3, v * 3 + 3)), p.tm)], materials };
 }
 
 /* ------------------------------------------------- onto the fighter -- */
@@ -926,6 +955,8 @@ function autoWeights(f, rest, p) {
  *                file's own weights left), as after moving the joints
  *   o.paint      WEIGHT PAINT: "mesh:vertex" (the file's) -> [[bone, w]],
  *                the weights painted by hand, over any other
+ *   o.size       game units for one of the file's, instead of fitting its size
+ *                to the fighter's: models of one game keep their heights
  *   o.scale      the model's size, about the pivot at 0,0,0 (the floor
  *                under the fighter). Mesh, bones and the root's height
  *                together (written as <skin>.bones), so the animations
@@ -943,7 +974,8 @@ export function buildSkin(f, mdl, o = {}) {
     const adj = place.map ? adjustments(f, mdl, place, o) : limbsOf(f).length ? bareAdjust(f, place.rest, o.adjust) : null;
     const prop = place.map && o.keep ? proportions(f, adj.J, place.rest, place.map.link) : null;
     const conf = human && !o.keep ? conformers(place, adj.J, adj.rest) : null;
-    const k = o.scale && o.scale !== 1 ? o.scale : 1;
+    const M0 = place.toGame, k = o.size ? o.size / Math.cbrt(Math.abs(M0[0] * (M0[5] * M0[10] - M0[6] * M0[9]) - M0[1] * (M0[4] * M0[10] - M0[6] * M0[8]) + M0[2] * (M0[4] * M0[9] - M0[5] * M0[8])))
+        : o.scale && o.scale !== 1 ? o.scale : 1;
     const mj = movedJoints(f, prop ? prop.rest : adj ? adj.rest : place.rest, o.joints, prop ? prop.bones : adj && adj.ov, o.turns);
     const rest0 = mj.rest;
     /* about the pivot, 0,0,0 */
@@ -955,6 +987,7 @@ export function buildSkin(f, mdl, o = {}) {
     const blocks = Array.from({ length: nblocks }, () => ({ verts: [], map: new Map(), tris: [], byMat: new Map() }));
     let auto = 0;
     for (const [mi, m] of mdl.meshes.entries()) {
+        const at = mi;                  /* the mesh: mi is a material further down */
         const nv = m.pos.length / 3;
         const gpos = [], ginf = [];
         for (let v = 0; v < nv; v++) {
@@ -985,14 +1018,15 @@ export function buildSkin(f, mdl, o = {}) {
             const tri = [];
             for (let c = 0; c < 3; c++) {
                 const k = t * 3 + c, v = m.tv[k], p = gpos[v];
-                const key = p.map(x => Math.round(x * 1e3)).join(',') + '|' + ginf[v].map(([b, w]) => b + ':' + w.toFixed(3)).join(',');
+                const key = p.map(x => Math.round(x * 1e3)).join(',') + '|' + ginf[v].map(([b, w]) => b + ':' + w.toFixed(3)).join(',')
+                    + (o.apart && m.inf ? '|' + m.inf[v].map(([b, w]) => b + ':' + w.toFixed(3)).join(',') : '');
                 let oi = blk.map.get(key);
                 if (oi === undefined) {
                     oi = blk.verts.length;
                     blk.map.set(key, oi);
-                    blk.verts.push({ p, n: [0, 0, 0], inf: ginf[v], src: new Set() });
+                    blk.verts.push({ p, n: [0, 0, 0], inf: ginf[v], own: m.inf ? m.inf[v] : [], src: new Set() });
                 }
-                blk.verts[oi].src.add(mi + ':' + v);
+                blk.verts[oi].src.add(at + ':' + v);
                 let n = m.tn ? xdir(place.toGame, [m.tn[k * 3], m.tn[k * 3 + 1], m.tn[k * 3 + 2]]) : null;
                 if (n && adj && m.inf && !o.reweight) n = adj.dir(n, ginf[v]);
                 if (n && conf) n = conformDir(conf, n, ginf[v]);
@@ -1041,6 +1075,9 @@ export function buildSkin(f, mdl, o = {}) {
         rig: place.map ? place.map.kind : '', bones: scaledBones(f, mj.ov, k),
         pose: adj ? adj.info : null,
         rest: bindRest,
+        /* with o.apart, for hdrig.js: a vertex for each set of the file's own
+         * weights, and how the file was laid on the fighter */
+        points: o.apart ? blocks.flatMap(b => b.verts.map(x => ({ p: x.p, inf: x.own || [], src: x.src ? [...x.src][0] || '' : '' }))) : null, toGame: place.toGame, byFile: place.byFile, scale: k,
         src: blocks.flatMap(b => b.verts.map(x => (x.src ? [...x.src] : []))),
     };
 }

@@ -766,6 +766,7 @@ typedef struct PLAYERDEF {
  * the compiler spells the multiply out as `(n*16 - n*4 + n) << 2` and that is
  * how the stride was read off in the first place. The host struct is wider and
  * nothing should use this number to index it. */
+void PortFightAhead(long c1, long c2);  /* port, below */
 extern const PLAYERDEF PlayerDefs[];   /* 0x00170950, 26 entries */
 extern float *PlayerZPosPtr;            /* pointer slot -> 0x00150e88 */
 
@@ -1984,7 +1985,12 @@ void Task_FEInit(void)
              * (lime_port_load_more, draw_gl.c); the device ran one. */
             lime_port_load_more(1);
             for (;;) {
-                if (FEInit_LoadABit(FE_LoadCount)) {
+                double plat_time(void);
+                const double t0 = plat_time();
+                const int all = FEInit_LoadABit(FE_LoadCount) != 0;
+                if (getenv("UMK3_LOG_LOAD"))
+                    printf("load: menus step %d, %.0f ms\n", (int)FE_LoadCount, (plat_time() - t0) * 1000.0);
+                if (all) {
                     FE_LoadCount++;
                     FEInitState = 2;
                     lime_port_load_done("menus");
@@ -2003,6 +2009,15 @@ void Task_FEInit(void)
             CurrentTask = 3;
             FE_Fade    = 0.0f;
             FE_FadeAdd = 0.033333335f;   /* +1/30: this one fades IN */
+#ifdef UMK3_GODOT
+            {   /* Port: the boot's load, done before the logos (GameCode.c) */
+                extern int godot_booted;
+                if (godot_booted == 0) {
+                    godot_booted = 1;
+                    CurrentTask = 0;
+                }
+            }
+#endif
             break;
 
         default:
@@ -4859,6 +4874,7 @@ void mods_skin_portrait(int id, char *out, size_t n);
 TEXTURE *lime_load_extra_texture(const char *file);
 int  snprintf(char *buf, size_t n, const char *fmt, ...);
 
+static int port_no_own;
 void *PortFace(long c, int skin, int sheet, int pal)
 {
     static const char *const id[27] = {
@@ -4867,16 +4883,22 @@ void *PortFace(long c, int skin, int sheet, int pal)
         "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE",
         "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN",
     };
-    static struct { char file[140]; void *t; } seen[160];
+    static struct { char file[160]; void *t; } seen[420];
     static int nseen;
-    char file[140], *dot;
-    int i;
+    char file[160], *dot;
+    int port_hd_look(void);             /* runtime/mods.c */
+    int mods_skin_is_hd(int id);
+    int i, own = !port_no_own && port_hd_look() == 0;   /* F4: made from the game's own model */
 
     if (c < 0 || c >= 27)
         return NULL;
     file[0] = 0;
+    if (own && skin > 0 && mods_skin_is_hd(skin))
+        skin = 0;
     if (skin > 0)
         mods_skin_portrait(skin, file, sizeof file);
+    else if (own)
+        snprintf(file, sizeof file, "portraits/original/%s.png", id[c]);
     if (!file[0])
         snprintf(file, sizeof file, "portraits/%s.png", id[c]);
     if (pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 8 < sizeof file)
@@ -4897,6 +4919,12 @@ void *PortFace(long c, int skin, int sheet, int pal)
     }
     if (seen[i].t)
         return seen[i].t;
+    if (own && strncmp(file, "portraits/original/", 19) == 0 && pal < 2) {
+        port_no_own = 1;                /* none made of him: the usual one */
+        void *t = PortFace(c, skin, sheet, pal);
+        port_no_own = 0;
+        return t;
+    }
     if (pal >= 2)
         return PortFace(c, skin, sheet, 1);
     return skin > 0 ? PortFace(c, 0, sheet, 1) : NULL;
@@ -5342,6 +5370,21 @@ void PortSendMySkin(void);              /* port: below, the SKIN box */
 
 int   PortSkinOf(int side, long ch);    /* port: the SKIN box, below */
 void *PortFESkinAnim(long slot, int id);   /* Players.c, port */
+int   mods_skin_hd(const char *texbase);   /* runtime/mods.c, HD MODELS */
+
+/* port: the skin a fighter is shown in, HD MODELS' where the game's own look
+ * is picked */
+static int fe_hd(int skin, long ch)
+{
+    int port_hd_look(void);             /* runtime/mods.c: F4, the game's own */
+    int mods_skin_is_hd(int id);
+
+    if (port_hd_look() == 0 && (!skin || mods_skin_is_hd(skin)))
+        return 0;
+    if (skin || ch < 0 || ch >= 27)
+        return skin;
+    return mods_skin_hd(ch == 0x17 ? "NOOBSAIBOT" : PlayerDefs[ch].texBase);
+}
 
 static void *P32 fe_lent_own;           /* port: the slot's own fighter */
 
@@ -5360,7 +5403,7 @@ void RenderFECharacters(long slot0, long slot1)
     /* port: a fighter shown in a skin that adds is loaded here, before
      * the 3D pass, the first time it is asked for (Players.c) */
     for (i = 0; i < 2; i++) {
-        skin[i] = FEChars[i] == -1 ? 0 : PortSkinOf(i, FEChars[i]);
+        skin[i] = FEChars[i] == -1 ? 0 : fe_hd(PortSkinOf(i, FEChars[i]), FEChars[i]);
         if (skin[i] && PortFESkinAnim(FEChars[i], skin[i]) == NULL)
             skin[i] = 0;
     }
@@ -5390,7 +5433,7 @@ void RenderFECharacters(long slot0, long slot1)
              * each other */
             static long last[2] = { -1, -1 };
             static float off[2];
-            int pskin = skin_of(i, 1, PortTagTeam[i][1]);
+            int pskin = fe_hd(skin_of(i, 1, PortTagTeam[i][1]), PortTagTeam[i][1]);
             if (pskin && PortFESkinAnim(PortTagTeam[i][1], pskin) == NULL)
                 pskin = 0;
             if (last[i] != PortTagTeam[i][1])
@@ -6227,6 +6270,58 @@ static void DrawMainMenuLogo(void)
                    0.0f, 0.0f, 1.0f, 1.0f, col);
 }
 
+#ifdef UMK3_GODOT
+/* Port, not in the binary: the Godot version's own main menu (godot/menu.gd).
+ * It is drawn over this task, which stays under it for the music, the fades
+ * and what the menu resets, draws nothing and reads no touches. */
+extern int godot_menu, godot_menu_go;   /* platform/godot_host.c */
+extern int PortPractice;
+extern long JustWon;                    /* 0x000ff9b0 */
+extern long newGameFlag;                /* 0x000ff850 */
+void Load_SaveData(void);
+
+int godot_menu_here(void)
+{
+    return CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
+}
+
+/* What ARCADE has to go on with: 0 nothing, else the tower's stage and one */
+int godot_menu_arcade(void)
+{
+    return GameStarted ? (int)Stage + 1 : 0;
+}
+
+static void PortGodotMenu(void)
+{
+    int go = godot_menu_go;
+
+    if (!go || FE_FadeAdd != 0.0f)
+        return;
+    godot_menu_go = 0;
+    flawlessVictories = 0;
+    PortPractice = 0;
+    PortTag = PortSimul = 0;
+    GameMode = 0;                       /* arcade (FE_Task_Play) */
+    JustWon = 0;
+    if (go == 2 && GameStarted) {       /* go on: FE_Task_Single_Player's left half */
+        Load_SaveData();
+        TowerState = -1;
+        PushFETaskDeferred(0x1c);
+        return;
+    }
+    if (GameStarted) {                  /* a new one over it: its right half */
+        GameStarted = 0;
+        Destiny     = -1;
+        Stage       = 0;
+        Write_SaveData();
+        PopulateTower();
+        winStreak   = 0;
+    }
+    newGameFlag = 1;
+    PushFETaskDeferred(0x1b);
+}
+#endif
+
 void FE_Task_Main_Menu(void)
 {
     long sel;
@@ -6241,6 +6336,13 @@ void FE_Task_Main_Menu(void)
 
     if (EASOC_MayhemNeedsUserName())
         EASOC_MayhemReset();
+
+#ifdef UMK3_GODOT
+    if (godot_menu) {
+        PortGodotMenu();
+        return;
+    }
+#endif
 
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
@@ -8084,6 +8186,9 @@ void Task_FEMain(void)
        : FETaskFunctionList[FE_CurrentTask];
     hideTicker = (fn == FE_Task_Main_Menu) ? 0 : 1;
     (*fn)();                            /* the table entry, not a named call */
+#ifdef UMK3_GODOT
+    if (!godot_menu)                    /* its own menu is over this one */
+#endif
     if (fn == FE_Task_Main_Menu)        /* port: the player's banner, top right */
         PortMainBanner();
 
@@ -12006,6 +12111,7 @@ void FE_Task_VS_Screen(void)
 
     if (VSAssetsLoaded == 0)
         FE_Task_VS_Screen_Init();       /* and carry on into this same frame */
+    PortFightAhead(Character1, Character2);
 
     limeDrawSprite((TEXTURE *)MetalScreenTexture, 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight,
@@ -21802,8 +21908,17 @@ static int cpu_palette(long c1, long c2, int p0)
 {
     int pick = cpu_look(c2, NULL);
 
-    if (c2 == PP_MOTARO || c2 == PP_KAHN)
-        return 1;
+    if (c2 == PP_MOTARO || c2 == PP_KAHN) {
+        /* only theirs, but an HD model that brings a second sheet (HD
+         * MODELS: <NAME>_DIFFUSE2 in its folder) */
+        char sheet[80], file[600];
+        int hd = mods_skin_hd(PlayerDefs[c2].texBase);
+        if (hd <= 0 || pick != 2)
+            return 1;
+        mods_skin_prefix(hd, sheet, sizeof sheet);
+        snprintf(sheet + strlen(sheet), sizeof sheet - strlen(sheet), "%s_DIFFUSE2", PlayerDefs[c2].texBase);
+        return mods_find_texture(sheet, file, sizeof file) ? 2 : 1;
+    }
     if (c1 == c2)                       /* never player one's own */
         return pick != p0 ? pick : (p0 == 1 ? 2 : 1);
     return pick;
@@ -24732,6 +24847,7 @@ void FE_Task_Multiplayer_Versus_Screen(void)
             i = MVS_SKIP_HI;            /* four slots at once -- see the header */
     }
 
+    PortFightAhead(Character1, Character2);
     /* ---- the slide, shared with FE_Task_VS_Screen ---- */
     if (VSWait > MVS_HOLD_FRAMES)
         VSScroll += -MVS_SLIDE_RATE / limeFPSScaleFactor;
@@ -25386,9 +25502,19 @@ static long Tower_Settled(const float *target, double xBias, double zBias)
     return fabs((double)FECamPos[2] - ((double)target[2] + zBias)) < TOWER_SETTLED;
 }
 
+/* Port, not in the binary: the tower is the Arcade's loading screen. Its way
+ * out waits for the fight's textures (runtime/tex_ahead.c); Tower_Wanted is a
+ * way out already asked for. Outside Godot they are always ready. */
+static int Tower_Wanted;
+
 /* The three ways into the fade all write the same three globals. */
 static void Tower_StartFade(void)
 {
+    int tex_ahead_ready(void);
+
+    Tower_Wanted = !tex_ahead_ready();
+    if (Tower_Wanted)
+        return;
     TowerState   = 3;
     FadeMusicOut = 1;
     FE_FadeAdd   = TOWER_FADE_STEP;
@@ -25444,10 +25570,43 @@ static void Tower_DrawTorch(long slot, float x, float y, long text,
                  Tower_X(labelX), labelY * s, 1, s, fontcol);
 }
 
+/* Port, not in the binary: who is about to fight, told to the textures' read
+ * ahead (runtime/tex_ahead.c) -- the menus' last seconds load the fight */
+void PortFightAhead(long c1, long c2)
+{
+    void tex_ahead_fight(int side, int c, int skin, const char *base);
+    int side;
+
+    for (side = 0; side < 2; side++) {
+        const long c = side ? c2 : c1;
+        int skin;
+        if (c < 0 || c >= 26)
+            continue;
+        skin = PortFightSkin(side, c1, c2);
+        if (!skin)
+            skin = mods_skin_hd(PlayerDefs[c].texBase);
+        tex_ahead_fight(side, (int)c, skin, PlayerDefs[c].texBase);
+    }
+}
+
 void FE_Task_Tower(void)
 {
     float k;
     long  back;
+
+    if (TowerState != 0 && GameMode != 1) {
+        void tex_ahead_stage(int stage);
+        const long who = OpponentTowerList[Destiny * 11 + Stage];
+
+        PortFightAhead(Character1, GameMode == 4 ? -1 : who);
+        /* the stage as state 3 below picks it */
+        tex_ahead_stage(who == 0x18 && GameMode != 4 ? 0 : who == 0x19 && GameMode != 4 ? 3
+                        : GetNextLevel(LevelSelect));
+    }
+    if (TowerState == 3 || TowerState <= 0)
+        Tower_Wanted = 0;
+    else if (Tower_Wanted)
+        Tower_StartFade();
 
     CharacterConfirmed = -1;
     CharacterSelected  = -1;

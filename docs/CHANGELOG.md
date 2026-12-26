@@ -8,7 +8,37 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
+## Godot version, 2026-12-25
+
+- A first screen to choose the version: Ultimate Mortal Kombat 3, or iOS Legacy, a game of its own with the original select screen. Each keeps its settings.
+- No loading screens; in Arcade the tower hides the next fight's load.
+- HD skins no longer pile up in video memory over a long session.
+
+- F4 changes between the HD and the original models in a fight.
+- HD models: heads up for bearded Sub-Zero, Kabal and Nightwolf; no sliding walk
+  for the last two; Shao Kahn, Kabal and Nightwolf as tall as the originals; the
+  CPU's Stryker in Endurance; Shao Kahn's own model in his death.
+- The original Shao Kahn has a second palette, no longer grey.
+- MORE GAMES, in the main menu, goes back to the choice of version.
+- All of this built, not played yet.
+
 ## Unreleased
+
+- **Godot version** (PLAY > PLAY IN GODOT): the game inside Godot Engine 4.8, a
+  version apart with its own mods, saves and settings, copied from yours the
+  first time. It asks for the `.ipa` once and compiles nothing. The HD menu and
+  loading pictures, the portraits and Essentials are part of it. No RTX,
+  displacement or DLSS 5 there yet. Mary's first run: it lagged badly.
+- **Godot version, speed:** 60 frames a second with HD MODELS and every light on
+  (about 41 before): the graphics card places the shadows and nothing waits for
+  it. Fights load in half the time, without the half-second stops of the intro,
+  and closing the game no longer crashes. Same picture. Not played yet.
+- **HD MODELS** (GRAPHICS): models from another Mortal Kombat in place of the
+  fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
+  made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.
+- **REPLACE MODEL:** a `.bones.txt` beside a model maps a skeleton whose bone
+  names are not recognised. PSK and PSKX files (UE Viewer) can be opened, with
+  their skeleton and weights.
 
 ## 0.8.6 beta (2026-12-24)
 

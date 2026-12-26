@@ -289,6 +289,15 @@ static uint8_t *zinflate(const uint8_t *src, size_t n, size_t *out_len,
     return o.d;
 }
 
+#ifdef UMK3_GODOT
+/* a file of the .ipa (godot_host.c): deflate without zlib's two bytes, which
+ * are skipped unread: in a zip the file's own header is before the data */
+uint8_t *umk3_unzip_file(const uint8_t *src, size_t n, size_t *out_len, size_t hint)
+{
+    return zinflate(src - 2, n + 2, out_len, hint);
+}
+#endif
+
 /* ---------------------------------------------------------------------- PNG */
 
 static uint32_t rd_be32(const uint8_t *p)

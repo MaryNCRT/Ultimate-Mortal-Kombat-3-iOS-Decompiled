@@ -16,6 +16,9 @@
 #include "ui_alert.h"
 #include "../render/rgl.h"
 #include "../neural_mod.h"
+#ifdef UMK3_GODOT
+#include "godot_host.h"
+#endif
 static int borderless_row(void);        /* below: borderless's extra row */
 
 #include <stdint.h>
@@ -221,27 +224,53 @@ static HMONITOR mon_target(void)
 /* UMK3_PROFILE=1 (diagnostic, port): a thread looks at where the game's
  * thread is every millisecond; plat_profile_dump prints a slow frame's ten
  * commonest places as exe offsets (llvm-symbolizer with the .pdb names
- * them). Off unless asked: it stops the thread a moment each time. */
+ * them), each with the nearest place of the exe on the stack after a <:
+ * who called memcpy, who waits. Off unless asked: it stops the thread a moment each time. */
 static void plat_profile_dump(int slow);
 #define PROF_N 4096
+#ifdef UMK3_GODOT
+#define PROF_EXE "umk3-godot.dll"     /* the game's code, inside Godot */
+#else
+#define PROF_EXE NULL
+#endif
 static volatile LONG g_prof_n;
-static DWORD64 g_prof_pc[PROF_N];
+static DWORD64 g_prof_pc[PROF_N], g_prof_by[PROF_N];
 static HANDLE g_prof_main;
 
 static DWORD WINAPI prof_thread(LPVOID a)
 {
+    /* Sleep(1) is 15 ms and more behind another window */
+    HANDLE t = CreateWaitableTimerExW(NULL, NULL, 2 /* HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+    LARGE_INTEGER due;
+    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(PROF_EXE), text = base, end = base;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(uintptr_t)(base + ((IMAGE_DOS_HEADER *)(uintptr_t)base)->e_lfanew);
+    text += nt->OptionalHeader.BaseOfCode;
+    end = text + nt->OptionalHeader.SizeOfCode;
     (void)a;
     for (;;) {
         CONTEXT c;
-        Sleep(1);
+        due.QuadPart = -10000;
+        if (t && SetWaitableTimer(t, &due, 0, NULL, NULL, FALSE))
+            WaitForSingleObject(t, INFINITE);
+        else
+            Sleep(1);
         if (SuspendThread(g_prof_main) == (DWORD)-1)
             continue;
         memset(&c, 0, sizeof c);
         c.ContextFlags = CONTEXT_CONTROL;
         if (GetThreadContext(g_prof_main, &c)) {
             LONG i = InterlockedIncrement(&g_prof_n) - 1;
-            if (i < PROF_N)
+            if (i < PROF_N) {
+                DWORD64 st[256];
+                SIZE_T got = 0;
+                int k;
                 g_prof_pc[i] = c.Rip;
+                g_prof_by[i] = 0;
+                ReadProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)c.Rsp, st, sizeof st, &got);
+                for (k = 0; k < (int)(got / 8) && !g_prof_by[i]; k++)
+                    if (st[k] > text && st[k] < end)
+                        g_prof_by[i] = st[k];
+            }
         }
         ResumeThread(g_prof_main);
     }
@@ -261,27 +290,28 @@ static void prof_start(void)
 /* the samples since the last call: printed when `slow`, dropped anyway */
 static void plat_profile_dump(int slow)
 {
-    static DWORD64 pc[PROF_N];
+    static DWORD64 pc[PROF_N], by[PROF_N];
     static int cnt[PROF_N];
     LONG n = InterlockedExchange(&g_prof_n, 0), i;
     int m = 0, k, j;
-    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(NULL);
+    DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(PROF_EXE);
 
     if (!g_prof_main || !slow || n <= 0)
         return;
     if (n > PROF_N)
         n = PROF_N;
     for (i = 0; i < n; i++) {
-        for (k = 0; k < m && pc[k] != g_prof_pc[i]; k++)
+        for (k = 0; k < m && (pc[k] != g_prof_pc[i] || by[k] != g_prof_by[i]); k++)
             ;
         if (k == m) {
             pc[m] = g_prof_pc[i];
+            by[m] = g_prof_by[i];
             cnt[m++] = 0;
         }
         cnt[k]++;
     }
     printf("profile: %ld samples:", (long)n);
-    for (j = 0; j < 10 && j < m; j++) {
+    for (j = 0; j < 60 && j < m; j++) {
         int b = 0;
         for (k = 1; k < m; k++)
             if (cnt[k] > cnt[b])
@@ -300,10 +330,42 @@ static void plat_profile_dump(int slow)
             } else
                 printf(" %d@0x%llx", cnt[b], (unsigned long long)pc[b]);
         }
+        if (by[b])
+            printf("<0x%llx", (unsigned long long)(by[b] - base));
         cnt[b] = 0;
     }
     printf("\n");
 }
+
+#ifdef UMK3_GODOT
+/* Inside Godot: its window, whose messages pass by here first */
+static WNDPROC g_godot_proc;
+static int     g_swapped;               /* a swap since the last poll */
+
+static LRESULT CALLBACK godot_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_KEYDOWN: case WM_KEYUP: case WM_CHAR:
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_RBUTTONDOWN: case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MOUSEMOVE: case WM_MOUSEWHEEL:
+    case WM_ACTIVATE: case WM_CLOSE:
+        wndproc(h, msg, wp, lp);
+    }
+    return CallWindowProcW(g_godot_proc, h, msg, wp, lp);
+}
+
+static bool godot_open(int width, int height)
+{
+    g_wnd = (HWND)godot_window;
+    g_godot_proc = (WNDPROC)SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)godot_wndproc);
+    QueryPerformanceFrequency(&g_freq);
+    QueryPerformanceCounter(&g_start);
+    if (!plat_open_borderless)
+        godot_window_want(0, width, height);
+    rgl_renderer = RGL_VULKAN;          /* on Godot's own device (rgl_vk.c) */
+    return rgl_open(g_wnd, godot_w, godot_h) != 0;
+}
+#endif
 
 static void no_power_throttling(void)
 {
@@ -322,6 +384,11 @@ bool plat_open(const char *title, int width, int height)
 
     no_power_throttling();
     prof_start();
+#ifdef UMK3_GODOT
+    (void)inst; (void)title;
+    prof_start();
+    return godot_open(width, height);
+#endif
 
     WNDCLASSA wc;
     ZeroMemory(&wc, sizeof(wc));
@@ -422,6 +489,10 @@ static int borderless_row(void)
 
 void plat_fullscreen(void)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(1, 0, 0);
+    return;
+#endif
     MONITORINFO mi;
 
     mi.cbSize = sizeof mi;
@@ -440,6 +511,10 @@ void plat_fullscreen(void)
  * Windows restores the desktop's mode if the game exits any way at all. */
 void plat_fullscreen_exclusive(void)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(2, 0, 0);
+    return;
+#endif
     RECT r;
     MONITORINFOEXA mi;
 
@@ -464,6 +539,10 @@ void plat_fullscreen_exclusive(void)
 
 void plat_display(int mode, int w, int h)
 {
+#ifdef UMK3_GODOT
+    godot_window_want(mode, w, h);
+    return;
+#endif
     if (g_mode.dmSize) {                /* out of exclusive fullscreen */
         ChangeDisplaySettingsExA(g_mode_dev[0] ? g_mode_dev : NULL, NULL, NULL, 0, NULL);
         g_mode.dmSize = 0;
@@ -598,6 +677,14 @@ void (*plat_ask_hook)(int begin);
 
 bool plat_poll(void)
 {
+#ifdef UMK3_GODOT
+    /* Godot reads the messages. A loop that polls without a swap (the wait
+     * for the next tick) gives Godot its frame here. */
+    if (!g_swapped)
+        godot_yield();
+    g_swapped = 0;
+    return !g_quit;
+#endif
     MSG msg;
     while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
@@ -626,6 +713,10 @@ bool plat_swap(void)
 
     if (rgl_renderer != RGL_OPENGL) {
         rgl_present();                  /* waits for the frame, as glFinish */
+#ifdef UMK3_GODOT
+        g_swapped = 1;
+        godot_yield();
+#endif
         return true;
     }
     {   /* VSYNC (rgl_vsync), when it changes: the driver's own until then */
@@ -646,6 +737,11 @@ bool plat_swap(void)
 
 void plat_size(int *width, int *height)
 {
+#ifdef UMK3_GODOT
+    if (width)  *width  = godot_w;
+    if (height) *height = godot_h;
+    return;
+#endif
     RECT r;
     GetClientRect(g_wnd, &r);
     if (width)  *width  = r.right - r.left;
@@ -667,6 +763,11 @@ double plat_time(void)
 void plat_close(void)
 {
     rgl_close();
+#ifdef UMK3_GODOT
+    SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)g_godot_proc);
+    g_wnd = NULL;                       /* Godot's to close */
+    return;
+#endif
     if (g_rc) { wglMakeCurrent(NULL, NULL); wglDeleteContext(g_rc); g_rc = NULL; }
     if (g_dc) { ReleaseDC(g_wnd, g_dc); g_dc = NULL; }
     if (g_wnd) { DestroyWindow(g_wnd); g_wnd = NULL; }
@@ -729,6 +830,7 @@ static int g_vk[PK_COUNT] = {
     'T', 'C',                           /* the select screen: OUTFIT, COLOR */
     /* PHOTO MODE (port, photo_mode.c) */
     [PK_PHOTO] = VK_F3,
+    [PK_HDVIEW] = VK_F4,
     [PK_PH_NAV_UP] = VK_UP, [PK_PH_NAV_DOWN] = VK_DOWN,
     [PK_PH_NAV_LEFT] = VK_LEFT, [PK_PH_NAV_RIGHT] = VK_RIGHT,
     [PK_PH_RISE] = 'E', [PK_PH_SINK] = 'Q',
@@ -864,6 +966,10 @@ int plat_key(int code)
 {
     if (code < 0 || code >= PK_COUNT)
         return 0;
+#ifdef UMK3_GODOT
+    if (godot_menu > 1)                 /* Godot's main menu is up: the keys are its */
+        return 0;
+#endif
     return (g_key[g_vk[code]] || g_tap[g_vk[code]]) ? 1 : 0;
 }
 
@@ -873,6 +979,9 @@ int plat_key(int code)
  * (Mary). Asked again only when the window changes monitor. */
 int plat_refresh_hz(void)
 {
+#ifdef UMK3_GODOT
+    return 0;                           /* Godot paces the frames */
+#endif
     static HMONITOR last;
     static int last_hz;
     HMONITOR mon = g_wnd ? MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST) : NULL;
@@ -1466,8 +1575,22 @@ static int pad_read(PAD_SLOT *ps, PLAT_PAD *out)
     return pad_winmm(ps, out);
 }
 
-int plat_pad_read(PLAT_PAD *out)  { return pad_read(&g_slot[0], out); }
-int plat_pad2_read(PLAT_PAD *out) { return pad_read(&g_slot[1], out); }
+/* With Godot's main menu up the pads are its too: still connected, nothing held */
+static int pad_mine(int r, PLAT_PAD *out)
+{
+#ifdef UMK3_GODOT
+    if (godot_menu > 1) {
+        out->up = out->down = out->left = out->right = 0;
+        out->buttons = 0;
+    }
+#else
+    (void)out;
+#endif
+    return r;
+}
+
+int plat_pad_read(PLAT_PAD *out)  { return pad_mine(pad_read(&g_slot[0], out), out); }
+int plat_pad2_read(PLAT_PAD *out) { return pad_mine(pad_read(&g_slot[1], out), out); }
 
 /* --list-pads: every WinMM pad by the name Windows gives it (an Xbox pad
  * listed as "xinput", since that is how the game reads it), then any XInput

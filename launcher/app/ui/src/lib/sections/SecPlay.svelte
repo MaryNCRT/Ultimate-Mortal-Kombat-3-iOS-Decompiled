@@ -2,7 +2,7 @@
     /* PLAY: the game's language, which build when both are compiled, debug
      * mode, the intros, compiling the shaders first, and the button. What
      * changes the fight is in SETTINGS > INTERFACE, as in the game. */
-    import { app, tx, ARCH, LANGS, save, refreshRoot, doPlay } from '#lib/app.svelte.js';
+    import { app, tx, ARCH, LANGS, save, refreshRoot, doPlay, doPlayGodot } from '#lib/app.svelte.js';
     import { isWin } from '#lib/platform.js';
     import { hoverBlip } from '#lib/sound.js';
     import Page from '#lib/components/Page.svelte';
@@ -40,6 +40,17 @@
     const day = d => { const t = Date.parse(d); return t ? new Date(t).toLocaleDateString(app.ui === 'ES' ? 'es' : 'en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : d; };
     const credited = $derived(pat ? pat.tiers.filter(t => t.names.length) : []);
 
+    /* the version inside Godot, when its folder is here */
+    let gd = $state(null), gdBusy = $state(false);
+    const readGodot = () => window.umk3?.godotStatus?.().then(r => { gd = r; }).catch(() => {});
+    readGodot();
+    async function playGodot() {
+        gdBusy = true;
+        await doPlayGodot(!gd.ready);
+        await readGodot();
+        gdBusy = false;
+    }
+
     async function arch(e) {
         await save({ arch: ARCH[e.currentTarget.selectedIndex] });
         await refreshRoot();
@@ -71,7 +82,13 @@
         </Setting>
     {/each}
     <p class="help" aria-live="polite">{help.text || tx('helpIdle')}</p>
-    <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
+    <div class="go">
+        <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
+        {#if gd && gd.there}
+            <button class="btn big" disabled={!gd.engine || gdBusy || app.build.on} onpointerenter={hoverBlip} onclick={playGodot}>{tx('gdPlay')}</button>
+        {/if}
+    </div>
+    {#if gd && gd.there}<p class="note">{gd.engine ? tx('gdNote') : tx('gdEngine')}</p>{/if}
    </div>
     <section class="col pat">
         <div class="pathead">
@@ -112,6 +129,8 @@
     .col { min-width: 0; --ctlw: calc(var(--u) * 24); }
     .help { margin: calc(var(--u) * 1) 0 0; padding: calc(var(--u) * .8) calc(var(--u) * 1); min-height: calc(var(--u) * 6.4);
             font-size: calc(var(--t) * 1.4); line-height: 1.3; color: var(--lav); background: rgba(0, 0, 0, .38); border-radius: var(--r-sm); }
+    /* PLAY, and the version apart beside it */
+    .go { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1.2); }
     .pat { padding-left: calc(var(--u) * 3); border-left: 1px solid var(--gold2); }
     @media (max-width: 760px) {
         .cols { grid-template-columns: 1fr; }

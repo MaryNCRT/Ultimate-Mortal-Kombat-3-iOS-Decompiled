@@ -120,6 +120,7 @@ void mayhem_set_dir(const char *ini_path);     /* gamecode_stubs.c */
 #include "pad_nav.h"
 #include "render/rgl.h"
 #include "smooth_models.h"
+#include "hd_rig.h"
 #include "neural_mod.h"
 #include "fatal_trainer.h"
 #include "photo_mode.h"
@@ -193,6 +194,8 @@ static void scripted_pad(PLAT_PAD *p)
     }
 }
 
+long port_tick_now(void) { return g_tick; }
+
 static int scripted_key(int code)
 {
     static const struct { const char *n; int code; } k_names[] = {
@@ -204,13 +207,13 @@ static int scripted_key(int code)
         { "esc", PK_SETTINGS }, { "ok", PK_OK },
         { "tab", PK_DBG_PAGE_NEXT },
         /* PHOTO MODE (photo_mode.c) */
-        { "photo", PK_PHOTO }, { "shot", PK_PH_SHOT }, { "phtab", PK_PH_TAB },
+        { "hdview", PK_HDVIEW }, { "photo", PK_PHOTO }, { "shot", PK_PH_SHOT }, { "phtab", PK_PH_TAB },
         { "phhide", PK_PH_HIDE }, { "phreset", PK_PH_RESET },
         { "phrise", PK_PH_RISE }, { "phsink", PK_PH_SINK },
         { "phrolll", PK_PH_ROLL_L }, { "phrollr", PK_PH_ROLL_R },
         { "phup", PK_PH_NAV_UP }, { "phdown", PK_PH_NAV_DOWN },
         { "phleft", PK_PH_NAV_LEFT }, { "phright", PK_PH_NAV_RIGHT },
-        { "pause", PK_PAUSE }, { "phplay", PK_PH_PLAY },
+        { "pause", PK_PAUSE }, { "phplay", PK_PH_PLAY }, { "hdview", PK_HDVIEW },
     };
     const char *q = getenv("UMK3_KEYS");
 
@@ -1012,6 +1015,39 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+#ifdef UMK3_GODOT
+/* The log emptied by a thread of its own, a few times a second: written in
+ * the frame, each frame that printed waited for the disk (~4 ms), so a slow
+ * frame, which prints that it was slow, made the next one slower. A crash
+ * report empties it first, as ever. */
+static HANDLE g_log_go;
+static DWORD WINAPI log_thread(LPVOID p)
+{
+    (void)p;
+    for (;;) {
+        WaitForSingleObject(g_log_go, INFINITE);
+        fflush(stdout);
+        Sleep(250);
+    }
+    return 0;
+}
+
+static void log_flush(void)
+{
+    if (!g_log_go) {
+        HANDLE h;
+        g_log_go = CreateEventA(NULL, FALSE, FALSE, NULL);
+        h = g_log_go ? CreateThread(NULL, 0, log_thread, NULL, 0, NULL) : NULL;
+        if (h)
+            CloseHandle(h);
+    }
+    if (g_log_go)
+        SetEvent(g_log_go);
+}
+#else
+static void log_flush(void) { fflush(stdout); }
+#endif
+
 /* stdout and stderr into logs/umk3-<date>-<time>.log beside the exe, unless
  * they already go to a file or pipe (a scripted run's `> x.log`). Returns
  * whether it did, so task changes are logged in every session. */
@@ -1047,6 +1083,8 @@ static int open_session_log(void)
            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     return 1;
 }
+#else
+static void log_flush(void) { fflush(stdout); }
 #endif
 
 /* UMK3_TAPS: "120:240,160;300:100,40" taps (240,160) at tick 120, and so on.
@@ -1316,7 +1354,11 @@ static void read_config(const char *dir)
         }
         else if (strcmp(line, "human_smoke_cell") == 0) {  /* FrontEnd.c */
             extern int port_human_smoke_cell;
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+            port_human_smoke_cell = 1;          /* the new version: no fighter can be taken out (Mary) */
+#else
             port_human_smoke_cell = atoi(v) != 0;
+#endif
         }
         else if (strcmp(line, "noob_saibot") == 0) {   /* FrontEnd.c */
             extern int port_noob_saibot;
@@ -1377,6 +1419,14 @@ static void read_config(const char *dir)
             rgl_ao_debug = atoi(v) < 0 ? 0 : atoi(v) > 5 ? 5 : atoi(v);
         else if (strcmp(line, "ao_floor") == 0)        /* the darkest it makes anything */
             rgl_ao_floor = (float)atof(v) < 0.0f ? 0.0f : (float)atof(v) > 1.0f ? 1.0f : (float)atof(v);
+        else if (strcmp(line, "hd_models") == 0) {      /* mods.c mods_skin_hd */
+            extern int port_hd_models;
+            port_hd_models = atoi(v) == 1;
+        }
+        else if (strcmp(line, "mkx_light") == 0) {      /* mkx_light.c */
+            extern int port_mkx_light;
+            port_mkx_light = atoi(v) == 1;
+        }
         else if (strcmp(line, "smooth_models") == 0) { /* smooth_models.c */
             extern int port_smooth_models;
             port_smooth_models = atoi(v) < 0 ? 0 : atoi(v) > 2 ? 2 : atoi(v);
@@ -1527,6 +1577,8 @@ static void read_config(const char *dir)
                 plat_bind_key(PK_SPECIAL, atoi(v));
             else if (strcmp(line + 4, "photo") == 0)
                 plat_bind_key(PK_PHOTO, atoi(v));
+            else if (strcmp(line + 4, "hdview") == 0)
+                plat_bind_key(PK_HDVIEW, atoi(v));
             else if (strcmp(line + 4, "tag") == 0)
                 plat_bind_key(PK_TAG, atoi(v));
             else if (strcmp(line + 4, "assist") == 0)
@@ -4081,7 +4133,11 @@ int main(int argc, char **argv)
     lime_low_init();
 #endif
 
+#ifdef UMK3_GODOT
+    setvbuf(stdout, NULL, _IOFBF, 1 << 16);     /* emptied once a frame, as the session log */
+#else
     setvbuf(stdout, NULL, _IONBF, 0);
+#endif
     /* --list-pads: the pads attached, one "pad=value<TAB>name" a line, and
      * out -- the launcher's CONTROLS > GAMEPAD list comes from here */
     if (argc > 1 && strcmp(argv[1], "--list-pads") == 0) {
@@ -4301,6 +4357,25 @@ int main(int argc, char **argv)
             printf("colours: %d profile pictures written\n", prof_make_files());
             return 0;
         }
+#ifdef UMK3_GODOT
+    /* the same in Godot, where nothing is built: once a game folder, on its
+     * first start (the .ipa's screen waits, godot/main.gd) */
+    {
+        char mark[1200];
+        FILE *f;
+
+        snprintf(mark, sizeof mark, "%s/.colours", root);
+        if ((f = fopen(mark, "r")) == NULL) {
+            int port_pal_make_files(void);
+            lime_platform_set_asset_root(root);
+            port_pal_make_files();
+            printf("colours: %d profile pictures written\n", prof_make_files());
+            f = fopen(mark, "w");
+        }
+        if (f)
+            fclose(f);
+    }
+#endif
     plat_open_borderless = g_cfg_borderless && !g_cfg_full;
     if (!plat_open("Ultimate Mortal Kombat 3", g_cfg_w, g_cfg_h)) {
         fprintf(stderr, "could not open a window\n");
@@ -4583,6 +4658,13 @@ int main(int argc, char **argv)
              * frame later still: 3 to 15 ticks a frame, measured, a fight
              * at 15 FPS. */
             port_tick_unseen = acc >= 2.0 / 60.0;
+            /* nor is the rest of its picture drawn at all: the stage, its
+             * effects and what a finisher throws about cost as much unseen,
+             * and a frame that came late made the next one later still
+             * (12 pictures drawn for one shown in a fatality, ~4 FPS) */
+            rgl_unseen = port_tick_unseen && CurrentTask == 6;
+            port_hdrig_skipped = 0;
+            port_hdrig_tick++;
             /* UMK3_CRASH_TEST=<tick>: crash on purpose, to check the
              * crash report and its message box */
             if (getenv("UMK3_CRASH_TEST")
@@ -4838,6 +4920,25 @@ int main(int argc, char **argv)
             if (((GameMode == 1 && (CurrentTask == 6 || CurrentTask == 9))
                  || mpnet_session_exists()) && dbg_menu_is_open())
                 dbg_menu_toggle();
+#ifdef UMK3_GODOT
+            {
+                void godot_options_take(void);  /* platform/godot_host.c */
+                godot_options_take();
+            }
+#endif
+            {   /* F4 (key_hdview=): the fighters' HD models or the game's own.
+                 * Only what is drawn, so in any fight, online too */
+                extern int port_hd_view_any(void);          /* Players.c */
+                static int was_f4;
+                int f4 = plat_key(PK_HDVIEW);
+                if (f4 && !was_f4 && !set_menu_is_open()
+                    && (CurrentTask != 6 || port_hd_view_any())) {
+                    int  port_hd_look(void);        /* mods.c: the menus' too */
+                    void port_hd_look_set(int on);
+                    port_hd_look_set(port_hd_look() != 1);
+                }
+                was_f4 = f4;
+            }
             if (g_cfg_debug_keys && !set_menu_is_open() && !mpnet_session_exists()
                 && !(GameMode == 1 && (CurrentTask == 6 || CurrentTask == 9))) {
                 static int was_f2, was_f3;
@@ -5114,6 +5215,9 @@ int main(int argc, char **argv)
              * jump its counter to 491, the frame that deletes them and
              * hands over to the loading screen. The game's own path, only
              * sooner; a port option, not in the binary. */
+#ifdef UMK3_GODOT
+            g_cfg_skip_intro = 1;       /* its START screen is the opening (godot/menu.gd) */
+#endif
             if (g_cfg_skip_intro && CurrentTask == 0 && SplashCount > 0
                 && SplashCount < 491)
                 SplashCount = 491;
@@ -5415,10 +5519,13 @@ int main(int argc, char **argv)
              * (G +0x1c, TranslateJoybits' output), for input tests. */
             if (getenv("UMK3_LOG_P1") && CurrentTask == 6 && G) {
                 extern char Players[];
-                static long last_fr = -1, last_bits = -1;
-                long fr = *(umk3_long *)(Players + 0x14);
+                static long last_fr = -1, last_bits = -1, last_2 = -1;
+                long fr = *(umk3_long *)(Players + 0x14), two = *(umk3_long *)(Players + 0x5f0 + 0x14);
                 long bits = *(umk3_long *)((char *)G + 0x1c);
                 extern umk3_long ButtonStates[7], JoystickState;
+                if (two != last_2)
+                    printf("tick %ld: p2 frame %ld\n", ticks, two);
+                last_2 = two;
                 if (fr != last_fr || bits != last_bits)
                     printf("tick %ld: p1 frame %ld bits %06lx btn %ld%ld%ld%ld%ld%ld%ld dial %ld keys %ld\n",
                            ticks, fr, bits, ButtonStates[0], ButtonStates[1],
@@ -5502,7 +5609,7 @@ int main(int argc, char **argv)
              * runs. The catch-up ran the loading steps back to back in one
              * frame, 1.5-2 s with nothing presented. A fight's own ticks
              * stay well under this. */
-            if (plat_time() - tick_t0 > 0.15)
+            if (plat_time() - tick_t0 > 0.15 && !port_hdrig_skipped)
                 break;
         }
         rgl_game_ms = plat_time() * 1000.0 - rgl_game_ms;
@@ -5558,7 +5665,10 @@ int main(int argc, char **argv)
         }
         pace_work_end();
         port_smooth_frame();
-        fflush(stdout);         /* the session log, once a frame */
+        {   void tex_ahead_tick(void);
+            tex_ahead_tick();
+        }
+        log_flush();            /* the session log, once a frame */
         {
             extern long InGame;         /* GameCode.c */
             rgl_in_fight = InGame != 0; /* DLSS 5's layers: menus are never the scene */

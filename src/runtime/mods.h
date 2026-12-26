@@ -49,8 +49,18 @@ void        mods_skin_stem(int id, char *out, size_t n);
 /* how many colours skin `id` has, 1..6 (mod.ini color1..6 or its
  * <NAME>_DIFFUSE<n> sheets) */
 int  mods_skin_colors(int id);
+int  mods_skin_is_hd(int id);
+int  mods_skin_has(const char *name, int tex);   /* "@S8@X.meshset", a sheet "@S8@X": the skin has it itself */
 void        mods_skin_prefix(int id, char *out, size_t n);
+/* HD MODELS (mod.ini type=skin, hd=1): the setting, the skin that stands in
+ * for the game's look of the fighter whose sheets are `texbase` (0: none, or
+ * off), and how many such models are installed */
+extern int  port_hd_models;
+extern int  port_hd_seen;               /* 1: HD MODELS are what is seen; 0: F4, the game's own */
+int         mods_skin_hd(const char *texbase);
+int         mods_skin_hd_count(void);
 const char *mods_real_name(const char *name);
+int  mods_skin_sheet(int id, int i, char *out, size_t n);   /* the i-th picture of its folder, as the game asks for it; 0 past the last */
 
 /* Online: a skin named to the other machine ("sonya|MKX|540648": fighter,
  * name, model size) and the local skin that answers to such a name, 0 none

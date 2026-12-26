@@ -533,7 +533,12 @@ static ff_tex *tex(GLuint name, int make)
         n = g_ntex ? g_ntex : 256;
         while (n <= (int)name)
             n *= 2;
-        g_tex = (ff_tex *)realloc(g_tex, (size_t)n * sizeof *g_tex);
+        {
+            ff_tex *more = (ff_tex *)realloc(g_tex, (size_t)n * sizeof *g_tex);
+            if (!more)
+                return NULL;
+            g_tex = more;
+        }
         memset(g_tex + g_ntex, 0, (size_t)(n - g_ntex) * sizeof *g_tex);
         g_ntex = n;
     }
@@ -561,6 +566,8 @@ void ff_glGenTextures(GLsizei n, GLuint *t)
         g_tex_next++;
     }
 }
+
+static void held_flush(const ff_tex *x);
 
 void ff_glDeleteTextures(GLsizei n, const GLuint *t)
 {
@@ -728,6 +735,9 @@ static void tex_avg(const unsigned char *px, int w, int h, float out[3])
         out[k] = n > 0 ? (float)(a[k] / n) : 0.0f;
 }
 
+int rgl_want_mips;                      /* rgl.h */
+int rgl_strands;                        /* rgl.h */
+
 static int wants_mips(const ff_tex *x)
 {
     return x->gen_mip || (x->min != E_NEAREST && x->min != E_LINEAR);
@@ -740,19 +750,22 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
 {
     ff_tex *x = tex(S.bound, 1);
     unsigned char *lv[MAX_LEVELS];
+    /* RGBA bytes already: read where they are, no copy (2026-12-25: half a
+     * second of the menus' load was that copy) */
+    const int as_is = p && f == E_RGBA && type == E_UNSIGNED_BYTE;
     int n = 1, i;
 
     (void)t; (void)internal; (void)border;
     if (!x || !B || level != 0 || w <= 0 || h <= 0)
         return;
     double tp0 = rgl_now_ms(), tp1, tp2, tp3;
-    lv[0] = to_rgba(w, h, f, type, p, g_unpack);
+    lv[0] = as_is ? (unsigned char *)(uintptr_t)p : to_rgba(w, h, f, type, p, g_unpack);
     if (!lv[0])
         return;
     /* ENHANCED LIGHTING makes the levels of every texture, asked for or
      * not: the 3D scene samples them (submit), so a far wall's fine
      * pattern does not break into moire (Mary) */
-    if (wants_mips(x) || rgl_shadows) {
+    if (wants_mips(x) || rgl_shadows || rgl_want_mips) {
         /* each level a 2x2 box of the one above; odd sizes keep the edge */
         int cw = w, ch = h;
         while ((cw > 1 || ch > 1) && n < MAX_LEVELS) {
@@ -798,7 +811,7 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         }
     }
     tp1 = rgl_now_ms();
-    scene_flush();                      /* held draws see the texture as it was */
+    held_flush(x);                      /* held draws see the texture as it was */
     if (!x->handle)
         x->handle = B->tex_new();
     B->tex_image(x->handle, w, h, n, (const unsigned char *const *)lv);
@@ -813,7 +826,7 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         printf("upload %dx%d: levels %.0f ms, backend %.0f ms, bump %.0f ms\n",
                w, h, tp1 - tp0, tp2 - tp1, tp3 - tp2);
     x->subbed = 0;
-    for (i = 0; i < n; i++)
+    for (i = as_is; i < n; i++)
         free(lv[i]);
 }
 
@@ -828,7 +841,7 @@ void ff_glTexSubImage2D(GLenum t, GLint level, GLint x0, GLint y0, GLsizei w, GL
         return;
     px = to_rgba(w, h, f, type, p, g_unpack);
     x->subbed = 1;
-    scene_flush();
+    held_flush(x);
     if (px)
         B->tex_sub(x->handle, x0, y0, w, h, px);
     free(px);
@@ -1473,9 +1486,23 @@ static int g_cam_frame;                 /* the 3D scene's camera was on this fra
 int rgl_in_fight = 1;                   /* rgl.h: a fight is on (game_main.c sets it) */
 static int g_scene_cam;                 /* the 3D scene's camera is on (rgl_layers) */
 
+/* ILUMINACION MKX's (below, by lights_build) */
+static struct {
+    float l[RGL_MAX_LIGHTS][16];
+    int n, on, sent;                    /* on: the sheet's handle, for the draws now */
+    float boost, mat[9];
+    unsigned room;
+    int lit;                            /* the stage was last drawn in it */
+    int tones, stage;                   /* its table of tones is there; the stage is being drawn */
+    mat4 inv, last;                     /* the world from the eye, ENHANCED LIGHTING or not */
+} MK;
+
 void rgl_shadow_camera(int on)
 {
     mat4 inv;
+
+    if (on && MK.n && !invert(&g_mv.s[g_mv.top], &MK.inv))
+        MK.inv = k_ident;
 
     g_scene_cam = on;
     if (on)
@@ -1522,6 +1549,11 @@ static void shadow_prep(int tris)
     mat4 w;
 
     g_sh_on = 0;
+    if ((MK.on || MK.stage) && !SH.scene) {           /* where he is, all the same */
+        if (!g_scene_cam)
+            MK.inv = k_ident;
+        g_shm = mul(&MK.inv, &g_mv.s[g_mv.top]);
+    }
     if (!SH.scene || !S.depth_test || g_pr.s[g_pr.top].m[11] == 0.0f)
         return;
     w = mul(&SH.inv_view, &g_mv.s[g_mv.top]);
@@ -1665,19 +1697,23 @@ static void shadow_drop(void)
 #define EMIT_RMAX 12.0f
 #define EMIT_POWER 2.5f
 
-static struct { float p[3], ext, col[3], w, top, tall, half; } g_emit[EMIT_MAX];
+static struct { float p[3], ext, col[3], w, top, tall, half, own; } g_emit[EMIT_MAX];
 static int g_nemit;
 static long g_lights_log;
 static int g_spot[RGL_MAX_LIGHTS];      /* lights_build: this light is a lamp's spot */
 
 /* an additive draw of the scene, n vertices with their world places */
+/* a small one -- an eye that glows (skin_mats.c) -- says how far it reaches,
+ * world units, and how much of the usual light it is; 0 and 1 the rest */
+float rgl_emit_reach, rgl_emit_power = 1.0f;
+
 static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
 {
     float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
     float vc[4] = { 0, 0, 0, 0 }, e;
     int i, k;
 
-    if (n < 3 || g_nemit >= EMIT_MAX)
+    if (n < 3 || g_nemit >= EMIT_MAX || !(rgl_emit_power > 0.0f))
         return;
     for (i = 0; i < n; i++) {
         for (k = 0; k < 3; k++) {
@@ -1696,8 +1732,9 @@ static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
         g_emit[g_nemit].p[k] = (lo[k] + hi[k]) * 0.5f;
         if (hi[k] - lo[k] > e)
             e = hi[k] - lo[k];
-        g_emit[g_nemit].col[k] = (t ? t->avg[k] : 1.0f) * powf(vc[k], 2.2f);
+        g_emit[g_nemit].col[k] = (t ? t->avg[k] : 1.0f) * powf(vc[k], 2.2f) * rgl_emit_power;
     }
+    g_emit[g_nemit].own = rgl_emit_reach;
     g_emit[g_nemit].ext = e * 0.5f;
     g_emit[g_nemit].w = vc[3];
     {
@@ -1708,7 +1745,7 @@ static void emit_note(const ff_tex *t, const rgl_vtx *v, int n)
         float hw = (hx > hy ? hx : hy) * 0.5f;
         g_emit[g_nemit].top = hi[2];
         g_emit[g_nemit].half = hw;
-        g_emit[g_nemit].tall = hz > 1.5f * 2.0f * hw ? hz : 0.0f;
+        g_emit[g_nemit].tall = !(rgl_emit_reach > 0.0f) && hz > 1.5f * 2.0f * hw ? hz : 0.0f;
     }
     g_nemit++;
 }
@@ -1740,6 +1777,75 @@ static const float k_face_f[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 },
 static const float k_face_u[6][3] = { { 0, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 },
                                       { 0, 0, 1 }, { 0, 1, 0 }, { 0, 1, 0 } };
 
+/* The casters in runs of CAST_RUN vertices, each with the box its fighters'
+ * triangles fill (n 0: only the stage's): what the light's box is made of,
+ * and which runs a cube face can see at all. Every core. */
+#define CAST_RUN 3072
+typedef struct { float lo[3], hi[3]; int n; } cast_run;
+static cast_run *g_runs;
+static int g_cruns, g_nruns;
+
+static void cast_runs(void)
+{
+    const int n = SH.nw / 4, nr = (n + CAST_RUN - 1) / CAST_RUN;
+    int r;
+
+    g_nruns = 0;
+    if (nr > g_cruns) {
+        cast_run *a = (cast_run *)realloc(g_runs, (size_t)nr * 2 * sizeof *a);
+        if (!a)
+            return;
+        g_runs = a;
+        g_cruns = nr * 2;
+    }
+    g_nruns = nr;
+#pragma omp parallel for if (nr > 4)
+    for (r = 0; r < nr; r++) {
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        const float *w = SH.w + (size_t)r * CAST_RUN * 4;
+        int i, k, m = 0, left = n - r * CAST_RUN;
+        if (left > CAST_RUN)
+            left = CAST_RUN;
+        for (i = 0; i < left; i++, w += 4) {
+            if (w[3] == 0.0f)
+                continue;
+            m++;
+            for (k = 0; k < 3; k++) {
+                if (w[k] < lo[k]) lo[k] = w[k];
+                if (w[k] > hi[k]) hi[k] = w[k];
+            }
+        }
+        memcpy(g_runs[r].lo, lo, sizeof lo);
+        memcpy(g_runs[r].hi, hi, sizeof hi);
+        g_runs[r].n = m;
+    }
+}
+
+/* a run wholly outside the face of a cube at `at` that looks along F */
+static int run_outside(const cast_run *c, const float at[3], const float *R, const float *U,
+                       const float *F, float fr)
+{
+    float pl[6][4];
+    int i, k;
+
+    for (k = 0; k < 3; k++) {           /* inside where the product is over 0 */
+        pl[0][k] = F[k];
+        pl[1][k] = -F[k];
+        pl[2][k] = F[k] * PS_FOV + R[k];
+        pl[3][k] = F[k] * PS_FOV - R[k];
+        pl[4][k] = F[k] * PS_FOV + U[k];
+        pl[5][k] = F[k] * PS_FOV - U[k];
+    }
+    for (i = 0; i < 6; i++) {
+        float d = i == 1 ? fr : 0.0f;
+        for (k = 0; k < 3; k++)
+            d += pl[i][k] * ((pl[i][k] > 0.0f ? c->hi[k] : c->lo[k]) - at[k]);
+        if (d < 0.0f)
+            return 1;
+    }
+    return 0;
+}
+
 static void point_shadows(rgl_light_block *b)
 {
     static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -1756,7 +1862,7 @@ static void point_shadows(rgl_light_block *b)
         int best = -1;
         float bv = 0.0f;
         for (i = 0; i < b->count; i++) {
-            float v = b->l[i].col[3] * b->l[i].pos[3] * (b->l[i].cone[3] != 0.0f ? 1000.0f : 1.0f);
+            float v = b->l[i].col[3] * b->l[i].pos[3] * (b->l[i].cone[3] > 0.0f ? 1000.0f : 1.0f);
             int taken = 0;
             for (k = 0; k < np; k++)
                 taken |= pick[k] == i;
@@ -1771,6 +1877,12 @@ static void point_shadows(rgl_light_block *b)
     }
     if (!np)
         return;
+    if (B->draw_casters) {              /* the GPU places them: only which runs */
+        for (i = 0; i < g_nruns; i++)
+            nv += g_runs[i].n;
+        if (!nv)
+            return;
+    } else {
     /* the fighters' triangles among the casters held */
     if (n > g_cpsw) {
         float *a = (float *)realloc(g_psw, (size_t)n * 2 * 4 * sizeof *a);
@@ -1792,6 +1904,7 @@ static void point_shadows(rgl_light_block *b)
             return;
         g_psv = a;
         g_cpsv = nv * 2;
+    }
     }
     if (!g_ps_target) {
         g_ps_target = B->target_new(3 * PS_TILE, 2 * PS_LIGHTS * PS_TILE, 1, 1);
@@ -1824,6 +1937,33 @@ static void point_shadows(rgl_light_block *b)
             R[0] = -(U[1] * F[2] - U[2] * F[1]);
             R[1] = -(U[2] * F[0] - U[0] * F[2]);
             R[2] = -(U[0] * F[1] - U[1] * F[0]);
+            vp.x = (fc % 3) * PS_TILE;
+            vp.y = (j * 2 + fc / 3) * PS_TILE;
+            vp.w = vp.h = PS_TILE;
+            if (B->draw_casters) {
+                float m[16];
+                const float *at = l->pos;
+                for (k = 0; k < 3; k++) {
+                    m[k * 4 + 0] = R[k] / PS_FOV;
+                    m[k * 4 + 1] = U[k] / PS_FOV;
+                    m[k * 4 + 2] = -A * F[k];
+                    m[k * 4 + 3] = F[k];
+                }
+                m[12] = -(R[0] * at[0] + R[1] * at[1] + R[2] * at[2]) / PS_FOV;
+                m[13] = -(U[0] * at[0] + U[1] * at[1] + U[2] * at[2]) / PS_FOV;
+                m[15] = -(F[0] * at[0] + F[1] * at[1] + F[2] * at[2]);
+                m[14] = -A * m[15] + Bc;
+                for (i = 0; i < g_nruns; i = k + 1) {
+                    for (k = i; k < g_nruns; k++)
+                        if (!g_runs[k].n || run_outside(&g_runs[k], at, R, U, F, fr))
+                            break;
+                    if (k > i) {
+                        const int from = i * CAST_RUN, to = k * CAST_RUN < n ? k * CAST_RUN : n;
+                        B->draw_casters(&p, &f, &vp, &vp, m, 1, from, to - from);
+                    }
+                }
+                continue;
+            }
             /* only the triangles this face sees: a fighter falls in one or
              * two of the six, and sending all of him six times a light
              * cost the frame its 60 (Mary: stutters with SMOOTH ANIMATIONS) */
@@ -1872,9 +2012,6 @@ static void point_shadows(rgl_light_block *b)
                   }
                   cn[c] = nout;
                 }
-                vp.x = (fc % 3) * PS_TILE;
-                vp.y = (j * 2 + fc / 3) * PS_TILE;
-                vp.w = vp.h = PS_TILE;
                 for (c = 0; c < PS_CHUNKS; c++)
                     if (cn[c])
                         B->draw(&p, &f, 0, &sm, &vp, &vp,
@@ -1934,7 +2071,7 @@ static void point_shadows(rgl_light_block *b)
 #define MESH_SEEN 64
 
 typedef struct {
-    int type, shadows;
+    int type, shadows, mkx;             /* mkx: only with ILUMINACION MKX */
     char mesh[64];
     float pos[3], col[3], power, radius, dir[3], cone[2];
 } cfg_light;
@@ -1944,6 +2081,7 @@ static struct {
     char scene[64];
     float sky_strength, sky_col[3], fighter_lift, glow_power, relief, bloom;
     int has_sky_col, has_lift;
+    float mkx_lamps, mkx_soft, mkx_tone[4], mkx_bloom, mkx_fog[6], mkx_sky, mkx_moon[4], mkx_ground[4], mkx_night[4], mkx_haze[4], mkx_vig[4], mkx_shadow, mkx_form[4], mkx_spot[8], mkx_hall[5], mkx_dim, mkx_clear, mkx_stones, mkx_body, mkx_rim[4], mkx_torch[4], mkx_from[3];    /* ILUMINACION MKX: its own look */
     char no_relief[256];                /* ",name,name," */
     char emissive[256];                 /* the same, the self-lit ones */
     char lit[256];                      /* and the fullbright ones lit all the same */
@@ -2022,6 +2160,9 @@ static void cfg_load(const char *scene)
     g_cfg.glow_power = 1.0f;
     g_cfg.relief = 1.0f;
     g_cfg.bloom = 1.0f;
+    g_cfg.mkx_lamps = 0.1f;
+    g_cfg.mkx_bloom = 0.4f;
+    g_cfg.mkx_sky = 1.0f;
     snprintf(g_cfg.scene, sizeof g_cfg.scene, "%s", scene);
     {
         char *dot = strrchr(g_cfg.scene, '.');
@@ -2075,6 +2216,28 @@ static void cfg_load(const char *scene)
             if (!strcmp(k, "sky_strength")) g_cfg.sky_strength = strtof(v, NULL);
             else if (!strcmp(k, "glow_power")) g_cfg.glow_power = strtof(v, NULL);
             else if (!strcmp(k, "relief")) g_cfg.relief = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_tone")) cfg_floats(v, g_cfg.mkx_tone, 4);
+            else if (!strcmp(k, "mkx_sky")) g_cfg.mkx_sky = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_moon")) cfg_floats(v, g_cfg.mkx_moon, 4);
+            else if (!strcmp(k, "mkx_ground")) cfg_floats(v, g_cfg.mkx_ground, 4);
+            else if (!strcmp(k, "mkx_night")) cfg_floats(v, g_cfg.mkx_night, 4);
+            else if (!strcmp(k, "mkx_spot")) cfg_floats(v, g_cfg.mkx_spot, 8);
+            else if (!strcmp(k, "mkx_haze")) cfg_floats(v, g_cfg.mkx_haze, 4);
+            else if (!strcmp(k, "mkx_vig")) cfg_floats(v, g_cfg.mkx_vig, 4);
+            else if (!strcmp(k, "mkx_shadow")) g_cfg.mkx_shadow = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_dim")) g_cfg.mkx_dim = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_clear")) g_cfg.mkx_clear = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_stones")) g_cfg.mkx_stones = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_body")) g_cfg.mkx_body = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_rim")) cfg_floats(v, g_cfg.mkx_rim, 4);
+            else if (!strcmp(k, "mkx_torch")) cfg_floats(v, g_cfg.mkx_torch, 4);
+            else if (!strcmp(k, "mkx_from")) cfg_floats(v, g_cfg.mkx_from, 3);
+            else if (!strcmp(k, "mkx_hall")) cfg_floats(v, g_cfg.mkx_hall, 5);
+            else if (!strcmp(k, "mkx_form")) cfg_floats(v, g_cfg.mkx_form, 4);
+            else if (!strcmp(k, "mkx_fog")) cfg_floats(v, g_cfg.mkx_fog, 6);
+            else if (!strcmp(k, "mkx_bloom")) g_cfg.mkx_bloom = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_lamps")) g_cfg.mkx_lamps = strtof(v, NULL);
+            else if (!strcmp(k, "mkx_soft")) g_cfg.mkx_soft = strtof(v, NULL);
             else if (!strcmp(k, "bloom")) g_cfg.bloom = strtof(v, NULL);
             else if (!strcmp(k, "fighter_lift")) { g_cfg.fighter_lift = strtof(v, NULL); g_cfg.has_lift = 1; }
             else if (!strcmp(k, "no_relief") || !strcmp(k, "emissive") || !strcmp(k, "lit")) {
@@ -2106,6 +2269,7 @@ static void cfg_load(const char *scene)
         else if (!strcmp(k, "radius")) l->radius = strtof(v, NULL);
         else if (!strcmp(k, "dir")) cfg_floats(v, l->dir, 3);
         else if (!strcmp(k, "cone")) cfg_floats(v, l->cone, 2);
+        else if (!strcmp(k, "mkx")) l->mkx = atoi(v) != 0;
         else if (!strcmp(k, "shadows")) l->shadows = atoi(v) != 0;
     }
     fclose(f);
@@ -2116,9 +2280,32 @@ static void cfg_load(const char *scene)
 
 /* the BLOOM the stage being fought on takes, of the player's (gfx_preset.c);
  * the file is read with any renderer, ENHANCED LIGHTING on or off */
+int rgl_mkx_lit(void)
+{
+    return MK.lit;
+}
+
+int rgl_mkx_ground(float q[4])
+{
+    memcpy(q, g_cfg.mkx_ground, sizeof g_cfg.mkx_ground);
+    return MK.lit && q[3] > 0.0f;
+}
+
+int rgl_mkx_torch(float q[4])
+{
+    memcpy(q, g_cfg.mkx_torch, sizeof g_cfg.mkx_torch);
+    return MK.lit && q[3] > 0.0f;
+}
+
+int rgl_mkx_hall(float q[5])
+{
+    memcpy(q, g_cfg.mkx_hall, sizeof g_cfg.mkx_hall);
+    return MK.lit && q[2] > 0.0f;
+}
+
 float rgl_stage_bloom(void)
 {
-    return g_cfg.loaded && g_cfg.bloom >= 0.0f ? g_cfg.bloom : 1.0f;
+    return (g_cfg.loaded && g_cfg.bloom >= 0.0f ? g_cfg.bloom : 1.0f) * (MK.lit ? g_cfg.mkx_bloom : 1.0f);
 }
 
 /* a mesh the stage's file names self-lit (emissive) */
@@ -2151,6 +2338,10 @@ static int cfg_no_relief(const char *mesh)
     return strstr(g_cfg.no_relief, key) != NULL;
 }
 
+static const mat4 *mkx_view(void);
+static void mkx_axes(float away[3], float right[3], float up[3]);
+extern float rgl_mkx_floor;
+
 /* the file's lights into the block, first */
 static void cfg_lights(rgl_light_block *b)
 {
@@ -2160,6 +2351,8 @@ static void cfg_lights(rgl_light_block *b)
         const cfg_light *c = &g_cfg.l[i];
         rgl_light *l;
         float p[3], m;
+        if (c->mkx && !MK.lit)
+            continue;
         memcpy(p, c->pos, sizeof p);
         if (c->mesh[0]) {
             for (j = 0; j < g_nseen; j++)
@@ -2183,9 +2376,37 @@ static void cfg_lights(rgl_light_block *b)
         l->pos[3] = c->radius;
         l->col[3] = c->power * m;
         l->dir[3] = (float)c->type;
+        if (MK.lit && c->type == RGL_LIGHT_DIR && g_cfg.mkx_moon[3] > 0.0f) {
+            for (k = 0; k < 3; k++)     /* ILUMINACION MKX: the moon's or the sun's own */
+                l->col[k] = powf(g_cfg.mkx_moon[k] / 255.0f, 2.2f);
+            l->col[3] = g_cfg.mkx_moon[3];
+        }
         l->cone[0] = cosf(c->cone[0] * 0.0174533f);
         l->cone[1] = cosf(c->cone[1] * 0.0174533f);
-        l->cone[3] = c->shadows ? 1.0f : 0.0f;  /* point_shadows: these first */
+        l->cone[3] = c->mkx || (MK.lit && g_cfg.mkx_body > 0.0f) ? -1.0f : c->shadows ? 1.0f : 0.0f;  /* point_shadows: these first */
+    }
+    if (MK.lit && g_cfg.mkx_spot[3] > 0.0f && b->count < RGL_MAX_LIGHTS) {
+        /* ILUMINACION MKX: a soft light over the fight, wherever it moves
+         * (mkx_spot: r, g, b, power, how far ahead, how high, cone in, out) */
+        const float *q = g_cfg.mkx_spot;
+        rgl_light *l;
+        float a[4], ri[4], up[4], n;
+        mkx_axes(a, ri, up);
+        n = sqrtf(a[0] * a[0] + a[1] * a[1]);
+        if (n < 1e-3f) n = 1.0f;
+        l = &b->l[b->count++];
+        memset(l, 0, sizeof *l);
+        for (k = 0; k < 3; k++) {
+            l->pos[k] = k < 2 ? mkx_view()->m[12 + k] + a[k] / n * q[4] : rgl_mkx_floor + q[5];
+            l->col[k] = powf(q[k] / 255.0f, 2.2f);
+            l->dir[k] = k < 2 ? a[k] / n * (q[4] > 7.5f ? -0.45f : 0.45f) : -0.893f;
+        }
+        l->pos[3] = q[5] * 3.0f;
+        l->cone[3] = g_cfg.mkx_body > 0.0f ? -1.0f : 0.0f;
+        l->col[3] = q[3];
+        l->dir[3] = (float)RGL_LIGHT_SPOT;
+        l->cone[0] = cosf(q[6] * 0.0174533f);
+        l->cone[1] = cosf(q[7] * 0.0174533f);
     }
 }
 
@@ -2232,6 +2453,8 @@ static void cfg_load(const char *scene);
  * lime_port_meshset_event. Off it, no sky tint -- the select screen's
  * fighters came back red from a fight (Mary) -- and a new stage starts its
  * own measure from nothing */
+char rgl_stage_now[64];                  /* rgl.h */
+
 void rgl_sky_stage(const char *name, int loaded)
 {
     size_t i;
@@ -2242,6 +2465,7 @@ void rgl_sky_stage(const char *name, int loaded)
     g_stage_lum = -1.0f;
     g_sky_n = g_lum_n = 0;
     g_sky_stage = loaded;
+    snprintf(rgl_stage_now, sizeof rgl_stage_now, "%s", loaded ? name : "");
     g_sky_scale = 1.0f;
     (void)i;
     if (loaded) {                       /* its lighting file, if it has one */
@@ -2353,8 +2577,283 @@ static void sky_build(rgl_light_block *b)
             float h = lum > 1e-5f ? g_sky_now[k] / lum : 1.0f;
             b->sky[k] = b->ground[k] = h > 4.0f ? 4.0f : h;
         }
-        b->sky[3] = SKY_POWER * s * g_sky_scale;
-        b->ground[3] = SKY_POWER * s * SKY_GROUND * g_sky_scale;
+        b->sky[3] = SKY_POWER * s * g_sky_scale * (MK.lit ? g_cfg.mkx_sky : 1.0f);
+        b->ground[3] = SKY_GROUND * b->sky[3];
+    }
+}
+
+/* ---------------------------------------------------- ILUMINACION MKX
+ *
+ * rgl.h, shaders/mkx.hlsli, runtime/mkx_light.c: the draws between rgl_mkx(a
+ * sheet, a material) and rgl_mkx(0, ...) are a fighter from Mortal Kombat X,
+ * lit by the rig rgl_mkx_rig gave. The rig stands about the fight as it is on
+ * the screen: its middle goes with the camera along the fight, its floor and
+ * its depth are the fighter's own. Its numbers travel at the end of the light
+ * block, whichever of the passes sends it; with ENHANCED LIGHTING off nothing
+ * else does, and it is sent as the first such draw of a camera comes. */
+#define MKX_UNIT 100.0f                 /* centimetres in a unit: a fighter is 1.9 of them */
+
+int rgl_mkx_ok(void)
+{
+    return B && B->lights && B->draw_indexed;
+}
+
+float rgl_mkx_floor;
+
+void rgl_mkx_stage(int on)
+{
+    MK.stage = on > 0 && MK.n && rgl_mkx_ok();
+    if (on)                             /* -1: it is drawn, as ever */
+        MK.lit = MK.stage;
+}
+
+void rgl_mkx_rig(const float *lights, int n, float boost, unsigned room, int tones)
+{
+    if (n > RGL_MAX_LIGHTS)
+        n = RGL_MAX_LIGHTS;
+    memcpy(MK.l, lights, (size_t)n * sizeof MK.l[0]);
+    MK.n = n;
+    MK.boost = boost;
+    MK.room = room;
+    MK.tones = tones;
+    MK.sent = 0;
+}
+
+void rgl_mkx(unsigned sheet, const float mat[9])
+{
+    ff_tex *t = sheet ? tex(sheet, 0) : NULL;
+
+    MK.on = t && t->handle && MK.n && rgl_mkx_ok() ? t->handle : 0;
+    if (MK.on)
+        memcpy(MK.mat, mat, sizeof MK.mat);
+}
+
+static const mat4 *mkx_view(void)       /* the world from the eye */
+{
+    return SH.scene ? &SH.inv_view : &MK.inv;
+}
+
+static void mkx_axes(float away[3], float right[3], float up[3])
+{
+    const float *m = mkx_view()->m;
+    float d, l;
+    int k;
+
+    if (g_sky_stage) {                  /* a stage: the fight runs along x, z is up */
+        memset(away, 0, 3 * sizeof *away);
+        memset(right, 0, 3 * sizeof *right);
+        memset(up, 0, 3 * sizeof *up);
+        right[0] = away[1] = up[2] = 1.0f;
+        return;
+    }
+    for (k = 0; k < 3; k++)             /* a menu's fighter: the camera's own */
+        up[k] = m[4 + k];
+    d = m[0] * up[0] + m[1] * up[1] + m[2] * up[2];
+    for (k = 0; k < 3; k++)
+        right[k] = m[k] - up[k] * d;
+    l = sqrtf(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]);
+    for (k = 0; k < 3; k++)
+        right[k] /= l > 1e-6f ? l : 1.0f;
+    away[0] = up[1] * right[2] - up[2] * right[1];
+    away[1] = up[2] * right[0] - up[0] * right[2];
+    away[2] = up[0] * right[1] - up[1] * right[0];
+}
+
+/* a light block to the backend, the rig with it */
+/* ILUMINACION MKX: which way the one light shines that casts a stage's shadows
+ * there (hdlight.js marks it), where the lighting file asks for it (mkx_shadow) */
+static int mkx_caster(float dir[3])
+{
+    float a[4], r[4], u[4];
+    int i, k;
+
+    if (!MK.lit || g_cfg.mkx_shadow <= 0.0f)
+        return 0;
+    for (i = 0; i < MK.n; i++) {
+        const float *q = (const float *)&MK.l[i];
+        if (q[14] == 0.0f)
+            continue;
+        mkx_axes(a, r, u);
+        if (g_cfg.mkx_from[2] != 0.0f) {    /* the stage's own: indoors, not through a wall */
+            for (k = 0; k < 3; k++)
+                dir[k] = a[k] * g_cfg.mkx_from[0] + r[k] * g_cfg.mkx_from[1] + u[k] * g_cfg.mkx_from[2];
+            return 1;
+        }
+        for (k = 0; k < 3; k++)
+            dir[k] = a[k] * q[8] + r[k] * q[9] + u[k] * q[10];
+        return 1;
+    }
+    return 0;
+}
+
+static void lights_send(rgl_light_block *b)
+{
+    if (MK.n) {
+        int k;
+        mkx_axes(b->mkaway, b->mkright, b->mkup);
+        for (k = 0; k < 3; k++)
+            b->mkeye[k] = mkx_view()->m[12 + k];
+        b->mkeye[3] = (float)MK.tones;
+        if (g_sky_stage) {              /* as bright as white is */
+            const float *q = g_cfg.mkx_tone;
+            float c[3], y;
+            for (k = 0; k < 3; k++)
+                c[k] = powf(q[k] / 255.0f, 2.2f);
+            y = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+            for (k = 0; k < 3; k++)
+                b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
+            b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
+        }
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && strstr(rgl_stage_now, "ROOFTOP")) {
+            b->mkvig[1] = -1.0f;                /* THE ROOFTOP: the menu's light (mkx_roof) */
+            b->mkfog2[2] = rgl_mkx_floor;
+            b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
+        }
+        if (MK.lit && g_cfg.mkx_fog[3] > 0.0f) {
+            for (k = 0; k < 3; k++)
+                b->mkfog[k] = powf(g_cfg.mkx_fog[k] / 255.0f, 2.2f);
+            b->mkfog[3] = g_cfg.mkx_fog[3];
+            memcpy(b->mknight, g_cfg.mkx_night, sizeof g_cfg.mkx_night);
+            b->mkmore[0] = g_cfg.mkx_dim;
+            b->mkmore[1] = g_cfg.mkx_clear;
+            b->mkmore[2] = g_cfg.mkx_stones;
+            b->mkmore[3] = g_cfg.mkx_body;
+            for (k = 0; k < 4; k++)
+                b->mkrim[k] = k < 3 ? powf(g_cfg.mkx_rim[k] / 255.0f, 2.2f) : g_cfg.mkx_rim[k];
+            memcpy(b->mkvig, g_cfg.mkx_vig, sizeof g_cfg.mkx_vig);
+            for (k = 0; k < 4; k++)
+                b->mkform[k] = k < 3 ? powf(g_cfg.mkx_form[k] / 255.0f, 2.2f) : g_cfg.mkx_form[k];
+            if (mkx_caster(b->mkcast)) {
+                for (k = 0; k < 3; k++)
+                    b->mkcast[k] = -b->mkcast[k];
+                b->mkcast[3] = g_cfg.mkx_shadow;
+            }
+            for (k = 0; k < 4; k++)
+                b->mkhaze[k] = g_cfg.mkx_haze[k] / (k < 3 ? 255.0f : 1.0f);
+            for (k = 0; k < g_nseen; k++)       /* the stage's moon, if it has one */
+                if (strcmp(g_seen[k].name, "Alpha_Moon") == 0) {
+                    memcpy(b->mkmoon, g_seen[k].p, 3 * sizeof(float));
+                    b->mkmoon[3] = 1.0f;
+                }
+            b->mkfog2[0] = g_cfg.mkx_fog[4];
+            b->mkfog2[1] = 1.0f / (g_cfg.mkx_fog[5] > 0.05f ? g_cfg.mkx_fog[5] : 1.0f);
+            b->mkfog2[2] = rgl_mkx_floor;
+            b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
+        }
+        b->mkaway[3] = MKX_UNIT;
+        b->mkright[3] = (float)MK.n;
+        b->mkup[3] = MK.boost;
+        memcpy(b->mk, MK.l, (size_t)MK.n * sizeof MK.l[0]);
+    }
+    B->lights(b, (int)sizeof *b);
+}
+
+/* with ENHANCED LIGHTING off nothing else sends it: once a camera */
+static void mkx_send(void)
+{
+    if (!SH.scene && (!MK.sent || memcmp(&MK.last, &MK.inv, sizeof MK.inv) != 0)) {
+        static rgl_light_block b;
+        memset(&b, 0, sizeof b);
+        lights_send(&b);
+        MK.last = MK.inv;
+        MK.sent = 1;
+    }
+}
+
+/* the arena's middle, where that game's lights stand about: the fight starts
+ * there on every stage (GameCode.c TrackCam) */
+#define MKX_MID_X 3.04f
+#define MKX_MID_Y -0.44f
+
+/* the sky's own mesh, or its moon: some skies are drawn as light added */
+static int mesh_sky(void)
+{
+    return g_mesh_now && (strstr(g_mesh_now, "Moon") || strstr(g_mesh_now, "SKY") || strstr(g_mesh_now, "sky"));
+}
+
+/* THE ROOFTOP is lit by the file that lights it under the main menu
+ * (godot/rooftop.gdshaderinc): what each of its pieces is there; 0 for the
+ * rest, lit as on any stage. rooftop.gd's KIND is the same list */
+static unsigned g_roof_sky;             /* Mortal Kombat X's red sky (mkx_fx.c) */
+void rgl_roof_sky(unsigned gl) { g_roof_sky = gl; }
+static float roof_kind(void)
+{
+    static const struct { const char *mesh; float kind; } k[] = {
+        { "Plane006", 6 }, { "Rectangle001", 7 }, { "ATST_buildingsFrontLayer", 8 },
+        { "ATST_buildings2ndLayer", 9 }, { "ATST_buildings3rdLayer", 10 }, { "Plane002", 11 },
+        { "ALPHA_cloud1", 12 }, { "Circle001", 13 }, { "Gargoyle_New", 14 }, { "Box004", 15 }, { "Box45", 16 },
+    };
+    int i;
+
+    if (!g_roof_sky || !g_mesh_now || !strstr(rgl_stage_now, "ROOFTOP"))
+        return 0.0f;
+    for (i = 0; i < (int)(sizeof k / sizeof k[0]); i++)
+        if (strcmp(g_mesh_now, k[i].mesh) == 0)
+            return k[i].kind;
+    return 0.0f;
+}
+
+/* a draw of the stage: its light, or only that game's tones for what is light
+ * itself and what is far */
+static void mkx_stage_draw(rgl_frag *f, const ff_tex *t, int plain)
+{
+    ff_tex *r = tex(MK.room, 0);
+
+    if (!r || !r->handle)
+        return;
+    f->mkx = f->mkx_room = r->handle;
+    memset(f->mk, 0, sizeof f->mk);
+    /* 5: the sky itself, not what stands before it */
+    f->mk[8] = !plain ? 3.0f : mesh_sky() ? 5.0f : 4.0f;
+    f->mk[9] = MKX_MID_X;
+    f->mk[10] = MKX_MID_Y;
+    f->mk[11] = rgl_mkx_floor;
+    f->mk[3] = g_cfg.mkx_lamps;
+    if (plain)
+        f->mk[4] = g_mesh_fb || !t || t->levels < 2 ? 0.0f : g_cfg.mkx_soft;
+    else if (f->bump <= 0.0f && !g_sh_on && t && t->bump > 0.0f && !cfg_no_relief(g_mesh_now))
+        f->bump = t->bump * BUMP_STAGE;
+    if (roof_kind() > 0.0f) {
+        ff_tex *sky = tex(g_roof_sky, 0);
+        if (sky && sky->handle) {
+            f->mk[8] = roof_kind();
+            f->mkx = sky->handle;
+        }
+    }
+    mkx_send();
+}
+
+static void mkx_draw(rgl_frag *f, rgl_samp *sm, const ff_tex *t)
+{
+    ff_tex *r = tex(MK.room, 0);
+    float away[3], right[3], up[3], d = 0.0f;
+    int k;
+
+    f->mkx = MK.on;
+    f->mkx_room = r ? r->handle : 0;
+    memcpy(f->mk, MK.mat, sizeof MK.mat);
+    mkx_axes(away, right, up);
+    for (k = 0; k < 3; k++)             /* his own place, the camera's along the fight */
+        d += (mkx_view()->m[12 + k] - g_shm.m[12 + k]) * right[k];
+    for (k = 0; k < 3; k++)
+        f->mk[9 + k] = g_shm.m[12 + k] + right[k] * d;
+    if (g_sky_stage)
+        f->mk[11] = rgl_mkx_floor;      /* the floor, though he jumps */
+    f->bump = 0.0f;
+    f->lit = 0;
+    if (t && t->levels > 1 && !t->subbed) {
+        sm->min_linear = sm->mag_linear = 1;
+        sm->mip = 2;
+        sm->aniso = 16;
+    }
+    mkx_send();
+    if (getenv("UMK3_LOG_MKX")) {
+        static int n;
+        if (n++ % 400 == 0)
+            printf("mkx: away %.2f %.2f %.2f right %.2f %.2f %.2f up %.2f %.2f %.2f eye %.2f %.2f %.2f him %.2f %.2f %.2f scale %.5f stage %d held %d\n",
+                   away[0], away[1], away[2], right[0], right[1], right[2], up[0], up[1], up[2],
+                   mkx_view()->m[12], mkx_view()->m[13], mkx_view()->m[14], g_shm.m[12], g_shm.m[13], g_shm.m[14],
+                   sqrtf(g_shm.m[0] * g_shm.m[0] + g_shm.m[1] * g_shm.m[1] + g_shm.m[2] * g_shm.m[2]), g_sky_stage, SH.scene);
     }
 }
 
@@ -2380,6 +2879,7 @@ static void lights_build(void)
         rgl_light *l = NULL;
         if (r < EMIT_RMIN) r = EMIT_RMIN;
         if (r > EMIT_RMAX) r = EMIT_RMAX;
+        if (g_emit[i].own > 0.0f) r = g_emit[i].own;
         for (j = nfile; j < b.count && !(g_emit[i].tall > 0.0f && rgl_rt_on()); j++) { /* close to one already: merged (a lamp's spot never) */
             float d = 0.0f;
             for (k = 0; k < 3; k++)
@@ -2458,7 +2958,7 @@ static void lights_build(void)
     g_nemit = 0;
     point_shadows(&b);
     g_lb_last = b;                      /* RTX REFLECTIONS: the mirror pass changes it */
-    B->lights(&b, (int)sizeof b);
+    lights_send(&b);
 }
 
 static void shadow_forget(void)
@@ -2482,7 +2982,7 @@ static void SH_end_frame(void)
 static int g_sh_why;                    /* UMK3_LOG_SHADOW: why no map */
 static void shadow_build(void)
 {
-    static const float dir[3] = { 0.2316f, 0.4169f, -0.8789f };   /* (0.25, 0.45, -0.95) */
+    float dir[3] = { 0.2316f, 0.4169f, -0.8789f };   /* (0.25, 0.45, -0.95) */
     float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
     float c[3], r = 0.0f, eye[3], side[3], up[3], l;
     mat4 view = k_ident, ortho = k_ident;
@@ -2495,6 +2995,7 @@ static void shadow_build(void)
     int i, k, f_n = 0, n = SH.nw / 4;
     float texel, cs, cu;
 
+    mkx_caster(dir);
     SH.caster = SH.ids = 0;
     SH.valid = 0;
     if (!B || !B->shadow_map)
@@ -2510,13 +3011,13 @@ static void shadow_build(void)
         SH.valid = 0;
         return;
     }
-    for (i = 0; i < n; i++) {
-        if (SH.w[i * 4 + 3] == 0.0f)
-            continue;                   /* the stage: the map follows the fighters */
-        f_n++;
+    for (i = 0; i < g_nruns; i++) {     /* not the stage: the map follows the fighters */
+        if (!g_runs[i].n)
+            continue;
+        f_n += g_runs[i].n;
         for (k = 0; k < 3; k++) {
-            if (SH.w[i * 4 + k] < lo[k]) lo[k] = SH.w[i * 4 + k];
-            if (SH.w[i * 4 + k] > hi[k]) hi[k] = SH.w[i * 4 + k];
+            if (g_runs[i].lo[k] < lo[k]) lo[k] = g_runs[i].lo[k];
+            if (g_runs[i].hi[k] > hi[k]) hi[k] = g_runs[i].hi[k];
         }
     }
     for (k = 0; k < 3; k++)
@@ -2605,6 +3106,8 @@ static void shadow_build(void)
         printf("real-time shadows: on, a %dx%d shadow map\n", SHADOW_SIZE, SHADOW_SIZE);
     }
     /* a buffer of its own: the draw that let the scene go is in g_out */
+    if (B->draw_casters)
+        goto map;
     if (n > g_cshv) {
         rgl_vtx *a = (rgl_vtx *)realloc(g_shv, (size_t)n * 2 * sizeof *a);
         if (!a)
@@ -2625,6 +3128,7 @@ static void shadow_build(void)
         v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = v[i].rgba[3] = 255;
         v[i].s[0] = SH.w[i * 4 + 3];   /* the caster's id, into the texel's A */
     }
+map:
     B->target_use(SH.target);
     B->clear(NULL, 1, white, 1, 1.0f);
     memset(&p, 0, sizeof p);
@@ -2639,7 +3143,10 @@ static void shadow_build(void)
     sm.aniso = 1;
     vp.x = vp.y = 0;
     vp.w = vp.h = SHADOW_SIZE;
-    B->draw(&p, &f, 0, &sm, &vp, NULL, v, n);
+    if (B->draw_casters)
+        B->draw_casters(&p, &f, &vp, NULL, SH.light.m, 0, 0, n);
+    else
+        B->draw(&p, &f, 0, &sm, &vp, NULL, g_shv, n);
     B->shadow_map(SH.target);
     B->target_use(cur_target(g_draw_fb));
     SH.valid = SH.lit = 1;
@@ -3180,7 +3687,7 @@ void rgl_ff_layer_fix(void)
     memset(&b, 0, sizeof b);
     b.aovp[2] = (float)tw;
     b.aovp[3] = (float)th;
-    B->lights(&b, (int)sizeof b);
+    lights_send(&b);
     B->screen_map(LF.color);
     memset(v, 0, sizeof v);
     for (i = 0; i < 6; i++) {
@@ -3245,7 +3752,7 @@ int rgl_ff_post(const float *prm)
     b.aoproj[2] = AO_FAR;
     have = POST.depth && POST.depth_frame == g_frames_n;
     b.aoparm2[3] = have ? 1.0f : 0.0f;
-    B->lights(&b, (int)sizeof b);
+    lights_send(&b);
     B->screen_map(POST.color);
     B->shadow_map(have ? POST.depth : 0);
 
@@ -3461,7 +3968,7 @@ static void refl_pass(void)
     b = g_lb_last;                      /* the floor reads no reflection here */
     b.refl[1] = 0.0f;
     memset(b.pad, 0, sizeof b.pad);    /* nor traces: the shadow map and HBAO, at a quarter of the cost */
-    B->lights(&b, (int)sizeof b);
+    lights_send(&b);
     r.x = r.y = 0;
     r.w = w;
     r.h = h;
@@ -3562,7 +4069,7 @@ static void refl_pass(void)
         }
     }
     B->target_use(cur_target(g_draw_fb));
-    B->lights(&g_lb_last, (int)sizeof g_lb_last);
+    lights_send(&g_lb_last);
     B->reflect_map(RF.target);
     RF.on = 1;
     RF.done = g_frames_n + 1;
@@ -3580,6 +4087,12 @@ static void scene_flush(void)
     }
     t0 = rgl_now_ms();
     rgl_shadow_tris = SH.nw / 12;
+    g_nruns = 0;
+    if (rgl_shadows && B->shadow_map) {
+        cast_runs();
+        if (B->casters)
+            B->casters(SH.w, SH.nw / 4);
+    }
     if (floor_want()) {
         double tf = rgl_now_ms();
         refl_floor();                   /* RTX REFLECTIONS: before the lights' block */
@@ -3603,25 +4116,32 @@ static void scene_flush(void)
                    : g_sh_why == 2 ? "none: no fighter" : "none: size", g_nheld, SH.scene);
         last = g_sh_why;
     }
+    /* each receiver put in the map's light; before the occlusion's passes,
+     * which do not read it, so the scene's vertices are sent once for them
+     * and for the draws below */
+    for (i = 0; i < g_nheld && SH.valid; i++) {
+        held *h = &g_held[i];
+        rgl_vtx *v = g_hv + h->first;
+        const float *m = SH.light.m;
+        if (h->clear || (h->f.shadow & 15) != RGL_SHADOW_RECEIVE)
+            continue;
+#pragma omp parallel for if (h->n > 8192)
+        for (k = 0; k < h->n; k++) {
+            const float x = v[k].s[0], y = v[k].s[1], z = v[k].s[2], w = v[k].s[3];
+            v[k].s[0] = m[0] * x + m[4] * y + m[8] * z + m[12] * w;
+            v[k].s[1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w;
+            v[k].s[2] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
+            v[k].s[3] = m[3] * x + m[7] * y + m[11] * z + m[15] * w;
+        }
+    }
+    if (B->geometry)
+        B->geometry(g_hv, g_nhv, g_hi, g_nhi);
     ao_passes();                        /* AMBIENT OCCLUSION: before the draws (and
                                          * while the casters' triangles are held) */
     SH.nw = 0;
-    for (i = 0; i < g_nheld; i++) {     /* each receiver put in the map's light */
+    for (i = 0; i < g_nheld; i++) {
         held *h = &g_held[i];
-        rgl_vtx *v = g_hv + h->first;
-        if (h->clear || (h->f.shadow & 15) != RGL_SHADOW_RECEIVE)
-            continue;
-        if (SH.valid) {
-            const float *m = SH.light.m;
-#pragma omp parallel for if (h->n > 8192)
-            for (k = 0; k < h->n; k++) {
-                const float x = v[k].s[0], y = v[k].s[1], z = v[k].s[2], w = v[k].s[3];
-                v[k].s[0] = m[0] * x + m[4] * y + m[8] * z + m[12] * w;
-                v[k].s[1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w;
-                v[k].s[2] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
-                v[k].s[3] = m[3] * x + m[7] * y + m[11] * z + m[15] * w;
-            }
-        } else
+        if (!h->clear && (h->f.shadow & 15) == RGL_SHADOW_RECEIVE && !SH.valid)
             h->f.shadow = RGL_SHADOW_NONE;
     }
     {
@@ -3643,6 +4163,10 @@ static void scene_flush(void)
         else
             B->draw(&h->p, &h->f, h->tex, &h->sm, &h->vp, h->has_sc ? &h->sc : NULL, v, h->n);
     }
+    if (B->geometry)
+        B->geometry(NULL, 0, NULL, 0);
+    if (B->casters)
+        B->casters(NULL, 0);
     g_nheld_last = g_nheld;
     g_nheld = g_nhv = g_nhi = 0;
     RF.have = 0;
@@ -3660,6 +4184,23 @@ static void scene_flush(void)
     }
 }
 
+/* a picture about to change: the held draws go first only when one of them
+ * is drawn with it. Let go for any other (the liquid of THE BALCONY's well,
+ * a new picture of it most frames), the stage went before its fighters were
+ * in the shadow map, and their shadows came and went (Mary) */
+static void held_flush(const ff_tex *x)
+{
+    int i;
+
+    if (!x->handle)
+        return;
+    for (i = 0; i < g_nheld; i++)
+        if (g_held[i].tex == x->handle) {
+            scene_flush();
+            return;
+        }
+}
+
 /* one vertex out: position transformed, colour and texture coordinate */
 static void put(rgl_vtx *o, const float p[4], const float c[4], float s, float t,
                 const float *nrm)
@@ -3674,7 +4215,7 @@ static void put(rgl_vtx *o, const float p[4], const float c[4], float s, float t
     o->rgba[0] = ub(c[0]); o->rgba[1] = ub(c[1]); o->rgba[2] = ub(c[2]); o->rgba[3] = ub(c[3]);
     o->u = x[0] * s + x[4] * t + x[12];
     o->v = x[1] * s + x[5] * t + x[13];
-    if (g_sh_on) {
+    if (g_sh_on || MK.on || MK.stage) {
         const float *h = g_shm.m;
         o->s[0] = h[0] * p[0] + h[4] * p[1] + h[8] * p[2] + h[12] * p[3];
         o->s[1] = h[1] * p[0] + h[5] * p[1] + h[9] * p[2] + h[13] * p[3];
@@ -3926,8 +4467,13 @@ static void submit(int topo, rgl_vtx *v, int n)
          * the stage file's emissive ones are light themselves -- not
          * shadowed, occluded or tinted, and a light of their colour */
         if (!SH.caster && g_sky_stage && ((g_mesh_fb && !cfg_lit(g_mesh_now)) || cfg_emissive(g_mesh_now))
-            && !(p.blend && p.dst == RGL_BF_ONE)) {
+            && !(p.blend && p.dst == RGL_BF_ONE) && g_mesh_fb != 2) {
             emit_note(t, v, n);
+            f.lit = 0;
+            f.bump = 0.0f;
+            f.shadow = RGL_SHADOW_NONE;
+        }
+        if (g_mesh_fb == 2) {           /* its light is in its picture, and it gives none */
             f.lit = 0;
             f.bump = 0.0f;
             f.shadow = RGL_SHADOW_NONE;
@@ -3958,6 +4504,35 @@ static void submit(int topo, rgl_vtx *v, int n)
             sm.mip = 2;
             if (sm.aniso < 16)
                 sm.aniso = 16;
+        }
+    }
+    if (MK.on) {                        /* ILUMINACION MKX */
+        mkx_draw(&f, &sm, t);
+        if (rgl_strands && sm.mip)
+            sm.sharp = 4;                 /* one level: at three it is grain */
+    } else if ((MK.stage || (MK.lit && roof_kind() == 12.0f))   /* the smoke is a scene of its own, drawn after the stage's */
+             && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky() || roof_kind() > 0.0f)
+             && g_pr.s[g_pr.top].m[11] != 0.0f) {
+        float c[3] = { 0, 0, 0 }, d2 = 0.0f;
+        int i, k, plain;
+        for (i = 0; i < n; i++)
+            for (k = 0; k < 3; k++)
+                c[k] += v[i].p[k];
+        for (k = 0; k < 3; k++)
+            d2 += (c[k] / (float)n - mkx_view()->m[12 + k]) * (c[k] / (float)n - mkx_view()->m[12 + k]);
+        plain = (d2 > SKY_DIST * SKY_DIST || g_mesh_fb || cfg_emissive(g_mesh_now)) && !cfg_lit(g_mesh_now);
+        mkx_stage_draw(&f, t, plain);
+        if (f.mkx && p.blend && (roof_kind() == 7.0f || roof_kind() == 12.0f)) {   /* over the sky by its alpha, not added to it */
+            p.blend = 1;
+            p.src = RGL_BF_SRC_ALPHA;
+            p.dst = RGL_BF_ONE_MINUS_SRC_ALPHA;
+        }
+    }
+    if (MK.on && getenv("UMK3_LOG_MKX")) {
+        static int c; int i, k; float lo[3], hi[3];
+        if (c++ % 400 < 4) {
+            for (k = 0; k < 3; k++) { lo[k] = 1e9f; hi[k] = -1e9f; for (i = 0; i < n; i++) { if (v[i].p[k] < lo[k]) lo[k] = v[i].p[k]; if (v[i].p[k] > hi[k]) hi[k] = v[i].p[k]; } }
+            printf("mkx: verts %.2f..%.2f %.2f..%.2f %.2f..%.2f n %.2f %.2f %.2f\n", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], v[0].n[0], v[0].n[1], v[0].n[2]);
         }
     }
     /* RTX DISPLACEMENT: the stage's solid lit draws as patches (rgl.h) --
@@ -4191,7 +4766,7 @@ static int tris_indexed(int count, GLenum t, const void *idx)
      * the copying (a smoothed body is ~180,000 indices over ~32,000
      * vertices). The stage and the glows keep the expanded path: their
      * lights and notes read each corner */
-    if (B && B->draw_indexed && !no_indexed() && n >= 3 && g_sh_on && SH.caster && SH.scene
+    if (B && B->draw_indexed && !no_indexed() && n >= 3 && ((g_sh_on && SH.caster && SH.scene) || (MK.on && !SH.scene))
         && !(S.blend && bf(S.dst) == RGL_BF_ONE)
         && !(S.cull && S.cull_mode == E_FRONT_AND_BACK)) {
         static unsigned *local, *oidx;

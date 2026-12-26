@@ -1,0 +1,7 @@
+/* height of the hips, the chest, the head and both feet through a sequence */
+import fs from 'node:fs'; import { readPsk, chain } from '../ui/src/lib/mods/psk.js'; import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence, sample } from '../ui/src/lib/mods/mkxanim.js';
+const [psk,pkg,step,to,...sq]=process.argv.slice(2),D='E:/SteamLibrary/steamapps/common/MK10/Asset/'; const f=fs.openSync(D+fs.readdirSync(D).find(x=>x.toLowerCase()===pkg.toLowerCase()+'.xxx'),'r');
+const p=await openPackage((o,n)=>{const b=Buffer.alloc(n);const k=fs.readSync(f,b,0,n,o);return new Uint8Array(b.buffer,b.byteOffset,k)}); const m=readPsk(new Uint8Array(fs.readFileSync(psk)));
+for(const n of sq){ const s=await readSequence(p,p.exports.find(e=>e.type==='AnimSequence'&&e.name===n)); if(!s){console.log(n,'no');continue;} console.log(n,s.frames,'(x,alto) Hips Spine2 Head LeftFoot RightFoot');
+ for(let i=0;i<Math.min(s.frames,+to);i+=+step){ const l=m.bones.map(b=>({parent:b.parent,q:b.q,t:b.t})); for(const [k,t] of s.tracks){const j=m.bones.findIndex(b=>b.name.toLowerCase()===k.toLowerCase()); if(j<0)continue; if(t.rot){const q=sample(t.rot,i,true);l[j].q=[q[0],-q[1],q[2],q[3]];} if(t.pos){const q=sample(t.pos,i);l[j].t=[q[0],-q[1],q[2]];}}
+  const w=chain(l); console.log(i,['Hips','Spine2','Head','LeftFoot','RightFoot'].map(b=>{const x=w[m.bones.findIndex(y=>y.name===b)]; return x?x[12].toFixed(0)+','+x[13].toFixed(0):'-'}).join('  ')); } }

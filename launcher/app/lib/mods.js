@@ -635,5 +635,5 @@ function exportSave(root, sub, files) {
     return dir;
 }
 
-module.exports = { list, save, create, setInfo, addFiles, putFile, modPath, setCover, dataRead, dataWrite, skinCreate,
+module.exports = { readIni, readOrder, list, save, create, setInfo, addFiles, putFile, modPath, setCover, dataRead, dataWrite, skinCreate,
     resFiles, resRead, gameTables, exportSave, CATEGORIES };

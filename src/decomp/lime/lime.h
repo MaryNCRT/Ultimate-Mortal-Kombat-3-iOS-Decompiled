@@ -573,7 +573,7 @@ extern BONEANIMFRAME   *MatrixSource0;
 extern BONEANIMFRAME   *MatrixSource1;
 extern long             MatrixSourceCount;
 extern SKINMATRIX43    *MatrixDst2;
-extern unsigned char    TempRGBS[32000];
+extern unsigned char    TempRGBS[PORT_SKIN_VERTS * 4];
 extern float            VertScale;
 
 long   DrawSkinnedMesh2(SKININFO *skin, unsigned a, unsigned b, long flags,

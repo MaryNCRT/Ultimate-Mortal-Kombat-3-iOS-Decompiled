@@ -20,6 +20,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "lime.h"
+#include "../../runtime/hd_statue.h"      /* port */
 int rb_nodraw(void);                    /* runtime/rollback.c, port */
 
 #include <stdio.h>
@@ -370,6 +371,11 @@ void LIME_RenderMesh(MESHSETINFO *set, int index,
                      TEXTURE *tex0, TEXTURE *tex1, long flags)
 {
     MESHINFO *mesh = set->meshes[index];       /* MESHSETINFO+0x48 */
+    const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTURE **tex);
+
+    if (port_hdstatue_draw(set, index, &tex0))          /* port: runtime/hd_statue.c */
+        return;
+    mesh = (MESHINFO *)port_mkx_fx(set, mesh, &tex0);   /* port: runtime/mkx_fx.c */
     LIME_RenderMeshSingle(mesh, tex0, tex1, 1.0f, flags);
 }
 
@@ -912,6 +918,22 @@ void LIME_LoadMeshSetTextures(MESHSETINFO *meshset, const char *suffix)
                 mesh->field4c = 1;
         }
 
+        /* port: what an HD model's fighter holds has its sheet in the
+         * model's folder too (Players.c, HD MODELS) */
+        if (meshset->name[0] == '@' && meshset->name[1] == 'S') {
+            int mods_skin_has(const char *name, int tex);
+            const char *mods_real_name(const char *name);
+            int pre = (int)(mods_real_name(meshset->name) - meshset->name);
+            char own[96];
+
+            snprintf(own, sizeof own, "%.*s%.*s", pre, meshset->name, (int)strcspn(name, "."), name);
+            if (pre > 0 && mods_skin_has(own, 1)) {
+                snprintf(own, sizeof own, "%.*s%s", pre, meshset->name, name);
+                mesh->texture = limeLoadTexture(own, 0, 0);
+                if (mesh->texture != NULL)
+                    continue;
+            }
+        }
         if (UseLOWAssets != 0) {
             char *p;
             strcpy(low, name);
@@ -1035,6 +1057,7 @@ int  lime_port_edge_clamp(const float *uv, int stride,
                           const unsigned short *idx, int n);
 void lime_port_edge_restore(int clamped);
 extern limeVECTOR3 *RenderVerts;
+extern float port_mkx_fade[4];          /* port: runtime/mkx_light.c */
 
 /* Port, not in the binary: a modded skin drawn part by part, each part
  * with its own texture (runtime/skin_mats.c); 0 when it has no parts.
@@ -1106,6 +1129,13 @@ void LIME_RenderMeshSingleIndexed(void *rec, TEXTURE *tex, float alpha,
         f.z = fade->z * 255.0f;
         CreateFadedRGBS(light, TempRGBS, alpha, nverts, f);
         glColorPointer(4, GL_UNSIGNED_BYTE, 0, TempRGBS);
+        {   /* port: ILUMINACION MKX lights him itself, but for the fades
+             * (0.7 up is this game's stage light: GameCode.c LightPlayers) */
+            const float g = alpha < 0.0f ? 0.0f : alpha > 0.7f ? 1.0f : alpha / 0.7f;
+            port_mkx_fade[0] = g * (fade->x < 0.0f ? 1.0f + fade->x : 1.0f);
+            port_mkx_fade[1] = g * (fade->y < 0.0f ? 1.0f + fade->y : 1.0f);
+            port_mkx_fade[2] = g * (fade->z < 0.0f ? 1.0f + fade->z : 1.0f);
+        }
 
         glVertexPointer(3, GL_SHORT, 0, RenderVerts);
         glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (float)GL_MODULATE);

@@ -32,6 +32,7 @@
 
 #include "palettes.h"
 #include "custom_palettes.h"
+#include "hd_tints.h"
 
 const char *lime_platform_asset_root(void);
 int port_tex_exists(const char *stem);  /* draw_gl.c: a sheet by that name */
@@ -243,6 +244,16 @@ static void load(void)
     if (!root)
         return;
     snprintf(path, sizeof path, "%s/../aditional textures/palettes.ini", root);
+#ifdef UMK3_GODOT
+    {
+        const char *godot_base(const char *, char *, size_t);
+        FILE *f = fopen(path, "r");
+        if (f)
+            fclose(f);
+        else                            /* the one built into the game */
+            godot_base("textures/palettes.ini", path, sizeof path);
+    }
+#endif
     read_file(path);
     /* the player's own, beside umk3.ini: over the shipped one */
     snprintf(path, sizeof path, "%s/../palettes.ini", root);
@@ -343,7 +354,7 @@ int pal_strip(const char *name, const char **rest)
     /* "@P3@" .. "@P6@", and the player's own: "@P9@", "@P13@" (custom_palettes.h) */
     while (name[i] >= '0' && name[i] <= '9' && i < 8)
         n = n * 10 + (name[i++] - '0');
-    if (i == 2 || name[i] != '@' || n < 3 || (n > PAL_MAX && n < CP_LIVE))
+    if (i == 2 || name[i] != '@' || n < 2 || (n > PAL_MAX && n < CP_LIVE))
         return 0;
     *rest = name + i + 1;
     return n;
@@ -672,6 +683,8 @@ int pal_apply(const char *name, int n, uint8_t *rgba, int w, int h)
     size_t i, count = (size_t)w * (size_t)h;
     float own[CP_N];
 
+    if (port_hd_tints(name, n, rgba, w, h))      /* HD MODELS */
+        return 1;
     if (!d || !rgba || (d->hue < 0.0f && d->grey <= 0.0f && d->part != 2))
         return 0;
     if (cp_colour(n, own)) {

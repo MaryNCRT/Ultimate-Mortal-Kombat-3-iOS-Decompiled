@@ -1,0 +1,7 @@
+/* where the hands and hips are in a sequence: node mkxhands.mjs <mesh psk> <package> <step> <sequence>... */
+import fs from 'node:fs'; import { readPsk, chain } from '../ui/src/lib/mods/psk.js'; import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence, sample } from '../ui/src/lib/mods/mkxanim.js';
+const [psk,pkg,step,...sq]=process.argv.slice(2),D='E:/SteamLibrary/steamapps/common/MK10/Asset/'; const f=fs.openSync(D+fs.readdirSync(D).find(x=>x.toLowerCase()===pkg.toLowerCase()+'.xxx'),'r');
+const p=await openPackage((o,n)=>{const b=Buffer.alloc(n);const k=fs.readSync(f,b,0,n,o);return new Uint8Array(b.buffer,b.byteOffset,k)}); const m=readPsk(new Uint8Array(fs.readFileSync(psk))); const B=n=>m.bones.findIndex(b=>b.name===n);
+for(const n of sq){ const s=await readSequence(p,p.exports.find(e=>e.type==='AnimSequence'&&e.name===n)); console.log(n,s.frames,s.length.toFixed(2)); const r=[];
+ for(let i=0;i<s.frames;i+=+step){ const l=m.bones.map(b=>({parent:b.parent,q:b.q,t:b.t})); for(const [k,t] of s.tracks){const j=m.bones.findIndex(b=>b.name.toLowerCase()===k.toLowerCase()); if(j<0)continue; if(t.rot){const q=sample(t.rot,i,true);l[j].q=[q[0],-q[1],q[2],q[3]];} if(t.pos){const q=sample(t.pos,i);l[j].t=[q[0],-q[1],q[2]];}}
+  const w=chain(l); r.push(i+': '+['Hips','LeftHand','RightHand'].map(b=>(w[B(b)].t||w[B(b)].T||[...w[B(b)]].slice(-4,-1)).map(v=>v.toFixed(0)).join(',')).join(' ; ')); } console.log(r.join('\n')); }

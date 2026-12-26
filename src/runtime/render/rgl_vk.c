@@ -47,6 +47,9 @@
 #include "rgl.h"
 #include "rgl_shaders_vk.h"
 #include "../platform/platform.h"
+#ifdef UMK3_GODOT
+#include "../platform/godot_host.h"
+#endif
 
 const char *const *(*rgl_vk_instance_exts)(unsigned *count);
 int (*rgl_vk_make_surface)(void *window, void *instance, void *surface);
@@ -188,7 +191,9 @@ static unsigned g_serial = 1;
 
 static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_layout;
-static VkShaderModule g_vs, g_fs;
+static VkShaderModule g_vs, g_fs, g_cast_vs;
+static struct { rgl_pipe key; int pass; VkPipeline p; } g_cpipe[8];
+static int g_ncpipe;
 static VkDescriptorPool g_dpool;
 static int g_dpool_used;
 #define DPOOL_SETS 4096
@@ -232,6 +237,17 @@ static int vk_ok(VkResult r, const char *what)
         return 1;
     fprintf(stderr, "vulkan: %s failed (%d)\n", what, (int)r);
     return 0;
+}
+
+/* the card's own memory, in bytes (draw_gl.c's share for textures) */
+long long rgl_vk_card_bytes(void)
+{
+    long long most = 0;
+    unsigned i;
+    for (i = 0; i < g_mem.memoryHeapCount; i++)
+        if ((g_mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (long long)g_mem.memoryHeaps[i].size > most)
+            most = (long long)g_mem.memoryHeaps[i].size;
+    return most;
 }
 
 static int mem_type(unsigned bits, VkMemoryPropertyFlags want)
@@ -334,9 +350,18 @@ static struct { VkBuffer b; VkDeviceMemory m; } *g_ustage;
 static int g_nustage, g_custage;
 static VkDeviceSize g_ubytes;
 static void upload_submit(void);
+static void upload_submit_as(int wait);
+static void put_bytes(unsigned char *to, const void *from, size_t n);
+#ifdef UMK3_GODOT
+static void sets_wait(void);
+#endif
 
 static void free_image(vk_image *im)
 {
+#ifdef UMK3_GODOT
+    if (im->img)                        /* the frame on its way may read it */
+        sets_wait();
+#endif
     if (im->img && g_ucb_on)            /* a recorded upload may write it */
         upload_submit();
     if (im->view) vkDestroyImageView(g_dev, im->view, NULL);
@@ -379,6 +404,35 @@ static int recreate_swapchain(void);
 static int g_made_vsync = 1;          /* the chain's VSYNC (rgl_vsync) */
 static void end_pass(void);
 
+#ifdef UMK3_GODOT
+/* Inside Godot the queue is Godot's as well, and its last submit waits there
+ * for the screen: a frame that waited for its own commands waited for that
+ * too, 10 ms of every 16 with nothing drawn, and HD MODELS fell to 40 frames
+ * a second (Mary). So the frame presented is not waited for. What the GPU
+ * reads of it -- commands, vertices, lights, descriptors, uploads -- is one
+ * of two sets, and the next frame records in the other, waiting only when
+ * the GPU is two frames behind. */
+typedef struct {
+    VkCommandBuffer cmd, ucb;
+    VkFence fence, ufence;
+    VkDescriptorPool dpool;
+    VkBuffer vbuf, lbuf;
+    VkDeviceMemory vmem, lmem;
+    unsigned char *vmap, *lmap;
+    void *ustage;
+    int nustage, custage;
+    VkDeviceSize vsize;
+    char retired[sizeof g_retired];
+    int nretired, busy, ubusy;
+} vk_set;
+static vk_set g_set[2];
+static int g_set_at;
+static void set_wait(int k);
+static void sets_wait(void) { set_wait(0); set_wait(1); }
+static void set_next(void);
+static int set_make(vk_set *s, const VkDescriptorPoolCreateInfo *dp);
+#endif
+
 static void cmd_begin(void)
 {
     VkCommandBufferBeginInfo bi;
@@ -395,12 +449,12 @@ static void cmd_begin(void)
 
 /* the frame's commands so far, run and waited for; recording goes on in a
  * fresh buffer (the swapchain image stays acquired) */
-static void flush(int signal_done)
+static void flush_as(int signal_done, int wait)
 {
     VkSubmitInfo si;
     VkPipelineStageFlags st = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 
-    upload_submit();                    /* the textures these commands draw with */
+    upload_submit_as(wait);             /* the textures these commands draw with */
     if (!g_cmd_on)
         return;
     end_pass();
@@ -422,6 +476,15 @@ static void flush(int signal_done)
     }
     vkResetFences(g_dev, 1, &g_fence);
     vk_ok(vkQueueSubmit(g_queue, 1, &si, g_fence), "vkQueueSubmit");
+#ifdef UMK3_GODOT
+    if (!wait) {
+        set_next();
+        g_serial++;
+        return;
+    }
+#else
+    (void)wait;
+#endif
     vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, ~0ull);
     while (g_nretired > 0) {            /* the buffers the frame outgrew */
         g_nretired--;
@@ -438,6 +501,8 @@ static void flush(int signal_done)
     g_serial++;
 }
 
+static void flush(int signal_done) { flush_as(signal_done, 1); }
+
 static void frame_begin(void)
 {
     VkResult r;
@@ -449,9 +514,17 @@ static void frame_begin(void)
     /* against the window's size when the chain was made, not the chain's
      * own: the surface can give an extent a pixel off the window's, and the
      * chain was then made again every frame */
-    if (w > 0 && h > 0 && (g_need_resize || !g_swap || w != g_made_w || h != g_made_h
+    if (w > 0 && h > 0 && (g_need_resize || !(g_swap || g_nimages) || w != g_made_w || h != g_made_h
                            || g_made_vsync != rgl_vsync))
         recreate_swapchain();
+#ifdef UMK3_GODOT
+    g_image ^= 1;                       /* two images in turn: the one Godot
+                                         * shows is never being drawn */
+    g_img_layout[g_image] = VK_IMAGE_LAYOUT_UNDEFINED;
+    g_frame_on = 1;
+    cmd_begin();
+    return;
+#endif
     if (!g_swap)                        /* none for now: tried next frame */
         return;
     r = vkAcquireNextImageKHR(g_dev, g_swap, ~0ull, g_sem_acquire, VK_NULL_HANDLE, &g_image);
@@ -496,6 +569,20 @@ static void present(void)
     VkResult r;
     int k, n = rgl_swap_interval < 1 ? 1 : rgl_swap_interval > 4 ? 4 : rgl_swap_interval;
 
+#ifdef UMK3_GODOT
+    (void)pi; (void)r; (void)k; (void)n;
+    if (!g_frame_on)                    /* a swap with nothing drawn (paused */
+        return;                         /* out of focus): the last one stays */
+    cmd_begin();
+    end_pass();
+    barrier(g_images[g_image], VK_IMAGE_ASPECT_COLOR_BIT, 1, g_img_layout[g_image],
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g_img_layout[g_image] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    flush_as(0, 0);
+    g_frame_on = 0;
+    godot_picture((uint64_t)g_images[g_image], (int)g_extent.width, (int)g_extent.height);
+    return;
+#endif
     if (!g_hold.img || !rgl_vsync)
         n = 1;
     for (k = 0; k < n; k++) {
@@ -693,6 +780,49 @@ static void free_swapchain(void)
     free_image(&g_hold);
 }
 
+#ifdef UMK3_GODOT
+/* Inside Godot there is no swapchain: the window is a pair of images Godot
+ * samples. Old ones stay a few resizes, for what Godot still has on its way. */
+static vk_image g_win[4][2];
+static int g_win_at;
+
+static int recreate_swapchain(void)
+{
+    int w = 1, h = 1, i;
+
+    vkDeviceWaitIdle(g_dev);
+    free_swapchain();
+    plat_size(&w, &h);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    g_extent.width = (unsigned)w;
+    g_extent.height = (unsigned)h;
+    g_win_at = (g_win_at + 1) & 3;
+    make_image(&g_wdepth, w, h, 1, g_depth_fmt, VK_SAMPLE_COUNT_1_BIT,
+               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+    g_win_pass = get_pass(g_swap_fmt, VK_SAMPLE_COUNT_1_BIT, 1);
+    for (i = 0; i < 2; i++) {
+        vk_image *im = &g_win[g_win_at][i];
+        if (im->img)
+            free_image(im);
+        make_image(im, w, h, 1, g_swap_fmt, VK_SAMPLE_COUNT_1_BIT,
+                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                   | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                   VK_IMAGE_ASPECT_COLOR_BIT);
+        g_images[i] = im->img;
+        g_fbs[i] = make_fb(g_win_pass, im->view, g_wdepth.view, w, h);
+        g_img_layout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    g_nimages = 2;
+    g_image = 0;
+    godot_pictures_made();
+    g_made_w = w;
+    g_made_h = h;
+    g_made_vsync = rgl_vsync;
+    g_need_resize = 0;
+    return g_fbs[0] != VK_NULL_HANDLE && g_fbs[1] != VK_NULL_HANDLE;
+}
+#else
 static int recreate_swapchain(void)
 {
     VkSurfaceCapabilitiesKHR caps;
@@ -787,6 +917,8 @@ static int recreate_swapchain(void)
     g_need_resize = 0;
     return 1;
 }
+
+#endif
 
 /* ------------------------------------------------------------- open/close */
 
@@ -917,6 +1049,10 @@ static int vk_open(void *window, int width, int height)
         printf("vulkan: no vulkan-1.dll / libvulkan.so.1\n");
         return 0;
     }
+#ifdef UMK3_GODOT
+    /* Godot made the instance and the device; the game draws on them */
+    g_inst = (VkInstance)(uintptr_t)godot_gpu.instance;
+#else
     memset(&app, 0, sizeof app);
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "Ultimate Mortal Kombat 3";
@@ -941,6 +1077,7 @@ static int vk_open(void *window, int width, int height)
     ii.ppEnabledExtensionNames = iexts;
     if (!vk_ok(vkCreateInstance(&ii, NULL, &g_inst), "vkCreateInstance"))
         return 0;
+#endif
     LOAD_I(vkDestroyInstance); LOAD_I(vkEnumeratePhysicalDevices); LOAD_I(vkGetPhysicalDeviceProperties);
     LOAD_I(vkGetPhysicalDeviceFeatures); LOAD_I(vkGetPhysicalDeviceQueueFamilyProperties);
     LOAD_I(vkGetPhysicalDeviceMemoryProperties); LOAD_I(vkGetPhysicalDeviceFormatProperties);
@@ -949,6 +1086,16 @@ static int vk_open(void *window, int width, int height)
     LOAD_I(vkGetPhysicalDeviceSurfaceFormatsKHR); LOAD_I(vkGetPhysicalDeviceSurfacePresentModesKHR);
     LOAD_I(vkEnumerateDeviceExtensionProperties);
 
+#ifdef UMK3_GODOT
+    g_gpu = (VkPhysicalDevice)(uintptr_t)godot_gpu.physical;
+    g_dev = (VkDevice)(uintptr_t)godot_gpu.device;
+    g_family = godot_gpu.family;
+    vkGetPhysicalDeviceProperties(g_gpu, &g_props);
+    vkGetPhysicalDeviceMemoryProperties(g_gpu, &g_mem);
+    vkGetPhysicalDeviceFeatures(g_gpu, &have);
+    g_aniso_ok = have.samplerAnisotropy != 0;   /* Godot turns it on */
+    g_present_wait = 0;
+#else
 #ifdef _WIN32
     {
         VkWin32SurfaceCreateInfoKHR si;
@@ -1055,6 +1202,7 @@ static int vk_open(void *window, int width, int height)
         g_present_wait = vkWaitForPresentKHR_ != NULL;
     }
     printf("vulkan: present wait %s\n", g_present_wait ? "on" : "not available");
+#endif
     LOAD_D(vkDestroyDevice); LOAD_D(vkGetDeviceQueue); LOAD_D(vkDeviceWaitIdle);
     LOAD_D(vkCreateSwapchainKHR); LOAD_D(vkDestroySwapchainKHR); LOAD_D(vkGetSwapchainImagesKHR);
     LOAD_D(vkAcquireNextImageKHR); LOAD_D(vkQueuePresentKHR); LOAD_D(vkQueueSubmit); LOAD_D(vkQueueWaitIdle);
@@ -1078,6 +1226,10 @@ static int vk_open(void *window, int width, int height)
     LOAD_D(vkCmdBindDescriptorSets); LOAD_D(vkCmdBindVertexBuffers); LOAD_D(vkCmdDraw); LOAD_D(vkCmdBindIndexBuffer); LOAD_D(vkCmdDrawIndexed);
     LOAD_D(vkCmdClearAttachments); LOAD_D(vkCmdPipelineBarrier); LOAD_D(vkCmdCopyBufferToImage);
     LOAD_D(vkCmdCopyImageToBuffer); LOAD_D(vkCmdBlitImage); LOAD_D(vkCmdResolveImage);
+#ifdef UMK3_GODOT
+    g_queue = (VkQueue)(uintptr_t)godot_gpu.queue;
+    g_swap_fmt = VK_FORMAT_R8G8B8A8_UNORM;  /* as godot/main.gd takes it */
+#else
     vkGetDeviceQueue(g_dev, g_family, 0, &g_queue);
 
     /* the window's format: plain 8-bit BGRA or RGBA, as OpenGL's */
@@ -1091,6 +1243,7 @@ static int vk_open(void *window, int width, int height)
         }
     if (g_swap_fmt == VK_FORMAT_UNDEFINED)
         g_swap_fmt = VK_FORMAT_B8G8R8A8_UNORM;
+#endif
     if (!pick_depth()) {
         printf("vulkan: no depth format\n");
         return 0;
@@ -1101,7 +1254,7 @@ static int vk_open(void *window, int width, int height)
         VkCommandBufferAllocateInfo ai;
         VkFenceCreateInfo fi;
         VkSemaphoreCreateInfo si;
-        VkDescriptorSetLayoutBinding b[5];
+        VkDescriptorSetLayoutBinding b[7];
         VkDescriptorSetLayoutCreateInfo dl;
         VkPushConstantRange pc;
         VkPipelineLayoutCreateInfo pl;
@@ -1144,7 +1297,11 @@ static int vk_open(void *window, int width, int height)
         b[4].binding = 4;
         memset(&dl, 0, sizeof dl);
         dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        dl.bindingCount = 5;
+        b[5] = b[0];                    /* 5 6 ILUMINACION MKX: a part's sheet, the room */
+        b[5].binding = 5;
+        b[6] = b[0];
+        b[6].binding = 6;
+        dl.bindingCount = 7;
         dl.pBindings = b;
         vkCreateDescriptorSetLayout(g_dev, &dl, NULL, &g_dsl);
         pc.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -1159,7 +1316,7 @@ static int vk_open(void *window, int width, int height)
         vkCreatePipelineLayout(g_dev, &pl, NULL, &g_layout);
         cache_open();
         ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        ps[0].descriptorCount = DPOOL_SETS * 4;
+        ps[0].descriptorCount = DPOOL_SETS * 6;
         ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         ps[1].descriptorCount = DPOOL_SETS;
         memset(&dp, 0, sizeof dp);
@@ -1171,6 +1328,7 @@ static int vk_open(void *window, int width, int height)
     }
     g_vs = shader(k_vk_vs, sizeof k_vk_vs);
     g_fs = shader(k_vk_fs, sizeof k_vk_fs);
+    g_cast_vs = shader(k_vk_cast, sizeof k_vk_cast);
     g_vsize = 4u << 20;
     if (!make_buffer(g_vsize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &g_vbuf, &g_vmem, (void **)&g_vmap))
         return 0;
@@ -1185,6 +1343,25 @@ static int vk_open(void *window, int width, int height)
         g_lcur = 0;
         g_lnext = 1;
     }
+#ifdef UMK3_GODOT
+    {
+        VkDescriptorPoolSize ps[2];
+        VkDescriptorPoolCreateInfo dp;
+
+        ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        ps[0].descriptorCount = DPOOL_SETS * 6;
+        ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        ps[1].descriptorCount = DPOOL_SETS;
+        memset(&dp, 0, sizeof dp);
+        dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        dp.maxSets = DPOOL_SETS;
+        dp.poolSizeCount = 2;
+        dp.pPoolSizes = ps;
+        memset(&g_set[0], 0, sizeof g_set[0]);
+        if (!set_make(&g_set[1], &dp))
+            return 0;
+    }
+#endif
     if (!recreate_swapchain())
         return 0;
 
@@ -1211,6 +1388,13 @@ static int vk_open(void *window, int width, int height)
 /* 0.5.5: the textures' staging, one mapped buffer kept and reused instead
  * of a buffer made and freed for each texture (rgl_d3d12.c's, the same) */
 #define RING_BYTES ((VkDeviceSize)256 << 20)
+#ifdef UMK3_GODOT                       /* half for each frame's set */
+#define RING_FROM (g_set_at ? RING_BYTES / 2 : (VkDeviceSize)0)
+#define RING_ROOM (RING_BYTES / 2)
+#else
+#define RING_FROM ((VkDeviceSize)0)
+#define RING_ROOM RING_BYTES
+#endif
 static VkBuffer       g_ring;
 static VkDeviceMemory g_ring_mem;
 static unsigned char *g_ring_map;
@@ -1226,6 +1410,19 @@ static void vk_close(void)
         return;
     upload_submit();
     vkDeviceWaitIdle(g_dev);
+#ifdef UMK3_GODOT
+    {   /* the set not in use, whichever it is */
+        vk_set *s = &g_set[g_set_at ^ 1];
+        sets_wait();
+        free_buffer(s->vbuf, s->vmem);
+        free_buffer(s->lbuf, s->lmem);
+        vkDestroyDescriptorPool(g_dev, s->dpool, NULL);
+        vkDestroyFence(g_dev, s->fence, NULL);
+        if (s->ufence) vkDestroyFence(g_dev, s->ufence, NULL);
+        free(s->ustage);
+        memset(g_set, 0, sizeof g_set);
+    }
+#endif
     if (g_ufence) vkDestroyFence(g_dev, g_ufence, NULL);
     g_ufence = VK_NULL_HANDLE;
     g_ucb = VK_NULL_HANDLE;             /* freed with the pool */
@@ -1234,6 +1431,8 @@ static void vk_close(void)
     g_custage = 0;
     for (i = 0; i < g_npipes; i++)
         vkDestroyPipeline(g_dev, g_pipes[i].p, NULL);
+    while (g_ncpipe > 0)
+        vkDestroyPipeline(g_dev, g_cpipe[--g_ncpipe].p, NULL);
     for (i = 0; i < g_nsamps; i++)
         vkDestroySampler(g_dev, g_samps[i].s, NULL);
     for (i = 0; i < g_ntex; i++)
@@ -1248,7 +1447,11 @@ static void vk_close(void)
     free_swapchain();
     for (i = 0; i < g_npass; i++)
         vkDestroyRenderPass(g_dev, g_pass[i].rp, NULL);
+#ifdef UMK3_GODOT
+    /* the image shown last stays: Godot still samples it as it closes */
+#else
     vkDestroySwapchainKHR(g_dev, g_swap, NULL);
+#endif
     while (g_nretired > 0) {
         g_nretired--;
         free_buffer(g_retired[g_nretired].b, g_retired[g_nretired].m);
@@ -1258,6 +1461,9 @@ static void vk_close(void)
     g_ring = VK_NULL_HANDLE;
     g_ring_mem = VK_NULL_HANDLE;
     g_ring_map = NULL;
+#ifdef UMK3_GODOT
+    g_set_at = 0;                       /* the other set went above */
+#endif
     g_ring_off = 0;
     g_ring_tried = 0;
     free_buffer(g_vbuf, g_vmem);
@@ -1265,6 +1471,7 @@ static void vk_close(void)
     g_lbuf = VK_NULL_HANDLE;
     g_lmap = NULL;
     vkDestroyShaderModule(g_dev, g_vs, NULL);
+    vkDestroyShaderModule(g_dev, g_cast_vs, NULL);
     vkDestroyShaderModule(g_dev, g_fs, NULL);
     vkDestroyDescriptorPool(g_dev, g_dpool, NULL);
     vkDestroyPipelineLayout(g_dev, g_layout, NULL);
@@ -1274,9 +1481,11 @@ static void vk_close(void)
     vkDestroySemaphore(g_dev, g_sem_done, NULL);
     vkDestroyFence(g_dev, g_fence, NULL);
     vkDestroyCommandPool(g_dev, g_pool, NULL);
+#ifndef UMK3_GODOT
     vkDestroyDevice(g_dev, NULL);
     vkDestroySurfaceKHR(g_inst, g_surf, NULL);
     vkDestroyInstance(g_inst, NULL);
+#endif
     g_dev = VK_NULL_HANDLE;
 }
 
@@ -1311,10 +1520,22 @@ static int vk_tex_new(void)
  * frame's commands that came before keep the texture as it was only if they
  * already ran, so those run first when they used it (before_write). */
 
-static void upload_submit(void)
+static void upload_done(void)
+{
+    int i;
+
+    for (i = 0; i < g_nustage; i++)
+        free_buffer(g_ustage[i].b, g_ustage[i].m);
+    g_nustage = 0;
+    g_ubytes = 0;
+    g_ring_off = RING_FROM;             /* the fence: the GPU is done with it */
+}
+
+static void upload_submit(void) { upload_submit_as(1); }
+
+static void upload_submit_as(int wait)
 {
     VkSubmitInfo si;
-    int i;
 
     if (!g_ucb_on)
         return;
@@ -1326,13 +1547,108 @@ static void upload_submit(void)
     si.pCommandBuffers = &g_ucb;
     vkResetFences(g_dev, 1, &g_ufence);
     vk_ok(vkQueueSubmit(g_queue, 1, &si, g_ufence), "vkQueueSubmit (uploads)");
+#ifdef UMK3_GODOT
+    if (!wait) {                        /* set_wait frees them (set_next follows) */
+        g_set[g_set_at].ubusy = 1;
+        return;
+    }
+#else
+    (void)wait;
+#endif
     vkWaitForFences(g_dev, 1, &g_ufence, VK_TRUE, ~0ull);
-    for (i = 0; i < g_nustage; i++)
-        free_buffer(g_ustage[i].b, g_ustage[i].m);
-    g_nustage = 0;
-    g_ubytes = 0;
-    g_ring_off = 0;                     /* the fence: the GPU is done with it */
+    upload_done();
 }
+
+#ifdef UMK3_GODOT
+/* the GPU done with set k, and what it held free again */
+static void set_wait(int k)
+{
+    vk_set *s = &g_set[k];
+
+    if (s->ubusy) {
+        struct { VkBuffer b; VkDeviceMemory m; } u;
+        int i;
+        vkWaitForFences(g_dev, 1, &s->ufence, VK_TRUE, ~0ull);
+        for (i = 0; i < s->nustage; i++) {
+            memcpy(&u, (char *)s->ustage + (size_t)i * sizeof u, sizeof u);
+            free_buffer(u.b, u.m);
+        }
+        s->nustage = 0;
+        s->ubusy = 0;
+    }
+    if (s->busy) {
+        struct { VkBuffer b; VkDeviceMemory m; } u;
+        vkWaitForFences(g_dev, 1, &s->fence, VK_TRUE, ~0ull);
+        while (s->nretired > 0) {
+            memcpy(&u, s->retired + (size_t)--s->nretired * sizeof u, sizeof u);
+            free_buffer(u.b, u.m);
+        }
+        vkResetDescriptorPool(g_dev, s->dpool, 0);
+        s->busy = 0;
+    }
+}
+
+/* the frame just submitted keeps its set; recording goes on in the other */
+static void set_next(void)
+{
+    vk_set *s = &g_set[g_set_at];
+    const unsigned char *block = g_lmap ? g_lmap + g_lcur : NULL;
+
+    s->cmd = g_cmd;     s->fence = g_fence;     s->dpool = g_dpool;
+    s->ucb = g_ucb;     s->ufence = g_ufence;
+    s->ustage = g_ustage; s->nustage = g_nustage; s->custage = g_custage;
+    s->vbuf = g_vbuf;   s->vmem = g_vmem;       s->vmap = g_vmap;   s->vsize = g_vsize;
+    s->lbuf = g_lbuf;   s->lmem = g_lmem;       s->lmap = g_lmap;
+    memcpy(s->retired, g_retired, sizeof g_retired);
+    s->nretired = g_nretired;
+    s->busy = 1;
+
+    g_set_at ^= 1;
+    s = &g_set[g_set_at];
+    set_wait(g_set_at);
+    g_cmd = s->cmd;     g_fence = s->fence;     g_dpool = s->dpool;
+    g_ucb = s->ucb;     g_ufence = s->ufence;
+    g_ustage = s->ustage; g_nustage = 0;        g_custage = s->custage;
+    g_vbuf = s->vbuf;   g_vmem = s->vmem;       g_vmap = s->vmap;   g_vsize = s->vsize;
+    g_lbuf = s->lbuf;   g_lmem = s->lmem;       g_lmap = s->lmap;
+    g_nretired = 0;
+    g_dpool_used = 0;
+    g_voff = 0;
+    g_ubytes = 0;
+    g_ring_off = RING_FROM;
+    if (g_lmap && block)                /* the lights in use, to the first slot */
+        memcpy(g_lmap, block, sizeof(rgl_light_block));
+    g_lcur = 0;
+    g_lnext = 1;
+}
+
+/* the second set, as vk_open made the first */
+static int set_make(vk_set *s, const VkDescriptorPoolCreateInfo *dp)
+{
+    VkCommandBufferAllocateInfo ai;
+    VkFenceCreateInfo fi;
+
+    memset(s, 0, sizeof *s);
+    memset(&ai, 0, sizeof ai);
+    ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    ai.commandPool = g_pool;
+    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    ai.commandBufferCount = 1;
+    memset(&fi, 0, sizeof fi);
+    fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    s->vsize = g_vsize;
+    if (!vk_ok(vkAllocateCommandBuffers(g_dev, &ai, &s->cmd), "second frame")
+        || !vk_ok(vkCreateFence(g_dev, &fi, NULL, &s->fence), "second frame")
+        || !vk_ok(vkCreateDescriptorPool(g_dev, dp, NULL, &s->dpool), "second frame")
+        || !make_buffer(s->vsize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                        &s->vbuf, &s->vmem, (void **)&s->vmap)
+        || !make_buffer(g_lslot * LRING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                        &s->lbuf, &s->lmem, (void **)&s->lmap))
+        return 0;
+    memset(s->lmap, 0, sizeof(rgl_light_block));
+    return 1;
+}
+#endif
 
 static int upload_begin(VkDeviceSize bytes)
 {
@@ -1387,17 +1703,17 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
         lw = lw > 1 ? lw / 2 : 1;
         lh = lh > 1 ? lh / 2 : 1;
     }
-    if (total <= RING_BYTES && !g_ring_tried) {
+    if (total <= RING_ROOM && !g_ring_tried) {
         g_ring_tried = 1;
         if (!make_buffer(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &g_ring, &g_ring_mem,
                          (void **)&g_ring_map))
             g_ring = VK_NULL_HANDLE;
     }
-    if (total <= RING_BYTES && g_ring) {
+    if (total <= RING_ROOM && g_ring) {
         VkDeviceSize at = (g_ring_off + 15) & ~(VkDeviceSize)15;
-        if (at + total > RING_BYTES) {
+        if (at + total > RING_FROM + RING_ROOM) {
             upload_submit();            /* full: the copies so far run, then from the start */
-            at = 0;
+            at = RING_FROM;
         }
         if (!upload_begin(0))
             return;
@@ -1416,7 +1732,7 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
     lh = h;
     memset(cp, 0, sizeof cp);
     for (l = 0; l < levels && l < 16; l++) {
-        memcpy(map + off, rgba[l], (size_t)lw * lh * 4);
+        put_bytes(map + off, rgba[l], (size_t)lw * lh * 4);
         cp[l].bufferOffset = off;
         cp[l].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         cp[l].imageSubresource.mipLevel = (unsigned)l;
@@ -1570,6 +1886,9 @@ static void vk_target_free(int i)
         g_shadow2 = 0;
     if (g_screen == i)
         g_screen = 0;
+#ifdef UMK3_GODOT
+    sets_wait();
+#endif
     vkDestroyFramebuffer(g_dev, g_tg[i].fb, NULL);
     free_image(&g_tg[i].color);
     free_image(&g_tg[i].dep);
@@ -1662,10 +1981,12 @@ static VkBlendFactor vk_bf(int f)
     return f >= 0 && f < 10 ? k[f] : VK_BLEND_FACTOR_ONE;
 }
 
+static int g_cast_pipe;                 /* get_pipe's, for vk_draw_casters */
+
 static VkPipeline get_pipe(const rgl_pipe *k, int pass)
 {
     VkPipelineShaderStageCreateInfo st[2];
-    VkVertexInputBindingDescription vb;
+    VkVertexInputBindingDescription vb[2];
     VkVertexInputAttributeDescription va[6];
     VkPipelineVertexInputStateCreateInfo vi;
     VkPipelineInputAssemblyStateCreateInfo ia;
@@ -1681,6 +2002,13 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     VkPipeline p = VK_NULL_HANDLE;
     int i;
 
+    if (g_cast_pipe) {
+        for (i = 0; i < g_ncpipe; i++)
+            if (g_cpipe[i].pass == pass && memcmp(&g_cpipe[i].key, k, sizeof *k) == 0)
+                return g_cpipe[i].p;
+        if (g_ncpipe >= (int)(sizeof g_cpipe / sizeof *g_cpipe))
+            return VK_NULL_HANDLE;
+    } else
     for (i = 0; i < g_npipes; i++)
         if (g_pipes[i].pass == pass && memcmp(&g_pipes[i].key, k, sizeof *k) == 0)
             return g_pipes[i].p;
@@ -1693,9 +2021,9 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     st[1].module = g_fs;
     st[1].pName = "main";
-    vb.binding = 0;
-    vb.stride = sizeof(rgl_vtx);
-    vb.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    vb[0].binding = 0;
+    vb[0].stride = sizeof(rgl_vtx);
+    vb[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
     va[0].location = 0; va[0].binding = 0; va[0].format = VK_FORMAT_R32G32B32A32_SFLOAT; va[0].offset = 0;
     va[1].location = 1; va[1].binding = 0; va[1].format = VK_FORMAT_R8G8B8A8_UNORM; va[1].offset = 16;
     va[2].location = 2; va[2].binding = 0; va[2].format = VK_FORMAT_R32G32_SFLOAT; va[2].offset = 20;
@@ -1707,9 +2035,23 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     memset(&vi, 0, sizeof vi);
     vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vi.vertexBindingDescriptionCount = 1;
-    vi.pVertexBindingDescriptions = &vb;
+    vi.pVertexBindingDescriptions = vb;
     vi.vertexAttributeDescriptionCount = 6;
     vi.pVertexAttributeDescriptions = va;
+    if (g_cast_pipe) {                  /* cast.vert: the place and id, then the matrix */
+        st[0].module = g_cast_vs;
+        vb[0].stride = 16;
+        vb[1].binding = 1;
+        vb[1].stride = 80;
+        vb[1].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        vi.vertexBindingDescriptionCount = 2;
+        for (i = 0; i < 6; i++) {
+            va[i].location = (uint32_t)i;
+            va[i].binding = i > 0;
+            va[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+            va[i].offset = i > 0 ? (uint32_t)(i - 1) * 16 : 0;
+        }
+    }
     memset(&ia, 0, sizeof ia);
     ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
     ia.topology = k->topo == RGL_LINES ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1762,6 +2104,12 @@ static VkPipeline get_pipe(const rgl_pipe *k, int pass)
     pi.renderPass = g_pass[pass].rp;
     if (!vk_ok(vkCreateGraphicsPipelines(g_dev, g_pcache, 1, &pi, NULL, &p), "vkCreateGraphicsPipelines"))
         return VK_NULL_HANDLE;
+    if (g_cast_pipe) {
+        g_cpipe[g_ncpipe].key = *k;
+        g_cpipe[g_ncpipe].pass = pass;
+        g_cpipe[g_ncpipe++].p = p;
+        return p;
+    }
     if (g_npipes >= g_cpipes) {
         g_cpipes = g_cpipes ? g_cpipes * 2 : 64;
         g_pipes = (vk_pipe *)realloc(g_pipes, (size_t)g_cpipes * sizeof *g_pipes);
@@ -1796,7 +2144,7 @@ static VkSampler get_sampler(const rgl_samp *s)
 {
     unsigned key = (unsigned)s->mag_linear | (unsigned)s->min_linear << 1 | (unsigned)s->mip << 2
                  | (unsigned)s->wrap_s_clamp << 4 | (unsigned)s->wrap_t_clamp << 5
-                 | (unsigned)(g_aniso_ok ? s->aniso : 1) << 8;
+                 | (unsigned)(g_aniso_ok ? s->aniso : 1) << 8 | (unsigned)s->sharp << 16;
     VkSamplerCreateInfo si;
     VkSampler out = VK_NULL_HANDLE;
     int i;
@@ -1813,6 +2161,7 @@ static VkSampler get_sampler(const rgl_samp *s)
     si.addressModeV = s->wrap_t_clamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
     si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     si.maxLod = s->mip ? 16.0f : 0.25f;   /* 0.25: level 0 only, as GL_LINEAR */
+    si.mipLodBias = s->sharp * -0.25f;
     if (g_aniso_ok && s->aniso > 1) {
         si.anisotropyEnable = VK_TRUE;
         si.maxAnisotropy = s->aniso > g_props.limits.maxSamplerAnisotropy
@@ -1828,8 +2177,9 @@ static VkSampler get_sampler(const rgl_samp *s)
 }
 
 static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, VkImageView shadow2,
-                               VkImageView screen)
+                               VkImageView screen, int sheet, int room)
 {
+    static int last_sheet, last_room;
     static VkImageView last_shadow2, last_screen;
     static int last_tex = -1;
     static rgl_samp last_s;
@@ -1837,14 +2187,14 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
     static VkImageView last_shadow;
     static unsigned last_serial;
     VkDescriptorSetAllocateInfo ai;
-    VkDescriptorImageInfo ii[4];
+    VkDescriptorImageInfo ii[6];
     VkDescriptorBufferInfo bi;
-    VkWriteDescriptorSet w[5];
+    VkWriteDescriptorSet w[7];
     VkDescriptorSet set = VK_NULL_HANDLE;
     rgl_samp point;
 
     if (tex == last_tex && last_serial == g_serial && g_dpool_used && shadow == last_shadow
-        && shadow2 == last_shadow2 && screen == last_screen && memcmp(&last_s, s, sizeof *s) == 0)
+        && shadow2 == last_shadow2 && screen == last_screen && sheet == last_sheet && room == last_room && memcmp(&last_s, s, sizeof *s) == 0)
         return last;
     if (g_dpool_used >= DPOOL_SETS) {
         flush(0);
@@ -1895,7 +2245,21 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
     w[4] = w[1];
     w[4].dstBinding = 4;
     w[4].pImageInfo = &ii[3];
-    vkUpdateDescriptorSets(g_dev, 5, w, 0, NULL);
+    ii[4] = ii[0];
+    ii[4].imageView = g_tex[sheet].im.view;
+    w[5] = w[1];
+    w[5].dstBinding = 5;
+    w[5].pImageInfo = &ii[4];
+    ii[5] = ii[1];
+    point.mag_linear = point.min_linear = 1;
+    ii[5].sampler = get_sampler(&point);
+    ii[5].imageView = g_tex[room].im.view;
+    w[6] = w[1];
+    w[6].dstBinding = 6;
+    w[6].pImageInfo = &ii[5];
+    vkUpdateDescriptorSets(g_dev, 7, w, 0, NULL);
+    last_sheet = sheet;
+    last_room = room;
     last_shadow2 = shadow2;
     last_screen = screen;
     last_tex = tex;
@@ -1910,23 +2274,58 @@ static VkDescriptorSet get_set(int tex, const rgl_samp *s, VkImageView shadow, V
 static const unsigned *g_put_idx;
 static int g_put_ni;
 
-static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_samp *s,
-                    const rgl_rect *viewport, const rgl_rect *scissor, const rgl_vtx *v, int n)
-{
-    const unsigned *idx = g_put_idx;
-    const int ni = g_put_ni;
-    const VkDeviceSize vbytes = ((VkDeviceSize)n * sizeof *v + 15) & ~(VkDeviceSize)15;
-    VkDeviceSize bytes = vbytes + (idx ? ((VkDeviceSize)ni * 4 + 15) & ~(VkDeviceSize)15 : 0), off;
-    VkPipeline p;
-    VkViewport vp;
-    VkRect2D sc;
-    VkDescriptorSet set;
-    VkImageView shadow, shadow2, screen;
-    rgl_samp plain;
-    int w, h, pass;
+/* what the draws of the scene share, sent once (vk_geometry, vk_casters);
+ * good until the commands go (g_serial) */
+typedef struct {
+    const void *v, *idx;
+    int nv, ni, sent;
+    unsigned serial;
+    VkBuffer buf;
+    VkDeviceSize off, ioff;
+} vk_kept;
+static vk_kept g_geo, g_cast;
+static int vk_room(VkDeviceSize bytes);
 
-    if (n <= 0)
-        return;
+/* a big copy, on every core */
+static void put_bytes(unsigned char *to, const void *from, size_t n)
+{
+    const int parts = n > (256u << 10) ? 16 : 1;
+    int i;
+#pragma omp parallel for if (parts > 1)
+    for (i = 0; i < parts; i++) {
+        const size_t a = (n * (size_t)i / (size_t)parts) & ~(size_t)63;
+        const size_t b = i == parts - 1 ? n : (n * (size_t)(i + 1) / (size_t)parts) & ~(size_t)63;
+        memcpy(to + a, (const unsigned char *)from + a, b - a);
+    }
+}
+
+/* k in the frame's buffer, sent if it is not there yet; vsize a vertex */
+static int kept_sent(vk_kept *k, size_t vsize)
+{
+    const VkDeviceSize vb = ((VkDeviceSize)k->nv * vsize + 15) & ~(VkDeviceSize)15;
+    const VkDeviceSize ib = ((VkDeviceSize)k->ni * 4 + 15) & ~(VkDeviceSize)15;
+
+    if (!k->v || k->nv <= 0)
+        return 0;
+    if (k->sent && k->serial == (unsigned)g_serial)
+        return 1;
+    if (!vk_room(vb + ib))
+        return 0;
+    k->buf = g_vbuf;
+    k->off = g_voff;
+    k->ioff = g_voff + vb;
+    put_bytes(g_vmap + k->off, k->v, (size_t)k->nv * vsize);
+    if (k->ni > 0)
+        put_bytes(g_vmap + k->ioff, k->idx, (size_t)k->ni * 4);
+    g_voff += vb + ib;
+    k->sent = 1;
+    k->serial = (unsigned)g_serial;
+    return 1;
+}
+
+/* room for `bytes` more of the frame's vertices */
+static int vk_room(VkDeviceSize bytes)
+{
     if (g_voff + bytes > g_vsize) {
         /* the frame outgrew the buffer: a bigger one, as big as the frame
          * needs, so the frames after fit (REAL-TIME SHADOWS and SMOOTH
@@ -1954,9 +2353,36 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
             if (g_cmd_on)
                 flush(0);
             if (bytes > g_vsize)
-                return;
+                return 0;
         }
     }
+    return 1;
+}
+
+static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_samp *s,
+                    const rgl_rect *viewport, const rgl_rect *scissor, const rgl_vtx *v, int n)
+{
+    const unsigned *idx = g_put_idx;
+    const int ni = g_put_ni;
+    const VkDeviceSize vbytes = ((VkDeviceSize)n * sizeof *v + 15) & ~(VkDeviceSize)15;
+    VkDeviceSize bytes = vbytes + (idx ? ((VkDeviceSize)ni * 4 + 15) & ~(VkDeviceSize)15 : 0), off;
+    VkPipeline p;
+    VkViewport vp;
+    VkRect2D sc;
+    VkDescriptorSet set;
+    VkImageView shadow, shadow2, screen;
+    rgl_samp plain;
+    int w, h, pass, kept = 0;
+    VkBuffer vbuf;
+    VkDeviceSize ioff;
+
+    if (n <= 0)
+        return;
+    if (g_geo.v && v >= (const rgl_vtx *)g_geo.v && v + n <= (const rgl_vtx *)g_geo.v + g_geo.nv
+        && (!idx || (idx >= (const unsigned *)g_geo.idx && idx + ni <= (const unsigned *)g_geo.idx + g_geo.ni)))
+        kept = kept_sent(&g_geo, sizeof *v);
+    if (!kept && !vk_room(bytes))
+        return;
     if (!begin_pass())
         return;
     pass = g_cur_target ? g_tg[g_cur_target].pass : g_win_pass;
@@ -2008,14 +2434,34 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
         }
         screen = im->view;
     }
-    set = get_set(tex, s, shadow, shadow2, screen);
+    {
+        int x[2], i;
+        x[0] = f->mkx;
+        x[1] = f->mkx ? f->mkx_room : 0;
+        for (i = 0; i < 2; i++)
+            if (x[i] <= 0 || x[i] >= g_ntex || !g_tex[x[i]].used || !g_tex[x[i]].im.img)
+                x[i] = g_white;
+            else
+                g_tex[x[i]].serial = g_serial;
+        set = get_set(tex, s, shadow, shadow2, screen, x[0], x[1]);
+    }
     if (!set)
         return;
-    off = g_voff;
-    memcpy(g_vmap + off, v, (size_t)n * sizeof *v);
-    if (idx)
-        memcpy(g_vmap + off + vbytes, idx, (size_t)ni * 4);
-    g_voff += (bytes + 15) & ~(VkDeviceSize)15;
+    if (kept && !kept_sent(&g_geo, sizeof *v))  /* get_set let the commands go */
+        return;
+    if (kept) {
+        vbuf = g_geo.buf;
+        off = g_geo.off + (VkDeviceSize)(v - (const rgl_vtx *)g_geo.v) * sizeof *v;
+        ioff = idx ? g_geo.ioff + (VkDeviceSize)(idx - (const unsigned *)g_geo.idx) * 4 : 0;
+    } else {
+        vbuf = g_vbuf;
+        off = g_voff;
+        ioff = off + vbytes;
+        put_bytes(g_vmap + off, v, (size_t)n * sizeof *v);
+        if (idx)
+            put_bytes(g_vmap + ioff, idx, (size_t)ni * 4);
+        g_voff += (bytes + 15) & ~(VkDeviceSize)15;
+    }
 
     tsize(g_cur_target, &w, &h);
     vp.x = (float)viewport->x;
@@ -2038,9 +2484,9 @@ static void vk_draw(const rgl_pipe *k, const rgl_frag *f, int tex, const rgl_sam
     vkCmdSetScissor(g_cmd, 0, 1, &sc);
     vkCmdPushConstants(g_cmd, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof *f, f);
     vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &set, 1, &g_lcur);
-    vkCmdBindVertexBuffers(g_cmd, 0, 1, &g_vbuf, &off);
+    vkCmdBindVertexBuffers(g_cmd, 0, 1, &vbuf, &off);
     if (idx) {
-        vkCmdBindIndexBuffer(g_cmd, g_vbuf, off + vbytes, VK_INDEX_TYPE_UINT32);
+        vkCmdBindIndexBuffer(g_cmd, vbuf, ioff, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(g_cmd, (unsigned)ni, 1, 0, 0, 0);
     } else
         vkCmdDraw(g_cmd, (unsigned)n, 1, 0, 0);
@@ -2196,10 +2642,89 @@ static void vk_draw_indexed(const rgl_pipe *k, const rgl_frag *f, int tex, const
     g_put_ni = 0;
 }
 
+static void vk_geometry(const rgl_vtx *v, int nv, const unsigned *idx, int ni)
+{
+    memset(&g_geo, 0, sizeof g_geo);
+    g_geo.v = v;
+    g_geo.nv = nv;
+    g_geo.idx = idx;
+    g_geo.ni = idx ? ni : 0;
+}
+
+static void vk_casters(const float *xyzid, int n)
+{
+    memset(&g_cast, 0, sizeof g_cast);
+    g_cast.v = xyzid;
+    g_cast.nv = n;
+}
+
+static void vk_draw_casters(const rgl_pipe *k, const rgl_frag *f, const rgl_rect *viewport,
+                            const rgl_rect *scissor, const float m[16], int fighters, int first, int n)
+{
+    static const rgl_samp plain;
+    VkBuffer b[2];
+    VkDeviceSize o[2];
+    VkDescriptorSet set;
+    VkViewport vp;
+    VkRect2D sc;
+    VkPipeline p;
+    float opt[4] = { 0 };
+    int w, h;
+
+    if (n <= 0 || first < 0 || first + n > g_cast.nv || !vk_room(96))
+        return;
+    /* the matrix first: with room for both, or the casters sent again */
+    if (!kept_sent(&g_cast, 16) || !vk_room(96) || !kept_sent(&g_cast, 16) || !begin_pass())
+        return;
+    g_cast_pipe = 1;
+    p = get_pipe(k, g_cur_target ? g_tg[g_cur_target].pass : g_win_pass);
+    g_cast_pipe = 0;
+    if (!p)
+        return;
+    g_tex[g_white].serial = g_serial;
+    set = get_set(g_white, &plain, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_white, g_white);
+    if (!set)
+        return;
+    tsize(g_cur_target, &w, &h);
+    vp.x = (float)viewport->x;
+    vp.y = (float)(h - (viewport->y + viewport->h));
+    vp.width = (float)viewport->w;
+    vp.height = (float)viewport->h;
+    vp.minDepth = 0.0f;
+    vp.maxDepth = 1.0f;
+    if (scissor)
+        sc = gl_rect(scissor, w, h);
+    else {
+        sc.offset.x = sc.offset.y = 0;
+        sc.extent.width = (unsigned)w;
+        sc.extent.height = (unsigned)h;
+    }
+    if (!sc.extent.width || !sc.extent.height || vp.width <= 0 || vp.height <= 0)
+        return;
+    if (!kept_sent(&g_cast, 16))        /* get_set let the commands go */
+        return;
+    opt[0] = fighters ? 1.0f : 0.0f;
+    b[0] = g_cast.buf;
+    o[0] = g_cast.off;
+    b[1] = g_vbuf;
+    o[1] = g_voff;
+    memcpy(g_vmap + g_voff, m, 64);
+    memcpy(g_vmap + g_voff + 64, opt, 16);
+    g_voff += 96;
+    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    vkCmdSetViewport(g_cmd, 0, 1, &vp);
+    vkCmdSetScissor(g_cmd, 0, 1, &sc);
+    vkCmdPushConstants(g_cmd, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof *f, f);
+    vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &set, 1, &g_lcur);
+    vkCmdBindVertexBuffers(g_cmd, 0, 2, b, o);
+    vkCmdDraw(g_cmd, (unsigned)n, 1, (unsigned)first, 0);
+}
+
 rgl_backend rgl_vk = {
     "Vulkan", vk_open, vk_close, vk_device, 4096, 1,
     vk_tex_new, vk_tex_image, vk_tex_sub, vk_tex_free,
     vk_target_new, vk_target_free, vk_target_use, vk_target_size,
     vk_clear, vk_draw, vk_blit, vk_read, vk_present, vk_finish, vk_shadow_map,
     vk_lights, vk_shadow_map2, vk_screen_map, vk_draw_indexed,
+    NULL, NULL, vk_geometry, vk_casters, vk_draw_casters,
 };
