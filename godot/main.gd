@@ -20,6 +20,7 @@ var folder := ""
 var setup: Control
 var choice: Control                     # the first screen, while it is up
 var shaders := Shaders.new()
+var bc7 := preload("res://bc7.gd").new()     # the HD pictures, compressed
 var menu: Control                       # the main menu (menu.gd): over the game while it is at its own
 var menu_at := "start"                  # where it opens next
 var menu_up := false
@@ -311,6 +312,10 @@ func make_menu() -> void:
 func mind_menu() -> void:
 	if menu and menu.built and choice and shaders.total == 0 and not shaders.busy:
 		shaders.make(menu)
+	bc7.hold = not choice and not menu_up   # a fight has the machine to itself
+	if shaders.total and not shaders.busy and bc7.thread == null:
+		bc7.game_dir = folder
+		bc7.start()
 	if menu == null and choice and game.booted():       # made meanwhile, so it is there at once
 		make_menu()
 	var here: int = game.menu(2 if menu_up else 1)
@@ -394,6 +399,7 @@ func free_textures(list: Array) -> void:
 
 
 func _exit_tree() -> void:
+	bc7.finish()
 	picture.texture = null
 	free_textures(textures.values())
 

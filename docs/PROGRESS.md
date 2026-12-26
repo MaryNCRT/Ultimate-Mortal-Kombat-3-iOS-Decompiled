@@ -10,6 +10,19 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- The HD fighters' pictures compressed (BC7)
+
+**State: installed in Mary's copy (`Test\godot`, before: `menu/instalado antes 4`), new version only; seen in captures.**
+
+- `godot/bc7.gd` makes them with Godot's own `Image.compress` (editor builds only, which is what the game runs on), in a thread
+  behind the first screen and the menus, never in a fight, into `<game>/bc7`. The mods' files are not touched. Each is
+  known by its folder and name, and made again if the picture's size or date changes.
+- Each is unpacked and compared: under 42 dB, or a 4x4 patch 12/255 off as a whole, and it stays whole. Of 269 pictures of 512
+  or more, 233 compressed, 36 whole. The worst accepted ones were looked at enlarged four times: no difference seen.
+- `draw_gl.c bc7_read` takes them where the picture only goes to the card (recolours get the picture itself); `rgl_ff.c
+  rgl_tex_bc7`, `rgl_vk.c` (levels under 0), `fighter.gd` for the select.
+- Stryker against Shang Tsung: 264 MB of fighters' pictures to 124; each compressed one takes a quarter. 536 MB of disk.
+
 ## 2026-12-26 -- Reborn, and the plan's fighters put right
 
 **State: installed in Mary's copy (`Test\godot`), new version only; seen in captures of the game, not yet played by her.**

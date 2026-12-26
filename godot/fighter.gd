@@ -168,11 +168,12 @@ func picture(game: Object, handle: int, born: int) -> Texture2D:
 		var b: PackedByteArray = game.lend(handle)
 		if b.size() < 32 or b.decode_s64(0) == 0:
 			return null
+		var levels := b.decode_s64(24)  # under 0: compressed (bc7.gd)
 		var t := Texture2DRD.new()
 		t.texture_rd_rid = rd.texture_create_from_extension(
-				RenderingDevice.TEXTURE_TYPE_2D, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
+				RenderingDevice.TEXTURE_TYPE_2D, RenderingDevice.DATA_FORMAT_BC7_UNORM_BLOCK if levels < 0 else RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
 				RenderingDevice.TEXTURE_SAMPLES_1, RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT,
-				b.decode_s64(0), b.decode_s64(8), b.decode_s64(16), 1, 1, b.decode_s64(24))
+				b.decode_s64(0), b.decode_s64(8), b.decode_s64(16), 1, 1, absi(levels))
 		lent[born] = [t, 0]
 	return lent[born][0]
 

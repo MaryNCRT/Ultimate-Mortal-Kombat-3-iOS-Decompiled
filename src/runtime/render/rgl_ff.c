@@ -830,6 +830,35 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         free(lv[i]);
 }
 
+/* a picture compressed already, all its levels one after another (godot/bc7.gd) */
+int rgl_tex_bc7(int w, int h, int n, const unsigned char *px, float bump, const float avg[3])
+{
+    ff_tex *x = tex(S.bound, 1);
+    const unsigned char *lv[MAX_LEVELS];
+    int i, lw = w, lh = h;
+
+    if (!x || !B || n < 1 || n > MAX_LEVELS)
+        return 0;
+    for (i = 0; i < n; i++) {
+        lv[i] = px;
+        px += (size_t)((lw + 3) / 4) * ((lh + 3) / 4) * 16;
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    held_flush(x);
+    if (!x->handle)
+        x->handle = B->tex_new();
+    B->tex_image(x->handle, w, h, -n, lv);
+    x->w = w;
+    x->h = h;
+    x->levels = n;
+    x->bump = bump;
+    for (i = 0; i < 3; i++)
+        x->avg[i] = avg[i];
+    x->subbed = 0;
+    return 1;
+}
+
 void ff_glTexSubImage2D(GLenum t, GLint level, GLint x0, GLint y0, GLsizei w, GLsizei h,
                         GLenum f, GLenum type, const GLvoid *p)
 {

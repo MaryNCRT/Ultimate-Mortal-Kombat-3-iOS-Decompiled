@@ -16,6 +16,8 @@
 typedef struct {
     int      width, height;
     uint8_t *rgba;          /* width * height * 4, caller frees */
+    int      bc;            /* port: levels of BC7 in `rgba` instead, 0 none (draw_gl.c bc7_read) */
+    float    bump, avg[3];  /* and what rgl_ff.c works out of the pixels */
 } LimeImage;
 
 /* Decodes a .pvr to RGBA. Handles PVRTC 4bpp and 2bpp. */

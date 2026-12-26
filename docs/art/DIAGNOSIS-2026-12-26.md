@@ -7,7 +7,7 @@ line looks like in a fight still has to be seen.
 > **Later the same day:** steps 1 to 6 of the plan are done and installed. Two lines below were wrong. **8**: they are not
 > fingers but fast blows (Sonya's is her uppercut, a one-hand handstand). **6**: Liu Kang's feet do not really slide. And
 > spreading a walk by the ground covered changed nothing (16% to 18%): what worked for Sonya was holding the planted foot.
-> Easing the fingers was taken out again.
+> Easing the fingers was taken out again. BC7 is done too (PROGRESS).
 
 ## What is sound
 

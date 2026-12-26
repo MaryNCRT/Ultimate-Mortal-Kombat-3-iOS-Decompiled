@@ -120,6 +120,7 @@ typedef struct TexEntry {
     int              ahead;     /* loaded before the game asked (lime_tex_ahead) */
     int              used;      /* the last fight's load it was asked for in (g_tex_fight) */
     int              gone;      /* let go of (lime_tex_trim): one pixel, until asked for */
+    int              bc;        /* compressed (bc7_read) */
 } TexEntry;
 
 static TexEntry *g_textures;
@@ -186,11 +187,90 @@ static TexEntry *tex_find(const char *path)
     return NULL;
 }
 
+/* **The HD fighters' pictures compressed beforehand** (godot/bc7.gd): the file
+ * of <game>/bc7 made from `full`, if there is one and `full` is still what it
+ * was made from. Only where the caller sends them to the card and nothing
+ * else (g_bc7_may): whoever wants the pixels gets the picture itself. */
+static __thread int g_bc7_may;
+
+#ifdef UMK3_GODOT
+#include <sys/stat.h>
+extern char rgl_dir[1024];
+extern int rgl_bc7_ok;                  /* render/rgl_vk.c */
+int rgl_tex_bc7(int w, int h, int n, const unsigned char *px, float bump, const float avg[3]);     /* rgl_ff.c */
+
+static int bc7_read(const char *full, LimeImage *out)
+{
+    unsigned char head[64];
+    unsigned long long h = 14695981039346656037ull;
+    long long size, time, bytes = 0;
+    const char *q = full + strlen(full);
+    char file[1200];
+    struct _stat64 st;
+    int k, w, hh, n, lw, lh;
+    unsigned mark;
+    FILE *f;
+
+    for (k = 0; q > full; q--)          /* its folder and its name */
+        if ((q[-1] == '/' || q[-1] == '\\') && ++k == 2)
+            break;
+    if (k < 1)
+        return 0;
+    for (; *q; q++) {
+        unsigned char c = *q == '\\' ? '/' : (unsigned char)*q;
+        if (c >= 'A' && c <= 'Z')
+            c += 32;
+        h = (h ^ c) * 1099511628211ull;
+    }
+    snprintf(file, sizeof file, "%sbc7/%016llx.bc7", rgl_dir, h);
+    f = fopen(file, "rb");
+    if (!f)
+        return 0;
+    if (fread(head, 1, sizeof head, f) != sizeof head)
+        goto no;
+    memcpy(&mark, head, 4);
+    memcpy(&w, head + 4, 4);
+    memcpy(&hh, head + 8, 4);
+    memcpy(&n, head + 12, 4);
+    memcpy(&size, head + 16, 8);
+    memcpy(&time, head + 24, 8);
+    if (mark != 0x31374255u || n < 1 || n > 16 || w < 4 || hh < 4 || w > 16384 || hh > 16384
+        || _stat64(full, &st) || st.st_size != size || (long long)st.st_mtime != time)
+        goto no;
+    for (k = 0, lw = w, lh = hh; k < n; k++) {
+        bytes += (long long)((lw + 3) / 4) * ((lh + 3) / 4) * 16;
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    out->rgba = (uint8_t *)malloc((size_t)bytes);
+    if (!out->rgba || fread(out->rgba, 1, (size_t)bytes, f) != (size_t)bytes) {
+        free(out->rgba);
+        out->rgba = NULL;
+        goto no;
+    }
+    fclose(f);
+    out->width = w;
+    out->height = hh;
+    out->bc = n;
+    memcpy(&out->bump, head + 32, 4);
+    memcpy(out->avg, head + 36, 12);
+    return 1;
+no:
+    fclose(f);
+    return 0;
+}
+#endif
+
 static int try_one(const char *full, LimeImage *out)
 {
     uint8_t *px = NULL;
     int w = 0, h = 0;
 
+    out->bc = 0;
+#ifdef UMK3_GODOT
+    if (g_bc7_may && rgl_bc7_ok && bc7_read(full, out))
+        return 1;
+#endif
     if (lime_pvr_load(full, out))
         return 1;
     if (lime_png_load(full, &px, &w, &h)) {
@@ -281,8 +361,14 @@ static int load_rgba(const char *path, LimeImage *out)
             }
         }
     }
-    if (!load_rgba_file(rest, out))
-        return 0;
+    {
+        int may = g_bc7_may, got;
+        g_bc7_may = 0;                  /* its pixels are recoloured */
+        got = load_rgba_file(rest, out);
+        g_bc7_may = may;
+        if (!got)
+            return 0;
+    }
     if (!pal_apply(rest, n, out->rgba, out->width, out->height))
         printf("palettes: nothing says how to make colour %d of %s\n", n, rest);
     return 1;
@@ -688,6 +774,12 @@ static void tex_upload(GLuint name, LimeImage *img)
         glTexParameteri(GL_TEXTURE_2D, 0x8191, GL_FALSE);
         glTexParameterf(GL_TEXTURE_2D, 0x84FE, 1.0f);
     }
+#ifdef UMK3_GODOT
+    if (img->bc) {
+        rgl_tex_bc7(img->width, img->height, img->bc, img->rgba, img->bump, img->avg);
+        return;
+    }
+#endif
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, img->width, img->height, 0,
                  GL_RGBA, GL_UNSIGNED_BYTE, img->rgba);
     if (PortTextureQuality >= 2 && gen_mip)
@@ -771,8 +863,10 @@ static void pf_work(void)
                 continue;
         }
         memset(&p->img, 0, sizeof p->img);
+        g_bc7_may = 1;
         p->ok = load_rgba(p->path, &p->img);
-        if (p->ok && PortTextureQuality >= 2 && strncmp(p->path, "extra:", 6) != 0)
+        g_bc7_may = 0;
+        if (p->ok && !p->img.bc && PortTextureQuality >= 2 && strncmp(p->path, "extra:", 6) != 0)
             upscale_small(&p->img);
         if (p->ok)
             __atomic_fetch_add(&g_pf_bytes, (long long)p->img.width * p->img.height * 4,
@@ -935,9 +1029,14 @@ void lime_tex_prefetch_end(void)
 
 int lime_tex_read(const char *path, LimeImage *img)
 {
-    if (!load_rgba(path, img))
+    int ok;
+
+    g_bc7_may = 1;                      /* tex_ahead.c's alone, for load_texture */
+    ok = load_rgba(path, img);
+    g_bc7_may = 0;
+    if (!ok)
         return 0;
-    if (PortTextureQuality >= 2)
+    if (PortTextureQuality >= 2 && !img->bc)
         upscale_small(img);
     return 1;
 }
@@ -958,7 +1057,7 @@ int lime_tex_have(const char *path)
 static int g_tex_fight = 1;
 static int g_ahead_n;                   /* loaded ahead and not asked for yet */
 
-static long long tex_bytes(const TexEntry *e) { return (long long)e->w * e->h * 16 / 3; }
+static long long tex_bytes(const TexEntry *e) { return (long long)e->w * e->h * (e->bc ? 4 : 16) / 3; }
 
 #ifdef UMK3_GODOT
 long long rgl_vk_card_bytes(void);      /* render/rgl_vk.c */
@@ -1097,12 +1196,16 @@ static TEXTURE *load_texture(const char *path, int a, int b)
             if (!ok)
                 return NULL;
         } else {
-            if (!load_rgba(path, &img)) {
+            int got;
+            g_bc7_may = 1;
+            got = load_rgba(path, &img);
+            g_bc7_may = 0;
+            if (!got) {
                 if (getenv("LIME_TRACE_TEX"))
                     fprintf(stderr, "[tex] %s MISSING\n", path);
                 return NULL;            /* the failure branch the engine has */
             }
-            if (PortTextureQuality >= 2)
+            if (PortTextureQuality >= 2 && !img.bc)
                 upscale_small(&img);
             if (plat_time() - t0 > PF_SLOW)
                 pf_note(path);
@@ -1110,13 +1213,14 @@ static TEXTURE *load_texture(const char *path, int a, int b)
         }
     }
     if (getenv("LIME_TRACE_TEX"))
-        fprintf(stderr, "[tex] %s %dx%d %.0f ms\n", path, img.width, img.height, (plat_time() - t_in) * 1000.0);
+        fprintf(stderr, "[tex] %s %dx%d%s %.0f ms\n", path, img.width, img.height, img.bc ? " bc7" : "", (plat_time() - t_in) * 1000.0);
 
     if (e) {                            /* let go of, and wanted again */
         tex_upload(e->tex.name, &img);
         free(img.rgba);
         e->w = img.width;
         e->h = img.height;
+        e->bc = img.bc;
         e->gone = 0;
         return &e->tex;
     }
@@ -1139,6 +1243,7 @@ static TEXTURE *load_texture(const char *path, int a, int b)
     tex_set_name(&e->tex, path);
     e->w = img.width;
     e->h = img.height;
+    e->bc = img.bc;
     e->used = g_tex_fight;
     tex_add(e);
     return &e->tex;
@@ -1159,6 +1264,7 @@ TEXTURE *limeTextureFromRGBA(const char *key, const unsigned char *rgba, int w, 
     e = tex_find(key);
     if (e)
         return &e->tex;
+    memset(&img, 0, sizeof img);
     img.width = w;
     img.height = h;
     img.rgba = (uint8_t *)malloc((size_t)w * h * 4);

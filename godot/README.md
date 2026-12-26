@@ -90,3 +90,8 @@ not). The game's own `UMK3_*` ones work too.
 in the first screen lists them. A mod's `from=` (mkx, mk1, mk11, apk) says which one it needs: without it, that
 fighter stays the original. Each game has its own converter and settings (docs/PROGRESS.md, 2026-12-26). HD objects are
 drawn only with HD models on.
+
+## The HD pictures, compressed
+
+`bc7.gd` compresses the HD fighters' pictures for the card (BC7) in the background while the menus are up, into `<game>/bc7`;
+one that would look different stays as it is. Deleting that folder only makes them again.

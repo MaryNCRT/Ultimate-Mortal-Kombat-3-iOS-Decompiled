@@ -134,6 +134,7 @@ typedef struct {
     vk_image im;
     unsigned serial;                    /* the frame that last drew with it */
     int born, lent;                     /* its image's number; Godot draws with it */
+    int bc;                             /* its image is BC7 */
 } vk_tex;
 
 typedef struct {
@@ -152,6 +153,7 @@ static VkInstance g_inst;
 static VkSurfaceKHR g_surf;
 static VkPhysicalDevice g_gpu;
 static VkPhysicalDeviceProperties g_props;
+int rgl_bc7_ok = 1;                     /* the card takes BC7; read before it is asked, all but a few do */
 static VkPhysicalDeviceMemoryProperties g_mem;
 static VkDevice g_dev;
 static VkQueue g_queue;
@@ -1098,6 +1100,7 @@ static int vk_open(void *window, int width, int height)
     vkGetPhysicalDeviceMemoryProperties(g_gpu, &g_mem);
     vkGetPhysicalDeviceFeatures(g_gpu, &have);
     g_aniso_ok = have.samplerAnisotropy != 0;   /* Godot turns it on */
+    rgl_bc7_ok = have.textureCompressionBC != 0;    /* this too */
     g_present_wait = 0;
 #else
 #ifdef _WIN32
@@ -1695,7 +1698,13 @@ static int upload_begin(VkDeviceSize bytes)
     return 1;
 }
 
-static void upload(vk_image *im, int x, int y, int w, int h, int levels, const unsigned char *const *rgba)
+/* the bytes of a level: four a pixel, or sixteen a block of 4x4 (BC7) */
+static size_t level_bytes(int bc, int w, int h)
+{
+    return bc ? (size_t)((w + 3) / 4) * ((h + 3) / 4) * 16 : (size_t)w * h * 4;
+}
+
+static void upload(vk_image *im, int bc, int x, int y, int w, int h, int levels, const unsigned char *const *rgba)
 {
     VkBuffer sb;
     VkDeviceMemory sm;
@@ -1706,7 +1715,7 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
     int l, lw = w, lh = h;
 
     for (l = 0; l < levels; l++) {
-        total += (VkDeviceSize)lw * lh * 4;
+        total += level_bytes(bc, lw, lh);
         lw = lw > 1 ? lw / 2 : 1;
         lh = lh > 1 ? lh / 2 : 1;
     }
@@ -1739,7 +1748,7 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
     lh = h;
     memset(cp, 0, sizeof cp);
     for (l = 0; l < levels && l < 16; l++) {
-        put_bytes(map + off, rgba[l], (size_t)lw * lh * 4);
+        put_bytes(map + off, rgba[l], level_bytes(bc, lw, lh));
         cp[l].bufferOffset = off;
         cp[l].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         cp[l].imageSubresource.mipLevel = (unsigned)l;
@@ -1749,7 +1758,7 @@ static void upload(vk_image *im, int x, int y, int w, int h, int levels, const u
         cp[l].imageExtent.width = (unsigned)lw;
         cp[l].imageExtent.height = (unsigned)lh;
         cp[l].imageExtent.depth = 1;
-        off += (VkDeviceSize)lw * lh * 4;
+        off += level_bytes(bc, lw, lh);
         lw = lw > 1 ? lw / 2 : 1;
         lh = lh > 1 ? lh / 2 : 1;
     }
@@ -1782,14 +1791,14 @@ void vk_free_cb(VkCommandBuffer cb)
 static struct { vk_image im; int left; } *g_going;
 static int g_ngoing, g_cgoing, g_born;
 
-unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born)
+unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born)     /* levels < 0: BC7 */
 {
     if (i <= 0 || i >= g_ntex || !g_tex[i].used || !g_tex[i].im.img)
         return 0;
     g_tex[i].lent = 1;
     *w = g_tex[i].w;
     *h = g_tex[i].h;
-    *levels = g_tex[i].levels;
+    *levels = g_tex[i].bc ? -g_tex[i].levels : g_tex[i].levels;
     *born = g_tex[i].born;
     return (unsigned long long)g_tex[i].im.img;
 }
@@ -1839,26 +1848,30 @@ static void before_write(vk_tex *t)
 static void vk_tex_image(int i, int w, int h, int levels, const unsigned char *const *rgba)
 {
     vk_tex *t;
+    const int bc = levels < 0;
 
     if (i <= 0 || i >= g_ntex || !g_tex[i].used)
         return;
+    if (bc)
+        levels = -levels;
     t = &g_tex[i];
     before_write(t);
-    if (t->im.img && (t->w != w || t->h != h || t->levels != levels))
+    if (t->im.img && (t->w != w || t->h != h || t->levels != levels || t->bc != bc))
         let_go(t);
 #ifdef UMK3_GODOT
     if (!t->im.img)
         t->born = ++g_born;
 #endif
-    if (!t->im.img && !make_image(&t->im, w, h, levels, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT,
+    if (!t->im.img && !make_image(&t->im, w, h, levels, bc ? VK_FORMAT_BC7_UNORM_BLOCK : VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT,
                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                   VK_IMAGE_ASPECT_COLOR_BIT))
         return;
     t->w = w;
     t->h = h;
     t->levels = levels;
+    t->bc = bc;
     t->im.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    upload(&t->im, 0, 0, w, h, levels, rgba);
+    upload(&t->im, bc, 0, 0, w, h, levels, rgba);
 }
 
 static void vk_tex_sub(int i, int x, int y, int w, int h, const void *rgba)
@@ -1866,7 +1879,7 @@ static void vk_tex_sub(int i, int x, int y, int w, int h, const void *rgba)
     const unsigned char *lv[1];
     vk_tex *t;
 
-    if (i <= 0 || i >= g_ntex || !g_tex[i].used || !g_tex[i].im.img)
+    if (i <= 0 || i >= g_ntex || !g_tex[i].used || !g_tex[i].im.img || g_tex[i].bc)
         return;
     t = &g_tex[i];
     before_write(t);
@@ -1874,7 +1887,7 @@ static void vk_tex_sub(int i, int x, int y, int w, int h, const void *rgba)
     {
         int keep = t->im.levels;
         t->im.levels = keep;            /* the barrier covers every level */
-        upload(&t->im, x, y, w, h, 1, lv);
+        upload(&t->im, 0, x, y, w, h, 1, lv);
     }
 }
 
