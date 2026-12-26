@@ -125,6 +125,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (0.8.6 beta)
 
+- **HD MODELS** (unreleased): Shao Kahn, his hammer and Motaro have not been played yet, and the Godot version still lacks part of the changes (docs/HANDOFF.md).
 - **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
   Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
   between two.

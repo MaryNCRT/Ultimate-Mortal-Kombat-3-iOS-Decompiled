@@ -1218,6 +1218,14 @@ void mods_init(const char *res_root)
         printf("mods: %d added skins\n", g_nskins);
 }
 
+/* 1 when the skin named in front ("@S8@X.meshset", tex 1 "@S8@X", a
+ * sheet) has the file itself */
+int mods_skin_has(const char *name, int tex)
+{
+    char path[1024];
+    return skin_find(name, tex, path, sizeof path);
+}
+
 /* Online, only what is seen and changes nothing of the fight: models
  * (.skin .meshset, a skin's .mats) and textures. Animations, scenes, events, sounds and the
  * CHARACTER EDITOR's numbers stay the game's, the same on both machines. */
@@ -1239,7 +1247,8 @@ static int online_essential(const char *key, const char *hit)
     char folder[NAME_MAX_];
     const char *a, *b;
 
-    if (strcmp(key, "xmas_hat.obj") == 0 || strcmp(key, "xmas_hat.ini") == 0)
+    if (strcmp(key, "xmas_hat.obj") == 0 || strcmp(key, "xmas_hat.ini") == 0
+        || strcmp(key, "xmas_hat_hd.ini") == 0)
         return 1;                       /* only drawn (xmas_hat.c) */
     if (!dot || (strcmp(dot, ".wav") != 0 && strcmp(dot, ".mp3") != 0 && strcmp(dot, ".txt") != 0))
         return 0;

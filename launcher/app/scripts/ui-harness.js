@@ -60,6 +60,7 @@ const calls = {
         incoming: [{ code: 'GGGG-HHHH-JJJJ', name: 'A REQUEST', look: '3|7A1F45|C|1D0C17|135|1' }],
         outgoing: [], invites: [{ code: 'KKKK-MMMM-NNNN', name: 'A CHALLENGER', look: '8|0B6E2C|D' }] }),
     /* HD MODELS: UMK3_HARNESS_VITA the folder IMPORT FOLDER picks */
+    mkxStatus: () => require('../lib/mkx').status(root),
     hdModelsStatus: () => hdmodels.status(root),
     hdModelsImport: () => process.env.UMK3_HARNESS_VITA
         ? { canceled: false, result: hdmodels.importFolder(root, process.env.UMK3_HARNESS_VITA) } : { canceled: true },

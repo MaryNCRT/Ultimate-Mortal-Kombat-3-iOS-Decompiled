@@ -155,8 +155,11 @@
         <Setting k="smooth" id="smooth" toggle>
             <Switch id="smooth" checked={!!c.smoothAnims} onchange={v => save({ smoothAnims: v })} />
         </Setting>
-        <h3>{tx('secModel')}</h3>
+        <h3>MORTAL KOMBAT X</h3>
         <HdModels />
+        {#if !(c.hdModels && hd.status?.ready)}
+        <h3>{tx('secModel')}</h3>
+        {/if}
         <!-- the HD models need no smoothing: off and out of sight while they are on -->
         {#if !(c.hdModels && hd.status?.ready)}
         <Setting k="smodel" id="smodel">

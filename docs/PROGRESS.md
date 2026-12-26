@@ -138,6 +138,153 @@ stays in `tools/eos` under Epic's licence (Mary's decision: online needs it);
 
 ## Detailed log (newest first)
 
+### HD MODELS: Shao Kahn, in two palettes (2026-12-25)
+
+- MK Mobile's classic Shao Kahn (`SHAOKAHN` in `launcher/app/test/mkmtry.mjs`): his own skeleton, stance and walk, scaled
+  evenly to the game's height (T pose 236.4 both). His hips are raised in the game's moves (`rooty` .920 -> .975): his soles
+  were 7.8 under the floor in all of them, 1.2 now.
+- Colour 1 is painted like the arcade sprite Mary sent (dark red, bone helmet). The scales on his thighs are gone from it,
+  as she asked: they were moulded on the leg with nothing under them, so those polygons were brought down to the thigh and
+  the leg's own skin and straps carried across.
+- Colour 2 is MK Mobile's own sheet, scales kept (she asked), but drawn on the flat thigh: both colours share the model.
+  It is said in `.tints` as 31 tints and a strength a pixel (mean error 1.2 of 255), so the engine needed nothing new.
+- The game has no `SHAOKAHN_DIFFUSE2`; the mod brings one, or COLOR 2 would never reach the model. `FrontEnd.c`
+  `cpu_palette` lets the computer's Shao Kahn draw colour 2 when the HD model brings that sheet. Only that waits for a
+  new build of the Godot DLL; it compiles, it has not been run.
+- His hammer is MK Mobile's too, in a mod of its own (`HD SHAO KAHN HAMMER`): the game's `SHAOKAHN_STANDARD.meshset` with
+  its `hammer` mesh changed (86 -> 852 triangles) and a sheet of its own. As long as the game's (170 units, even scale), on
+  the same line, 10 nearer the hand so he holds the leather. The scene, the frames, the effects and the sounds are the
+  game's.
+  What a fighter holds is part of HD MODELS: an HD model with `<NAME>_STANDARD.meshset` in its folder has the scene asked
+  for under the skin's name (`Players.c`, `mods_skin_has`), its sheets from the same folder (`LIME_LoadMeshSetTextures`)
+  and the lights from the game's name. Lookup checked with HD MODELS on and off; not run in a fight. Until the Godot
+  library has this, the separate mod shows the hammer always; it goes to `off=` in `mods.ini` with that library.
+  Seen in Blender in all 13 frames of `SHAHEADHAM` and `SHASIDEHAM`, hung as `port_hdrig_pose` leaves the joint.
+- Checked in Blender: the middle frame of his 22 moves beside the game's model. Installed in the Godot copy with
+  portraits for both colours. **Not tested in a fight.** No Christmas hat: `XMAS_HAT.ini` has none for him.
+
+### HD MODELS: Motaro, Sindel's hair under the hat, and the hats one by one (2026-12-25)
+
+- **Motaro** is Mortal Kombat 1's (`launcher/app/test/mk1motaro.mjs`): his own rig, idle and walk; every other move follows UMK3's joints. As tall as UMK3's in his guard. In UMK3's colours. He wears no Christmas hat, as in UMK3. Drawn in Blender beside UMK3's in 15 poses; **not tried in a fight**.
+- **Sindel**: `mane()` in `hd_rig.c` bends her own hair bones down under the hat, instead of pressing the hair flat.
+- **Hats** of the eight MK Mobile / MK1 models fitted one by one (`turn` in `tools/mods/xmas_hat_hd.py`: the bobble hangs by the ear, not over the eye). No point of the head goes through the cloth.
+- Installed in the Godot copy only. **Still to do there:** its DLL has neither the cap hidden under the hat (`skin_mats.c`, `xmas_hat.c`) nor `mane()`. Both patches are in the Godot session's source; its rebuilt DLL was still to be put in that copy. Kabal looked over again in Blender beside UMK3's: stance, walk, run and his moves, nothing out of place.
+
+### HD MODELS: Nightwolf, and a cap that goes under the Christmas hat (2026-12-25)
+
+- Nightwolf is MK Mobile's classic one (`NIGHTWOLF` in `launcher/app/test/mkmtry.mjs`) with his own stance and walk,
+  the iOS fighter's height, UMK3's colours 2 to 6 on his blue, hat and portraits.
+- A model's `.mats` may have `cap <block> <first>`: that part is not drawn while its fighter wears the Christmas hat
+  (`skin_mats.c`, `xmas_hat_on` in `xmas_hat.c`). Stryker's cap is such a part. An engine without it ignores the line.
+- The owner now uses the Godot copy only; the normal one is discontinued and gets nothing more. The models are in the
+  Godot copy. The engine change went to the Godot session as a patch: its DLL does NOT have it yet.
+- Checked: both files compile, launcher tests 53 pass, 0 fail, 2 skipped, drawings in Blender. NOT tested in a fight.
+
+### HD MODELS: Stryker from Mortal Kombat 1, and heights (2026-12-25)
+
+- Mortal Kombat 1 (the owner's Steam install, read only) has Stryker and Motaro as kameos, with mesh, rig, six
+  palettes and clips. Its containers are encrypted; the owner supplied the key, which stays on her PC. No asset, key
+  or export goes in the repository. MKX has no Stryker model: its story scenes with him are recorded `.bk2` videos.
+- `launcher/app/test/mkmtry.mjs` has a `STRYKER` entry (`mk1: true`): that game's bone names, a sheet a material, MKX's
+  moves put on its helper bones. A kameo has no fighting stance or walk of his own: those are Reiko's, from the same game.
+- What is cut out (hair, lashes) must keep its alpha in the `.lit` picture too: `litPictures` writes 255, and with
+  ILUMINACION MKX the lashes were solid cards. That game cuts at 0.333, ours blends from 0.1 up, so the edge is remade.
+- `TALL` in the same file: MK Mobile's and MK1's fighters are as tall as the iOS ones in the T-pose, one scale for the
+  whole body. `launcher/app/test/alturas.mjs` measures it. MKX's own fighters keep their size (the owner's decision),
+  4 to 14% taller than the iOS ones for most, so a classic ninja of MK Mobile stands about 11% lower than MKX's Scorpion.
+- Checked: drawings in Blender, launcher tests 53 pass, 0 fail, 2 skipped. NOT tested in a fight.
+
+### 2026-12-25 -- HD MODELS: classic Rain, Noob and Smoke from MK Mobile
+
+In Mary's copy only; checked in Blender, **not run in a fight**.
+
+- `launcher/app/test/mkmtry.mjs` (experimental, needs files exported from her
+  own MK Mobile): the three share one mesh, `Klassic_Ninja_Male`; Rain's and
+  Noob's masks are separate pieces hung from the head by a socket. Its skeleton
+  is Mortal Kombat X's with the axes named another way round, a quarter turn
+  aside and one spine bone fewer (the head is bone 6, not 7).
+- Stance and walk are each one's own; the other moves are MKX's
+  `Char_Subzero_N`, lasting what they last here. Colours 2 to 6 are made.
+- Shang Tsung is his MK11 self (`ShangTsung_11_PR`), the scroll and the soul
+  container hung from the hips by their sockets; the others' way otherwise.
+- Not done: the flap's cloth physics (it follows the animation).
+- `tools/mods/xmas_hat_hd.py` finds the head bone by itself now.
+- The select screen's portraits in her copy are MK Mobile's cards. Stryker,
+  Sheeva and Motaro have none and keep theirs. Shang Tsung is the MK11 one
+  (Mary's choice, also for his model).
+- MKX on PC has no model of Stryker. MK Mobile has none of Stryker, Sheeva
+  or Motaro.
+- No asset or key of that game goes in this repository, and other players'
+  launchers cannot make these fighters.
+
+**Jade and Kabal, same day.** The classic Jade replaces the recoloured Kitana
+(own mesh, stance and walks); Kabal has his two hook swords on the back, by the
+game's own sockets (`Kabal_Hooksword_L/R`). Their other colours follow what
+UMK3's sheets 2-6 do to the same cloth. Hats: head bone 6, `KABAL` in
+`xmas_hat_hd.py`'s TUNE (the dreadlocks). Checked in Blender only, not in a
+fight. The Godot port reads the same `mods/` format and the same C code, so
+they were put in both game folders.
+
+**Stryker is in neither source.** The mesh lists of all 1293 scanned packages of Mortal Kombat X
+hold only his icon (`icon_StrykerAssist`), no mesh, skeleton or animation; MK
+Mobile's 54 characters do not have him.
+
+### 2026-12-25 -- HD MODELS: hats, Cyrax's net, finishers' speed
+
+Built; **not run in a fight by the agent** (Mary asked for it straight in her
+copy). Only the hats of Cyrax and Ermac had been seen in the game, before the
+hat's light was added.
+
+- **Christmas hats on HD models**: fitted head by head in Blender
+  (`tools/mods/xmas_hat_hd.py`) on the model's own head bone, in
+  `XMAS_HAT_HD.ini`; the normal models' `XMAS_HAT.ini` is untouched. Under MKX
+  LIGHTING the hat takes the fighter's light and has a shade of its own, made
+  as it loads (`xmas_hat.c shade_hat`, `mkx_light.c port_mkx_thing`). Sindel's mane is
+  kept under the brim while she wears it, frame by frame (`hd_rig.c tuck`).
+- **The old model for a moment** (Cyrax's net): iOS hides the skin in frames
+  279 and 280 and draws a scene mesh that is the whole robot. For an HD model
+  such pieces are skipped and he is drawn himself (`RenderScene.c himself`,
+  `Players.c`): also Sektor, Smoke, Jax, Mileena, Reptile. Pieces whose pose is
+  not the skeleton's in that frame (shocked, swollen, the fall to the knees)
+  still show the old model.
+- **Cyrax's net throw** is Mortal Kombat X's `Specialmove_Crx_Net`: 53 ticks,
+  the net out at tick 8, as here (`hdrig.js` MOVES); HD CYRAX made again.
+- **Finishers at ~4 FPS**: not polygons. A late frame ran up to 12 ticks and
+  drew the whole picture in each, though one is shown. Unseen ticks draw
+  nothing now (`rgl_unseen`). The gain is not measured yet.
+- **Changing fighter**: a mod's light is baked a frame at a time as it is
+  drawn, not all 500 at once (0.3-0.9 s) (`Players.c port_bake_frame`).
+- **MK Mobile 7.4.1**: both `.pak` have an AES-encrypted index; no OBB and
+  nothing unencrypted. Left there.
+
+### 2026-12-25 -- THE BALCONY done; Mortal Kombat X in the launcher; cold starts
+
+**THE BALCONY** (ILUMINACION MKX), approved by Mary: two standing torches at the
+arch, the hall behind almost black, the well's liquid and flames, soft shadows
+(`soft_at` in ff.hlsl / ff.frag, only where a stage sets `mkx_body`). Its
+shadows flickered: the well's moving picture was uploaded in the middle of a
+frame, which let the held stage go before its fighters were in the shadow map.
+`held_flush` (rgl_ff.c) now lets the held draws go only when one of them uses
+that texture. Direct3D 12 and Vulkan run; ENHANCED LIGHTING off, the frame time
+and the camera at the stage's ends were not checked.
+
+**The launcher**: GRAPHICS > MORTAL KOMBAT X (`lib/mkx.js`,
+`HdModels.svelte`) finds the player's own copy through Steam's libraries, has
+the HD MODELS and MKX LIGHTING switches, and makes the stages' lights from that
+copy by itself, once. It does NOT make the fighters yet: that conversion
+(`test/mkxtry.mjs`) starts from meshes and pictures exported with another
+program, so a player without those mods has none. Next: read the skeletal
+meshes, materials and textures from the packages (`mkxpkg.js`) and run the
+conversion in the window. The PS Vita page and its texts are no longer used.
+
+**Slow starts**: Mary's log had the menus at 60 s. Warm they take 1.4 s; from
+her hard disk, cold, 9 s, a fight 6 s; that day an extraction was using the
+same disk. `lib/warm.js` reads the game's files once while the launcher is
+open, and stops when the game starts.
+
+**Mortal Kombat Mobile 7.4.1** (UE4, two .pak version 11): index and entries
+are AES encrypted. Not opened, and no key looked for: left out, as MK1 is.
+
 ### 2026-12-25 -- ILUMINACION MKX: the stages, one by one; THE GRAVEYARD done
 
 The option lights fighters and stages with the data of the player's own
@@ -3345,6 +3492,7 @@ change in a room. Mary has not played it.
 players with the ONLINE screen's banner (FrontEnd.c `PortSkinBandOf`,
 debug_menu.c `ui_player_banner`) on the select and versus screens; seen on
 the select screen. The fight's names are PR #209's.
+
 
 ## ONLINE stage 2: the EOS lobby core (2026-11-12)
 

@@ -21812,8 +21812,17 @@ static int cpu_palette(long c1, long c2, int p0)
 {
     int pick = cpu_look(c2, NULL);
 
-    if (c2 == PP_MOTARO || c2 == PP_KAHN)
-        return 1;
+    if (c2 == PP_MOTARO || c2 == PP_KAHN) {
+        /* only theirs, but an HD model that brings a second sheet (HD
+         * MODELS: <NAME>_DIFFUSE2 in its folder) */
+        char sheet[80], file[600];
+        int hd = mods_skin_hd(PlayerDefs[c2].texBase);
+        if (hd <= 0 || pick != 2)
+            return 1;
+        mods_skin_prefix(hd, sheet, sizeof sheet);
+        snprintf(sheet + strlen(sheet), sizeof sheet - strlen(sheet), "%s_DIFFUSE2", PlayerDefs[c2].texBase);
+        return mods_find_texture(sheet, file, sizeof file) ? 2 : 1;
+    }
     if (c1 == c2)                       /* never player one's own */
         return pick != p0 ? pick : (p0 == 1 ? 2 : 1);
     return pick;

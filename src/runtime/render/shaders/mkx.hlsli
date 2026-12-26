@@ -51,7 +51,30 @@ float4 mkx_form(float3 al, float3 N, float3 P)
     float hollow = lerp(0.6, 1.3, smoothstep(0.25, 0.75, n)) * foot;
     float3 lit = lb_mkform.rgb * lb_mkform.rgb * 0.16 * sky + lb_mkform.rgb * (moon + edge * 0.5)
                + (lb_mkform.rgb * 0.4 + 0.15) * max(-dot(N, lb_mkaway.xyz), 0.0);
-    return float4((al + float3(0.012, 0.014, 0.018)) * lit * hollow * k, lerp(1.0, clamp(hollow * (0.7 + 0.6 * sky), 0.0, 1.4), k));
+    return float4((al + float3(0.012, 0.014, 0.018) * lb_mkform.w) * lit * hollow * k, lerp(1.0, clamp(hollow * (0.7 + 0.6 * sky), 0.0, 1.4), k));
+}
+
+// a fighter shaped by where the light is: down from over him, his far side
+// and what looks down in shade, his folds deep; and the edge that what burns
+// behind him gives him (mkx_body, mkx_rim). c: linear
+float3 mkx_body(float3 c, float3 N, float3 P)
+{
+    float w = lb_mkmore.w, l = dot(c, float3(0.3, 0.59, 0.11));
+    float3 V = normalize(lb_mkeye.xyz - P);
+    float on = (N.z * 0.5 + 0.5) * 0.7 + (0.5 - 0.5 * dot(N, lb_mkaway.xyz)) * 0.3;
+    float edge = pow(1.0 - abs(dot(N, V)), 2.5) * clamp(dot(N, lb_mkaway.xyz) * 0.8 + 0.5, 0.0, 1.0);
+    if (w <= 0.0)
+        return c;
+    c *= lerp(1.0, (0.28 + 1.05 * smoothstep(0.2, 0.85, on)) * (0.6 + 0.65 * l / (l + 0.05)), w);
+    return c + lb_mkrim.rgb * lb_mkrim.w * edge;
+}
+
+// a stage's stones brought out: their faces up, their joints down, by how
+// light the picture is there (its lighting file's mkx_stones)
+float mkx_stones(float3 pic, float kind)
+{
+    float l = dot(pic, float3(0.3, 0.59, 0.11));
+    return kind > 2.5 && kind < 4.5 ? lerp(1.0, 0.35 + 1.35 * smoothstep(0.06, 0.42, l), lb_mkmore.z) : 1.0;
 }
 
 // the stage's mist (its lighting file's mkx_fog), as that game's: over the
@@ -70,6 +93,12 @@ float3 mkx_fog(float3 c, float3 P, float kind, float4 form)
     // darker too; the sky itself, past all of it, keeps its light
     float far = lb_mknight.x * smoothstep(lb_mknight.y, lb_mknight.y + max(lb_mknight.z, 0.1), L);
     c *= sky ? 1.0 : (1.0 - far) * form.w;
+    // a stage's pale stone held down, so that the fighters and what burns
+    // stand out; what has a colour of its own, a flame, is left
+    if (kind > 2.5 && kind < 3.5 && !sky && lb_mkmore.x > 0.0) {
+        float hi = max(c.r, max(c.g, c.b)), of = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3);
+        c /= 1.0 + lb_mkmore.x * max(hi - 0.12, 0.0) * (1.0 - smoothstep(0.75, 0.92, of) * (c.g > c.r ? 1.0 : 0.0));
+    }
     // the end of the ground and the foot of the sky go into one same haze, so
     // no edge shows where one stops and the other begins
     c = lerp(c, lb_mkhaze.rgb, lb_mkhaze.w * (sky ? 1.0 : smoothstep(22.0, 130.0, L)) * (sky ? 1.0 - smoothstep(0.045, 0.2, D.z) : P.z - lb_mkfog2.z < 0.3 ? 1.0 : 1.0 - smoothstep(-0.02, 0.005, D.z)));

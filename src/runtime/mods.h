@@ -50,6 +50,7 @@ void        mods_skin_stem(int id, char *out, size_t n);
  * <NAME>_DIFFUSE<n> sheets) */
 int  mods_skin_colors(int id);
 int  mods_skin_is_hd(int id);
+int  mods_skin_has(const char *name, int tex);   /* "@S8@X.meshset", a sheet "@S8@X": the skin has it itself */
 void        mods_skin_prefix(int id, char *out, size_t n);
 /* HD MODELS (mod.ini type=skin, hd=1): the setting, the skin that stands in
  * for the game's look of the fighter whose sheets are `texbase` (0: none, or

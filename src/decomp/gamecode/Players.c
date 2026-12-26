@@ -1526,6 +1526,11 @@ extern float PortFlatGrey;              /* GameCode.c; -1 off */
 extern int   PortSkipFighter;           /* GameCode.c, per object */
 extern float LimePortFlatGrey;          /* lime/RenderMesh.c */
 
+static void port_bake_frame(ANIMATEDCHARACTER *c, long f);      /* below, port */
+
+extern int port_scene_himself;          /* port: RenderScene.c */
+int port_scene_is_himself(const void *scene, long frame);
+
 void RenderAnimatedCharacter(char *name, ANIMATEDCHARACTER *c,
                              long frameA, long frameB, float t,
                              float y, float grey, limeVECTOR3 *pos,
@@ -1545,6 +1550,17 @@ void RenderAnimatedCharacter(char *name, ANIMATEDCHARACTER *c,
     frame = (char *)(uintptr_t)(unsigned long)a[1]
             + idxA * ANIMCHAR_FRAME_STRIDE;
     f = (const long *)frame;
+
+    /* port: a fighter from another game where the scene has this one's whole
+     * body in place of the skin (RenderScene.c): he is drawn himself, with
+     * the first frame's record, its lists the same */
+    port_scene_himself = 0;
+    if (f[0x18 / 4] != 1 && vis && port_hdrig_has(((void *P32 *)c)[0x30 / 4])
+        && port_scene_is_himself(((void *P32 *)c)[0x10 / 4], idxA)) {
+        port_scene_himself = 1;
+        frame = (char *)(uintptr_t)(unsigned long)a[1];
+        f = (const long *)frame;
+    }
 
     if (PortSkipFighter)                /* port: PortKD, not drawn */
         vis = 0;
@@ -1583,6 +1599,8 @@ void RenderAnimatedCharacter(char *name, ANIMATEDCHARACTER *c,
         glPopMatrix();
         return;
     }
+    if (vis)
+        port_bake_frame(c, port_scene_himself ? 0 : idxA);      /* port: a mod's model, its light */
     if (f[0x18 / 4] == 1 && vis) {
         GenerateFrameVertsBySkinning(c, idxA, idxB, t, RenderVerts);
         LIME_printf(0x1b, "Player SKIN %s at fr %d is VISIBLE\n",
@@ -2068,38 +2086,79 @@ static void *port_fit_lighting(void *lighting, const char *path, size_t need)
  * Scorpion and Liu Kang come out byte for byte (scratch script over the
  * launcher's skin reader). Frame i is the meshbase's frame i, skin 1's
  * bytes then skin 2's, as LoadAnimatedCharacter slices them. The light
- * globals are set for the bake and put back. A bake is kept for the
- * session by the skin's file (BAKE_KEEP): the menu's fighter and every fight
- * with that model took it again, a second or so each time. */
+ * globals are set for the bake and put back. Each frame is baked the first
+ * time it is drawn (port_bake_frame): all of them at once, 500 of 25,000
+ * vertices, held every change of fighter for 0.3 to 0.9 s. */
 extern float g_lightDir0[3], g_lightDir1[3];   /* lime/lime_globals.c */
 double plat_time(void);
-#define BAKE_KEEP 8
-static struct { char key[160]; long frames; size_t per; unsigned char *px; } g_bake[BAKE_KEEP];
+#define BAKES 32
+static struct { const void *meshes; long frames, size1, size2; unsigned char *done; } g_bake[BAKES];
 extern float g_lightPower0, g_lightPower1, g_lightExp0, g_lightExp1;
-static void *port_bake_lighting(ANIMATEDCHARACTER *c, SKININFO *skin,
-                                SKININFO *s2, long frames, long size1,
-                                long size2, const char *key)
+/* the character's frames to be baked as they are drawn; what stands in the
+ * file's place until then, or NULL */
+static void *port_bake_lighting(ANIMATEDCHARACTER *c, long frames, long size1, long size2)
+{
+    static int next;
+    const void *meshes = (const void *)(uintptr_t)(unsigned long)((const long *)c)[1];
+    size_t all = (size_t)frames * (size_t)(size1 + size2);
+    unsigned char *out, *done;
+    int k;
+
+    if (frames <= 0 || all == 0)
+        return NULL;
+    out = (unsigned char *)limeMalloc("port_lighting", all);
+    done = (unsigned char *)calloc((size_t)frames, 1);
+    if (out == NULL || done == NULL) {
+        free(done);
+        if (out)
+            limeFree(out);
+        return NULL;
+    }
+    memset(out, 128, all);
+    k = next++ % BAKES;
+    free(g_bake[k].done);
+    g_bake[k].meshes = meshes;
+    g_bake[k].frames = frames;
+    g_bake[k].size1 = size1;
+    g_bake[k].size2 = size2;
+    g_bake[k].done = done;
+    return out;
+}
+
+/* that memory is another character's now */
+static void port_bake_forget(const void *meshes)
+{
+    int k;
+
+    for (k = 0; k < BAKES; k++)
+        if (g_bake[k].meshes == meshes) {
+            free(g_bake[k].done);
+            memset(&g_bake[k], 0, sizeof g_bake[k]);
+        }
+}
+
+/* frame f is about to be drawn: its light, once. The bones and RenderVerts
+ * are left as the bake had them: before the pose is made */
+static void port_bake_frame(ANIMATEDCHARACTER *c, long f)
 {
     char *P32 *w = (char *P32 *)c;
     const long *n = (const long *)c;
-    size_t per = (size_t)(size1 + size2);
-    unsigned char *out;
+    const void *meshes = (const void *)(uintptr_t)(unsigned long)n[1];
+    SKININFO *skin, *s2;
+    MESHREC *m;
     float d0[3], d1[3], p0, p1, e0, e1;
-    long f;
     int k;
-    double t0 = plat_time();
 
-    if (frames <= 0 || per == 0)
-        return NULL;
-    out = (unsigned char *)limeMalloc("port_lighting", (size_t)frames * per);
-    if (out == NULL)
-        return NULL;
-    for (k = 0; key && k < BAKE_KEEP; k++)
-        if (g_bake[k].px && g_bake[k].frames == frames && g_bake[k].per == per
-            && strcmp(g_bake[k].key, key) == 0) {
-            memcpy(out, g_bake[k].px, (size_t)frames * per);
-            return out;
-        }
+    for (k = 0; k < BAKES && g_bake[k].meshes != meshes; k++)
+        ;
+    if (k == BAKES || meshes == NULL || f < 0 || f >= g_bake[k].frames || g_bake[k].done[f])
+        return;
+    m = (MESHREC *)(uintptr_t)(unsigned long)n[1] + f;
+    if (m->cols == NULL)
+        return;
+    g_bake[k].done[f] = 1;
+    skin = (SKININFO *)w[0x30 / 4];
+    s2 = *(SKININFO *P32 *)(void *)skin;    /* SKIN_NEXT */
     memcpy(d0, g_lightDir0, sizeof d0);
     memcpy(d1, g_lightDir1, sizeof d1);
     p0 = g_lightPower0; p1 = g_lightPower1;
@@ -2108,37 +2167,17 @@ static void *port_bake_lighting(ANIMATEDCHARACTER *c, SKININFO *skin,
     g_lightDir1[0] = 0.0f;  g_lightDir1[1] = -300.0f; g_lightDir1[2] = -50.0f;
     g_lightPower0 = 0.0f;   g_lightExp0 = 0.8f;
     g_lightPower1 = 2.0f;   g_lightExp1 = 3.5f;
-    for (f = 0; f < frames; f++) {
-        GenerateMatrices(w[0x3c / 4], (BONESINFO *)w[0x34 / 4], f, f, 0.0f,
-                         n[0x40 / 4]);
-        DrawSkinnedMesh2(skin, 0, 0, 1, RenderVerts, RenderUVs, RenderRGBs,
-                         0, 1);
-        memcpy(out + (size_t)f * per, RenderRGBs, (size_t)size1);
-        if (s2 != NULL && size2 > 0) {
-            DrawSkinnedMesh2(s2, 0, 0, 1, RenderVerts, RenderUVs, RenderRGBs,
-                             0, 1);
-            memcpy(out + (size_t)f * per + size1, RenderRGBs, (size_t)size2);
-        }
+    GenerateMatrices(w[0x3c / 4], (BONESINFO *)w[0x34 / 4], f, f, 0.0f, n[0x40 / 4]);
+    DrawSkinnedMesh2(skin, 0, 0, 1, RenderVerts, RenderUVs, RenderRGBs, 0, 1);
+    memcpy(m->cols, RenderRGBs, (size_t)g_bake[k].size1);
+    if (s2 != NULL && g_bake[k].size2 > 0 && m->cols2 != NULL) {
+        DrawSkinnedMesh2(s2, 0, 0, 1, RenderVerts, RenderUVs, RenderRGBs, 0, 1);
+        memcpy(m->cols2, RenderRGBs, (size_t)g_bake[k].size2);
     }
     memcpy(g_lightDir0, d0, sizeof d0);
     memcpy(g_lightDir1, d1, sizeof d1);
     g_lightPower0 = p0; g_lightPower1 = p1;
     g_lightExp0 = e0;   g_lightExp1 = e1;
-    printf("LAC: lighting baked for a mod's model, %ld frames of %lu bytes, %.0f ms\n",
-           frames, (unsigned long)per, (plat_time() - t0) * 1000.0);
-    if (key && strlen(key) < sizeof g_bake[0].key) {
-        for (k = 0; k < BAKE_KEEP - 1 && g_bake[k].px; k++)
-            ;
-        free(g_bake[k].px);             /* full: the last one goes */
-        g_bake[k].px = (unsigned char *)malloc((size_t)frames * per);
-        if (g_bake[k].px) {
-            memcpy(g_bake[k].px, out, (size_t)frames * per);
-            strcpy(g_bake[k].key, key);
-            g_bake[k].frames = frames;
-            g_bake[k].per = per;
-        }
-    }
-    return out;
 }
 
 /* Port, not in the binary: Noob Saibot's Disabler throw. Its three poses
@@ -4069,6 +4108,21 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
 
     /* ---- scene and mesh textures ---- */
     if ((q != 0 && fe == NULL) || (who == 9 && fe != NULL)) {
+        /* port: an HD model that brings what the fighter holds (Kahn's
+         * hammer: <NAME>_STANDARD.meshset in its folder) has the scene asked
+         * for under the skin's name, so it goes with HD MODELS and the
+         * game's own is back with the setting off */
+        char hdscene[2][64];
+        if (PortSkinLoad > 0 && mods_skin_is_hd(PortSkinLoad) && scene != NULL && strlen(scene) < 48
+            && strlen(scene) > 6) {
+            char pre[16];
+
+            mods_skin_prefix(PortSkinLoad, pre, sizeof pre);
+            snprintf(hdscene[0], sizeof hdscene[0], "%s%s", pre, scene);
+            snprintf(hdscene[1], sizeof hdscene[1], "%s%.*s.meshset", pre, (int)(strlen(scene) - 6), scene);
+            if (mods_skin_has(hdscene[1], 0))
+                scene = hdscene[0];
+        }
         c->scene = LIME_LoadScene(scene, 1, texBase, 0);
         if (c->scene)
             /* `->meshset`, not word 32. lime.h states SCENEINFO, so the field
@@ -4115,6 +4169,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
 
         c->meshes = limeMalloc("animatedcharacter_meshbase",
                                meshCount * sizeof(MESHREC));
+        port_bake_forget(c->meshes);    /* port */
         if (c->meshes == NULL)
             Error("LAC: meshbase out of ram\n");
 
@@ -4200,8 +4255,7 @@ ANIMATEDCHARACTER *LoadAnimatedCharacter(char *scene, char *skinFile,
                      * file (flat light when it does not fit) */
                     {
                         void *own = port_skin_custom(skin)
-                            ? port_bake_lighting(c, skin, SKIN_NEXT(skin),
-                                                 meshCount - 1, size1, size2, skinFile)
+                            ? port_bake_lighting(c, meshCount - 1, size1, size2)
                             : NULL;
                         if (own != NULL) {
                             if (lighting)

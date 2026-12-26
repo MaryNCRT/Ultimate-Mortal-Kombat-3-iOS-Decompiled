@@ -915,6 +915,22 @@ void LIME_LoadMeshSetTextures(MESHSETINFO *meshset, const char *suffix)
                 mesh->field4c = 1;
         }
 
+        /* port: what an HD model's fighter holds has its sheet in the
+         * model's folder too (Players.c, HD MODELS) */
+        if (meshset->name[0] == '@' && meshset->name[1] == 'S') {
+            int mods_skin_has(const char *name, int tex);
+            const char *mods_real_name(const char *name);
+            int pre = (int)(mods_real_name(meshset->name) - meshset->name);
+            char own[96];
+
+            snprintf(own, sizeof own, "%.*s%.*s", pre, meshset->name, (int)strcspn(name, "."), name);
+            if (pre > 0 && mods_skin_has(own, 1)) {
+                snprintf(own, sizeof own, "%.*s%s", pre, meshset->name, name);
+                mesh->texture = limeLoadTexture(own, 0, 0);
+                if (mesh->texture != NULL)
+                    continue;
+            }
+        }
         if (UseLOWAssets != 0) {
             char *p;
             strcpy(low, name);

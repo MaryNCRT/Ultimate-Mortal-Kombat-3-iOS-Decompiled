@@ -374,6 +374,18 @@ int port_mkx_part(long first, int palette)
     return 1;
 }
 
+int port_mkx_lights(const void *skin)
+{
+    Skin *s = port_mkx_light && rgl_mkx_ok() ? find(skin) : NULL;
+
+    return s && s->n && rig();
+}
+
+void port_mkx_thing(unsigned sheet, const float mat[9])
+{
+    rgl_mkx(sheet, mat);
+}
+
 void port_mkx_end(void)
 {
     rgl_mkx(0, NULL);

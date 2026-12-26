@@ -56,6 +56,7 @@
 #include "hd_tints.h"
 #include "hd_rig.h"
 #include "mkx_light.h"
+#include "xmas_hat.h"
 
 TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 
@@ -70,6 +71,7 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 typedef struct {
     long first, count;
     int alpha;
+    int cap;                /* his own cap: not drawn under the Christmas hat */
     char name[96];          /* "" the block's own texture */
     char name2[96];         /* COLOR 2's; "" <name>2, else name */
     TEXTURE *tex[2][2];     /* [colour][plain, iced]: loaded on the first draw */
@@ -413,6 +415,14 @@ void port_skin_mats_loaded(const void *skin, const char *filename)
             printf("skin_mats: %s asks for SMOOTH MODELS\n", rel);
             continue;
         }
+        if (sscanf(line, "cap %d %ld", &b, &pt.first) == 2) {   /* after the parts: which one is his cap */
+            Mats *m = b >= 0 && b <= 1 ? find(blk[b]) : NULL;
+            int i;
+            for (i = 0; m && i < m->n; i++)
+                if (m->p[i].first == pt.first)
+                    m->p[i].cap = 1;
+            continue;
+        }
         if (line[0] == '#'
             || (got = sscanf(line, "%d %ld %ld %d %95s %95s", &b, &pt.first,
                              &pt.count, &pt.alpha, tex, tex2)) < 5
@@ -590,6 +600,8 @@ int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
                 any |= pt->alpha;
                 continue;
             }
+            if (pt->cap && xmas_hat_on(m->skin))
+                continue;
             if (map && !map(ctx, first, count, &first, &count))
                 continue;
             part(pt, tris, type, first, count, (long)nfaces, tex_name);

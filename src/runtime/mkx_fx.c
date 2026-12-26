@@ -25,14 +25,16 @@
 #define GL_TEXTURE0 0x84C0
 #endif
 
-enum { FIRE, LAVA, WATER, FOG, SKY, MOON, PICS };
-enum { M_MIST, M_SOUL, M_LAVA, M_WATER, MADE };
-static const char *const k_pic[PICS] = { "FIRE", "LAVA", "WATER", "FOG", "SKYNIGHT", "MOON" };
+void rgl_mesh_fullbright(int on);       /* render/rgl_ff.c */
+
+enum { FIRE, LAVA, WATER, FOG, SKY, MOON, HALL, PICS };
+enum { M_MIST, M_SOUL, M_LAVA, M_WATER, M_WELL, MADE };
+static const char *const k_pic[PICS] = { "FIRE", "LAVA", "WATER", "FOG", "SKYNIGHT", "MOON", "HALL" };
 
 static struct { int w, h; unsigned char *px; } g_pic[PICS];
 static struct { int w, h; GLuint gl; double at; unsigned char *px; } g_made[MADE];
-static GLuint g_sky[2];                 /* the night, its moon */
-static GLuint g_fire[2];                /* as it comes; and white, to be tinted */
+static GLuint g_sky[3];                 /* the night, its moon; a closed hall */
+static GLuint g_fire[3];                /* as it comes; white, to be tinted; green */
 static int g_state;                     /* 0 not looked for yet, 1 here, -1 not */
 
 #include "platform/platform.h"
@@ -94,7 +96,7 @@ static int load(void)
     for (k = 0; k < PICS; k++)
         if (!g_pic[k].px)
             return 0;
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 3; k++) {
         g_sky[k] = upload(0, g_pic[SKY + k].w, g_pic[SKY + k].h, g_pic[SKY + k].px, k == 0);
         free(g_pic[SKY + k].px);
         g_pic[SKY + k].px = NULL;
@@ -109,6 +111,13 @@ static int load(void)
             q[0] = q[1] = q[2] = q[0] > q[1] ? (unsigned char)((q[0] + q[1]) / 2) : q[1];
         }
         g_fire[1] = upload(0, g_pic[FIRE].w, g_pic[FIRE].h, p, 0);
+        for (j = 0; j < c; j++) {
+            unsigned char *q = p + j * 4;
+            const int hot = q[1] > 170 ? q[1] - 170 : 0;
+            q[0] = (unsigned char)(q[1] / 9 + hot);
+            q[2] = (unsigned char)(q[1] / 7 + hot);
+        }
+        g_fire[2] = upload(0, g_pic[FIRE].w, g_pic[FIRE].h, p, 0);
         free(p);
         g_pic[FIRE].px = NULL;
     }
@@ -143,7 +152,7 @@ static float ease(float a, float b, float x)
 /* the picture `m` as it is now */
 static GLuint made(int m)
 {
-    static const int size[MADE] = { 256, 256, 128, 128 };
+    static const int size[MADE] = { 256, 256, 128, 128, 256 };
     const double now = plat_time();
     const int n = size[m];
     const float t = (float)fmod(now, 4096.0);
@@ -152,7 +161,7 @@ static GLuint made(int m)
 
     /* the mists are made once and drift by where they are read: made anew
      * each moment, they flickered (Mary) */
-    if (g_made[m].gl && ((m != M_LAVA && m != M_WATER) || (now - g_made[m].at < 0.033 && now >= g_made[m].at)))
+    if (g_made[m].gl && ((m != M_LAVA && m != M_WATER && m != M_WELL) || (now - g_made[m].at < 0.033 && now >= g_made[m].at)))
         return g_made[m].gl;
     if (!g_made[m].px && !(g_made[m].px = (unsigned char *)malloc((size_t)n * n * 4 * (m == M_WATER ? 17 : 1))))
         return 0;
@@ -184,6 +193,16 @@ static GLuint made(int m)
                 p[3] = 255;
                 break;
             }
+            case M_WELL: {              /* that game's molten lake, green: what the well holds */
+                const float s = (float)g_pic[LAVA].w / n;
+                const float a = at(LAVA, x * s + t * 16, y * s + t * 7, 1), b = at(LAVA, x * s - t * 11 + 90, y * s + t * 13 + 40, 1), c = at(LAVA, x * s * 2 + t * 5, y * s * 2 - t * 9, 0);
+                const float hot = powf((a + b) / 510.0f, 1.2f) * 1.5f + c / 255.0f * 0.28f, top = ease(0.75f, 1.3f, hot);
+                p[0] = ub(14.0f * hot + 120.0f * top);
+                p[1] = ub(24.0f + 235.0f * hot);
+                p[2] = ub(20.0f * hot + 70.0f * top);
+                p[3] = 255;
+                break;
+            }
             default: {                  /* mist: that game's, two of it passing */
                 const float s = (float)g_pic[FOG].w / n;
                 const float a = at(FOG, x * s, y * s * 0.6f, 1), b = at(FOG, x * s + 200, y * s * 0.8f + 120, 1);
@@ -205,7 +224,93 @@ static GLuint made(int m)
                 memcpy(big + ((size_t)y * n * 4 + x * n) * 4, g_made[m].px + (size_t)(y % n) * n * 4, (size_t)n * 4);
         return g_made[m].gl = upload(g_made[m].gl, n * 4, n * 4, big, 0);
     }
-    return g_made[m].gl = upload(g_made[m].gl, n, n, g_made[m].px, m == M_LAVA);
+    return g_made[m].gl = upload(g_made[m].gl, n, n, g_made[m].px, m == M_LAVA || m == M_WELL);
+}
+
+/* THE BALCONY's well: what it holds, just under its rim. Drawn with the floor
+ * it is in, whose place and size it has */
+#define WELL_Y 667.7f
+#define WELL_R 179.0f
+static void well(void)
+{
+    static float v[96][3], t[96][2];
+    const GLuint gl = made(M_WELL);
+    GLint was = 0;
+    int i, k;
+
+    if (!gl)
+        return;
+    for (i = 0; i < 96; i++) {
+        const float a = (float)(i / 3 + (i % 3 == 2)) * 6.2831853f / 32.0f, r = i % 3 ? WELL_R : 0.0f;
+        v[i][0] = cosf(a) * r;
+        v[i][1] = WELL_Y + sinf(a) * r;
+        v[i][2] = -27.0f;
+        for (k = 0; k < 2; k++)
+            t[i][k] = v[i][k] * 0.0030f;
+    }
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &was);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, gl);
+    glDisable(GL_CULL_FACE);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glVertexPointer(3, GL_FLOAT, 0, v);
+    glTexCoordPointer(2, GL_FLOAT, 0, t);
+    rgl_mesh_fullbright(2);
+    glDrawArrays(GL_TRIANGLES, 0, 96);
+    rgl_mesh_fullbright(0);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnable(GL_CULL_FACE);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)was);
+}
+
+/* that game's flames out of it, green; x, y, z its middle, in the world */
+static void well_fire(float x, float y, float z)
+{
+    static float v[54][3], t[54][2];
+    const double now = fmod(plat_time(), 4096.0);
+    int i, c;
+
+    for (c = 0; c < 9; c++) {           /* from the far ones to the near */
+        const float a = c * 2.399f, r = 0.55f + 0.23f * (float)c, cx = x + cosf(a) * r * 0.95f, cy = y + 1.9f - (float)c * 0.46f;
+        const float live = 0.5f + 0.2f * sinf((float)now * 1.7f + c * 2.1f), tall = (1.0f + 0.55f * (float)((c * 5) % 4) / 3.0f) * live, wide = tall * 0.36f;
+        const int f = ((int)(now * 24.0) + c * 7) % 36;
+        for (i = 0; i < 6; i++) {
+            const int right = i == 1 || i == 2 || i == 4, up = i == 2 || i == 4 || i == 5;
+            v[c * 6 + i][0] = cx + (right ? wide : -wide);
+            v[c * 6 + i][1] = cy;
+            v[c * 6 + i][2] = z + (up ? tall : -0.08f);
+            t[c * 6 + i][0] = ((float)(f % 6) + (right ? 0.96f : 0.04f)) / 6.0f;
+            t[c * 6 + i][1] = ((float)(f / 6) + (up ? 0.04f : 0.96f)) / 6.0f;
+        }
+    }
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glBindTexture(GL_TEXTURE_2D, g_fire[2]);
+    glColor4f(1.0f, 1.0f, 1.0f, 0.8f);
+    glVertexPointer(3, GL_FLOAT, 0, v);
+    glTexCoordPointer(2, GL_FLOAT, 0, t);
+    rgl_mesh_fullbright(2);
+    glDrawArrays(GL_TRIANGLES, 0, 54);
+    rgl_mesh_fullbright(0);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDepthMask(GL_TRUE);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_BLEND);
+    glEnable(GL_CULL_FACE);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* a mesh about to be drawn: another one in its place, or itself */
@@ -219,6 +324,8 @@ const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTUR
 
     if (!rgl_mkx_lit() || !*tex || !t || g_state < 0)
         return mesh;
+    if (strstr(set->name, "BALCONY") && strcmp(mesh->meshName, "backfloor") == 0 && load())
+        well();
     if (strncmp(t, "ALPHA_GYMIST1", 13) == 0 || strncmp(t, "ALPHA_gymist1", 13) == 0) m = M_MIST;
     else if (strncasecmp(t, "SOULMIST", 8) == 0) m = M_SOUL;
     else if (strncasecmp(t, "LAIR4", 5) == 0) m = M_LAVA;
@@ -227,6 +334,7 @@ const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTUR
     else if (strstr(set->name, "GRAVEYARD") && strncmp(t, "MOON", 4) == 0) sky = 1;
     else if (strncasecmp(set->name, "FIRE1", 5) == 0) fire = 0;
     else if (strncasecmp(set->name, "TORCHFIRE", 9) == 0) fire = 1;
+    else if (strstr(set->name, "BALCONY") && strncmp(t, "FLAME3", 6) == 0) fire = strncmp(mesh->meshName, "fire", 4) == 0 ? 2 : 0;
     if ((m < 0 && fire < 0 && sky < 0) || !load())
         return mesh;
     memcpy(&pic, *tex, sizeof pic);
@@ -272,19 +380,150 @@ const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTUR
             v[i].v = ((float)(f / 6 % 6) + 0.04f + 0.92f * b) / 6.0f;
         }
     }
+    out = *mesh;
     pic.name = g_fire[fire];
     *tex = &pic;
-    out = *mesh;
     out.verts = v;
     return &out;
+}
+
+/* a standing torch, iron, and that game's fire in it (mkx_torch, two of them:
+ * x, x, how far, how tall): THE BALCONY's arch has one at each side in the
+ * picture Mary goes by */
+#define TORCH_R 10
+#define TORCH_P 9
+static void torch(float x, float y, float floor, float tall, int n)
+{
+    static const float pro[TORCH_P][2] = { { 0.20f, 0.0f }, { 0.17f, 0.04f }, { 0.05f, 0.09f }, { 0.045f, 0.45f }, { 0.07f, 0.48f }, { 0.045f, 0.51f }, { 0.05f, 0.84f }, { 0.19f, 0.93f }, { 0.23f, 1.0f } };
+    static GLuint iron;
+    static float uv[TORCH_P * TORCH_R * 6 + 90][2];
+    static float v[TORCH_P * TORCH_R * 6 + 90][3], nr[TORCH_P * TORCH_R * 6 + 90][3];
+    float q[6][3], t[6][2];
+    const double now = fmod(plat_time(), 4096.0);
+    int i, j, k, c = 0;
+
+    for (i = 0; i + 1 < TORCH_P; i++)
+        for (j = 0; j < TORCH_R; j++)
+            for (k = 0; k < 6; k++) {
+                const int up = k == 2 || k == 4 || k == 5, r = k == 1 || k == 2 || k == 4;
+                const float *p = pro[i + up], a = ((float)(j + r) + (i > 1 && i < 6 ? p[1] * 9.0f : 0.0f)) * 6.2831853f / TORCH_R;
+                const float w = p[0] * (i > 1 && i < 6 && (j + r) % 2 ? 1.5f : 1.0f);   /* its shaft twisted */
+                const float s = pro[i][0] - pro[i + 1][0], h = (pro[i + 1][1] - pro[i][1]) * tall, l = sqrtf(s * s + h * h);
+                v[c][0] = x + cosf(a) * w; v[c][1] = y + sinf(a) * w; v[c][2] = floor + p[1] * tall;
+                nr[c][0] = cosf(a) * h / l; nr[c][1] = sinf(a) * h / l; nr[c][2] = s / l;
+                c++;
+            }
+    for (j = 0; j < 5; j++) {           /* claws round the bowl, out and up */
+        const float a = (float)j * 1.2566f + 0.5f, ca = cosf(a), sa = sinf(a), z = floor + tall;
+        const float o[3][2] = { { 0.21f, -0.10f }, { 0.34f, 0.02f }, { 0.30f, 0.19f } };
+        for (i = 0; i < 2; i++)
+            for (k = 0; k < 6; k++) {
+                const int up = k == 2 || k == 4 || k == 5, r = k == 1 || k == 2 || k == 4;
+                const float w = (i + up == 2 ? 0.004f : 0.035f) * (r ? 1.0f : -1.0f);
+                v[c][0] = x + ca * o[i + up][0] - sa * w; v[c][1] = y + sa * o[i + up][0] + ca * w; v[c][2] = z + o[i + up][1];
+                nr[c][0] = ca * 0.7f; nr[c][1] = sa * 0.7f; nr[c][2] = 0.7f;
+                c++;
+            }
+    }
+    if (!iron) {                        /* dark, worn */
+        unsigned char p[32 * 32 * 4];
+        unsigned r = 7;
+        for (i = 0; i < 32 * 32; i++) {
+            r = r * 1103515245u + 12345u;
+            k = (int)(r >> 16 & 15);
+            p[i * 4] = (unsigned char)(44 + k); p[i * 4 + 1] = (unsigned char)(34 + k); p[i * 4 + 2] = (unsigned char)(24 + k / 2); p[i * 4 + 3] = 255;
+        }
+        iron = upload(0, 32, 32, p, 1);
+    }
+    for (i = 0; i < c; i++) {
+        uv[i][0] = (v[i][0] + v[i][1]) * 3.0f;
+        uv[i][1] = v[i][2] * 3.0f;
+    }
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, iron);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glTexCoordPointer(2, GL_FLOAT, 0, uv);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_NORMAL_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glVertexPointer(3, GL_FLOAT, 0, v);
+    glNormalPointer(GL_FLOAT, 0, nr);
+    glDrawArrays(GL_TRIANGLES, 0, c);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glDepthMask(GL_FALSE);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glBindTexture(GL_TEXTURE_2D, g_fire[0]);
+    for (j = 0; j < 2; j++) {           /* two of it, not in step */
+        const int f = ((int)(now * 24.0) + n * 13 + j * 17) % 36;
+        const float w = j ? 0.30f : 0.40f, h = j ? 1.15f : 0.95f;
+        for (k = 0; k < 6; k++) {
+            const int up = k == 2 || k == 4 || k == 5, r = k == 1 || k == 2 || k == 4;
+            q[k][0] = x + (r ? w : -w); q[k][1] = y - 0.02f * (float)j; q[k][2] = floor + tall - 0.10f + (up ? h : 0.0f);
+            t[k][0] = ((float)(f % 6) + (r ? 0.96f : 0.04f)) / 6.0f;
+            t[k][1] = ((float)(f / 6) + (up ? 0.04f : 0.96f)) / 6.0f;
+        }
+        glColor4f(1.0f, 1.0f, 1.0f, 0.85f);
+        glVertexPointer(3, GL_FLOAT, 0, q);
+        glTexCoordPointer(2, GL_FLOAT, 0, t);
+        rgl_mesh_fullbright(2);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        rgl_mesh_fullbright(0);
+    }
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDepthMask(GL_TRUE);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_CULL_FACE);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* the ground past a stage's floor and its grass, where nothing was drawn and
  * the screen's black showed: under all of it, out to where the mist ends it */
 void port_mkx_ground(float floor)
 {
-    float q[4];
+    float q[4], h[5], o[4];
 
+    /* a closed stage's far wall over the black one it has, as light on it, so
+     * the candles before it stay (mkx_hall: its middle, how
+     * far, how wide, how tall, how far below the floor) */
+    if (rgl_mkx_hall(h) && load()) {
+        well_fire(1.7f, 10.2f, floor - 0.36f);
+        const float x = h[0], y = h[1], w = h[2] * 0.5f, z = floor - h[4];
+        const float v[6][3] = { { x - w, y, z }, { x + w, y, z }, { x + w, y, z + h[3] }, { x - w, y, z }, { x + w, y, z + h[3] }, { x - w, y, z + h[3] } };
+        static const float t[6][2] = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 0, 1 }, { 1, 0 }, { 0, 0 } };
+        glEnable(GL_TEXTURE_2D);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glDisableClientState(GL_NORMAL_ARRAY);
+        glDisableClientState(GL_COLOR_ARRAY);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glBindTexture(GL_TEXTURE_2D, g_sky[2]);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        glVertexPointer(3, GL_FLOAT, 0, v);
+        glTexCoordPointer(2, GL_FLOAT, 0, t);
+        rgl_mesh_fullbright(2);         /* its light is in its picture */
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        rgl_mesh_fullbright(0);
+        glDisableClientState(GL_VERTEX_ARRAY);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glDepthMask(GL_TRUE);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_BLEND);
+        glEnable(GL_CULL_FACE);
+    }
+    if (rgl_mkx_torch(o) && load()) {
+        torch(o[0], o[2], floor, o[3], 0);
+        torch(o[1], o[2], floor, o[3], 1);
+    }
     if (!rgl_mkx_ground(q))
         return;
     {

@@ -10,9 +10,13 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Unreleased
 
-- **HD MODELS** (GRAPHICS): models from another Mortal Kombat in place of the
-  fighters' default look, and IMPORT FOLDER for a PS Vita copy. No model can be
-  made from it yet, so the switch stays off (docs/mods/HD-MODELS.md). Not played yet.
+- **HD MODELS** (GRAPHICS > MORTAL KOMBAT X): fighters from the player's own
+  installed Mortal Kombat X in place of the default models, with their own
+  skeletons and movements at the original's lengths. In Mary's copy, also
+  fighters made from her own Mortal Kombat Mobile and Mortal Kombat 1; the
+  launcher cannot make those by itself yet. What a fighter holds goes with the
+  setting (Shao Kahn's hammer). Shao Kahn, Motaro and the hammer: not played yet.
+- **MKX LIGHTING:** the Graveyard and the Balcony relit, approved by Mary.
 - **REPLACE MODEL:** a `.bones.txt` beside a model maps a skeleton whose bone
   names are not recognised. PSK and PSKX files (UE Viewer) can be opened, with
   their skeleton and weights.
