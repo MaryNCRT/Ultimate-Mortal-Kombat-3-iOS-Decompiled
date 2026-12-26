@@ -20,6 +20,9 @@ of her skirt folds for an instant when she rises from a duck; the spear and hamm
 1. **HD Kitana's uppercut ends late** (Mary, playing, 2026-12-26). Wanted: exactly the original's length, and back in the
    state before it on the same tick, so nothing goes out of step. "Within 3 ticks", as PROGRESS measured, is not enough:
    the aim is 0. Start: `Rig.timed` in `hd_rig.c`, `hd_lag` with `UMK3_LOG_RIG`.
+   **How (Mary's decision):** drop Mortal Kombat X's uppercut for her. She does the original game's own uppercut, the same
+   poses and the same length, adapted to the HD body by hand so that it looks natural (shoulders, elbows, wrists, hips, feet
+   on the floor, hair and cloth, face), not a raw copy of the original's joints. Only Kitana; compare both in Blender first.
 2. **Uppercuts that sometimes miss with HD models on**: not reproduced yet.
 3. **HD Sheeva's skirt** folds for an instant when she rises from a duck.
 
