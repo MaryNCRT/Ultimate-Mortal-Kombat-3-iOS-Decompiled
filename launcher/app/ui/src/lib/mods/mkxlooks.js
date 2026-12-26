@@ -20,7 +20,7 @@ export const LOOKS = {
     MILEENA: { pkg: 'CHAR_Mileena_M', anim: 'Char_Mileena_M_ScriptAssets', hue: [285, 360, 308, 2.6, 1.15] },
     KITANA: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', size: 1.07, fans: { mesh: 'Kitana_A_Fan_Blade_sk', picture: 'Kitana_Fan_Blade_Diff' } },  /* size: as tall as the game's own */
     JADE: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', hue: [170, 265, 128, 1.15, 1], skin: [0.62, 0.55, 0.5] },
-    SONYA: { pkg: 'CHAR_Sonya_T', anim: 'Char_Sonya_T_ScriptAssets' },
+    SONYA: { pkg: 'CHAR_Sonya_T', anim: 'Char_Sonya_T_ScriptAssets', plant: true },
     LIUKANG: { pkg: 'CHAR_LiuKang_T', anim: 'Char_LiuKang_T_ScriptAssets' },
     KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
     JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets', size: 0.96 },
