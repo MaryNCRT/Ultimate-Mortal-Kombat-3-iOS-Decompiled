@@ -12,7 +12,8 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Latest, 2026-12-26 -- A character select of its own, Kitana's uppercut, uppercuts that looked as if they hit
 
-PROGRESS, same title. Installed; Mary tries it now. Next: Sheeva's skirt; the launcher's converter (`hdrig.js`, `hdmade.js`)
+PROGRESS, same title. Installed; Mary tries it now. Next: install the DLL with Sheeva's skirt
+(the game was open); the launcher's converter (`hdrig.js`, `hdmade.js`)
 into the launcher she uses; other screen shapes, F4 and mouse in the select. The tower after it is still the old one.
 
 ## Before it, 2026-12-26 -- Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
@@ -24,7 +25,7 @@ of her skirt folds for an instant when she rises from a duck; the spear and hamm
 
 1. ~~HD Kitana's uppercut~~ and 2. ~~uppercuts that miss~~: done, PROGRESS "a character select of its own". Sindel and Reptile
    still reach 34 and 46 units further than the original with theirs.
-3. **HD Sheeva's skirt** folds for an instant when she rises from a duck.
+3. ~~HD Sheeva's skirt~~: done, not installed yet.
 
 ## Before it, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons
 

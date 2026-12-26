@@ -29,7 +29,9 @@ there before: `WORK\claude-tests\menu\instalado antes 2` (scripts, DLL, the 24 `
   and off; one missed in both. What was wrong was the picture: Mortal Kombat X steps in with its uppercut, so the fist was seen
   up to 63 units past the fight's (Cyrax, Sektor, Smoke; Liu Kang 50). Every HD fighter's hips now go where the original's
   are. Left over: 20 or less for most, Sindel 34, Reptile 46 (`alcance.py`). Cyrax and Liu Kang seen in the game.
-- **Not done**: Sheeva's skirt; the launcher Mary has open still has the old converter, so converting the models again there
+- **Sheeva's skirt** (`hd_cloth.c`, only hers): rising, it was put where she stands while her thighs still came from the duck
+  and threw it up for four ticks; they go there with it now. Seen by tick. **Not installed yet**: the game was open.
+- **Not done**: the launcher Mary has open still has the old converter, so converting the models again there
   brings the old uppercuts back; screens other than 16:9; F4 and the mouse in the select; a real pad.
 
 ## 2026-12-26 -- Godot: Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits

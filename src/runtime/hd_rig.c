@@ -359,7 +359,7 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     fclose(f);
     r.file = b;
     r.timed = !getenv("UMK3_HD_UNTIMED");
-    r.calm = strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION") || strstr(skinfile, "SHEEVA");
+    r.calm = strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION") ? 1 : strstr(skinfile, "SHEEVA") ? 2 : 0;
     r.skin[0] = skin;
     r.skin[1] = skin->next;
     r.n[0] = skin->numMatrices;

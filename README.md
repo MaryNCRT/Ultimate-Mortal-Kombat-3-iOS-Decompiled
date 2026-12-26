@@ -128,8 +128,6 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 - **HD uppercuts** (Godot version): they no longer step in further than the original's; Sindel's and Reptile's fists are still
   seen a little past where the fight has them. Which uppercuts land is the same with HD on and off.
-- **Sheeva HD** (Godot version, from the player's Mortal Kombat 11): the front of her skirt folds for an instant when she
-  rises from a duck.
 - **The Godot version** has no RTX, displacement or DLSS 5 (Direct3D 12
   only), needs Godot 4.8 installed, and is Windows only for now.
 - **MOD HUB:** its repository is private while tests go on (2026-12-25), so
