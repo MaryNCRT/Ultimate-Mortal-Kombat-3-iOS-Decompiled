@@ -132,7 +132,8 @@ static struct {
     long left, left_at, held_at;        /* the frame before `was`, when it went, and the last tick it was not let back */
     float pose[150][12];                /* the game's own pose, as it was last taken */
     float whip[MANE][3], whipped;       /* his hair thrown: its line from the head, and how much */
-} g_walk[4];
+} g_walk[5];
+#define SELECT 4                        /* the last: the character select's own, never a fight's */
 
 static void mat_of(const float *q, float *m)
 {
@@ -496,8 +497,17 @@ void port_hdrig_ground(const void *p, const void *skin, const float *m)
  * character select, godot_select.h): how fast, in his model's units a second,
  * -1 he does not; ease: seconds from his walk into his stance, 0 as in a fight */
 static float g_pace = -1, g_pace_ease;
+static int g_select;
 
-void port_hdrig_pace(float units, float ease) { g_pace = units; g_pace_ease = ease; }
+/* the select is a place apart: its slow walk is only while it draws its own
+ * fighter (on 1, then 0), and what he does there is kept apart too. A fight
+ * never sees any of it: its moves begin and end in the game's own time */
+void port_hdrig_select(int on, float units, float ease)
+{
+    g_select = on;
+    g_pace = on ? units : -1;
+    g_pace_ease = on ? ease : 0;
+}
 
 /* the walk he is in, of the clip his frame asks for, moved on by dt */
 static const Clip *walk(Rig *r, const Clip *c, float dt)
@@ -881,6 +891,10 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
 
     if (!r)
         return;
+    if (g_select)
+        r->walk = SELECT;
+    else if (r->walk == SELECT)
+        r->walk = 0;
     own_ = r->walk;
     reaches = getenv("UMK3_LOG_RIG") && own_reach(skin, pal_p, reach);
     now = plat_time();

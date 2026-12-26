@@ -175,7 +175,8 @@ static void sel_voice(long c)
  * his last steps slower and comes to stand meanwhile, all in SEL_STOP ticks;
  * the game's own ends his walk on its last step, from which its stance goes. */
 #define SEL_STOP 34.0f
-void port_hdrig_pace(float units, float ease);
+void port_hdrig_select(int on, float units, float ease);     /* hd_rig.c: only while he is drawn here */
+static float g_sel_pace = -1.0f, g_sel_ease;
 
 static void sel_walk(long who, int hd)
 {
@@ -187,7 +188,8 @@ static void sel_walk(long who, int hd)
     float tick = 1.0f / limeFPSScaleFactor;
 
     port_fe_walk_fid = -1;
-    port_hdrig_pace(g_sel_x == 0.0f ? -1.0f : 0.0f, hd ? SEL_STOP / 60.0f : 0.0f);
+    g_sel_pace = g_sel_x == 0.0f ? -1.0f : 0.0f;
+    g_sel_ease = hd ? SEL_STOP / 60.0f : 0.0f;
     if (g_sel_x == 0.0f)
         return;
     if (n < 2 || speed <= 0.0f || rate <= 0) {
@@ -212,10 +214,10 @@ static void sel_walk(long who, int hd)
     g_sel_x += speed * tick;
     if (g_sel_x >= -0.001f) {
         g_sel_x = 0.0f;
-        port_hdrig_pace(-1.0f, hd ? SEL_STOP / 60.0f : 0.0f);
+        g_sel_pace = -1.0f;
         return;
     }
-    port_hdrig_pace(speed * 60.0f / per, hd ? SEL_STOP / 60.0f : 0.0f);
+    g_sel_pace = speed * 60.0f / per;
     if (-g_sel_x < stop)                /* his stance already, his legs still going */
         return;
     port_fe_walk_who = who;
@@ -299,7 +301,9 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     *(void *P32 *)(ch + 0x528) = pal_sheet_of(0, palette > 0 ? palette : 1, who, anim[0x14 / 4], anim[0x24 / 4], 0);
     if (give)
         rgl_catch(1);
+    port_hdrig_select(1, g_sel_pace, g_sel_ease);
     RenderPlayer(ch, 1, 0);
+    port_hdrig_select(0, 0.0f, 0.0f);
     if (give)
         rgl_catch(0);
     *(void *P32 *)(ch + 4) = own;
