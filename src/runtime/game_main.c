@@ -1307,8 +1307,7 @@ static void read_config(const char *dir)
             PortTagTimeTeam = atoi(v) != 0;
         }
         else if (strcmp(line, "select_grid") == 0) {  /* FrontEnd.c: 1 MKX's rows, 0 the game's 7 x 4 */
-            extern int port_select_mkx;
-            port_select_mkx = atoi(v) != 0;
+            /* LEGACY: read and ignored, the binary's grid always */
         }
         else if (strcmp(line, "xmas_hat") == 0) {      /* xmas_hat.c: 0 off, 1 on, 2 by the date */
             extern int port_xmas_hat;

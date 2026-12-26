@@ -64,8 +64,20 @@ void EASDK_LogEventEnumEnumStringNum(long id, long a, const char *s,
 
 void EASDK_SetLoggingDisable(long off) { (void)off; }
 void EASDK_ShowMessage(void)           { }
+/* Opened from the first screen, where the version is chosen, MORE GAMES goes
+ * back to it: the game ends and says so in a file, which whoever opened it
+ * looks for (UMK3_FIRST_SCREEN names it). Without one it does nothing. */
 void EASDK_GetMoreGames(const char *language, long a)
-{ (void)language; (void)a; }
+{
+    extern void plat_quit(void);
+    const char *back = getenv("UMK3_FIRST_SCREEN");
+    FILE *f;
+    (void)language; (void)a;
+    if (!back || !*back || !(f = fopen(back, "w")))
+        return;
+    fclose(f);
+    plat_quit();
+}
 
 /* Connected means an account: the launcher wrote leaderboards.txt (below).
  * A GUEST is the device with no network, which is what keeps the guest out

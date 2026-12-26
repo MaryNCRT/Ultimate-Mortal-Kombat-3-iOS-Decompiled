@@ -4874,6 +4874,7 @@ void *PortFace(long c, int skin, int sheet, int pal)
 
     if (c < 0 || c >= 27)
         return NULL;
+    return NULL;                        /* LEGACY: the game's own portraits, never made ones */
     file[0] = 0;
     if (skin > 0)
         mods_skin_portrait(skin, file, sizeof file);
@@ -23069,7 +23070,8 @@ TEXTURE *PortHumanSmokePortrait(void)
  * fighters and in what order; only where each cell is drawn and touched
  * changes. umk3.ini select_grid=0 keeps the game's 7 x 4.
  */
-int port_select_mkx = 1;
+/* LEGACY (Mary, 2026-12-25): always the binary's 7 x 4 and its portraits */
+int port_select_mkx = 0;
 
 static float cs_r[CS_ROWS][CS_COLS][4];     /* x, y, w, h in screen units */
 static float cs_box[4];                     /* this cell's hit box: left, top, right, bottom */
