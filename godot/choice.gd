@@ -14,7 +14,7 @@ signal legacy_wanted                    # LEGACY's own game, another program (ma
 signal ipa_wanted                       # the player's .ipa asked for (main.gd, setup.gd)
 
 const TEXT := {
-	"es": {"title": "Elige tu versión", "ultimate": "Lista para jugar", "legacy": "Aún no disponible",
+	"es": {"title": "Elige tu versión", "ultimate": "Lista para jugar", "legacy": "Falta su carpeta «legacy»",
 		"about": [["La versión original con mejoras de calidad de vida, paletas nuevas y creador de paletas.",
 				"Sin personajes nuevos ni cambios en el gameplay."],
 			["La nueva versión del juego, con personajes nuevos, modelos HD,", "online y muchos cambios más."]],
@@ -43,7 +43,7 @@ const TEXT := {
 		"for_both": "Lo que se elige aquí vale para esta pantalla y para los dos juegos.",
 		"about_shaders": "Se preparan solos y se guardan en la carpeta del juego. Vuelve a compilarlos si algo se ve mal o hay tirones.",
 		"shaders_wait": "En espera", "shaders_ready": "Compilar de nuevo"},
-	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Not available yet",
+	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Its “legacy” folder is missing",
 		"about": [["The original version with quality of life improvements, new palettes and a palette creator.",
 				"No new characters, no gameplay changes."],
 			["The new version of the game, with new characters, HD models,", "online play and many more changes."]],

@@ -10,6 +10,32 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- Reborn, and the plan's fighters put right
+
+**State: installed in Mary's copy (`Test\godot`), new version only; seen in captures of the game, not yet played by her.**
+What was there before: `WORK\claude-tests\menu\instalado antes 3` (62 files; `menu/instala.sh` put the new ones).
+
+- **Reborn** is the modern version's name. Its logo at START over skulls in the sky's red, its own box and spine on the first
+  screen (`tools/godot_ui/make_reborn.py`; the older pictures are kept), and the room there turns red while it is the one
+  under the light, blue again on Legacy (`choice.gd place()`). Legacy's line says it is ready; it only complains if its
+  folder is missing.
+- **Shang Tsung**: head and hands, faces (made with the points themselves, `test/shangface.mjs`), his own guard and getting
+  up, the game's own victory pose with the green flame. **Jax, Sub-Zero, Old Sub-Zero**: 1.001, 1.007 and 1.000 times the
+  original's height (sizes 0.96, 1.03, 0.925).
+- **Stryker**: the original's victory by hand (`hdmade.js`): draws, fires up, blows, crosses his arms, at the original's
+  ticks, with a face. Mortal Kombat 1's pistol and nightstick on the HD model only; with F4 the original's come back. His soles
+  leaned 43 degrees in the original's poses: flat now. **Kabal's** the same (37).
+- **Converter, for all** (`hdrig.js`): loops closed over their last frames; `plant` holds the foot on the floor (Sonya's
+  slide ahead 16% to 2%, back 14% to 1%); a point with no bone takes its neighbour's. **Shao Kahn** takes only the hips'
+  place from his clips.
+- **Kung Lao's portraits**: Mortal Kombat X's PC art.
+- **Seen in the game**: blows, duck, uppercut, jump and special of the eleven fighters made again (Shao Kahn: stance and
+  taunt only); both victories; F4 on Stryker's; START, the select, the first screen on both versions.
+- **Not done**: the launcher Mary has open has the old converter (converting there undoes all this); Noob's eyes and glow
+  were put right in her files, not in the converter; screens other than 16:9; F4 and the mouse in the select; a real pad.
+- **Left as they are**: Sonya's HD uppercut is Mortal Kombat X's one-hand handstand (about a second upside down); Kano's left
+  foot leans 24 degrees by the numbers, not looked at.
+
 ## 2026-12-26 -- Rigging, animation and textures: skills, guides, checkers, a diagnosis
 
 **State: study only. No fighter, texture or game file was changed; the plan waits for Mary's yes.**

@@ -14,7 +14,7 @@ Tests skip it with `UMK3_GODOT_CHOICE=none`, or `UMK3_FIGHT`.
 ## START and the main menu
 
 `menu.gd` (with `rooftop.gd`, the stage in 3D, and `letters.gd`, the lettering shared with `choice.gd`) stands over the
-game's own main menu, which waits under it. START's pictures are the original art: `tools/godot_ui/make_start.py`
+game's own main menu, which waits under it. START's pictures are the original art: `tools/godot_ui/make_start.py`, `make_reborn.py`
 makes them into `base/ui/` (not in git). Tests: `UMK3_GODOT_MENU=none` the old menu; `"options"`, `"menu 2!"` opens at
 that page and row, and `!` picks it.
 
