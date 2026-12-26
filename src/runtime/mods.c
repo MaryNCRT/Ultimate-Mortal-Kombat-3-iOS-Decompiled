@@ -663,7 +663,26 @@ int mods_skin_list(const char *texbase, int *ids, int max)
  * the setting off or none for him, and the game's own model is loaded. By
  * the sheets' name, so Rain -- on Scorpion's model -- has his own. */
 int port_hd_models;
+int mods_skin_hd_count(void);
 int port_hd_seen = 1;
+
+/* The look in use now, in the menus too: 1 the HD models, 0 the game's own
+ * (HD MODELS off, or F4), -1 none are installed */
+int port_hd_look(void)
+{
+    return !mods_skin_hd_count() ? -1 : port_hd_models && port_hd_seen;
+}
+
+/* F4 out of a fight: with HD MODELS off it switches them on */
+void port_hd_look_set(int on)
+{
+    if (port_hd_look() < 0)
+        return;
+    if (on)
+        port_hd_models = 1;
+    port_hd_seen = on != 0;
+    printf("hd view: %s\n", on ? "HD MODELS" : "the game's own");
+}
 
 int mods_skin_hd(const char *texbase)
 {

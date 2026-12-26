@@ -18,6 +18,9 @@ game's own main menu, which waits under it. START's pictures are the original ar
 makes them into `base/ui/` (not in git). Tests: `UMK3_GODOT_MENU=none` the old menu; `"options"`, `"menu 2!"` opens at
 that page and row, and `!` picks it.
 
+The Rooftop's light is `rooftop.gdshaderinc`, the same file for the menu and the fight: change it there and rebuild the
+fight's shaders. The pad's buttons (`ui/glyphs`) are drawn by `tools/godot/glyphs.py`.
+
 ## How it works now
 
 `src/` is compiled as a GDExtension, `bin/umk3-godot.dll`, with one class,

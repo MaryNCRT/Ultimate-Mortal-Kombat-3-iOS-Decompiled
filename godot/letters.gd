@@ -15,6 +15,18 @@ var spots: Array = []                   # what a click reaches: [Rect2, what]
 var lines := {}                         # each line of letters drawn, as a mesh
 var widths := {}
 
+## The pad's buttons as the game's option has them (godot_host.c, option 4)
+const PADS := ["Auto", "Xbox", "PlayStation 5", "Nintendo", "PlayStation 4", "Dreamcast"]
+const PAD_ORDER := [0, 1, 2, 4, 3, 5]   # as they follow one another in the options
+const PAD_INI := ["auto", "xbox", "ps5", "nintendo", "ps4", "dreamcast"]
+const PAD_ART := [["", "", ""], ["xb/T_X_A_Color_Retro", "xb/T_X_B_Color_Retro", "xb/T_X_Y_Color_Retro"],
+		["ps/T_P5_Cross_Color_Retro", "ps/T_P5_Circle_Color_Retro", "ps/T_P5_Triangle_Color_Retro"], ["ns/T_S_B", "ns/T_S_A", "ns/T_S_X"],
+		["p4/T_P4_Cross_Color_Stylized", "p4/T_P4_Circle_Color_Stylized", "p4/T_P4_Triangle_Color_Stylized"],
+		["dc/Dc-Button-A", "dc/Dc-Button-B", "dc/Dc-Button-Y"]]
+var pad_style := 0                      # one of PADS
+var pad_auto := 1                       # what "Auto" is with the pad that is there
+var art := {}
+
 
 static func folder() -> String:
 	return ProjectSettings.globalize_path("res://ui") if OS.has_feature("editor") \
@@ -125,6 +137,10 @@ func cap(what: String) -> String:
 ## a key's cap or a pad's button, `h` high from `p`; its width
 func key(what: String, p: Vector2, h: float) -> float:
 	if pad and what != "move":
+		var face := pad_picture({"pick": 0, "options": 2}.get(what, 1))
+		if face:
+			draw_texture_rect(face, Rect2(p - Vector2(h, h) * 0.09, Vector2(h, h) * 1.18), false)
+			return h
 		var c := p + Vector2(h * 0.5, h * 0.5)
 		draw_circle(c, h * 0.52, Color(0.05, 0.05, 0.055), true, -1, true)
 		draw_circle(c, h * 0.46, Color(0.55, 0.53, 0.50), false, h * 0.05, true)
@@ -198,3 +214,167 @@ func strokes(p: Vector2, v: int, on: bool, a: float, u: float) -> void:
 			draw_polygon(pts, [fade(c, a), fade(c, a), fade(c.darkened(0.35), a), fade(c.darkened(0.35), a)])
 		else:
 			draw_colored_polygon(pts, Color(0, 0, 0, 0.55 * a))
+
+
+# --------------------------------------------------------------------- pad
+
+## A button's picture in the style in use: 0 the one that accepts, 1 back, 2 options
+func pad_picture(k: int) -> Texture2D:
+	var n: String = PAD_ART[pad_style if pad_style else pad_auto][k]
+	if not art.has(n):
+		var file := folder().path_join("glyphs/%s.png" % n)     # this version's own (tools/godot/glyphs.py)
+		if not FileAccess.file_exists(file):
+			file = folder().get_base_dir().path_join("base/textures/glyphs/%s.png" % n)
+		var im := Image.load_from_file(file) if FileAccess.file_exists(file) else null
+		if im:
+			im.generate_mipmaps()
+		art[n] = ImageTexture.create_from_image(im) if im else null
+	return art[n]
+
+
+func next_style(way: int) -> int:
+	return PAD_ORDER[posmod(PAD_ORDER.find(pad_style) + way, PAD_ORDER.size())]
+
+
+## The pads are read here, all as one, and never through Godot's events: a pad
+## that is there twice (a DualSense and the Xbox one Steam makes of it) pressed
+## everything twice, and a stick held over said it moved with every tremble.
+const BUTTONS := {"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN, "left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT,
+		"accept": JOY_BUTTON_A, "back": JOY_BUTTON_B, "options": JOY_BUTTON_Y, "start": JOY_BUTTON_START}
+const WAYS := ["up", "down", "left", "right"]
+const HOLD := 0.38                      # held this long, a direction repeats
+const AGAIN := 0.10
+var pad_held := {}                      # what is down -> seconds left to its next turn
+var pad_awake := false                  # false: what is down now was down before this screen
+var pad_since := 9.0                    # seconds since a pad was touched
+var key_since := {}                     # a key's turn -> when it came
+var pretend := []                       # tests: UMK3_GODOT_PADS="3:down 3.5:accept 5:right:1.2"
+
+func pads_down() -> Dictionary:
+	var out := {}
+	var lean := Vector2.ZERO
+	for d in Input.get_connected_joypads():
+		for b: String in BUTTONS:
+			if Input.is_joy_button_pressed(d, BUTTONS[b]):
+				out[b] = true
+		var v := Vector2(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), Input.get_joy_axis(d, JOY_AXIS_LEFT_Y))
+		if v.length() > lean.length():
+			lean = v
+	var far := 0.55 if not WAYS.any(func(w: String): return pad_held.has(w)) else 0.35
+	if lean.length() > far:             # one way at a time, the one it leans to most
+		out[("left" if lean.x < 0 else "right") if absf(lean.x) > absf(lean.y) else "up" if lean.y < 0 else "down"] = true
+	var now := Time.get_ticks_msec() / 1000.0
+	for t: PackedStringArray in pretend:
+		var from := t[0].to_float()
+		if now >= from and now < from + (t[2].to_float() if t.size() > 2 else 0.12):
+			out[t[1]] = true
+	return out
+
+
+## What the pad asks for in this frame, each press once
+func pad_turns(delta: float) -> Array:
+	if pretend.is_empty() and OS.has_environment("UMK3_GODOT_PADS"):
+		for t in OS.get_environment("UMK3_GODOT_PADS").split(" ", false):
+			pretend.append(t.split(":"))
+	pad_since += delta
+	var turns := []
+	if pretend.is_empty() and (OS.has_environment("UMK3_GODOT_DEAF") or not get_window().has_focus()):
+		pad_awake = false
+		pad_held = {}
+		return turns
+	var down := pads_down()
+	if not down.is_empty():
+		pad_since = 0.0
+		pad = true
+	for b: String in pad_held.keys():
+		if not down.has(b):
+			pad_held.erase(b)
+	for b: String in down:
+		if not pad_held.has(b):
+			pad_held[b] = HOLD
+			if pad_awake and Time.get_ticks_msec() - key_since.get(b, -1000) > 150:
+				turns.append(b)
+		elif b in WAYS:
+			pad_held[b] -= delta
+			if pad_held[b] <= 0 and pad_awake:
+				pad_held[b] = AGAIN
+				turns.append(b)
+	if not pad_awake:
+		pad_awake = down.is_empty()     # let go first
+	for d in Input.get_connected_joypads():
+		var info := Input.get_joy_info(d)
+		var id := [int(info.get("vendor_id", 0)), int(info.get("product_id", 0))]
+		var name_ := Input.get_joy_name(d).to_lower()
+		pad_auto = 1
+		if id[0] == 0x054c or name_.contains("dualsense") or name_.contains("dualshock") or name_.contains("ps5") or name_.contains("ps4"):
+			pad_auto = 4 if id[1] in [0x05c4, 0x09cc, 0x0ba0] or name_.contains("dualshock") or name_.contains("ps4") else 2
+			break                       # the real one, whatever another says it is
+		if id[0] == 0x057e or name_.contains("nintendo") or name_.contains("switch"):
+			pad_auto = 3
+			break
+	return turns
+
+
+## The keyboard's turn in an event, "" when it is none. A key that comes with
+## a pad's button is the same press: Steam's desktop layout types them.
+func key_turn(e: InputEvent) -> String:
+	if not e is InputEventKey or not e.pressed:
+		return ""
+	var turn_ := ""
+	for t: Array in [["ui_up", "up"], ["ui_down", "down"], ["ui_left", "left"], ["ui_right", "right"], ["ui_accept", "accept"], ["ui_cancel", "back"]]:
+		if e.is_action_pressed(t[0], t[1] in WAYS):
+			turn_ = t[1]
+	if turn_.is_empty() and e.keycode == KEY_O and not e.echo:
+		turn_ = "options"
+	if turn_ and (pad_since < 0.15 or not pad_held.is_empty()):
+		return "none"
+	pad = false
+	if turn_:
+		key_since[turn_] = Time.get_ticks_msec()
+	return turn_
+
+
+# ------------------------------------------------------------------ sounds
+
+## The game's own, by what they are for; they are the player's (base/ui/sound,
+## not in the repository) and a missing one is silence.
+const SOUNDS := {"move": "mk3-01090", "change": "mk3-01085", "accept": "mk3-01060", "back": "mk3-01100", "no": "mk3-01030",
+		"start": "mk3-01040", "play": "mk3-01115"}
+static var voices := {}                 # they outlive the screen that asked
+
+func loudness() -> int:
+	return 100
+
+func sound(what: String) -> void:
+	if not voices.has(what):
+		var file := folder().get_base_dir().path_join("base/ui/sound/%s.mp3" % SOUNDS[what])
+		var v: AudioStreamPlayer = null
+		if FileAccess.file_exists(file):
+			v = AudioStreamPlayer.new()
+			v.stream = AudioStreamMP3.new()
+			v.stream.data = FileAccess.get_file_as_bytes(file)
+			v.max_polyphony = 3
+			get_tree().root.add_child(v)
+		voices[what] = v
+	if OS.has_environment("UMK3_LOG_SOUND"):
+		print("sound: %s %s at %d%%" % [what, SOUNDS[what] if voices[what] else "missing", loudness()])
+	if voices[what] and loudness() > 0:
+		voices[what].volume_db = linear_to_db(loudness() / 100.0)
+		voices[what].play()
+
+
+## Where the screen is: [how deep, the row, what is set, "" or its own sound].
+## Whatever was touched, the sound says what came of it: heard().
+func where() -> Array:
+	return [0, 0, 0, ""]
+
+func heard(was: Array) -> void:
+	var now := where()
+	if now[3] != was[3] and now[3]:
+		sound(now[3])
+	elif now[0] != was[0]:
+		sound("accept" if now[0] > was[0] else "back")
+	elif now[2] != was[2]:
+		sound("change")
+	elif now[1] != was[1]:
+		sound("move")

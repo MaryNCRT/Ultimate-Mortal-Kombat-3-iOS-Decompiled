@@ -10,7 +10,12 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Latest, 2026-12-26 -- The new version's START and main menu
+## Latest, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons
+
+PROGRESS, same title. Installed; Mary tries it now. Open: uppercuts that sometimes miss with HD models, a real pad in
+the select and the pause, and giving the other HD fighters `Rig.timed` (hd_rig.c) if she likes these two.
+
+## Before it, 2026-12-26 -- The new version's START and main menu
 
 `godot/menu.gd` and `godot/rooftop.gd`; PROGRESS, same day, with what is not checked. Mary tries it now. Next: what
 she finds, then the other modes into the menu, one by one, when she says (`items()` and `choose()` in menu.gd).

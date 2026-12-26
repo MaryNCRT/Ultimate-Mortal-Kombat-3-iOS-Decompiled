@@ -2704,6 +2704,11 @@ static void lights_send(rgl_light_block *b)
                 b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
             b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
         }
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && strstr(rgl_stage_now, "ROOFTOP")) {
+            b->mkvig[1] = -1.0f;                /* THE ROOFTOP: the menu's light (mkx_roof) */
+            b->mkfog2[2] = rgl_mkx_floor;
+            b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
+        }
         if (MK.lit && g_cfg.mkx_fog[3] > 0.0f) {
             for (k = 0; k < 3; k++)
                 b->mkfog[k] = powf(g_cfg.mkx_fog[k] / 255.0f, 2.2f);
@@ -2766,6 +2771,28 @@ static int mesh_sky(void)
     return g_mesh_now && (strstr(g_mesh_now, "Moon") || strstr(g_mesh_now, "SKY") || strstr(g_mesh_now, "sky"));
 }
 
+/* THE ROOFTOP is lit by the file that lights it under the main menu
+ * (godot/rooftop.gdshaderinc): what each of its pieces is there; 0 for the
+ * rest, lit as on any stage. rooftop.gd's KIND is the same list */
+static unsigned g_roof_sky;             /* Mortal Kombat X's red sky (mkx_fx.c) */
+void rgl_roof_sky(unsigned gl) { g_roof_sky = gl; }
+static float roof_kind(void)
+{
+    static const struct { const char *mesh; float kind; } k[] = {
+        { "Plane006", 6 }, { "Rectangle001", 7 }, { "ATST_buildingsFrontLayer", 8 },
+        { "ATST_buildings2ndLayer", 9 }, { "ATST_buildings3rdLayer", 10 }, { "Plane002", 11 },
+        { "ALPHA_cloud1", 12 }, { "Circle001", 13 }, { "Gargoyle_New", 14 }, { "Box004", 15 }, { "Box45", 16 },
+    };
+    int i;
+
+    if (!g_roof_sky || !g_mesh_now || !strstr(rgl_stage_now, "ROOFTOP"))
+        return 0.0f;
+    for (i = 0; i < (int)(sizeof k / sizeof k[0]); i++)
+        if (strcmp(g_mesh_now, k[i].mesh) == 0)
+            return k[i].kind;
+    return 0.0f;
+}
+
 /* a draw of the stage: its light, or only that game's tones for what is light
  * itself and what is far */
 static void mkx_stage_draw(rgl_frag *f, const ff_tex *t, int plain)
@@ -2786,6 +2813,13 @@ static void mkx_stage_draw(rgl_frag *f, const ff_tex *t, int plain)
         f->mk[4] = g_mesh_fb || !t || t->levels < 2 ? 0.0f : g_cfg.mkx_soft;
     else if (f->bump <= 0.0f && !g_sh_on && t && t->bump > 0.0f && !cfg_no_relief(g_mesh_now))
         f->bump = t->bump * BUMP_STAGE;
+    if (roof_kind() > 0.0f) {
+        ff_tex *sky = tex(g_roof_sky, 0);
+        if (sky && sky->handle) {
+            f->mk[8] = roof_kind();
+            f->mkx = sky->handle;
+        }
+    }
     mkx_send();
 }
 
@@ -4476,7 +4510,8 @@ static void submit(int topo, rgl_vtx *v, int n)
         mkx_draw(&f, &sm, t);
         if (rgl_strands && sm.mip)
             sm.sharp = 4;                 /* one level: at three it is grain */
-    } else if (MK.stage && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky())
+    } else if ((MK.stage || (MK.lit && roof_kind() == 12.0f))   /* the smoke is a scene of its own, drawn after the stage's */
+             && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky() || roof_kind() > 0.0f)
              && g_pr.s[g_pr.top].m[11] != 0.0f) {
         float c[3] = { 0, 0, 0 }, d2 = 0.0f;
         int i, k, plain;
@@ -4487,6 +4522,11 @@ static void submit(int topo, rgl_vtx *v, int n)
             d2 += (c[k] / (float)n - mkx_view()->m[12 + k]) * (c[k] / (float)n - mkx_view()->m[12 + k]);
         plain = (d2 > SKY_DIST * SKY_DIST || g_mesh_fb || cfg_emissive(g_mesh_now)) && !cfg_lit(g_mesh_now);
         mkx_stage_draw(&f, t, plain);
+        if (f.mkx && p.blend && (roof_kind() == 7.0f || roof_kind() == 12.0f)) {   /* over the sky by its alpha, not added to it */
+            p.blend = 1;
+            p.src = RGL_BF_SRC_ALPHA;
+            p.dst = RGL_BF_ONE_MINUS_SRC_ALPHA;
+        }
     }
     if (MK.on && getenv("UMK3_LOG_MKX")) {
         static int c; int i, k; float lo[3], hi[3];

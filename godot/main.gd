@@ -376,6 +376,13 @@ func window_request(r: int) -> void:
 	window_asked = r
 	if choice:
 		return
+	if OS.has_environment("UMK3_GODOT_DEAF"):     # tests: small, in a corner, and never what the keyboard goes to
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(Vector2i(1280, 720))
+		var at := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		DisplayServer.window_set_position(at.end - Vector2i(1290, 730))
+		return
 	match r & 15:
 		0:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)

@@ -4931,9 +4931,11 @@ int main(int argc, char **argv)
                 extern int port_hd_view_any(void);          /* Players.c */
                 static int was_f4;
                 int f4 = plat_key(PK_HDVIEW);
-                if (f4 && !was_f4 && CurrentTask == 6 && !set_menu_is_open() && port_hd_view_any()) {
-                    port_hd_seen = !port_hd_seen;
-                    printf("hd view: %s\n", port_hd_seen ? "HD MODELS" : "the game's own");
+                if (f4 && !was_f4 && !set_menu_is_open()
+                    && (CurrentTask != 6 || port_hd_view_any())) {
+                    int  port_hd_look(void);        /* mods.c: the menus' too */
+                    void port_hd_look_set(int on);
+                    port_hd_look_set(port_hd_look() != 1);
                 }
                 was_f4 = f4;
             }
@@ -5517,10 +5519,13 @@ int main(int argc, char **argv)
              * (G +0x1c, TranslateJoybits' output), for input tests. */
             if (getenv("UMK3_LOG_P1") && CurrentTask == 6 && G) {
                 extern char Players[];
-                static long last_fr = -1, last_bits = -1;
-                long fr = *(umk3_long *)(Players + 0x14);
+                static long last_fr = -1, last_bits = -1, last_2 = -1;
+                long fr = *(umk3_long *)(Players + 0x14), two = *(umk3_long *)(Players + 0x5f0 + 0x14);
                 long bits = *(umk3_long *)((char *)G + 0x1c);
                 extern umk3_long ButtonStates[7], JoystickState;
+                if (two != last_2)
+                    printf("tick %ld: p2 frame %ld\n", ticks, two);
+                last_2 = two;
                 if (fr != last_fr || bits != last_bits)
                     printf("tick %ld: p1 frame %ld bits %06lx btn %ld%ld%ld%ld%ld%ld%ld dial %ld keys %ld\n",
                            ticks, fr, bits, ButtonStates[0], ButtonStates[1],

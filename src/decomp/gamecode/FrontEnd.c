@@ -4874,6 +4874,7 @@ void mods_skin_portrait(int id, char *out, size_t n);
 TEXTURE *lime_load_extra_texture(const char *file);
 int  snprintf(char *buf, size_t n, const char *fmt, ...);
 
+static int port_no_own;
 void *PortFace(long c, int skin, int sheet, int pal)
 {
     static const char *const id[27] = {
@@ -4882,16 +4883,22 @@ void *PortFace(long c, int skin, int sheet, int pal)
         "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE",
         "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN",
     };
-    static struct { char file[140]; void *t; } seen[160];
+    static struct { char file[160]; void *t; } seen[420];
     static int nseen;
-    char file[140], *dot;
-    int i;
+    char file[160], *dot;
+    int port_hd_look(void);             /* runtime/mods.c */
+    int mods_skin_is_hd(int id);
+    int i, own = !port_no_own && port_hd_look() == 0;   /* F4: made from the game's own model */
 
     if (c < 0 || c >= 27)
         return NULL;
     file[0] = 0;
+    if (own && skin > 0 && mods_skin_is_hd(skin))
+        skin = 0;
     if (skin > 0)
         mods_skin_portrait(skin, file, sizeof file);
+    else if (own)
+        snprintf(file, sizeof file, "portraits/original/%s.png", id[c]);
     if (!file[0])
         snprintf(file, sizeof file, "portraits/%s.png", id[c]);
     if (pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL && (size_t)(dot - file) + 8 < sizeof file)
@@ -4912,6 +4919,12 @@ void *PortFace(long c, int skin, int sheet, int pal)
     }
     if (seen[i].t)
         return seen[i].t;
+    if (own && strncmp(file, "portraits/original/", 19) == 0 && pal < 2) {
+        port_no_own = 1;                /* none made of him: the usual one */
+        void *t = PortFace(c, skin, sheet, pal);
+        port_no_own = 0;
+        return t;
+    }
     if (pal >= 2)
         return PortFace(c, skin, sheet, 1);
     return skin > 0 ? PortFace(c, 0, sheet, 1) : NULL;
@@ -5363,6 +5376,11 @@ int   mods_skin_hd(const char *texbase);   /* runtime/mods.c, HD MODELS */
  * is picked */
 static int fe_hd(int skin, long ch)
 {
+    int port_hd_look(void);             /* runtime/mods.c: F4, the game's own */
+    int mods_skin_is_hd(int id);
+
+    if (port_hd_look() == 0 && (!skin || mods_skin_is_hd(skin)))
+        return 0;
     if (skin || ch < 0 || ch >= 27)
         return skin;
     return mods_skin_hd(ch == 0x17 ? "NOOBSAIBOT" : PlayerDefs[ch].texBase);

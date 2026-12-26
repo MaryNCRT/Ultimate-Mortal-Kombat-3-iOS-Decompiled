@@ -1021,6 +1021,8 @@ Texture2D ksheet : register(t6);
 Texture2D kroom : register(t7);
 #define MKX_LOOP [loop]
 #define MKX_ROOM(uv) kroom.SampleLevel(rsamp, uv, 0)
+#define ROOF_PIC(uv, gx, gy) tex.SampleGrad(smp, uv, gx, gy)
+#define ROOF_SKY(uv) ksheet.SampleLevel(rsamp, uv, 0).rgb
 #include "mkx.hlsli"
 
 float4 ps(PSIn i) : SV_Target
@@ -1081,10 +1083,12 @@ float4 ps(PSIn i) : SV_Target
         if (!ok)
             discard;
     }
+    float roof_lt = 1.0, roof_ao = 1.0;     // THE ROOFTOP's (mkx_roof)
+    float3 roof_dyn = float3(0.0, 0.0, 0.0);   // what burns, flies or flashes in the fight, on it too
     float3 mkadd = float3(0.0, 0.0, 0.0);   // ILUMINACION MKX: what it adds on a stage
     if (mkx > 0 && sm < 2) {
         if (k2.x > 3.5) {             // the sky, a lamp: as ever, but the far out of focus
-            if (k1.x > 0.0) {
+            if (k1.x > 0.0 && k2.x < 5.5) {
                 float l = tex.CalculateLevelOfDetail(smp, i.uv) + k1.x;
                 float2 o = exp2(l) * 0.35 * (abs(ktx) + abs(kty)) / max(exp2(l - k1.x), 1.0);
                 c.rgb = (tex.SampleLevel(smp, i.uv + o, l).rgb + tex.SampleLevel(smp, i.uv - o, l).rgb
@@ -1096,6 +1100,8 @@ float4 ps(PSIn i) : SV_Target
                               bump > 0.0 ? nb : float3(0.0, 0.0, 1.0), i.n, i.p, kpx, kpy, ktx, kty, k2.yzw, k0);
         else {
             c.rgb = mkx_light(pow(tc.rgb, 2.2), ks, i.n, i.p, kpx, kpy, ktx, kty, k0, k1, k2) * i.col.rgb;
+            if (lb_mkvig.y < 0.0)           // THE ROOFTOP
+                c.rgb = pow(mkx_roof_fighter(pow(max(c.rgb, 0.0), 2.2), pow(tc.rgb, 2.2), ks, i.n, i.p, kpx, kpy, ktx, kty), 1.0 / 2.2);
             if (sm == 1 && lit != 0 && dot(i.n, i.n) > 0.25)    // this stage's own lamps and moon on him, where they are
                 c.rgb = pow(mkx_body(pow(max(c.rgb, 0.0), 2.2), normalize(i.n), i.p) + dynamic(i.p, normalize(i.n), pow(tc.rgb, 2.2), 0.6, true, shadow >> 4) * (0.7 + 0.9 * lb_mkmore.w), 1.0 / 2.2);
             c.rgb = mkx_fog(c.rgb, i.p, k2.x, float4(0.0, 0.0, 0.0, 1.0));
@@ -1125,6 +1131,7 @@ float4 ps(PSIn i) : SV_Target
         bool fighter = (shadow >> 4) != 0;
         lt = max(1.0 - (1.0 - lt) * (1.0 + (mkx > 0 ? lb_mkcast.w : 0.0)), 0.0);   // as deep as Mortal Kombat X's
         lt = min(lt, contact_at(i.pos.xy, fighter));   // CONTACT SHADOWS
+        roof_lt = lt;
         // in linear light (gamma 2.2), as the walkthrough's: the relief and
         // the highlight are light added and taken away, and only there do
         // they add up as light does; the map's shadow, a shade as it was
@@ -1180,7 +1187,9 @@ float4 ps(PSIn i) : SV_Target
 
                 }
 #endif
-                lin += dynamic(i.p, N, al, sm2, fighter, shadow >> 4) * (lb_mkcast.w > 0.0 && mkx > 0 ? pow(lt, 2.2) : 1.0);
+                float3 lamps = dynamic(i.p, N, al, sm2, fighter, shadow >> 4) * (lb_mkcast.w > 0.0 && mkx > 0 ? pow(lt, 2.2) : 1.0);
+                lin += lamps;
+                roof_dyn = lamps;
                 // AMBIENT OCCLUSION over everything, last (as ff.frag)
                 float ao = max(lerp(1.0, ao_at(i.pos.xy, fighter), fighter ? lb_aoparm2.y : 1.0), lb_aoparm.z);
                 int refl_on = 0;
@@ -1195,6 +1204,7 @@ float4 ps(PSIn i) : SV_Target
                 }
 #endif
                 lin *= ao;
+                roof_ao = ao;
 #ifdef UMK3_RT
                 if (refl_on)
                     lin = rt_wet(lin, i.p, N, i.pos.xy, al, g_rough, g_wet);
@@ -1209,7 +1219,12 @@ float4 ps(PSIn i) : SV_Target
 #endif
         c.rgb = pow(lin, 1.0 / 2.2);
     }
-    if (mkx > 0 && sm < 2)
+    if (mkx > 0 && sm < 2 && k2.x > 5.5) {
+        float4 roof = mkx_roof(k2.x, i.uv, ktx, kty, i.p, kpx, kpy, i.n, roof_lt, roof_ao);
+        if (k2.x > 10.5 && (k2.x < 11.5 || k2.x > 12.5))
+            roof.rgb = pow(pow(max(roof.rgb, 0.0), 2.2) + roof_dyn * roof_ao, 1.0 / 2.2);
+        c = float4(roof.rgb, k2.x > 6.5 && k2.x < 7.5 ? roof.a : c.a * roof.a);
+    } else if (mkx > 0 && sm < 2)
         {
         float3 fN = dot(i.n, i.n) > 0.25 ? normalize(i.n) : normalize(fn + float3(0.0, 0.0, 1e-9));
         if (dot(fN, i.p - lb_mkeye.xyz) > 0.0)

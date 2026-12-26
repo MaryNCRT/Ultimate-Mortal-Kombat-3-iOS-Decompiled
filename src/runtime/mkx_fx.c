@@ -27,9 +27,9 @@
 
 void rgl_mesh_fullbright(int on);       /* render/rgl_ff.c */
 
-enum { FIRE, LAVA, WATER, FOG, SKY, MOON, HALL, PICS };
+enum { FIRE, LAVA, WATER, FOG, SKY, MOON, HALL, RED, PICS };
 enum { M_MIST, M_SOUL, M_LAVA, M_WATER, M_WELL, MADE };
-static const char *const k_pic[PICS] = { "FIRE", "LAVA", "WATER", "FOG", "SKYNIGHT", "MOON", "HALL" };
+static const char *const k_pic[PICS] = { "FIRE", "LAVA", "WATER", "FOG", "SKYNIGHT", "MOON", "HALL", "SKYRED" };
 
 static struct { int w, h; unsigned char *px; } g_pic[PICS];
 static struct { int w, h; GLuint gl; double at; unsigned char *px; } g_made[MADE];
@@ -94,12 +94,18 @@ static int load(void)
     }
     fclose(f);
     for (k = 0; k < PICS; k++)
-        if (!g_pic[k].px)
+        if (!g_pic[k].px && k != RED)     /* RED: not in a file from before it */
             return 0;
     for (k = 0; k < 3; k++) {
         g_sky[k] = upload(0, g_pic[SKY + k].w, g_pic[SKY + k].h, g_pic[SKY + k].px, k == 0);
         free(g_pic[SKY + k].px);
         g_pic[SKY + k].px = NULL;
+    }
+    if (g_pic[RED].px) {
+        void rgl_roof_sky(unsigned gl);         /* render/rgl_ff.c */
+        rgl_roof_sky(upload(0, g_pic[RED].w, g_pic[RED].h, g_pic[RED].px, 1));
+        free(g_pic[RED].px);
+        g_pic[RED].px = NULL;
     }
     {
         const size_t c = (size_t)g_pic[FIRE].w * g_pic[FIRE].h;
@@ -327,6 +333,19 @@ const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTUR
         return mesh;
     if (strstr(set->name, "BALCONY") && strcmp(mesh->meshName, "backfloor") == 0 && load())
         well();
+    if (strstr(set->name, "ROOFTOP") && strcmp(mesh->meshName, "Plane006") == 0 && load() && mesh->numVerts <= 64) {
+        /* its sky is all round now (godot/rooftop.gdshaderinc): the card it is
+         * on made as large as what may be seen of it */
+        memcpy(v, mesh->verts, (size_t)mesh->numVerts * sizeof v[0]);
+        for (m = 0; m < mesh->numVerts; m++) {
+            short *q = (short *)&v[m];
+            fire = q[0] * 3; q[0] = (short)(fire > 32767 ? 32767 : fire < -32767 ? -32767 : fire);
+            fire = q[2] * 8; q[2] = (short)(fire > 32767 ? 32767 : fire < -32767 ? -32767 : fire);
+        }
+        out = *mesh;
+        out.verts = v;
+        return &out;
+    }
     if (strncmp(t, "ALPHA_GYMIST1", 13) == 0 || strncmp(t, "ALPHA_gymist1", 13) == 0) m = M_MIST;
     else if (strncasecmp(t, "SOULMIST", 8) == 0) m = M_SOUL;
     else if (strncasecmp(t, "LAIR4", 5) == 0) m = M_LAVA;

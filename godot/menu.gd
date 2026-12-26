@@ -15,23 +15,25 @@ const TEXT := {
 	"es": {"arcade": "Arcade", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
-		"about_options": "Idioma, sonido y pantalla.",
+		"about_options": "Idioma, sonido, pantalla y mando.",
 		"about_games": "Vuelve a elegir entre Ultimate y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde.",
 		"language": "Idioma", "music": "Música", "sfx": "Efectos", "screen": "Pantalla", "full": "Completa", "window": "Ventana", "tongue": "Español",
 		"about_language": "El idioma de los menús y de los textos del juego.", "about_music": "El volumen de la música.",
-		"about_sfx": "El volumen de los golpes, las voces y el público.", "about_screen": "El juego en toda la pantalla o en una ventana."},
+		"about_sfx": "El volumen de los golpes, las voces y el público.", "about_screen": "El juego en toda la pantalla o en una ventana.",
+		"pad": "Botones", "about_pad": "Los botones que se ven: los de tu mando. Auto los elige por él."},
 	"en": {"arcade": "Arcade", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
-		"about_options": "Language, sound and screen.",
+		"about_options": "Language, sound, screen and controller.",
 		"about_games": "Go back and choose between Ultimate and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
 		"about_new": "Start another tower. The one you have halfway is lost.",
 		"language": "Language", "music": "Music", "sfx": "Effects", "screen": "Screen", "full": "Full", "window": "Window", "tongue": "English",
 		"about_language": "The language of the menus and of the game's text.", "about_music": "The music's volume.",
-		"about_sfx": "The volume of hits, voices and crowd.", "about_screen": "The game on the whole screen or in a window."},
+		"about_sfx": "The volume of hits, voices and crowd.", "about_screen": "The game on the whole screen or in a window.",
+		"pad": "Buttons", "about_pad": "The buttons shown: your controller's. Auto picks them by itself."},
 }
 ## a profile's picture, by its number (runtime/profiles.c, k_pal)
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",
@@ -65,6 +67,7 @@ var cloth: ColorRect
 var cloth_look: ShaderMaterial
 var over := ""
 var player := {}
+var look := -1                          # F4: 1 the HD look, 0 the game's own, -1 there is no HD
 
 
 func _ready() -> void:
@@ -111,7 +114,10 @@ func enter(where: String) -> void:
 	glide = at
 	turned = 1.0
 	speak()
+	look = game.option(5)
+	pad_awake = false
 	read_player()
+	roof.own_light(look == 0)
 	roof.visible = true
 	roof.set_process(true)
 	roof.eye.make_current()
@@ -133,6 +139,7 @@ func rest() -> void:
 
 func speak() -> void:
 	spanish = game.option(0) == 1
+	pad_style = clampi(game.option(4), 0, 5)
 	words = TEXT.es if spanish else TEXT.en
 
 
@@ -147,7 +154,8 @@ func read_player() -> void:
 				var face: String = FACES[clampi(p[2].to_int(), 0, FACES.size() - 1)]
 				var alt := p[7].to_int() if p.size() > 7 else 0
 				player = {"name": p[1], "face": null}
-				for f: String in [face + ("_C%d" % (alt + 1) if alt > 0 else ""), face]:
+				var names := [face + ("_C%d" % (alt + 1) if alt > 0 else ""), face]
+				for f: String in (["original/" + names[0], "original/" + face] if look == 0 else []) + names:
 					var path := folder().get_base_dir().path_join("base/textures/portraits/%s.png" % f)
 					if player.face == null and FileAccess.file_exists(path):
 						var im := Image.load_from_file(path)
@@ -167,7 +175,7 @@ func items() -> Array:
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
 		"options":
 			return [["language", words.language, words.about_language], ["music", words.music, words.about_music],
-					["sfx", words.sfx, words.about_sfx], ["screen", words.screen, words.about_screen]]
+					["sfx", words.sfx, words.about_sfx], ["screen", words.screen, words.about_screen], ["pad", words.pad, words.about_pad]]
 	return []
 
 
@@ -216,6 +224,9 @@ func change(way: int, picked := false) -> void:
 	if at == 0 or at == 3:
 		game.set_option(at, 1 - game.option(at))
 		speak()
+	elif at == 4:
+		game.set_option(4, next_style(way))
+		speak()
 	elif not picked:
 		game.set_option(at, clampi(roundi(game.option(at) / 10.0) * 10 + way * 10, 0, 100))
 
@@ -239,23 +250,57 @@ func leave() -> void:
 func _input(e: InputEvent) -> void:
 	if not visible or OS.has_environment("UMK3_GODOT_DEAF"):
 		return
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
-		pad = true
-	elif e is InputEventKey:
-		pad = false
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()       # pad_turns() reads them
+		return
+	var was := where()
+	touched(e)
+	heard(was)
+
+
+func loudness() -> int:
+	return clampi(game.option(2), 0, 100)
+
+
+func where() -> Array:
+	var set_ := []
+	for i in 6:
+		set_.append(game.option(i))
+	return [0 if page == "start" else 1 if page == "menu" else 2, at, set_, "back" if leaving >= 0 and going == 0 else "play" if leaving >= 0 else "start" if flare > 0 and page == "start" else ""]
+
+
+func turn_of(what: String) -> void:
 	var n := items().size()
-	if e.is_action_pressed("ui_accept") or (page == "start" and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START):
-		choose()
-	elif e.is_action_pressed("ui_cancel"):
-		leave()
-	elif n and e.is_action_pressed("ui_up", true):
-		at = posmod(at - 1, n)
-	elif n and e.is_action_pressed("ui_down", true):
-		at = posmod(at + 1, n)
-	elif e.is_action_pressed("ui_left", true):
-		change(-1)
-	elif e.is_action_pressed("ui_right", true):
-		change(1)
+	match what:
+		"accept": choose()
+		"start":
+			if page == "start":
+				choose()
+		"back": leave()
+		"up", "down":
+			if n and leaving < 0:
+				at = posmod(at + (1 if what == "down" else -1), n)
+		"left", "right":
+			if leaving < 0:
+				change(1 if what == "right" else -1)
+
+
+## F4: the stage's light and the portraits, HD or the game's own
+func other_look() -> void:
+	if look < 0:
+		return
+	look = 1 - look
+	game.set_option(5, look)
+	roof.own_light(look == 0)
+	read_player()
+
+
+func touched(e: InputEvent) -> void:
+	var said := key_turn(e)
+	if said:
+		turn_of(said)
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:
+		other_look()
 	elif e is InputEventMouseMotion:
 		over = spot_at(e.position)
 		if over.begins_with("row"):
@@ -285,6 +330,10 @@ func _input(e: InputEvent) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 20)
 	clock += delta
+	for t: String in pad_turns(delta):
+		var was := where()
+		turn_of(t)
+		heard(was)
 	if flare > 0 and page == "start":
 		flare += delta
 		if flare > 0.42:                # the light has filled the screen: the roof is behind it
@@ -535,10 +584,11 @@ func draw_banner(u: float) -> void:
 ## What a row of the options is set to
 func value(i: int, end: float, y: float, on: bool, hot: Color, low: Color, a: float, u: float) -> void:
 	var v: int = game.option(i)
-	if i == 0 or i == 3:
+	if i in [0, 3, 4]:
 		var mid := end - 130 * u
-		var said: String = words.tongue if i == 0 else words.full if v else words.window
-		say(said, Vector2(mid, y + 22 * u), 30 * u, hot, low, 1)
+		var said: String = words.tongue if i == 0 else PADS[clampi(v, 0, 5)] if i == 4 else words.full if v else words.window
+		var tall_ := minf(30.0, 30.0 * 196 * u / width(said, 30 * u)) * u
+		say(said, Vector2(mid, y + 37 * u - tall_ / 2), tall_, hot, low, 1)
 		for s: float in [-1.0, 1.0]:
 			arrow(Vector2(mid + s * 118 * u, y + 37 * u), s, fade(EMBER, a * (1.0 if on else 0.3)), u)
 			spots.append([Rect2(mid + (s * 118 - 28) * u, y, 56 * u, 74 * u), "row%d%s" % [i, "<" if s < 0 else ">"]])

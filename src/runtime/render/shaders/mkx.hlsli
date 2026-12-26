@@ -361,3 +361,39 @@ float3 mkx_stage(float3 base, float3 al, float3 nb, float3 n0, float3 wp, float3
     // never to white: the more there is already, the less is added
     return lit / (1.0 + dot(lit, float3(0.3, 0.59, 0.11)) * 2.0);
 }
+
+// ------------------------------------------------------------- THE ROOFTOP
+//
+// Lit by the very file that lights it under the main menu. Its places in the
+// menu's metres: the world is the scene's units, 75 to one, from (1.70, 1.24).
+#include "../../../../godot/rooftop.gdshaderinc"
+
+float3 roof_turn(float3 v) { return float3(v.x, v.z, -v.y) * 0.6375; }
+
+// a fighter there (its lighting file has no mist: mkvig.y under 0 says which it is)
+float3 mkx_roof_fighter(float3 c, float3 al, float4 sheet, float3 n0, float3 wp, float3 px, float3 py, float2 tx, float2 ty)
+{
+    float3 V = normalize(lb_mkeye.xyz - wp), G = normalize(n0), F = cross(px, py), T, B, N;
+    float sg = tx.x * ty.y - ty.x * tx.y < 0.0 ? -1.0 : 1.0;
+    if (dot(F, V) < 0.0)
+        F = -F;
+    if (dot(F, G) < 0.0)
+        G = -G;
+    T = (px * ty.y - py * tx.y) * sg;
+    B = (py * tx.x - px * ty.x) * sg;
+    T -= G * dot(G, T);
+    B -= G * dot(G, B);
+    T *= rsqrt(max(dot(T, T), 1e-24));
+    B *= rsqrt(max(dot(B, B), 1e-24));
+    N.xy = sheet.rg * 2.0 - 1.0 - 1.0 / 255.0;
+    N.z = sqrt(saturate(1.0 - dot(N.xy, N.xy)));
+    N = normalize(T * N.x + B * N.y + G * N.z);
+    return roof_fighter(c, al, roof_turn(N) / 0.6375, roof_turn(G) / 0.6375, roof_turn(V) / 0.6375, sheet.a,
+                        max(wp.z - lb_mkfog2.z, 0.0) * 0.6375, lb_mkfog2.w);
+}
+
+float4 mkx_roof(float kind, float2 uv, float2 gx, float2 gy, float3 wp, float3 px, float3 py, float3 n0, float lt, float ao)
+{
+    float3 from = float3(1.70, 1.24, 0.0);
+    return roof_look(kind, uv, gx, gy, roof_turn(wp - from), roof_turn(px), roof_turn(py), roof_turn(n0) / 0.6375, roof_turn(lb_mkeye.xyz - from), lt, ao, lb_mkfog2.w);
+}

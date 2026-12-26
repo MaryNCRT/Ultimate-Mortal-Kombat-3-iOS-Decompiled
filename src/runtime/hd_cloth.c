@@ -628,6 +628,27 @@ static void carried(const HdCloth *c, HdHang *h, const float (*now)[6], int step
     }
 }
 
+/* what he throws up with him does not go on up by itself for long: he comes up
+ * out of a duck in three ticks, and his hair stood on end after */
+#define TUG 4.0f                        /* a tick: more than any walk or jump */
+#define RISE 1.2f                       /* a tick, past where he goes himself */
+int port_hdcloth_calm;                  /* hd_rig.c: this one's is kept so */
+static void calm(const HdCloth *c, HdHang *h, const float *up, float own)
+{
+    int i, k;
+
+    own = fmaxf(own, 0) + RISE;
+    for (i = 0; i < c->np; i++) {
+        float v[3], over;
+        if (c->point[i].fixed)
+            continue;
+        sub(h->p[i], h->was[i], v);
+        if ((over = dot(v, up) - own) > 0)
+            for (k = 0; k < 3; k++)
+                h->was[i][k] += up[k] * over;
+    }
+}
+
 void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m, long tick, float floor)
 {
     float size2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], up[3], cap[CLOTH_CAPS][6], before[CLOTH_CAPS][6], now[CLOTH_CAPS][6], from[CLOTH_NODES][3], side[CLOTH_NODES][3], p[CLOTH_NODES][3], then[16], most = 0, l;
@@ -676,6 +697,22 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
     }
     if (!fresh && steps > 0)
         carried(c, h, (const float (*)[6])now, (int)steps, tick);
+    if (!fresh && steps > 0 && port_hdcloth_calm) {
+        /* what it is worn on goes too far in a tick for it to follow: as it is
+         * worn there, and from there on it hangs */
+        float far_ = 0, with;
+        for (i = n = 0; i < c->np; i++)
+            if (c->point[i].fixed) {
+                far_ += dist(side[i], from[i]);
+                n++;
+            }
+        with = n ? fminf(1, (far_ / n / steps - TUG) / TUG) : 0;
+        for (i = 0; i < c->np && with > 0; i++)
+            for (k = 0; k < 3 && !c->point[i].fixed; k++) {
+                h->was[i][k] += (h->p[i][k] - h->was[i][k]) * with + (side[i][k] - h->p[i][k]) * with;
+                h->p[i][k] += (side[i][k] - h->p[i][k]) * with;
+            }
+    }
     for (i = 0; i < c->np; i++)
         memcpy(from[i], h->p[i], sizeof from[i]);
     /* a pose of this game may be far from the last one: what hangs is taken
@@ -706,6 +743,17 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
             for (i = 0; i < c->np; i++)
                 for (k = 0; k < 3; k++)
                     h->was[i][k] = h->p[i][k] - (h->p[i][k] - h->was[i][k]) / part;
+    }
+    if (steps > 0 && !fresh && port_hdcloth_calm) {
+        float own = 0;                  /* where it is worn goes up by, a tick */
+        for (i = n = 0; i < c->np; i++)
+            if (c->point[i].fixed) {
+                float d[3];
+                sub(h->p[i], from[i], d);
+                own += dot(d, up);
+                n++;
+            }
+        calm(c, h, up, n ? own / n / steps : 0);
     }
     if (steps > 0 || fresh) {
         memcpy(h->cap, now, sizeof now);

@@ -1280,6 +1280,13 @@ static int read_picture(const char *file, const char *dir, LimeImage *img, char 
                     stem[i] = '_';
             got = strchr(file, '/') && mods_find_texture(stem, full, fulln) && try_one(full, img);
         }
+#ifdef UMK3_GODOT
+        if (!got && strncmp(file, "glyphs/", 7) == 0) {
+            char rel[300];              /* this version's own buttons (tools/godot/glyphs.py) */
+            snprintf(rel, sizeof rel, "../ui/%s", file);
+            got = try_one(godot_base(rel, full, fulln), img);
+        }
+#endif
         if (!got) {
             snprintf(full, fulln, "%s/%s%s", lime_platform_asset_root(), dir, file);
             got = try_one(full, img);

@@ -166,6 +166,7 @@ layout(set = 0, binding = 6) uniform sampler2D kroom;
 #define ddx dFdx
 #define ddy dFdy
 #define MKX_LOOP
+#define atan2 atan
 #define MKX_ROOM(uv) textureLod(kroom, uv, 0.0)
 #define lb_mkeye lb.mkeye
 #define lb_mkaway lb.mkaway
@@ -184,6 +185,8 @@ layout(set = 0, binding = 6) uniform sampler2D kroom;
 #define frac fract
 #define lb_mkup lb.mkup
 #define lb_mk lb.mk
+#define ROOF_PIC(uv, gx, gy) textureGrad(tex, uv, gx, gy)
+#define ROOF_SKY(uv) textureLod(ksheet, uv, 0.0).rgb
 #include "mkx.hlsli"
 
 // DYNAMIC LIGHTS' shadows (rgl_ff.c point_shadows): a point light's six
@@ -714,10 +717,12 @@ void main()
         if (!pass)
             discard;
     }
+    float roof_lt = 1.0, roof_ao = 1.0;   // THE ROOFTOP's (mkx_roof)
+    float3 roof_dyn = float3(0.0, 0.0, 0.0);   // what burns, flies or flashes in the fight, on it too
     vec3 mkadd = vec3(0.0);   // ILUMINACION MKX: what it adds on a stage
     if (pc.mkx > 0 && sm < 2) {
         if (pc.k2.x > 3.5) {             // the sky, a lamp: as ever, but the far out of focus
-            if (pc.k1.x > 0.0) {
+            if (pc.k1.x > 0.0 && pc.k2.x < 5.5) {
                 float l = textureQueryLod(tex, v_uv).y + pc.k1.x;
                 vec2 of = exp2(l) * 0.35 * (abs(ktx) + abs(kty)) / max(exp2(l - pc.k1.x), 1.0);
                 c.rgb = (textureLod(tex, v_uv + of, l).rgb + textureLod(tex, v_uv - of, l).rgb
@@ -729,6 +734,8 @@ void main()
                               pc.bump > 0.0 ? nb : vec3(0.0, 0.0, 1.0), v_n, v_p, kpx, kpy, ktx, kty, pc.k2.yzw, pc.k0);
         else {
             c.rgb = mkx_light(pow(tc.rgb, vec3(2.2)), ks, v_n, v_p, kpx, kpy, ktx, kty, pc.k0, pc.k1, pc.k2) * v_col.rgb;
+            if (lb_mkvig.y < 0.0)           // THE ROOFTOP
+                c.rgb = pow(mkx_roof_fighter(pow(max(c.rgb, 0.0), vec3(2.2)), pow(tc.rgb, vec3(2.2)), ks, v_n, v_p, kpx, kpy, ktx, kty), vec3(1.0 / 2.2));
             if (sm == 1 && pc.lit != 0 && dot(v_n, v_n) > 0.25)     // this stage's own lamps and moon on him, where they are
                 c.rgb = pow(mkx_body(pow(max(c.rgb, vec3(0.0)), vec3(2.2)), normalize(v_n), v_p) + dynamic(v_p, normalize(v_n), pow(tc.rgb, vec3(2.2)), 0.6, true, pc.shadow >> 4) * (0.7 + 0.9 * lb_mkmore.w), vec3(1.0 / 2.2));
             c.rgb = mkx_fog(c.rgb, v_p, pc.k2.x, vec4(0.0, 0.0, 0.0, 1.0));
@@ -748,6 +755,7 @@ void main()
         bool fighter = (pc.shadow >> 4) != 0;
         lt = max(1.0 - (1.0 - lt) * (1.0 + (pc.mkx > 0 ? lb_mkcast.w : 0.0)), 0.0);   // as deep as Mortal Kombat X's
         lt = min(lt, contact_at(gl_FragCoord.xy, fighter));   // CONTACT SHADOWS
+        roof_lt = lt;
         // in linear light (gamma 2.2), as the walkthrough's: the relief and
         // the highlight are light added and taken away, and only there do
         // they add up as light does; the map's shadow, a shade as it was
@@ -779,12 +787,15 @@ void main()
                 // a dark stage's slight light on its fighters (rgl_ff.c FIGHTER_LIFT)
                 if (fighter)
                     lin += al * lb.eye.w;
-                lin += dynamic(v_p, N, al, sm2, fighter, pc.shadow >> 4) * (lb_mkcast.w > 0.0 && pc.mkx > 0 ? pow(lt, 2.2) : 1.0);
+                float3 lamps = dynamic(v_p, N, al, sm2, fighter, pc.shadow >> 4) * (lb_mkcast.w > 0.0 && pc.mkx > 0 ? pow(lt, 2.2) : 1.0);
+                lin += lamps;
+                roof_dyn = lamps;
                 // AMBIENT OCCLUSION over everything, last (Mary: under the
                 // other effects it hardly showed): a fighter's share of
                 // it, never below the floor
                 float ao = max(mix(1.0, ao_at(gl_FragCoord.xy, fighter), fighter ? lb.aoparm2.y : 1.0), lb.aoparm.z);
                 lin *= ao;
+                roof_ao = ao;
                 if (lb.aodbg.x > 0.5 && lb.aoparm2.w > 0.5) {   // a debug view: that, alone
                     o = vec4(ao_debug_view(gl_FragCoord.xy, ao), 1.0);
                     return;
@@ -793,7 +804,12 @@ void main()
         }
         c.rgb = pow(lin, vec3(1.0 / 2.2));
     }
-    if (pc.mkx > 0 && sm < 2)
+    if (pc.mkx > 0 && sm < 2 && pc.k2.x > 5.5) {
+        vec4 roof = mkx_roof(pc.k2.x, v_uv, ktx, kty, v_p, kpx, kpy, v_n, roof_lt, roof_ao);
+        if (pc.k2.x > 10.5 && (pc.k2.x < 11.5 || pc.k2.x > 12.5))
+            roof.rgb = pow(pow(max(roof.rgb, 0.0), vec3(2.2)) + roof_dyn * roof_ao, vec3(1.0 / 2.2));
+        c = vec4(roof.rgb, pc.k2.x > 6.5 && pc.k2.x < 7.5 ? roof.a : c.a * roof.a);
+    } else if (pc.mkx > 0 && sm < 2)
         {
         vec3 fN = dot(v_n, v_n) > 0.25 ? normalize(v_n) : normalize(fn + vec3(0.0, 0.0, 1e-9));
         if (dot(fN, v_p - lb_mkeye.xyz) > 0.0)

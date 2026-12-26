@@ -4050,6 +4050,39 @@ int port_hd_view_any(void)
     return 0;
 }
 
+/* the game's own model of him, whose HD one is this; NULL: none with him */
+const void *port_own_skin(const void *skin)
+{
+    int i;
+
+    for (i = 0; i < 16; i++)
+        if (g_twin[i].c && !g_twin[i].turned && (const void *)g_twin[i].c->skin == skin)
+            return (const void *)g_twin[i].own->skin;
+    return NULL;
+}
+
+/* the palette of one of his frames, as the game's own model takes it */
+const void *port_own_pose(const void *skin, long frame)
+{
+    static char out[150 * 48];          /* the skin's 150 matrices */
+    static char was[sizeof out];
+    int i;
+
+    for (i = 0; i < 16; i++)
+        if (g_twin[i].c && !g_twin[i].turned && (const void *)g_twin[i].c->skin == skin) {
+            char *P32 *w = (char *P32 *)g_twin[i].c;
+            const long *n = (const long *)g_twin[i].c;
+            if (frame < 0 || frame > n[0] - 2)
+                return NULL;
+            memcpy(was, MatrixPalette2, sizeof was);
+            GenerateMatrices(w[0x3c / 4], (BONESINFO *)w[0x34 / 4], frame, frame, 0.0f, n[0x40 / 4]);
+            memcpy(out, MatrixPalette2, sizeof out);
+            memcpy(MatrixPalette2, was, sizeof was);
+            return out;
+        }
+    return NULL;
+}
+
 static void twin_add(ANIMATEDCHARACTER *c, ANIMATEDCHARACTER *own)
 {
     int i;

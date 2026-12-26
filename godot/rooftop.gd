@@ -5,7 +5,7 @@ extends Node3D
 ## (.scene, .meshset, .events: docs/formats, docs/engine/STAGES.md) and its
 ## textures through the library (UMK3Game.picture). Nothing of it is a
 ## picture: the temple, the gargoyles and the city are the stage's meshes.
-## The light, the sky's movement and the wet floor are this screen's own.
+## Its light is rooftop.gdshaderinc, the very one a fight has there.
 
 const S := 0.0085                       # the stage's units to metres: a fighter is 212 tall
 const TICK := 30.0                      # the stage's frames a second
@@ -15,14 +15,17 @@ var res := ""                           # the player's res/
 var clock := 0.0
 var still := false
 var eye := Camera3D.new()
-var vortex: ShaderMaterial
-var heavens: ShaderMaterial
 var drifting: Array = []                # [node, places, speed, first frame]
 var glows: Array = []
-var bolt := 0.0                         # a flash inside the vortex, dying
-var next_bolt := 4.0
 var storm: DirectionalLight3D
 var textures := {}
+var looks: Array = []                   # F4: [node, its look here, the game's own, or null: not drawn in it]
+var turning: Array = []                 # what the stage itself turns: [node, places]
+var own := false
+var sparks: CPUParticles3D
+var world: WorldEnvironment
+var here: Environment
+var plain: Environment
 
 
 static func at(b: PackedByteArray, o: int, n: int) -> String:
@@ -149,14 +152,68 @@ func events(file: String) -> Array:
 
 # ------------------------------------------------------------------ looks
 
-const NOISE := """
-float hash(vec2 p) { uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; return float(n >> 8u) / 16777215.0; }
-float noise(vec2 p) {
-	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p + 7.3; a *= 0.5; } return s; }
+## The light's file read by Godot: HLSL's names, and where it reads its pictures.
+## Read as text and not by #include, so that a change in it is seen at once
+## with the game open (fresh).
+const LIGHT := "res://rooftop.gdshaderinc"
+const NAMES := """
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define lerp mix
+#define frac fract
+#define atan2 atan
+#define rsqrt inversesqrt
+#define ROOF_PIC(uv, gx, gy) textureGrad(tex, uv, gx, gy)
+#define ROOF_SKY(uv) textureLod(red_sky_, uv, 0.0).rgb
+uniform sampler2D tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D red_sky_ : filter_linear, repeat_enable;
+uniform float now_ = 0.0;
 """
+## What each piece is to it, as rgl_ff.c's roof_kind has them
+const KIND := {"Plane006": 6, "Rectangle001": 7, "ATST_buildingsFrontLayer": 8, "ATST_buildings2ndLayer": 9,
+		"ATST_buildings3rdLayer": 10, "Plane002": 11, "ALPHA_cloud1": 12, "Circle001": 13, "Gargoyle_New": 14, "Box004": 15, "Box45": 16}
+# the light's file gives colours as the screen shows them
+const PIECE := """
+uniform float kind = 13.0;
+uniform float shown = 1.0;
+varying vec3 at;
+varying vec3 looks;
+varying vec3 lit;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; looks = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	vec2 gx = dFdx(UV), gy = dFdy(UV);
+	vec3 px = dFdx(at), py = dFdy(at);
+"""
+const STONE := """
+	vec4 dark = roof_look(kind, UV, gx, gy, at, px, py, looks, CAMERA_POSITION_WORLD, 0.0, 1.0, now_);
+	vec4 full = roof_look(kind, UV, gx, gy, at, px, py, looks, CAMERA_POSITION_WORLD, 1.0, 1.0, now_);
+	ALBEDO = vec3(1.0);
+	EMISSION = pow(dark.rgb, vec3(2.2));
+	lit = pow(full.rgb, vec3(2.2)) - EMISSION;
+}
+void light() { if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += lit * ATTENUATION; }
+"""
+const AIR := """
+	vec4 c = roof_look(kind, UV, gx, gy, at, px, py, looks, CAMERA_POSITION_WORLD, 1.0, 1.0, now_);
+	ALBEDO = pow(c.rgb, vec3(2.2));
+"""
+const FAR := """
+	ALPHA = texture(tex, UV).a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}"""
+const HOLE := """
+	ALPHA = c.a;
+}"""
+const SMOKE := """
+	vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
+	ALPHA = c.a * texture(tex, UV).a * shown * clamp((-w.z / w.w + VERTEX.z) / 1.6, 0.0, 1.0);
+}"""
+
+var pieces: Array = []                  # [its material, the shader before and after the light's file]
+var light_time := 0
+var red: ImageTexture
+
 
 func shader(code: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -166,138 +223,67 @@ func shader(code: String) -> ShaderMaterial:
 	return m
 
 
-## The stone and the walls: the stage's own pictures, under this light
-func stone(picture: String, deep: float, rough: float, tint := Color.WHITE) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = texture(picture)
-	m.albedo_color = tint
-	m.normal_enabled = true
-	m.normal_texture = relief(picture, deep)
-	m.normal_scale = 0.8
-	m.roughness = rough
-	m.metallic_specular = 0.35
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return m
-
-
-## The floor after the rain: worn dry at places, a mirror of the sky at others
-func wet(picture: String) -> ShaderMaterial:
-	var m := shader("shader_type spatial;\n" + NOISE + """
-uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D bump : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-varying vec3 at;
-void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	vec3 c = texture(tex, UV).rgb;
-	float up = smoothstep(0.7, 0.95, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-	float pool = smoothstep(0.44, 0.62, fbm(at.xz * 0.9) + (0.42 - dot(c, vec3(0.333))) * 0.35) * up;
-	float worn = fbm(at.xz * 3.1 + at.y * 2.0);
-	c *= mix(0.62, 1.0, worn);
-	ALBEDO = c * vec3(0.95, 0.96, 1.0) * mix(0.62, 0.26, pool);
-	NORMAL_MAP = mix(texture(bump, UV).rgb, vec3(0.5, 0.5, 1.0), pool * 0.92);
-	NORMAL_MAP_DEPTH = 0.8;
-	ROUGHNESS = mix(0.82, 0.16, pool);
-	SPECULAR = mix(0.2, 0.42, pool);
-}""")
+## One of the stage's pieces under that light
+func piece(name_: String, picture: String) -> ShaderMaterial:
+	var kind: int = KIND.get(name_, 13)
+	var head := "shader_type spatial;\n"
+	var tail := PIECE
+	if kind >= 13 or kind == 11:
+		head += "render_mode ambient_light_disabled, specular_disabled, fog_disabled, cull_disabled;\n"
+		tail += STONE
+	else:
+		head += "render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled%s;\n" % (", depth_draw_never" if kind in [7, 12] else "")
+		if kind == 12:
+			head += "uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;\n"
+		tail += AIR + (HOLE if kind == 7 else SMOKE if kind == 12 else FAR)
+	var m := lit_by(head + NAMES, tail)
 	m.set_shader_parameter("tex", texture(picture))
-	m.set_shader_parameter("bump", relief(picture, 3.0))
+	m.set_shader_parameter("kind", float(kind))
 	return m
 
-
-## The far city, card behind card: the farther the darker, against the red
-## sky. Its windows keep their light, and a few go out and come back.
-func city(picture: String, near: float) -> ShaderMaterial:
-	var m := shader("shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;\n" + NOISE + """
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform float near = 1.0;
-void fragment() {
-	vec4 t = texture(tex, UV);
-	ALPHA = t.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	float l = dot(t.rgb, vec3(0.3, 0.55, 0.15));
-	float red = clamp((t.r - max(t.g, t.b)) * 2.6, 0.0, 1.0);
-	float lamp = smoothstep(0.16, 0.42, min(t.r, t.g) - t.b) * smoothstep(0.25, 0.6, l);
-	vec2 cell = floor(UV * 90.0);
-	lamp *= step(0.12, fract(hash(cell) + TIME * 0.011 * (0.3 + hash(cell + 3.0))));
-	vec3 wall = mix(vec3(l) * vec3(0.34, 0.20, 0.21), vec3(0.62, 0.075, 0.04) * (l * 1.5 + 0.05), red);
-	ALBEDO = wall * near + vec3(0.13, 0.012, 0.010) * (1.0 - near) + vec3(1.7, 0.95, 0.38) * lamp * (0.5 + near);
-}""")
-	m.set_shader_parameter("tex", texture(picture))
-	m.set_shader_parameter("near", near)
-	return m
-
-
-## The sky: the stage's own black to red, and clouds that turn about the hole
-const HEAVENS := """
-uniform vec3 hole = vec3(0.0, 0.42, -1.0);
-uniform float bolt = 0.0;
-vec3 heavens(vec3 d, float t) {
-	float up = clamp(d.y, -0.2, 1.0);
-	vec3 c = mix(vec3(0.235, 0.010, 0.006), vec3(0.055, 0.003, 0.004), smoothstep(-0.02, 0.20, up));
-	c = mix(c, vec3(0.006, 0.002, 0.003), smoothstep(0.16, 0.62, up));
-	vec2 p = d.xz / max(d.y + 0.16, 0.06);          // a ceiling of cloud, seen from under it
-	vec2 h = hole.xz / max(hole.y + 0.16, 0.06);
-	vec2 q = p - h;
-	float r = length(q);
-	float turn = 2.6 / (0.6 + r) + t * 0.022;
-	q = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * q;
-	float n = fbm(q * 1.1 + vec2(t * 0.012, 0.0));
-	float m = fbm(q * 2.7 - vec2(0.0, t * 0.02) + n * 1.6);
-	float thick = smoothstep(0.34, 0.78, n * 0.62 + m * 0.45);
-	float lit = exp(-r * 0.55);
-	vec3 cloud = mix(vec3(0.010, 0.004, 0.005), vec3(0.42, 0.030, 0.014), smoothstep(0.40, 0.75, m) * (0.16 + lit)) + vec3(1.0, 0.30, 0.20) * bolt * lit * m * 0.6;
-	return mix(c * (1.0 + bolt * 0.5), cloud, thick * smoothstep(-0.02, 0.10, d.y) * 0.85);
-}
-"""
 
 func sky_shader() -> ShaderMaterial:
-	return shader("shader_type sky;\n" + NOISE + HEAVENS + "void sky() { COLOR = heavens(EYEDIR, TIME); }")
-
-
-## The vortex: the stage's own disc, its picture wound up and drawn as light
-func vortex_look(picture: String) -> ShaderMaterial:
-	var m := shader("shader_type spatial;\nrender_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\n" + NOISE + """
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
-uniform float bolt = 0.0;
-void fragment() {
-	vec2 p = (UV - 0.5) * 2.0;
-	float r = length(p);
-	float a = atan(p.y, p.x);
-	float wind = a - TIME * 0.16 - 1.1 / (r + 0.22);
-	vec2 q = vec2(cos(wind), sin(wind)) * r;
-	vec3 t = texture(tex, q * 0.5 + 0.5).rgb;
-	float arms = fbm(vec2(wind * 1.6 + 20.0, r * 5.0 - TIME * 0.10)) ;
-	float arms2 = fbm(vec2(cos(wind), sin(wind)) * (2.0 + r * 5.0) + TIME * 0.05);
-	float edge = 1.0 - smoothstep(0.62, 1.0, r + (arms2 - 0.5) * 0.35);
-	float hole = smoothstep(0.17, 0.33, r + (arms2 - 0.5) * 0.06);
-	float rim = exp(-(r - 0.31) * (r - 0.31) / 0.0056);
-	vec3 c = t * mix(0.35, 1.9, arms2) * edge * hole;
-	c += vec3(1.25, 0.20, 0.07) * rim * mix(0.25, 1.5, arms2) * hole;
-	c += vec3(1.0, 0.34, 0.24) * bolt * edge * smoothstep(0.45, 0.8, arms2) * 1.8;
-	float solid = edge * mix(0.75, 1.0, 1.0 - hole);
-	ALBEDO = c;
-	ALPHA = solid * 0.85;
+	return lit_by("shader_type sky;\n" + NAMES, """
+void sky() {
+	vec3 eye = POSITION;
+	COLOR = pow(roof_shown(roof_heavens(EYEDIR, normalize(vec3(1.937, 4.137, -11.225) - eye), now_)), vec3(2.2));
 }""")
-	m.set_shader_parameter("tex", texture(picture))
+
+
+func lit_by(head: String, tail: String) -> ShaderMaterial:
+	var m := shader(head + FileAccess.get_file_as_string(LIGHT) + tail)
+	m.set_shader_parameter("red_sky_", red)
+	pieces.append([m, head, tail])
 	return m
 
 
-## Smoke between the buildings: the stage's own clouds, dark, thinning upwards
-func smoke(picture: String) -> ShaderMaterial:
-	var m := shader("""shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float shown = 1.0;
-void fragment() {
-	vec4 t = texture(tex, UV);
-	vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
-	float soft = clamp((-w.z / w.w + VERTEX.z) / 1.6, 0.0, 1.0);
-	ALBEDO = t.rgb * vec3(0.30, 0.105, 0.095);
-	ALPHA = t.a * 0.62 * soft * shown;
-}""")
-	m.set_shader_parameter("tex", texture(picture))
-	return m
+## The light's file changed while the game is open: read again, seen at once
+func fresh() -> void:
+	var now := FileAccess.get_modified_time(LIGHT)
+	if now == light_time:
+		return
+	if light_time:
+		for p: Array in pieces:
+			(p[0] as ShaderMaterial).shader.code = p[1] + FileAccess.get_file_as_string(LIGHT) + p[2]
+	light_time = now
+
+
+## Mortal Kombat X's red sky, from where the fights have it: MKX_FX.fx, which
+## the launcher makes of the player's own copy (hdfx.js). None: a dark red
+func red_sky() -> ImageTexture:
+	var f := FileAccess.open(res.path_join("../mods/MKX LIGHTING/MKX_FX.fx"), FileAccess.READ)
+	if f and f.get_length() > 12 and f.get_buffer(4).get_string_from_ascii() == "MKXF":
+		f.get_32()
+		for i in f.get_32():
+			var name_ := f.get_buffer(16).get_string_from_ascii()
+			var w := f.get_32()
+			var h := f.get_32()
+			if name_ == "SKYRED":
+				return ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, f.get_buffer(w * h * 4)))
+			f.seek(f.get_position() + w * h * 4)
+	var im := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	im.fill(Color8(66, 7, 1))
+	return ImageTexture.create_from_image(im)
 
 
 func glow_look(colour: Color) -> StandardMaterial3D:
@@ -321,6 +307,45 @@ func glow_look(colour: Color) -> StandardMaterial3D:
 	return m
 
 
+## F4: the stage as the game draws it: its pictures as they are, no light
+func as_is(picture: String, clear: BaseMaterial3D.Transparency) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = texture(picture)
+	m.transparency = clear
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	return m
+
+
+## The vortex's disc without the black square it is painted on
+func disc(picture: String) -> ShaderMaterial:
+	var m := shader("""shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	float r = length(UV - 0.5) * 2.0;
+	ALBEDO = c;
+	ALPHA = max(smoothstep(0.0, 0.16, max(c.r, max(c.g, c.b))), 1.0 - smoothstep(0.20, 0.42, r));
+}""")
+	m.set_shader_parameter("tex", texture(picture))
+	return m
+
+
+func own_light(on: bool) -> void:
+	if on == own:
+		return
+	own = on
+	for l: Array in looks:
+		var o: MeshInstance3D = l[0]
+		o.visible = l[2 if on else 1] != null
+		o.material_override = l[2 if on else 1]
+	world.environment = plain if on else here
+	sparks.visible = not on
+
+
 # ------------------------------------------------------------------ build
 
 func put(mesh: Mesh, look: Material, where: Transform3D, shade := true) -> MeshInstance3D:
@@ -335,6 +360,7 @@ func put(mesh: Mesh, look: Material, where: Transform3D, shade := true) -> MeshI
 
 
 func build() -> void:
+	red = red_sky()
 	var stage := Node3D.new()
 	stage.name = "Stage"
 	stage.scale = Vector3.ONE * S
@@ -347,23 +373,18 @@ func build() -> void:
 		var mesh: ArrayMesh = set_[o[0]][0]
 		var picture: String = set_[o[0]][1]
 		var where: Transform3D = sc.places[o[1][0]]
-		var look: Material
-		var shade := true
-		match o[0]:
-			"Plane002": look = wet(picture)
-			"Circle001": look = stone(picture, 4.0, 0.62, Color(0.80, 0.82, 0.90))
-			"Gargoyle_New": look = stone(picture, 5.0, 0.55, Color(0.95, 0.97, 1.05))
-			"Box004": look = stone(picture, 4.0, 0.8, Color(0.95, 0.80, 0.78))
-			"Box45": look = stone(picture, 3.0, 0.7, Color(0.62, 0.52, 0.56))
-			"Plane006": continue        # the sky's gradient: sky_shader has it, all round
-			"Rectangle001":
-				vortex = vortex_look(picture)
-				look = vortex
-				shade = false
-			_:
-				look = city(picture, {"ATST_buildingsFrontLayer": 1.0, "ATST_buildings2ndLayer": 0.62}.get(o[0], 0.34))
-				shade = false
+		var shade: bool = KIND.get(o[0], 0) in [11, 13, 14, 15, 16]
+		var look: Material = null if o[0] == "Plane006" else piece(o[0], picture)      # the sky is all round
 		var node := put(mesh, look, where, shade)
+		node.visible = look != null
+		looks.append([node, look, as_is(picture, BaseMaterial3D.TRANSPARENCY_DISABLED if shade or o[0] == "Plane006"
+				else BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR)])
+		if o[0] == "Rectangle001":
+			looks[-1][2] = disc(picture)
+			var places := []
+			for p in o[1]:
+				places.append(sc.places[p])
+			turning.append([node, places])
 		if OS.has_environment("UMK3_LOG_ROOFTOP"):
 			print(o[0], " ", stage.transform * node.transform * mesh.get_aabb())
 	for e: Array in events("ROOFTOP_LEVEL_SCENE.events"):
@@ -376,7 +397,8 @@ func build() -> void:
 				var places := []
 				for p in o[1]:
 					places.append(e[3] * sc2.places[p])
-				var node := put(its[o[0]][0], smoke(its[o[0]][1]), places[0], false)
+				var node := put(its[o[0]][0], piece("ALPHA_cloud1", its[o[0]][1]), places[0], false)
+				looks.append([node, node.material_override, as_is(its[o[0]][1], BaseMaterial3D.TRANSPARENCY_ALPHA)])
 				# they start spread out, as they are after a while of the stage
 				drifting.append([node, places, e[2], places.size() * (0.42 + 0.21 * drifting.size())])
 			else:
@@ -385,76 +407,40 @@ func build() -> void:
 				q.size = Vector2.ONE * 95
 				var g := put(q, glow_look(Color(1.0, 0.07, 0.03)), Transform3D(Basis.IDENTITY, spot.origin), false)
 				glows.append(g)
+				looks.append([g, g.material_override, null])
 	light()
 	embers()
 
 
 func light() -> void:
 	var env := Environment.new()
-	heavens = sky_shader()
 	env.sky = Sky.new()
-	env.sky.sky_material = heavens
+	env.sky.sky_material = sky_shader()
 	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.background_mode = Environment.BG_SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.44, 0.40, 0.42)
-	env.ambient_light_energy = 0.62
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.ssao_enabled = true
-	env.ssao_radius = 0.9
-	env.ssao_intensity = 3.0
-	env.ssr_enabled = true
-	env.ssr_max_steps = 96
-	env.ssr_fade_out = 1.2
-	env.ssr_depth_tolerance = 0.4
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR      # the light's file has its own
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.03
 	env.glow_hdr_threshold = 0.9
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.105, 0.012, 0.012)
-	env.fog_light_energy = 1.0
-	env.fog_depth_begin = 7.0
-	env.fog_depth_end = 46.0
-	env.fog_density = 0.72
-	env.fog_sky_affect = 0.0
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.04
-	var world := WorldEnvironment.new()
+	here = env
+	plain = Environment.new()
+	plain.background_mode = Environment.BG_COLOR
+	plain.background_color = Color.BLACK
+	world = WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 
-	# the vortex, from behind and above: the edges of all that stands
+	# where the shadows are thrown from: the vortex, behind and above
 	storm = DirectionalLight3D.new()
-	storm.light_color = Color(1.0, 0.27, 0.15)
-	storm.light_energy = 1.35
 	storm.shadow_enabled = true
 	storm.shadow_blur = 1.6
 	storm.directional_shadow_max_distance = 40
 	add_child(storm)
 	storm.look_at_from_position(Vector3(-2, 7.5, -9), Vector3.ZERO)
-	# the night, from the front and to the left, cold
-	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.74, 0.79, 0.92)
-	moon.light_energy = 1.05
-	moon.light_specular = 0.7
-	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 40
-	add_child(moon)
-	moon.look_at_from_position(Vector3(-6, 7, 6), Vector3.ZERO)
-	for g: Node3D in glows:             # the temple's eyes and windows, on its stone
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.13, 0.05)
-		l.light_energy = 0.55
-		l.omni_range = 1.3
-		add_child(l)
-		l.position = g.transform.origin * S + Vector3(0, 0, 0.35)
-
 
 func embers() -> void:
 	var p := CPUParticles3D.new()
@@ -488,6 +474,7 @@ func embers() -> void:
 	p.color_ramp = ramp
 	p.mesh = q
 	add_child(p)
+	sparks = p
 
 
 # ------------------------------------------------------------------- live
@@ -524,16 +511,15 @@ func _process(delta: float) -> void:
 		var o: MeshInstance3D = d[0]
 		o.transform = places[i].interpolate_with(places[mini(i + 1, places.size() - 1)], f - i)
 		var gone := minf(f, places.size() - f) / 260.0      # in and out where it starts over
-		(o.material_override as ShaderMaterial).set_shader_parameter("shown", clampf(gone, 0, 1))
-	next_bolt -= delta
-	if next_bolt < 0:
-		next_bolt = randf_range(5.0, 11.0)
-		bolt = randf_range(0.5, 1.0)
-	bolt = maxf(bolt - delta * 1.7, 0)
-	var flash := bolt * bolt * (0.75 + 0.25 * sin(clock * 47.0))
-	vortex.set_shader_parameter("bolt", flash)
-	heavens.set_shader_parameter("bolt", flash)
-	storm.light_energy = 1.35 * (1.0 + flash * 0.9)
+		if own:
+			(o.material_override as StandardMaterial3D).albedo_color.a = clampf(gone, 0, 1)
+		else:
+			(o.material_override as ShaderMaterial).set_shader_parameter("shown", clampf(gone, 0, 1))
+	for t: Array in turning:            # turned only in the game's own look: the other's shader winds it
+		(t[0] as MeshInstance3D).transform = t[1][int(clock * TICK) % t[1].size() if own else 0]
+	fresh()
+	for p: Array in pieces:
+		(p[0] as ShaderMaterial).set_shader_parameter("now_", clock)
 	for i in glows.size():
 		var g: MeshInstance3D = glows[i]
 		g.scale = Vector3.ONE * (0.92 + 0.10 * sin(clock * 1.7 + i * 1.9) + 0.04 * sin(clock * 6.1 + i))

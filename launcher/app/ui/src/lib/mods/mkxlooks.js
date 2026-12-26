@@ -9,7 +9,7 @@
  * moves a range of hues to another colour, on cloth and not on skin (UMK3's
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
-    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] } },
+    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] }, size: 0.955 },  /* as tall as the game's own: at the others' size he was a sixth taller in every move */
     SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true },
     OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
@@ -18,7 +18,7 @@ export const LOOKS = {
     OLDSMOKE: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', smoke: true, hue: [170, 265, 230, 0.12, 1.25] },
     NOOBSAIBOT: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', hue: [0, 360, 230, 0.1, 0.13], all: true },
     MILEENA: { pkg: 'CHAR_Mileena_M', anim: 'Char_Mileena_M_ScriptAssets', hue: [285, 360, 308, 2.6, 1.15] },
-    KITANA: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets' },
+    KITANA: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', size: 1.07, fans: { mesh: 'Kitana_A_Fan_Blade_sk', picture: 'Kitana_Fan_Blade_Diff' } },  /* size: as tall as the game's own */
     JADE: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', hue: [170, 265, 128, 1.15, 1], skin: [0.62, 0.55, 0.5] },
     SONYA: { pkg: 'CHAR_Sonya_T', anim: 'Char_Sonya_T_ScriptAssets' },
     LIUKANG: { pkg: 'CHAR_LiuKang_T', anim: 'Char_LiuKang_T_ScriptAssets' },

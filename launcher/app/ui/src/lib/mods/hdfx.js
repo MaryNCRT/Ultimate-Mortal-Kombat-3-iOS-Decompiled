@@ -93,8 +93,9 @@ export async function fxBytes(open) {
     const pit = await open('BGND_Pit_MapAssets'), c = await picture(await open('BGND_Cove_MapAssets'), 'CV_SkydomeDark_Diff', 2048, 512), g = await picture(pit, 'PT_SkyGalaxy_Diff', 2048);
     const m = await picture(await open('BGND_RefugeeCamp_MapAssets'), 'RC_Moon_Diff', 512);
     const tomb = await open('BGND_KR_KahnTomb_MapAssets'), b = await picture(tomb, 'KR_KT_LowerWalls_Diff', 2048), n = await picture(tomb, 'KR_KT_CataWall02_Diff', 2048);
-    if (!c || !g || !m || !b || !n) return null;
-    all.push(['SKYNIGHT', 2048, 1024, night(c, g)], ['MOON', 512, 512, moon(m)], ['HALL', 2048, 1024, hall(b, n)]);
+    const red = await picture(await open('BGND_JinseiChamberRed_MapAssets'), 'SV_Sky_Diff', 2048, 1024);   /* THE ROOFTOP's sky, red as it comes */
+    if (!c || !g || !m || !b || !n || !red) return null;
+    all.push(['SKYNIGHT', 2048, 1024, night(c, g)], ['MOON', 512, 512, moon(m)], ['HALL', 2048, 1024, hall(b, n)], ['SKYRED', 2048, 1024, red]);
     const out = new Uint8Array(12 + all.reduce((n, [, , , p]) => n + 24 + p.length, 0)), dv = new DataView(out.buffer);
     out.set([0x4d, 0x4b, 0x58, 0x46]);
     dv.setUint32(4, 1, true); dv.setUint32(8, all.length, true);

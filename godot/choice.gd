@@ -34,11 +34,11 @@ const TEXT := {
 		"about_mkx": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_mk1": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_apk": "Opcional: sin él se juega igual, pero sin los modelos HD de MK Mobile. Elige tu archivo .apk o .xapk.",
-		"about_sound": "El idioma de los textos y el volumen de la música y los efectos, solo de esta versión.",
+		"about_sound": "El idioma de los textos, el volumen y los botones que se ven, solo de esta versión.",
 		"about_add": "Elige tu archivo .ipa de Ultimate Mortal Kombat 3, versión 1.2.59. Hace falta una sola vez para las dos versiones. También puedes soltarlo sobre esta ventana.",
 		"about_added": "El juego ya está preparado. Elige otro .ipa si quieres prepararlo de nuevo.",
 		"need": "Falta tu archivo .ipa: elígelo para jugar.",
-		"rows": ["Idioma", "Volumen de la música", "Volumen de los efectos"], "language": "Español"},
+		"rows": ["Idioma", "Volumen de la música", "Volumen de los efectos", "Botones del mando"], "language": "Español"},
 	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Not available yet",
 		"about": [["The original version with quality of life improvements, new palettes and a palette creator.",
 				"No new characters, no gameplay changes."],
@@ -60,11 +60,11 @@ const TEXT := {
 		"about_mkx": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_mk1": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_apk": "Optional: the game plays without it, but not with the HD models of MK Mobile. Choose your .apk or .xapk file.",
-		"about_sound": "The language of the text, and the volume of music and effects, of this version only.",
+		"about_sound": "The language of the text, the volume and the buttons shown, of this version only.",
 		"about_add": "Choose your Ultimate Mortal Kombat 3 .ipa file, version 1.2.59. It is needed only once, for both versions. You can also drop it on this window.",
 		"about_added": "The game is ready. Choose another .ipa to prepare it again.",
 		"need": "Your .ipa file is missing: choose it to play.",
-		"rows": ["Language", "Music volume", "Effects volume"], "language": "English"},
+		"rows": ["Language", "Music volume", "Effects volume", "Controller buttons"], "language": "English"},
 }
 const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3"]
 ## LEGACY's own switches: its umk3.ini key, what it is on and off, how it
@@ -208,27 +208,31 @@ func speak() -> void:
 	spanish = words == TEXT.es
 
 
-const OPTION_KEYS := ["language", "music_volume", "sfx_volume"]
+const OPTION_KEYS := ["language", "music_volume", "sfx_volume", "pad_icons"]
+const OPTION_AT := [0, 1, 2, 4]          # their numbers in the game (godot_host.c)
 
-## Row `k` of the options: 0 the language (1 Spanish), 1 and 2 the volumes.
+## Row `k` of the options: 0 the language (1 Spanish), 1 and 2 the volumes,
+## 3 the pad's buttons (letters.gd, PADS).
 ## Each version keeps its own; opened from this screen they are for both.
 func option(k: int) -> int:
 	if page < 0 and k == 0:
 		return int(words == TEXT.es)
 	if page == LEGACY:
 		var v: String = legacy.get(OPTION_KEYS[k], "")
+		if k == 3:
+			return maxi(PAD_INI.find(v), 0)
 		return int(words == TEXT.es) if v.is_empty() and k == 0 else 100 if v.is_empty() else int(v == "ES") if k == 0 else v.to_int()
-	var now: int = later.get(k, game.option(k) if game else -1)
-	return now if now >= 0 else int(words == TEXT.es) if k == 0 else 100
+	var now: int = later.get(k, game.option(OPTION_AT[k]) if game else -1)
+	return now if now >= 0 else int(words == TEXT.es) if k == 0 else 0 if k == 3 else 100
 
 
 func set_option(k: int, v: int) -> void:
 	if page != ULTIMATE:
-		legacy[OPTION_KEYS[k]] = ("ES" if v else "EN") if k == 0 else str(v)
+		legacy[OPTION_KEYS[k]] = ("ES" if v else "EN") if k == 0 else PAD_INI[v] if k == 3 else str(v)
 		keep_legacy()
 	if page != LEGACY:
 		if game:
-			game.set_option(k, v)
+			game.set_option(OPTION_AT[k], v)
 		else:
 			later[k] = v                # the game is not there yet (no .ipa)
 	if page < 0 and k == 0:
@@ -245,7 +249,7 @@ func take_game(g: RefCounted) -> void:
 		return
 	game = g
 	for k in later:
-		game.set_option(k, later[k])
+		game.set_option(OPTION_AT[k], later[k])
 	later.clear()
 
 
@@ -255,7 +259,17 @@ func volume(i: int) -> int:
 
 ## Row `row` one step to a side: English or Spanish, or ten points of volume
 func change(way: int) -> void:
-	set_option(row, 1 - option(0) if row == 0 else clampi(roundi(volume(row) / 10.0) * 10 + way * 10, 0, 100))
+	turn_option(row, way)
+
+
+func turn_option(k: int, way: int) -> void:
+	pad_style = option(3)
+	set_option(k, 1 - option(0) if k == 0 else next_style(way) if k == 3 else clampi(roundi(volume(k) / 10.0) * 10 + way * 10, 0, 100))
+
+
+## What row `k` says, when it is not a volume
+func said(k: int) -> String:
+	return PADS[option(3)] if k == 3 else TEXT.es.language if option(0) else TEXT.en.language
 
 
 func show_options(on: bool) -> void:
@@ -304,10 +318,10 @@ func items(which: int) -> Array:
 					var t: Array = s[4] if words == TEXT.es else s[5]
 					rows.append(["switch", t[0], t[1], s])
 			list.append([g[0], words[g[0]], words["about_" + g[0]], rows])
-	var sound := []
-	for k in 3:
-		sound.append(["option", words.rows[k], words.about_sound, k])
-	list.append(["sound", words.sound, words.about_sound, sound])
+	var heard_ := []
+	for k in 4:
+		heard_.append(["option", words.rows[k], words.about_sound, k])
+	list.append(["sound", words.sound, words.about_sound, heard_])
 	if which == LEGACY and mods.has(which):     # in the new one they are kept for later
 		var m: Node = mods[which]
 		var mine := []
@@ -421,8 +435,8 @@ func choose_sub(r: Array) -> void:
 			legacy[s[0]] = s[2] if switched(s) else s[1]
 			keep_legacy()
 		"option":
-			if r[3] == 0:
-				set_option(0, 1 - option(0))
+			if r[3] in [0, 3]:
+				turn_option(r[3], 1)
 		"mod":
 			mods[page].turn(r[3])
 		"hub":
@@ -442,8 +456,7 @@ func across(way: int) -> void:
 		if way > 0 and it[0] != "play":
 			enter(0)
 	elif it[3][sub][0] == "option":
-		var k: int = it[3][sub][3]
-		set_option(k, 1 - option(0) if k == 0 else clampi(roundi(volume(k) / 10.0) * 10 + way * 10, 0, 100))
+		turn_option(it[3][sub][3], way)
 	elif way < 0:
 		inside = false
 
@@ -689,7 +702,7 @@ func accept() -> void:
 	if leaving >= 0:
 		return
 	if options:
-		if row == 0:
+		if row in [0, 3]:
 			change(1)
 	elif page >= 0:
 		choose_item()
@@ -713,29 +726,48 @@ func leave() -> void:
 func _input(e: InputEvent) -> void:
 	if OS.has_environment("UMK3_GODOT_DEAF"):     # tests: whoever is at the computer is not playing
 		return
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
-		pad = true
-	elif e is InputEventKey:
-		pad = false
-	if e.is_action_pressed("ui_left"):
-		move(-1)
-	elif e.is_action_pressed("ui_right"):
-		move(1)
-	elif e.is_action_pressed("ui_accept"):
-		accept()
-	elif e.is_action_pressed("ui_cancel"):
-		leave()
-	elif options and e.is_action_pressed("ui_up"):
-		row = posmod(row - 1, 3)
-	elif options and e.is_action_pressed("ui_down"):
-		row = posmod(row + 1, 3)
-	elif page >= 0 and leaving < 0 and e.is_action_pressed("ui_up", true):
-		step(-1)
-	elif page >= 0 and leaving < 0 and e.is_action_pressed("ui_down", true):
-		step(1)
-	elif (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_O) \
-			or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y):
-		show_options(not options)
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()       # pad_turns() reads them
+		return
+	var was := where()
+	touched(e)
+	heard(was)
+
+
+func loudness() -> int:
+	return volume(2)
+
+
+func where() -> Array:
+	var set_ := [legacy.duplicate()]
+	for k in 4:
+		set_.append(option(k))
+	if inside and page >= 0 and mods.has(page):
+		for d: Dictionary in mods[page].list:
+			set_.append(d.on)
+	return [int(page >= 0) + int(inside) + int(options), [at, item, sub, row], set_,
+			"play" if leaving >= 0 else "no" if refused > 0.9 or need > 3.9 else ""]
+
+
+func turn_of(what: String) -> void:
+	match what:
+		"left": move(-1)
+		"right": move(1)
+		"accept": accept()
+		"back": leave()
+		"options": show_options(not options)
+		"up", "down":
+			var way := 1 if what == "down" else -1
+			if options:
+				row = posmod(row + way, 4)
+			elif page >= 0 and leaving < 0:
+				step(way)
+
+
+func touched(e: InputEvent) -> void:
+	var said_ := key_turn(e)
+	if said_:
+		turn_of(said_)
 	elif e is InputEventMouseMotion:
 		over_spot = spot_at(e.position)
 		if over_spot.begins_with("row"):
@@ -756,7 +788,7 @@ func _input(e: InputEvent) -> void:
 			var part := spot.substr(4)
 			if part.is_valid_int():
 				set_option(row, part.to_int() * 10)
-			elif part == "<" or part == ">" or row == 0:
+			elif part == "<" or part == ">" or row in [0, 3]:
 				change(-1 if part == "<" else 1)
 		elif spot.begins_with("item") and leaving < 0:
 			item = spot.substr(4).to_int()
@@ -792,6 +824,11 @@ func pick(i: int) -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30)       # the game's load behind may hold a frame
+	pad_style = option(3)
+	for t: String in pad_turns(delta):
+		var was_ := where()
+		turn_of(t)
+		heard(was_)
 	if live:                            # a still picture shows no hitches; then it comes to life
 		motion = minf(motion + delta * 0.8, 1)
 		dust.speed_scale = motion
@@ -905,7 +942,7 @@ func draw_options(u: float) -> void:
 	draw_polygon([Vector2(left, here), Vector2(left + w - 24 * u, here), Vector2(left + w - 24 * u, here + 84 * u), Vector2(left, here + 84 * u)],
 			[Color(GOLD, 0.34), Color(GOLD, 0.03), Color(GOLD, 0.03), Color(GOLD, 0.34)])
 	draw_rect(Rect2(left, here, 6 * u, 84 * u), EMBER)
-	for i in 3:
+	for i in 4:
 		var y := first + i * step
 		var on := i == row
 		var hot := BONE_TOP if on else Color(0.78, 0.74, 0.66)
@@ -914,13 +951,13 @@ func draw_options(u: float) -> void:
 		say(words.rows[i], Vector2(left + 48 * u, y + 25 * u), 34 * u, hot, cold)
 		var end := left + w - 64 * u
 		var spots_ := []
-		if i == 0:
+		if i in [0, 3]:
 			var mid := end - 150 * u
-			say(TEXT.es.language if option(0) else TEXT.en.language, Vector2(mid, y + 26 * u), 32 * u, hot, cold, 1)
+			say(said(i), Vector2(mid, y + 26 * u), 32 * u, hot, cold, 1)
 			for s: float in [-1.0, 1.0]:
 				var c := Vector2(mid + s * 130 * u, y + 42 * u)
 				draw_colored_polygon([c + Vector2(s * 11 * u, 0), c + Vector2(-s * 7 * u, -12 * u), c + Vector2(-s * 7 * u, 12 * u)], Color(EMBER, 1.0 if on else 0.35))
-				spots_.append([Rect2(c - Vector2(26, 34) * u, Vector2(52, 68) * u), "row0" + ("<" if s < 0 else ">")])
+				spots_.append([Rect2(c - Vector2(26, 34) * u, Vector2(52, 68) * u), "row%d%s" % [i, "<" if s < 0 else ">"]])
 		else:
 			var v := volume(i)
 			say(str(v), Vector2(end - width(str(v), 30 * u), y + 27 * u), 30 * u, hot, cold)
@@ -939,7 +976,7 @@ func draw_options(u: float) -> void:
 		if options:
 			spots.append_array(spots_)
 			spots.append([r, "row%d" % i])
-		if i < 2:
+		if i < 3:
 			draw_rect(Rect2(left + 48 * u, y + 101 * u, w - 112 * u, 1.5 * u), Color(GOLD, 0.16))
 
 
@@ -1057,9 +1094,10 @@ func draw_group(g: Array, x: float, w: float, a: float, u: float) -> void:
 				var c := fade(EMBER if r[5] else Color(0.70, 0.66, 0.60), k)
 				say(r[4], Vector2(end - width(r[4], 28 * u), y + 18 * u), 28 * u, c, c)
 			"option":
-				if r[3] == 0:
+				if r[3] in [0, 3]:
 					var mid := end - 130 * u
-					say(TEXT.es.language if option(0) else TEXT.en.language, Vector2(mid, y + 17 * u), 30 * u, hot, low, 1)
+					var tall := minf(30 * u, 30 * u * 200 * u / width(said(r[3]), 30 * u))
+					say(said(r[3]), Vector2(mid, y + 32 * u - tall / 2), tall, hot, low, 1)
 					for s: float in [-1.0, 1.0]:
 						arrow(Vector2(mid + s * 118 * u, y + 32 * u), s, fade(EMBER, k * (1.0 if on else 0.3)), u)
 				else:

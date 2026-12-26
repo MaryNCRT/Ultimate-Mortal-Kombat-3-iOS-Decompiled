@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-26 (the Godot version's START screen and main menu. Before that, release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2026-12-26 (Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons. Before that, the Godot version's START screen and main menu. Before that, release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -9,6 +9,39 @@ its binary addresses and the checks that were run. A later entry can
 correct an earlier one; the current state is always the summary to trust.
 
 ---
+
+## 2026-12-26 -- Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons
+
+**State: installed in Mary's copy (`Test\godot`); seen in captures of the worktree's build, not yet by her.** What was
+there before is in `WORK\claude-tests\rooftop` (`instalado antes`, `HD KITANA antes`, `HD SCORPION antes`).
+
+- **One Rooftop**: `godot/rooftop.gdshaderinc` lights it under the menu and in the fight (`mkx.hlsli` takes it in;
+  `rgl_ff.c roof_kind()` says which piece is which). Mortal Kombat X's red sky with Mary's clouds over it, prelit
+  stone, `roof_fighter` for who stands there. Its vortex burns and sways (`roof_burn`, `roof_from`) on stage and fighters
+  alike, and the fight's moving lights reach the stone and the floor. Its smoke is a scene of its own, drawn when
+  `MK.stage` is off: `MK.lit` is what tells.
+- **Intro**: with HD models on it is the fight's `RenderPlayer` with the fight's matrix and another camera
+  (`port_intro_player`). Before, both fighters shared one state, and the second began crouched, hair up.
+- **Time** (Kitana and Scorpion only, `Rig.timed`): every change of pose took 7 ticks. Now a blow is on the game's pose in
+  1-2 and the stance is back in 3-5; rising from a duck or a block no longer goes down again for one tick. The
+  uppercut ends within 3 ticks of the original's. `UMK3_LOG_RIG` prints `hd_lag`: each tick's frame, clip and distance
+  to the original's joints. `UMK3_HD_UNTIMED=1` is the old blend. The others still have it: extend when Mary says.
+- **Hair and cloth** of those two: carried with the head when it goes more than 4 units a tick, and never thrown up on.
+- **In front of the original**: an HD stance, its walk, duck and block stand back one fixed distance (`lean()`), so they are
+  never before the original model. The fight's hit boxes are the game's and were never the models'.
+- **Sizes**: Kitana 1.07, Scorpion 0.955 (he was a sixth too tall). **Kitana's fans** are her MKX ones (`hdfan.js`): each of the
+  game's fan pieces, as open and as large, in `KITANA_STANDARD.meshset` of her HD folder. Made by
+  `launcher/app/test/mkxtry.mjs`; the launcher's own conversion does not make rigs yet.
+- **Subway to Street**: the cloth's floor was the street's while he was still under it.
+- **F4 in the menus**: the original light and the portraits made from the original models; again, the new ones.
+- **Pad in every menu**, choice of buttons, sounds. **Buttons** for PlayStation and Xbox drawn by
+  `tools/godot/glyphs.py` into `godot/ui/glyphs`, taken before the old set.
+- **Checked** (scripted, by tick): Kitana's and Scorpion's punch, kick, uppercut, duck kick, jump kick, special, block; the intro;
+  Subway to Street; first screen, menu and options with a pretend pad; Linux compiles.
+  **Not checked**: a real pad, the select and the pause with it, F4 pressed in the open menu (both looks were seen apart), CONTINUE.
+- **Known: uppercuts sometimes miss with HD models on** (Mary). The likely cause is HD stances reaching out in front of
+  where the fight has them; that is corrected, but no miss has been reproduced, so it stays open. The menu's embers are not in the fight.
+- **Tests on a locked PC**: Windows presents four frames a second; run Godot with `--disable-vsync --max-fps 120`.
 
 ## 2026-12-26 -- The Godot version's own START screen and main menu
 

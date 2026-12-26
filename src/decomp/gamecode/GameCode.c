@@ -5918,10 +5918,53 @@ void LIME_GLAPI glRotatef(float a, float x, float y, float z);
  */
 extern float IntroPlayer2PosX, IntroPlayer2PosZ;  /* 0x0014f938, 0x0014f93c */
 
+/* port: with HD MODELS on, a fighter of the intro is the fight's: the same
+ * place, the same matrix, the same RenderPlayer, only the camera is another.
+ * Drawn the intro's own way he was in no place the HD model knew of, both
+ * fighters went by one state of the HD animation (the one who came second
+ * began in the other's), and all of it began again when the fight did. */
+void limeScaleMatrixXYZ(float *m, float sx, float sy, float sz);
+static void port_intro_player(long *w, const float *at)
+{
+    float mtx[16], s;
+    float *f = (float *)w;
+    const PLAYERDEF *def = &PlayerDefs[w[0]];
+    const long *anim = (const long *)(uintptr_t)(unsigned long)w[1];
+    int second = (char *)w != Players;
+
+    w[0x540 / 4] = second ? 1 : 0;
+    if (anim[2] == 24)                  /* mirrored in his own data */
+        w[0x540 / 4] ^= 1;
+    f[0x5c8 / 4] = at[0];
+    f[0x5cc / 4] = at[1];
+    f[0x5d0 / 4] = SceneGroundOffset;
+    w[0x534 / 4] = 0;
+    w[0x528 / 4] = second && w[0x530 / 4] != 0 ? w[0x530 / 4] : anim[0x14 / 4];
+    s = def->scale * PlayerSize;
+    limeMatrixLoadIdentity(mtx);
+    memcpy(&mtx[12], &f[0x5c8 / 4], 3 * sizeof(float));
+    limeScaleMatrixXYZ(mtx, w[0x540 / 4] ? -s : s, s, s);
+    RotMatrixX(M_Rot90, 1.5707964f);
+    limeMatrixMult(M_Rot90, mtx, &f[0x548 / 4]);
+    f[0x5d4 / 4] = 1.0f;
+    port_scene_whole_props = port_smooth_anims;
+    RenderPlayer((PLAYER *)w, 1, 0);
+    port_scene_whole_props = 0;
+}
+
 void RenderIntroCharacterPlayer(void)
 {
     long *p0 = (long *)Players;
     long *p1 = (long *)(Players + 0x5f0);
+
+    if (port_hd_models && mods_skin_hd_count()) {       /* port */
+        float at[2][2] = { { IntroPlayer1PosX, IntroPlayer1PosZ }, { IntroPlayer2PosX, IntroPlayer2PosZ } };
+        if (IntroCamCount > 1 && p0[1] != 0)
+            port_intro_player(p0, at[0]);
+        if ((IntroCamCount > 2 || IntroCamCount == 0) && p1[1] != 0)
+            port_intro_player(p1, at[1]);
+        return;
+    }
 
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();

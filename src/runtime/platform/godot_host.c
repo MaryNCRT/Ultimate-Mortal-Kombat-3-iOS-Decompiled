@@ -596,13 +596,20 @@ const char *port_language(void);                                /* game_main.c *
 void port_language_set(const char *code);
 void port_volume_apply(void);
 void set_menu_save(void);
-static int g_option[4] = { -1, -1, -1, -1 };
+int  plat_pad_glyph_style(int player, int style);
+int  port_hd_look(void);                                        /* mods.c */
+void port_hd_look_set(int on);
+/* 0 language, 1 music, 2 effects, 3 whole screen, 4 the pad's buttons (0 auto,
+ * 1 xbox, 2 ps5, 3 nintendo, 4 ps4, 5 dreamcast), 5 the look, F4's: 1 HD, 0
+ * the game's own (-1, no HD models; not kept) */
+#define OPTIONS 6
+static int g_option[OPTIONS] = { -1, -1, -1, -1, -1, -1 };
 static int64_t m_option(const arg *a)
 {
     const char *l = port_language();
     int k = (int)a[0].i;
 
-    if (k < 0 || k > 3)
+    if (k < 0 || k >= OPTIONS)
         return -1;
     if (g_option[k] >= 0)
         return g_option[k];
@@ -611,12 +618,16 @@ static int64_t m_option(const arg *a)
         port_gfx_get(&g);
         return g.mode != 0;
     }
+    if (k == 4)
+        return plat_pad_glyph_style(0, -1);
+    if (k == 5)
+        return godot_booted ? port_hd_look() : -1;
     return k == 1 ? port_music_pct : k == 2 ? port_sfx_pct
          : !l[0] ? -1 : (l[0] | 32) == 'e' && (l[1] | 32) == 's';
 }
 static int64_t m_set_option(const arg *a)
 {
-    if (a[0].i >= 0 && a[0].i <= 3)
+    if (a[0].i >= 0 && a[0].i < OPTIONS)
         g_option[a[0].i] = (int)a[1].i;
     return 0;
 }
@@ -626,7 +637,7 @@ void godot_options_take(void)
 
     if (!godot_booted)                  /* its texts are still being read */
         return;
-    for (k = 0; k < 4; k++) {
+    for (k = 0; k < OPTIONS; k++) {
         if (g_option[k] < 0)
             continue;
         if (k == 0)
@@ -635,7 +646,13 @@ void godot_options_take(void)
             port_music_pct = g_option[1];
         else if (k == 2)
             port_sfx_pct = g_option[2];
-        else {
+        else if (k == 4)
+            plat_pad_glyph_style(0, g_option[4]);
+        else if (k == 5) {
+            port_hd_look_set(g_option[5]);
+            g_option[5] = -1;
+            continue;
+        } else {
             struct port_gfx g;
             port_gfx_get(&g);
             g.mode = g_option[3] ? 1 : 0;
