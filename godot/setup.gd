@@ -55,6 +55,16 @@ var worker: Thread
 var counter: RefCounted = ClassDB.instantiate("UMK3Game")
 var waiting := false                    # only the game's opening, nothing asked
 var total := 0                          # files being taken out, else 0
+var failed := false                     # what is said is an error
+var quiet := false                      # it works behind the choice of version, which tells what it says (choice.gd)
+
+
+func busy() -> bool:
+	return worker != null
+
+
+func telling() -> bool:
+	return not status.text.is_empty()
 
 
 static func is_ready_folder(d: String) -> bool:
@@ -77,7 +87,8 @@ func _ready() -> void:
 	if waiting:
 		return
 	get_window().files_dropped.connect(on_drop)
-	pick.grab_focus()
+	if not quiet:
+		pick.grab_focus()
 	var test := OS.get_environment("UMK3_GODOT_IPA")      # tests: no dialog
 	if not test.is_empty():
 		take(test)
@@ -135,6 +146,7 @@ func first_start(colours: bool) -> void:
 
 func say(text: String, bad := false) -> void:
 	status.text = text
+	failed = bad
 	status.modulate = Color(1, 0.45, 0.35) if bad else Color.WHITE
 
 
@@ -160,7 +172,8 @@ func finished(error: String) -> void:
 		b.disabled = false
 	bar.visible = false
 	say(error, true)
-	pick.grab_focus()
+	if not quiet:
+		pick.grab_focus()
 
 
 # ------------------------------------------------------------- on a thread

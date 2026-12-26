@@ -12,6 +12,10 @@ int  port_hdrig_has(const void *skin);
  * (MatrixPalette2) at `frame`: the model's own pose from it. The palette is
  * left where the model's joints are, for what hangs on them. */
 void port_hdrig_pose(const void *skin, long frame, void *pal, int npal);
+/* RenderAnimatedCharacter: this frame's body is a piece of his scene and he is
+ * drawn himself. Where that has a whip of hair (Sindel's throw) his own goes
+ * the way of it in the next pose */
+void port_hdrig_whip(const void *skin, const void *scene, long frame);
 /* RenderPlayer: player p about to be drawn with this skin, m his 4x4 place in
  * the world: how far he goes is how far his walk does */
 void port_hdrig_ground(const void *p, const void *skin, const float *m);

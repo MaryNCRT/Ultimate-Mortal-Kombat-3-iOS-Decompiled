@@ -64,8 +64,11 @@ void EASDK_LogEventEnumEnumStringNum(long id, long a, const char *s,
 
 void EASDK_SetLoggingDisable(long off) { (void)off; }
 void EASDK_ShowMessage(void)           { }
+/* the store is gone: in the Godot version MORE GAMES goes back to the screen
+ * where the version is chosen (platform/godot_host.c `choose`, godot/main.gd) */
+int port_choose_version;
 void EASDK_GetMoreGames(const char *language, long a)
-{ (void)language; (void)a; }
+{ (void)language; (void)a; port_choose_version = 1; }
 
 /* Connected means an account: the launcher wrote leaderboards.txt (below).
  * A GUEST is the device with no network, which is what keeps the guest out

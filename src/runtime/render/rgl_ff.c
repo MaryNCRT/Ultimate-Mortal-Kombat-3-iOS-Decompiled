@@ -736,6 +736,7 @@ static void tex_avg(const unsigned char *px, int w, int h, float out[3])
 }
 
 int rgl_want_mips;                      /* rgl.h */
+int rgl_strands;                        /* rgl.h */
 
 static int wants_mips(const ff_tex *x)
 {
@@ -4471,9 +4472,11 @@ static void submit(int topo, rgl_vtx *v, int n)
                 sm.aniso = 16;
         }
     }
-    if (MK.on)                          /* ILUMINACION MKX */
+    if (MK.on) {                        /* ILUMINACION MKX */
         mkx_draw(&f, &sm, t);
-    else if (MK.stage && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky())
+        if (rgl_strands && sm.mip)
+            sm.sharp = 4;                 /* one level: at three it is grain */
+    } else if (MK.stage && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky())
              && g_pr.s[g_pr.top].m[11] != 0.0f) {
         float c[3] = { 0, 0, 0 }, d2 = 0.0f;
         int i, k, plain;

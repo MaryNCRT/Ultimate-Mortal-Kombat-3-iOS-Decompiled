@@ -526,6 +526,16 @@ const float *xmas_hat_tucks(const void *skin)
     return NULL;
 }
 
+int xmas_hat_on(const void *skin)
+{
+    int i;
+
+    for (i = 0; skin && i < 64; i++)
+        if (g_skin[i].skin == skin)
+            return port_hdrig_tick - g_skin[i].on < 30;
+    return 0;
+}
+
 void xmas_hat_draw(const void *who, const char *model, const void *skin,
                    const float *bones, const float fade[3], float alpha)
 {

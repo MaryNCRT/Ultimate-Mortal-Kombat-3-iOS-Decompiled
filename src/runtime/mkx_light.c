@@ -126,7 +126,7 @@ static int rig(void)
 void port_mkx_stage(int on, float floor)
 {
     rgl_mkx_floor = floor;
-    rgl_mkx_stage(!on ? 0 : port_mkx_light && port_hd_models && mods_skin_hd_count() && rgl_mkx_ok() && rgl_stage_now[0] && rig() ? 1 : -1);
+    rgl_mkx_stage(!on ? 0 : port_mkx_light && port_hd_models && port_hd_seen && mods_skin_hd_count() && rgl_mkx_ok() && rgl_stage_now[0] && rig() ? 1 : -1);
 }
 
 /* ----------------------------------------------------------- the fighters */

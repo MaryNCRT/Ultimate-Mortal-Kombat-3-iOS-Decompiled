@@ -10,9 +10,17 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
 ## Godot version, 2026-12-25
 
-- A first screen to choose the version: Ultimate Mortal Kombat 3, or iOS Legacy (not available yet).
+- A first screen to choose the version: Ultimate Mortal Kombat 3, or iOS Legacy, a game of its own with the original select screen. Each keeps its settings.
 - No loading screens; in Arcade the tower hides the next fight's load.
 - HD skins no longer pile up in video memory over a long session.
+
+- F4 changes between the HD and the original models in a fight.
+- HD models: heads up for bearded Sub-Zero, Kabal and Nightwolf; no sliding walk
+  for the last two; Shao Kahn, Kabal and Nightwolf as tall as the originals; the
+  CPU's Stryker in Endurance; Shao Kahn's own model in his death.
+- The original Shao Kahn has a second palette, no longer grey.
+- MORE GAMES, in the main menu, goes back to the choice of version.
+- All of this built, not played yet.
 
 ## Unreleased
 

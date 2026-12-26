@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "../../runtime/hd_hat.h"       /* port: an HD model's own hat */
 #include "lime.h"
 #include "../../runtime/xmas_hat.h"       /* port: Kung Lao throws the Christmas hat */
@@ -426,7 +427,10 @@ SCENEINFO *LIME_LoadScene(const char *filename, int arg1,
     memcpy(meshsetName + stem, ".meshset", 9);
     strcpy(OffsetsFilename, filename);
     memcpy(OffsetsFilename + stem, ".offsets", 9);
-    sprintf(LightsFilename, "STATICLIGHTING/%s", filename);
+    {   /* port: a scene asked for under a skin's name keeps the game's */
+        const char *mods_real_name(const char *name);
+        sprintf(LightsFilename, "STATICLIGHTING/%s", mods_real_name(filename));
+    }
     memcpy(LightsFilename + strlen(LightsFilename) - 6, ".lights", 8);
 
     data = (const uint8_t *)limeLoadFile(filename);
@@ -771,6 +775,182 @@ static int own_hat(const char *name)
  * would be the old one there, so he is drawn himself and the piece is not
  * (Players.c). Only the pieces that stand as his bones do in that frame */
 int port_scene_himself;
+/* whose scenes: they are drawn after both fighters are, and again for what is
+ * seen through (GameCode.c RenderLevelPlayers), so by the scene and not by who
+ * was drawn last */
+static const void *g_hd_scene[8];
+
+void port_scene_of_hd(const void *scene, int hd)
+{
+    int i, free_ = -1;
+
+    for (i = 0; i < 8; i++) {
+        if (g_hd_scene[i] == scene) {
+            if (!hd)
+                g_hd_scene[i] = NULL;
+            return;
+        }
+        if (!g_hd_scene[i])
+            free_ = i;
+    }
+    if (hd && scene)
+        g_hd_scene[free_ < 0 ? 0 : free_] = scene;
+}
+
+static int scene_of_hd(const void *scene)
+{
+    int i;
+
+    for (i = 0; i < 8; i++)
+        if (scene && g_hd_scene[i] == scene)
+            return 1;
+    return 0;
+}
+
+/* hair001 to hair019: the later ones are a fatality's */
+static int whip_piece(const char *name)
+{
+    return strncmp(name, "hair0", 5) == 0 && atoi(name + 4) <= 19;
+}
+
+/* The middle line of the whip in this frame, for the model's own hair to go
+ * by (hd_rig.c): `n` places from the one nearest `from` to the tip, 0 when the
+ * frame has none. The piece is one tube: every vertex by its way along the
+ * mesh from the tip, and the mean of those about as far along. */
+#define WHIP_VERTS 700
+#define WHIP_CUTS 24
+int port_scene_whip(const void *scene_p, long frame, const float from[3], float (*out)[3], int n)
+{
+    static const MESHINFO *had;
+    static float line[WHIP_CUTS][3];
+    const SCENEINFO *scene = (const SCENEINFO *)scene_p;
+    const MESHINFO *mesh = NULL;
+    const SCENENODEKEY *key = NULL;
+    long count, f, node;
+    int i, j, k, near_ = 0;
+    float best = 1e30f;
+
+    if (scene == NULL || (count = scene->count2) <= 0 || n < 2)
+        return 0;
+    f = frame % count;
+    if (f < 0)
+        f = 0;
+    for (node = 0; node < scene->nodeCount && !mesh; node++) {
+        const SCENENODEKEY *keys = scene->nodeKeys[node];
+        const uint16_t *strm = scene->nodeStream[node];
+        if (keys != NULL && strm[f] != SCENE_NODE_HIDDEN && keys[strm[f]].alpha > 0.03f
+            && whip_piece(scene->meshset->meshes[keys[strm[f]].meshIndex]->meshName)) {
+            key = &keys[strm[f]];
+            mesh = scene->meshset->meshes[key->meshIndex];
+        }
+    }
+    if (!mesh || !mesh->verts || !mesh->indices || mesh->numVerts < 8 || mesh->numVerts > WHIP_VERTS
+        || !(mesh->boundsRadius > 0))
+        return 0;
+    if (mesh != had) {
+        static float at[WHIP_VERTS][3], far_[WHIP_VERTS];
+        static short same[WHIP_VERTS];
+        float m[16], tip = -1, sum[WHIP_CUTS] = { 0 };
+        int nv = mesh->numVerts, start = 0, pass;
+
+        ConvertQSTMatrixtoPCMatrix((const QSTMATRIX *)GetMatrixFromPalette(key->paletteIndex, (SCENEINFO *)scene_p), m);
+        for (i = 0; i < nv; i++) {
+            const short *s = (const short *)(const void *)&mesh->verts[i];
+            float v[3];
+            for (k = 0; k < 3; k++)
+                v[k] = s[k] / mesh->boundsRadius;
+            for (k = 0; k < 3; k++)
+                at[i][k] = v[0] * m[k] + v[1] * m[4 + k] + v[2] * m[8 + k] + m[12 + k];
+            for (j = 0; j < i; j++)     /* cut along the picture's seams */
+                if (fabsf(at[i][0] - at[j][0]) + fabsf(at[i][1] - at[j][1]) + fabsf(at[i][2] - at[j][2]) < 0.05f)
+                    break;
+            same[i] = (short)j;
+        }
+        /* the first pass from him finds the tip, the second goes from it */
+        for (i = 0; i < nv; i++) {
+            float d = 0;
+            for (k = 0; k < 3; k++)
+                d += (at[i][k] - from[k]) * (at[i][k] - from[k]);
+            if (d < best) {
+                best = d;
+                start = same[i];
+            }
+        }
+        for (pass = 0; pass < 2; pass++) {
+            int more = 1, turn;
+            for (i = 0; i < nv; i++)
+                far_[i] = 1e30f;
+            far_[start] = 0;
+            for (turn = 0; more && turn < nv; turn++)
+                for (more = 0, i = 0; i < mesh->numFaces * 3; i++) {
+                    int a = mesh->indices[i], b = mesh->indices[i % 3 == 2 ? i - 2 : i + 1];
+                    float d;
+                    if (a >= nv || b >= nv)
+                        return 0;
+                    a = same[a];
+                    b = same[b];
+                    d = sqrtf((at[a][0] - at[b][0]) * (at[a][0] - at[b][0]) + (at[a][1] - at[b][1]) * (at[a][1] - at[b][1])
+                              + (at[a][2] - at[b][2]) * (at[a][2] - at[b][2]));
+                    if (far_[a] + d < far_[b] - 1e-3f) {
+                        far_[b] = far_[a] + d;
+                        more = 1;
+                    }
+                    if (far_[b] + d < far_[a] - 1e-3f) {
+                        far_[a] = far_[b] + d;
+                        more = 1;
+                    }
+                }
+            for (tip = -1, i = 0; i < nv; i++)
+                if (same[i] == i && far_[i] < 1e29f && far_[i] > tip) {
+                    tip = far_[i];
+                    j = i;
+                }
+            if (tip <= 0)
+                return 0;
+            if (pass == 0)
+                start = j;
+        }
+        memset(line, 0, sizeof line);
+        for (i = 0; i < nv; i++) {
+            if (same[i] != i || far_[i] > 1e29f)
+                continue;
+            k = (int)(far_[i] / tip * WHIP_CUTS);
+            k = k >= WHIP_CUTS ? WHIP_CUTS - 1 : k;
+            sum[k]++;
+            for (j = 0; j < 3; j++)
+                line[k][j] += at[i][j];
+        }
+        for (k = 0; k < WHIP_CUTS; k++)
+            for (j = 0; j < 3; j++)
+                line[k][j] = sum[k] > 0 ? line[k][j] / sum[k] : k ? line[k - 1][j] : at[start][j];
+        for (pass = 0; pass < 3; pass++)        /* evened: a cut across a bend is lopsided */
+            for (j = 0; j < 3; j++) {
+                float was = line[0][j], is;
+                for (k = 1; k < WHIP_CUTS - 1; k++) {
+                    is = line[k][j];
+                    line[k][j] = (was + 2 * is + line[k + 1][j]) / 4;
+                    was = is;
+                }
+            }
+        had = mesh;
+    }
+    for (best = 1e30f, i = WHIP_CUTS / 3; i < WHIP_CUTS; i++) {
+        float d = 0;
+        for (k = 0; k < 3; k++)
+            d += (line[i][k] - from[k]) * (line[i][k] - from[k]);
+        if (d < best) {
+            best = d;
+            near_ = i;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        float x = near_ + (1.5f - near_) * i / (n - 1);     /* the hair goes on past its last bone */
+        int a = (int)x, b = a + 1 < WHIP_CUTS ? a + 1 : a;
+        for (k = 0; k < 3; k++)
+            out[i][k] = line[a][k] + (line[b][k] - line[a][k]) * (x - a);
+    }
+    return 1;
+}
 
 static int himself(const char *name)
 {
@@ -781,6 +961,9 @@ static int himself(const char *name)
     size_t n = strlen(name);
     int i;
 
+    /* Sindel's hair throw: her body and the whip, a mesh each a frame */
+    if (whip_piece(name) || (strncmp(name, "sindel0", 7) == 0 && atoi(name + 6) <= 19))
+        return 1;
     for (i = 0; i < (int)(sizeof is / sizeof *is); i++)
         if (strncmp(name, is[i], strlen(is[i])) == 0)
             return 1;
@@ -1044,7 +1227,7 @@ void LIME_RenderScene(long arg1, SCENEINFO *scene,
                 LIME_printf((int)arg1, "", node);
                 goto restore;
             }
-            if (port_scene_himself && arg1 == 6 && himself(name))
+            if ((arg1 == 6 || arg1 == 7) && himself(name) && scene_of_hd(scene))
                 goto restore;           /* port: he is there himself */
             if (port_scene_no_hat && name_is(name, "hat_head"))
                 goto restore;           /* port: worn, drawn with the body (GameCode.c) */

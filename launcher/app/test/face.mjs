@@ -1,0 +1,13 @@
+// a face's measures from its Head bone, x ahead, y up, z aside: node test/face.mjs <yaw 0|1> <psk> <head bone> <jaw bone>
+import fs from 'node:fs'; import { readPsk, chain } from '../ui/src/lib/mods/psk.js';
+const [,, yaw, p, hn = 'Head', jn = 'Jaw'] = process.argv, r = readPsk(new Uint8Array(fs.readFileSync(p))), W = r.bones[0].rest ? r.bones.map(b => b.rest) : chain(r.bones);
+const Y = +yaw ? [0, 0, -1, 0, 1, 0, 1, 0, 0] : [1, 0, 0, 0, 1, 0, 0, 0, 1], cv = v => [0, 1, 2].map(k => Y[k] * v[0] + Y[3 + k] * v[1] + Y[6 + k] * v[2]);
+const h = r.bones.findIndex(b => b.name === hn), jaw = r.bones.findIndex(b => b.name === jn), H = cv(W[h].slice(12, 15)), n = r.inf.length;
+const P = Array.from({ length: n }, (_, i) => cv([...r.pos.slice(i * 3, i * 3 + 3)]).map((x, k) => x - H[k]));
+const under = i => { for (; i > 0; i = r.bones[i].parent) if (i === h) return true; return false; }, inh = r.inf.map(l => l.reduce((a, [b, w]) => a + (under(b) ? w : 0), 0));
+console.log(p.split(/[\\/]/).pop(), 'points', n, 'head', H.map(x => +x.toFixed(1)).join(), 'in head', inh.filter(x => x > .9).length, 'bones there', r.bones.filter((b, i) => i !== h && under(i)).map(b => b.name).join().slice(0, 300));
+const key = i => P[i].map(x => x.toFixed(2)).join(), first = new Map(), id = P.map((_, i) => { const k = key(i); if (!first.has(k)) first.set(k, i); return first.get(k); }), up = id.slice(); const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+for (let t = 0; t < r.tm.length; t++) { const [a, b, c] = [0, 1, 2].map(k => find(id[r.tv[t * 3 + k]])); up[a] = up[b] = find(c); up[find(a)] = find(c); }
+const G = new Map(); for (let t = 0; t < r.tm.length; t++) { const g = find(id[r.tv[t * 3]]); if (!G.has(g)) G.set(g, { tris: 0, pts: new Set(), mat: r.tm[t] }); const o = G.get(g); o.tris++; for (let k = 0; k < 3; k++) o.pts.add(id[r.tv[t * 3 + k]]); }
+for (const o of [...G.values()].sort((a, b) => b.tris - a.tris)) { const q = [...o.pts].filter(i => inh[i] > .5); if (q.length < o.pts.size * .3) continue; const lo = [0, 1, 2].map(k => Math.min(...q.map(i => P[i][k]))), hi = [0, 1, 2].map(k => Math.max(...q.map(i => P[i][k]))); if (hi[0] < 8 || lo[1] > 14) continue; console.log('part', o.tris, 'mat', o.mat, 'from', lo.map(x => x.toFixed(1)).join(), 'to', hi.map(x => x.toFixed(1)).join()); }
+const line = []; for (let y = 10; y > -9; y -= .5) { let b = -1; for (let i = 0; i < n; i++) if (inh[i] > .5 && Math.abs(P[i][2]) < .8 && Math.abs(P[i][1] - y) < .3 && (b < 0 || P[i][0] > P[b][0])) b = i; if (b >= 0) line.push(`${y}: ${P[b][0].toFixed(1)} j${(r.inf[b].find(([x]) => x === jaw)?.[1] || 0).toFixed(2)}`); } console.log(line.join(' | '));

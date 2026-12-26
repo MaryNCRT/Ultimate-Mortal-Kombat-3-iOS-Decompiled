@@ -2144,7 +2144,7 @@ static VkSampler get_sampler(const rgl_samp *s)
 {
     unsigned key = (unsigned)s->mag_linear | (unsigned)s->min_linear << 1 | (unsigned)s->mip << 2
                  | (unsigned)s->wrap_s_clamp << 4 | (unsigned)s->wrap_t_clamp << 5
-                 | (unsigned)(g_aniso_ok ? s->aniso : 1) << 8;
+                 | (unsigned)(g_aniso_ok ? s->aniso : 1) << 8 | (unsigned)s->sharp << 16;
     VkSamplerCreateInfo si;
     VkSampler out = VK_NULL_HANDLE;
     int i;
@@ -2161,6 +2161,7 @@ static VkSampler get_sampler(const rgl_samp *s)
     si.addressModeV = s->wrap_t_clamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
     si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     si.maxLod = s->mip ? 16.0f : 0.25f;   /* 0.25: level 0 only, as GL_LINEAR */
+    si.mipLodBias = s->sharp * -0.25f;
     if (g_aniso_ok && s->aniso > 1) {
         si.anisotropyEnable = VK_TRUE;
         si.maxAnisotropy = s->aniso > g_props.limits.maxSamplerAnisotropy

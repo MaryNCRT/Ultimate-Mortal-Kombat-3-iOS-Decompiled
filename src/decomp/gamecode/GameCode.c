@@ -3678,6 +3678,9 @@ void LIME_GLAPI glMultMatrixf(const float *m);
  * game itself cuts. IsLiaProblem is not asked: see the end of
  * port_smooth_pose. */
 int port_smooth_anims;
+extern int lime_port_unit_turns;        /* RenderSkinned.c, port */
+extern int port_hd_models;              /* runtime/mods.c */
+int mods_skin_hd_count(void);
 extern int port_scene_no_hat;           /* RenderScene.c, port */
 extern int port_scene_whole_props;      /* RenderScene.c, port */
 extern unsigned long port_frame_no;     /* runtime/lime_menu.c, limeBegin */
@@ -3770,7 +3773,12 @@ static void port_smooth_pose(long *w)
         st[i].held++;
     }
 
+    lime_port_unit_turns = 0;
     if (!port_smooth_anims)
+        return;
+    /* With HD MODELS on, the game's own models are drawn as the binary draws
+     * them (Mary's rule): nothing of the port's on them */
+    if (port_hd_models && mods_skin_hd_count() && !port_hdrig_has(((void *P32 *)a)[0x30 / 4]))
         return;
     /* The select screen and the intro run PlayerAutoSmoothAnims with their
      * own windows (40, 20), and it blends nearly all the time; leaving that
@@ -3788,6 +3796,7 @@ static void port_smooth_pose(long *w)
         || !smooth_frame_ok(a, st[i].prev, w[0], &s2b) || s2a != s2b)
         return;
 
+    lime_port_unit_turns = 1;
     w[0x520 / 4] = st[i].prev;
     ((float *)w)[0x524 / 4] = 1.0f - (float)(st[i].held + 1)
                                      / (float)st[i].dur;
@@ -3868,6 +3877,8 @@ static int port_hat_on(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c)
 }
 
 int port_scene_hat_on_head(const void *scene, long frame);      /* RenderScene.c, port */
+int port_scene_is_himself(const void *scene, long frame);
+void port_hd_view_sync(void);          /* Players.c, port */
 
 static void port_hat(PLAYER *p, const PLAYERDEF *def, ANIMATEDCHARACTER *c, float alpha)
 {
@@ -3925,6 +3936,11 @@ long RenderPlayer(PLAYER *p, long attach, long flag)
     port_hdrig_ground(p, ((void *P32 *)c)[0x30 / 4], (const float *)&w[0x548 / 4]);   /* port */
     rgl_shadow_caster(1);               /* port: REAL-TIME SHADOWS, a caster */
     vis = IsFrameVisible(c, w[0x51c / 4], w[0x520 / 4]);
+    /* port: the skin is hidden for a piece that is him whole: an HD model is
+     * drawn himself there (Players.c, RenderScene.c) */
+    if (!vis && !flag && w[0x51c / 4] >= 0 && port_hdrig_has(((void *P32 *)c)[0x30 / 4])
+        && port_scene_is_himself(((void *P32 *)c)[0x10 / 4], w[0x51c / 4]))
+        vis = 1;
     def = &PlayerDefs[w[0]];
 
     if (vis == 0) {
@@ -13958,6 +13974,7 @@ void RenderLevelPlayers(void)
         return;
     if (GameObjects == NULL)
         return;
+    port_hd_view_sync();                /* port: Players.c, F4 */
 
     DrawSpear[0] = 0;
     DrawSpear[1] = 0;

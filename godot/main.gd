@@ -18,7 +18,9 @@ var folder := ""
 var setup: Control
 var choice: Control                     # the first screen, while it is up
 var game_held := false
-var shots := Array(OS.get_environment("UMK3_GODOT_SHOTS").split(",", false)).map(func(t): return int(t))
+var resting := false                    # the first screen again, from MORE GAMES: the game waits
+var taken := {}                        # tests: the pictures, by when
+var shots := Array(OS.get_environment("UMK3_GODOT_SHOTS").split(",", false)).map(func(t): return float(t))
 
 
 func _ready() -> void:
@@ -30,8 +32,63 @@ func _ready() -> void:
 	var dir := game_dir()
 	if Setup.is_ready_folder(dir):
 		play(dir)
+	elif OS.get_environment("UMK3_FIGHT").is_empty() and OS.get_environment("UMK3_GODOT_CHOICE") != "none":
+		open_choice()                   # it needs nothing of the .ipa: that is asked for from there
+		choice.has_ipa = false
 	else:
 		first_time(dir)
+
+
+const LEGACY_EXE := "umk3-game64.exe"
+
+## LEGACY is another program, built from its own code (the `legacy` branch,
+## frozen at 0.8.6), in its own folder with its own settings, mods and saves.
+## Only the .ipa is the same for both. This one closes for it, whole, and is
+## opened again when it ends or its MORE GAMES asks for the versions.
+func play_legacy() -> void:
+	var dir := home().path_join("legacy")
+	var res := (folder if folder else game_dir()).path_join("res")
+	choice.settle_legacy()
+	if not DirAccess.dir_exists_absolute(dir.path_join("res")):
+		# its own copy: what the new version adds to its files never shows here
+		var copy := OS.create_process("robocopy.exe", [res.replace("/", "\\"), dir.path_join("res").replace("/", "\\"), "/E", "/MT:8", "/NFL", "/NDL", "/NP", "/XF", ".colours"])
+		while copy > 0 and OS.is_process_running(copy):
+			await get_tree().process_frame
+	var run := FileAccess.open(dir.path_join("play.cmd"), FileAccess.WRITE)
+	if run == null or not DirAccess.dir_exists_absolute(dir.path_join("res")):
+		choice.refused = 1.0
+		return
+	var back := "\"%s\"" % OS.get_executable_path().replace("/", "\\")
+	if OS.has_feature("editor"):
+		back += " --path \"%s\"" % home().trim_suffix("/").replace("/", "\\")
+	run.store_string("\r\n".join(["@echo off", "chcp 65001 >nul", "cd /d \"%~dp0\"", "set UMK3_FIRST_SCREEN=first-screen",
+			".\\" + LEGACY_EXE + " > legacy.log 2>&1",        # it looks for res/ where it is run
+			"if exist first-screen del first-screen", "set UMK3_FIRST_SCREEN=", "set UMK3_GODOT_CHOICE=",
+			"start \"\" " + back.replace("%", "%%"), ""]))
+	run.close()
+	if OS.create_process("cmd.exe", ["/c", dir.path_join("play.cmd").replace("/", "\\")]) <= 0:
+		choice.refused = 1.0
+		return
+	choice.quit_wanted.emit()
+
+
+## The .ipa asked for from a version's menu (choice.gd), which stays up and
+## tells how it goes. With the game running it is left for the next start.
+func add_ipa() -> void:
+	if setup == null:
+		setup = load("res://setup.tscn").instantiate()
+		setup.quiet = true
+		setup.visible = false
+		setup.dir = game_dir()
+		add_child(setup)
+		setup.words = Setup.TEXT["es" if choice.words == Choice.TEXT.es else "en"]
+		choice.progress = setup
+		setup.ready_to_play.connect(func(chosen: String):
+			choice.has_ipa = true
+			if game == null:
+				play(chosen))
+	if OS.get_environment("UMK3_GODOT_IPA").is_empty():
+		setup.ask_ipa()
 
 
 ## The first screen (setup.gd): from the player's .ipa to a game folder.
@@ -60,13 +117,15 @@ func play(dir: String) -> void:
 	if colours:
 		setup.first_start(true)
 	elif setup:
-		setup.queue_free()
-		setup = null
+		close_setup()
 	game_held = OS.get_environment("UMK3_FIGHT").is_empty() and OS.get_environment("UMK3_GODOT_CHOICE") != "none"
-	if game_held and not colours:
+	if game_held and not colours and choice == null:
 		open_choice()
 	for i in 12 if choice else 3:       # shown before the game takes the thread
 		await get_tree().process_frame
+	sources.look([home(), dir])
+	sources.given = sources.all()       # the HD models of the games that are there
+	OS.set_environment("UMK3_HD_SOURCES", sources.given)
 	game = ClassDB.instantiate("UMK3Game")
 	game.hold(1 if game_held else 0)
 	var size_now := DisplayServer.window_get_size()
@@ -83,10 +142,16 @@ func play(dir: String) -> void:
 	while game != null and (game.image() == 0 or (colours and game_held and game.booted() == 0)):
 		await get_tree().process_frame
 	if setup:
-		setup.queue_free()
-		setup = null
+		close_setup()
 	if game != null and game_held and choice == null:
 		open_choice()
+
+
+func close_setup() -> void:
+	if choice:
+		choice.progress = null
+	setup.queue_free()
+	setup = null
 
 
 func open_choice() -> void:
@@ -94,19 +159,47 @@ func open_choice() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), OS.has_environment("UMK3_LOG_PACE"))
 	choice = Choice.new()
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	choice.game = game
+	choice.sources = sources
+	for v in [Choice.LEGACY, Choice.ULTIMATE]:      # each version has its own mods
+		var n := Choice.Mods.new()
+		n.dir = home().path_join("legacy/mods") if v == Choice.LEGACY else (folder if folder else game_dir()).path_join("mods")
+		n.plain = v == Choice.LEGACY
+		choice.mods[v] = n
+		choice.add_child(n)
+	choice.own_ini = home().path_join("choice.ini")
+	choice.legacy_ini = home().path_join("legacy/umk3.ini")
+	choice.has_ipa = Setup.is_ready_folder(folder if folder else game_dir())
 	add_child(choice)
+	choice.ipa_wanted.connect(add_ipa)
+	choice.has_legacy = FileAccess.file_exists(home().path_join("legacy").path_join(LEGACY_EXE))
+	choice.legacy_wanted.connect(play_legacy)
 	choice.quit_wanted.connect(func():
 		if game == null:
 			get_tree().quit()
 		else:
+			resting = false             # it leaves by itself, and has to run for that
 			game.close())
 	await choice.chosen
+	if game != null and sources.all() != sources.given:
+		# the models are indexed once, when the game starts: it opens again
+		# with the ones of the game just added, and goes straight in
+		OS.set_environment("UMK3_GODOT_CHOICE", "none")
+		var args := OS.get_cmdline_args()
+		if OS.has_feature("editor") and not args.has("--path"):
+			args = PackedStringArray(["--path", ProjectSettings.globalize_path("res://")]) + args
+		OS.set_restart_on_exit(true, args)
+		choice.quit_wanted.emit()
+		return
 	while game == null or game.booted() == 0 or Input.is_anything_pressed():
 		await get_tree().process_frame  # loaded, and the key let go: the game reads it too
 	choice.queue_free()
 	choice = null
+	window_request(window_asked)
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	picture.visible = true
+	resting = false
 	game.hold(0)
 
 
@@ -114,6 +207,10 @@ func open_choice() -> void:
 func home() -> String:
 	return ProjectSettings.globalize_path("res://") if OS.has_feature("editor") \
 			else OS.get_executable_path().get_base_dir()
+
+
+## The games the HD models come from (sources.gd)
+@onready var sources := Choice.Sources.new(home().path_join("sources.ini"))
 
 
 ## UMK3_GAME_DIR, else the folder chosen on the first screen, else game/ here.
@@ -129,6 +226,9 @@ func _process(delta: float) -> void:
 	if game == null:
 		test_shots()
 		return
+	if resting:
+		choice.live = true
+		return
 	var size_now := DisplayServer.window_get_size()
 	var t0 := Time.get_ticks_usec()
 	var on: bool = game.tick(size_now.x, size_now.y)
@@ -139,26 +239,38 @@ func _process(delta: float) -> void:
 		game = null
 		get_tree().quit()
 		return
-	if choice and game.booted() > 0:
-		choice.live = true
+	if choice:
+		choice.take_game(game)
+		if game.booted() > 0:
+			choice.live = true
 	if game.image() != 0:
 		take_image()
 	window_request(game.window_request())
+	if game.choose() and choice == null:    # MORE GAMES, in the main menu
+		resting = true
+		open_choice()
 	test_shots()
 
 
-## Tests: UMK3_GODOT_SHOTS="8,20" saves what Godot shows at those seconds
-## (godot-8.png in the game folder) and closes after the last.
+## Tests: UMK3_GODOT_SHOTS="8,20" saves what Godot shows at those seconds (8.25 too)
+## (godot-8.png in the game folder) and closes after the last. With
+## UMK3_GODOT_TICKS=1 they are the game's ticks, as UMK3_KEYS counts them. All
+## are written at the end: a PNG takes longer than the frames between two.
 func test_shots() -> void:
 	if shots.is_empty():
 		return
-	if Time.get_ticks_msec() < shots[0] * 1000:
+	if OS.has_environment("UMK3_GODOT_TICKS"):
+		if game == null or game.ticks() < shots[0]:
+			return
+	elif Time.get_ticks_msec() < shots[0] * 1000:
 		return
-	var n: int = shots.pop_front()
+	var n := str(shots.pop_front()).trim_suffix(".0")
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png((folder if folder else home()).path_join("godot-%d.png" % n))
-	print("shot %d: %d fps, window mode %d" % [n, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
+	taken[n] = get_viewport().get_texture().get_image()
+	print("shot %s: %d fps, window mode %d" % [n, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
 	if shots.is_empty():
+		for k in taken:
+			taken[k].save_png((folder if folder else home()).path_join("godot-%s.png" % k))
 		get_tree().quit()
 
 
@@ -194,9 +306,15 @@ func _exit_tree() -> void:
 	free_textures(textures.values())
 
 
-## The game's own window settings (umk3.ini, OPTIONS), done by Godot.
+var window_asked := -1                  # the game's, kept while the first screen is up
+
+## The game's own window settings (umk3.ini, OPTIONS), done by Godot. The first
+## screen is always the whole screen, without borders: it wears them after.
 func window_request(r: int) -> void:
 	if r < 0:
+		return
+	window_asked = r
+	if choice:
 		return
 	match r & 15:
 		0:
@@ -214,8 +332,10 @@ func window_request(r: int) -> void:
 ## The window's X: the game sees it too and leaves by itself (its lobby, its
 ## saves); without a game there is nothing to wait for.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and game == null:
-		get_tree().quit()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		resting = false
+		if game == null:
+			get_tree().quit()
 
 
 func stop(why: String) -> void:

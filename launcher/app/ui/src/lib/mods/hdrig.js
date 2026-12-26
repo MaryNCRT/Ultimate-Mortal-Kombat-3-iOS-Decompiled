@@ -20,7 +20,7 @@
  *             by it, 8 thrown through the air: his hips where the game has
  *             them, 9 ducking, 10 rising, 11 crouched, a loop, 12 lying:
  *             his hips over where the game has them, 13 a face for the
- *             moves in its runs),
+ *             moves in its runs), 14 his neck and head level),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
  *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
@@ -78,6 +78,10 @@ export const MOVES = [
     { kind: 8, from: 'FightingArt_ScriptAssets', seq: 'Chin07_Uppercut_Land_Back', of: range(0, 33, 34), ticks: 67, clip: /[^P]KNOCKDOWN$/i, first: 0, last: -3, hips: 114.2 },
     { kind: 12, from: 'FightingArt_ScriptAssets', seq: 'Chin07_Uppercut_Land_Back', of: range(33, 54, 22), ticks: 12, clip: /[^P]KNOCKDOWN$/i, first: -2, last: -1, hips: 114.2 },
     { kind: 12, seq: ['Getup_Back_FeetFacing', 'Getup_Back_FeetFacing_FS', 'Getup_Back_FeetFacing_MaleT'], ticks: 24, clip: /GETUP$/i, first: 0, last: -1 },
+    /* his feet taken from under him, and up again. Thrown (..FLIPPED) he goes as
+     * this game has it: it is in the other one's hands */
+    { kind: 12, from: 'FightingArt_ScriptAssets', seq: 'Feet01_Swept_Left02', of: range(0, 30, 31), ticks: 28, clip: /SWEEPFALL$/i, first: 0, last: -1, hips: 114.2 },
+    { kind: 12, seq: ['Getup_Back_FeetFacing', 'Getup_Back_FeetFacing_FS', 'Getup_Back_FeetFacing_MaleT'], ticks: 25, clip: /SWEEPUP$/i, first: 0, last: -1 },
     /* down, up and what he does while he is there */
     { kind: 9, seq: ['Stance2Duck'], ticks: 7, clip: /[A-Z]DUCK$/i, first: 0, last: -1 },
     { kind: 11, seq: ['Duckstance'], clip: /[A-Z]DUCK$/i, first: 0, last: -1 },
@@ -86,6 +90,17 @@ export const MOVES = [
      * and held up there as long; then back to his stance */
     { kind: 9, seq: ['Duck_BackPunch_1', 'Duck_BackPunch'], hit: 6, ticks: 66, clip: /UPPERCUT$/i, first: 0, last: -1 },
     { kind: 10, seq: ['Duck_BackPunch_Out_1', 'Duck_BackPunch_1_Out', 'Duck_BackPunch_Out'], ticks: 6, clip: /UPPERCUT$/i, first: 0, last: -1 },
+    /* jumping stays the game's own, on his bones: what is seen in the air is
+     * what can be hit */
+    /* the guard, standing and ducking: up, held as long as it is, and down;
+     * who has no way down of his own goes back the way he came */
+    ...[['Block', /^..(HI)?BLOCKS?$/i], ['DuckBlock', /^..DUCKBLOCK$/i]].flatMap(([n, clip]) => [
+        { kind: 9, seq: [n + '_Into'], ticks: 7, clip, first: 0, last: -1 },
+        { kind: 11, seq: [n + '_Loop'], clip, first: 0, last: -1 },
+        { kind: 10, seq: [n + '_Out', n + '_Into'], ticks: 6, clip, first: 0, last: -1 }]),
+    /* the round won, at its own speed: the longest is 3.6 s, and the game holds
+     * its winner's pose 4.8. He stays where the fight ended */
+    { kind: 5, seq: ['EndOfRound_Winner_Taunt', 'EndOfRound_Winner_Taunt_v02'], still: true, clip: /^(?!RN)..\d?VICTORY$/i, first: 0, last: -1 },
     /* who it caught: run through where he stands, then dragged */
     { kind: 6, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(0, 28, 29), ticks: 26, clip: /KNOCKDOWN$/i, first: 0, last: 0, way: 'knocked', hips: 114.2 },
     { kind: 7, from: 'Char_Scorpion_N_ScriptAssets', seq: 'Specialmove_Spear_Hit_Victim', of: range(28, 92, 65), ticks: 24, clip: /KNOCKDOWN$/i, first: 0, last: 0, way: 'dragged', hips: 114.2 },
@@ -171,6 +186,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             /* what he covers is the game's to move */
             const w = up(pose(seqs, once ? once.of[n] : n)).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
             if (once && once.way) for (let i = 0, x = w[hips].T[0] - once.way(w[hips].T[0], n / (frames - 1)); i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
+            if (once && once.still) for (let i = 0, x = w[hips].T[0] - once.still[0], z = w[hips].T[2] - once.still[2]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2] - z] };
             if (once && once.up === false) for (let i = 0, y = w[hips].T[1]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0], w[i].T[1] - y, w[i].T[2]] };
             bones.forEach((i, j) => {
                 const l = parent[i] < 0 ? place(w[i]) : from(w[i], w[parent[i]]);
@@ -202,7 +218,10 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             const place = x => ({ R: mul3(x.R, Y), T: add(vmul(x.T, Y), move) });
             const body = i => !inHead(i) && !/^c_/i.test(mdl.bones[i].name);
             bake(0, seqs, body, place);
-            for (const c of his) runs.push([0, c.from, c.to]);
+            /* clips.stands: he stands and walks as the game has it ('moves': only
+             * ducks, blocks and uppercuts so), so he is as
+             * tall as its own (Shao Kahn, who crouched a tenth lower) */
+            if (clips.stands !== true) for (const c of his) runs.push([0, c.from, c.to]);
             if (clips.eyes) {               /* 14: neck and head as he stands, their turns the model's: kept in the intro */
                 const w0 = looks(pose(seqs, 0))(pose(seqs, 0)), up = [at.get('neck'), head];
                 out.push({ kind: 14, frames: 2, fps: 60, bones: up, data: new Float32Array([...up, ...up].flatMap(i => [...matToQuat(w0[i].R), 0, 0, 0])) });
@@ -212,7 +231,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
              * are over the whole of it */
             for (const [kind, seq, name] of [[2, clips.ahead, /WALK$/i], [3, clips.back, /WALK$/i], [4, clips.run, /[^P]RUN$/i]]) {
                 const own = f.clips.find(c => name.test(c.name));
-                if (!seq || !own || seq.frames < 3) continue;
+                if (!seq || !own || seq.frames < 3 || (clips.stands === true && kind !== 4)) continue;
                 const l = [...(clips.cloth ? [clips.cloth] : []), seq], last = seq.frames - 1;
                 const travel = pose(l, last)[hips].T[0] - pose(l, 0)[hips].T[0];
                 if (Math.abs(travel) < 1) continue;
@@ -224,8 +243,8 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             }
 
             for (const m of MOVES) {
-                const names = [].concat(m.seq), seq = clips.moves && names.map(n => clips.moves[n]).find(x => x), own = f.clips.find(c => m.clip.test(c.name));
-                if (!seq || !own || (m.who && m.who !== f.ch.id)) continue;
+                const names = [].concat(m.seq), seq = clips.moves && names.map(n => clips.moves[n]).find(x => x), all = f.clips.filter(c => m.clip.test(c.name)), own = all[0];
+                if (!seq || !own || (m.who && m.who !== f.ch.id) || (clips.stands && m.kind >= 9 && m.kind <= 11)) continue;
                 const s = m.who || !m.from ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
                 /* where the fighter's own hips are, when the game moves him */
                 const l = [...(clips.cloth ? [clips.cloth] : []), s];
@@ -233,6 +252,12 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 const way = { knocked: x => x - start, dragged: (_, p) => at0 * (1 - p) }[m.way];
                 const x = m.way ? framePose(f.rig, own.from)[f.names.indexOf('hips')] : null;
                 const count = own.to - own.from + 1, back = n => own.from + (n < 0 ? count + n : n);
+                if (m.still) {          /* any of his winning poses */
+                    const [a, b] = [0, s.frames - 1].map(n => pose(l, n)[hips].T);
+                    bake(m.kind, l, body, place, 0, { of: range(0, s.frames - 1, s.frames), secs: s.length, still: Math.hypot(b[0] - a[0], b[2] - a[2]) > 10 * k * size ? a : null });
+                    for (const c of all) runs.push([out.length - 1, c.from, c.to]);
+                    continue;
+                }
                 if (m.kind === 8 || m.kind === 12) {
                     /* the way is the game's: his hips are put where it has them */
                     bake(m.kind, l, body, w => ({ R: w.R, T: add(w.T, [0, m.kind === 12 ? move[1] : 0, move[2]]) }), 0,
@@ -244,6 +269,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                     if (m.kind === 11) bake(11, l, body, place);
                     else {
                         let of = range(0, s.frames - 1, s.frames);
+                        if (m.kind === 10 && /_Into$/.test(names.find(n => clips.moves[n]))) of.reverse();
                         if (m.hit) {
                             const fists = ['lefthand', 'righthand'].map(n => at.get(n)), half = s.frames >> 1;
                             const high = of.slice(0, half).map(n => { const w = pose(l, n); return Math.max(...fists.map(i => w[i].T[1])); });
@@ -266,13 +292,30 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     const always = [clips.cloth, clips.face].filter(x => x);
     if (always.length) bake(1, always, (i, named) => named && (inHead(i) || /^c_/i.test(mdl.bones[i].name)), x => x);
 
-    if (clips.faces)
-        for (const [name, re] of Object.entries(FACES)) {
-            const s = clips.faces[name], his = s ? f.clips.filter(c => re.test(c.name)) : [];
+    /* clips.mouth: { seq, clip } -- MK Mobile's faces, a jaw that opens in his
+     * specials and nothing else */
+    if (clips.faces || clips.mouth)
+        for (const [name, re] of [...(clips.faces ? Object.entries(FACES) : []), ...(clips.mouth ? [['', clips.mouth.clip]] : [])]) {
+            const s = name ? clips.faces[name] : clips.mouth.seq, his = s ? f.clips.filter(c => re.test(c.name)) : [];
             if (!his.length) continue;
             bake(13, [s], (i, named) => named && inHead(i), x => x);
             for (const c of his) runs.push([out.length - 1, c.from, c.to]);
         }
+
+    /* clips.upright: the fighter's neck lies some other way in the game's own
+     * rest than the model's, with no bone for the head, and in every move of
+     * the game he looked at the floor (Sub-Zero, 66 degrees). What follows the
+     * neck is taken as it stands upright, facing ahead, in the game's stance.
+     * 'head': one with a head of his own (Kabal, Nightwolf), neck and head
+     * each taken as he holds it in his own stance */
+    const still = clips.upright && f.clips.find(c => /STANCE$/i.test(c.name) && !/\dSTANCE$/i.test(c.name)), upright = new Map();
+    if (still) {
+        const his = framePose(f.rig, still.from), mine = clips.upright === 'head' ? pose([clips.stance], 0) : null;
+        for (const [name, i] of mine ? [['neck', at.get('neck')], ['head', head]] : [['neck', -1]]) {
+            const g = f.names.indexOf(name);
+            if (g >= 0) upright.set(g, mul3(mine ? mul3(tr3(rest[i].R), mine[i].R) : [0, 0, -1, 0, 1, 0, 1, 0, 0], tr3(his[g].R)));
+        }
+    }
 
     const nb = mdl.bones.length, nv = r.points.length;
     const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0)), d = new DataView(buf);
@@ -282,6 +325,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     u(nb); u(nv); u(out.length); u(runs.length); fl(r.bones ? r.bones.rootY : 1);
     rest.forEach((w, i) => {
         const rel = used[i] ? from(w, r.rest[of[i]]) : w;
+        if (used[i] && upright.has(of[i])) rel.R = mul3(w.R, upright.get(of[i]));
         i32(parent[i]); i32(of[i]); i32(used[i] && joint.get(of[i]).i === i ? 1 : 0);
         fl(...matToQuat(w.R), ...w.T, ...matToQuat(rel.R), ...rel.T);
     });

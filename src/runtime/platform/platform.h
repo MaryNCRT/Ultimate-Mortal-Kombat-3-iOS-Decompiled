@@ -266,6 +266,7 @@ enum {
     /* TAG TEAM (port, logic/port_tag.h): change fighter, and the partner's
      * assist -- each player's own key */
     PK_TAG, PK_ASSIST, PK_P2_TAG, PK_P2_ASSIST,
+    PK_HDVIEW,                          /* HD MODELS or the game's own, seen at once */
     PK_COUNT
 };
 

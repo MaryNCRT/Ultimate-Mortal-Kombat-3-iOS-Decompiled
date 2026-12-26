@@ -534,7 +534,69 @@ static int64_t m_tick(const arg *a)
 
 static int64_t m_hold(const arg *a)   { godot_hold = a[0].i != 0; return 0; }
 static int64_t m_close(const arg *a)  { (void)a; PostMessageW((HWND)godot_window, WM_CLOSE, 0, 0); return 0; }   /* as by its X */
+extern int port_choose_version;        /* gamecode_stubs.c: MORE GAMES picked */
+static int64_t m_choose(const arg *a)
+{
+    int w = port_choose_version;
+
+    (void)a;
+    port_choose_version = 0;
+    return w;
+}
+
+/* The first screen's options (godot/choice.gd): 0 the language (0 English,
+ * 1 Spanish), 1 the music's volume and 2 the effects', 0..100. The game takes
+ * them on its own turn (game_main.c, godot_options_take), and keeps them. */
+extern int port_music_pct, port_sfx_pct;                        /* lime_menu.c */
+const char *port_language(void);                                /* game_main.c */
+void port_language_set(const char *code);
+void port_volume_apply(void);
+void set_menu_save(void);
+static int g_option[3] = { -1, -1, -1 };
+static int64_t m_option(const arg *a)
+{
+    const char *l = port_language();
+    int k = (int)a[0].i;
+
+    if (k < 0 || k > 2)
+        return -1;
+    if (g_option[k] >= 0)
+        return g_option[k];
+    return k == 1 ? port_music_pct : k == 2 ? port_sfx_pct
+         : !l[0] ? -1 : (l[0] | 32) == 'e' && (l[1] | 32) == 's';
+}
+static int64_t m_set_option(const arg *a)
+{
+    if (a[0].i >= 0 && a[0].i <= 2)
+        g_option[a[0].i] = (int)a[1].i;
+    return 0;
+}
+void godot_options_take(void)
+{
+    int k, any = 0;
+
+    if (!godot_booted)                  /* its texts are still being read */
+        return;
+    for (k = 0; k < 3; k++) {
+        if (g_option[k] < 0)
+            continue;
+        if (k == 0)
+            port_language_set(g_option[0] ? "ES" : "EN");
+        else if (k == 1)
+            port_music_pct = g_option[1];
+        else
+            port_sfx_pct = g_option[2];
+        g_option[k] = -1;
+        any = 1;
+    }
+    if (any) {
+        port_volume_apply();
+        set_menu_save();
+    }
+}
 static int64_t m_booted(const arg *a) { (void)a; return godot_booted; }
+long port_tick_now(void);              /* game_main.c: UMK3_KEYS' clock */
+static int64_t m_ticks(const arg *a) { (void)a; return port_tick_now(); }
 
 static int64_t m_image(const arg *a)  { (void)a; return (int64_t)g_image; }
 static int64_t m_iw(const arg *a)     { (void)a; return g_iw; }
@@ -567,7 +629,11 @@ static const struct method {
     { "window_request", m_want, 0, 0, 0 },
     { "hold", m_hold, 1, 0, 0 },
     { "booted", m_booted, 0, 0, 0 },
+    { "ticks", m_ticks, 0, 0, 0 },
     { "close", m_close, 0, 0, 0 },
+    { "choose", m_choose, 0, 0, 0 },
+    { "option", m_option, 1, 0, 0 },
+    { "set_option", m_set_option, 2, 0, 0 },
 };
 #define NMETHODS (int)(sizeof k_methods / sizeof k_methods[0])
 

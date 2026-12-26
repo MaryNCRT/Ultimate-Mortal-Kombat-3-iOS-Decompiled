@@ -32,14 +32,17 @@
 extern float ShadowOffset;             /* the stage's floor */
 #include "mods.h"
 
+/* RenderScene.c */
+int port_scene_whip(const void *scene, long frame, const float from[3], float (*out)[3], int n);
 double plat_time(void);
 extern int port_tick_unseen;            /* game_main.c: another tick follows in this frame */
 extern umk3_long GamePaused;
 
 #define EASE 0.12f                      /* seconds into and out of the idle */
 #define RIGS 12
+#define MANE 12                         /* bones of the hair that hangs from the head */
 #define BONES 1024
-#define CLIPS 40
+#define CLIPS 64
 /* clips' kinds past the walks', as in hdrig.js: 5 a move once, 6 and 7 on a
  * spear, then */
 enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL };
@@ -102,6 +105,7 @@ static struct {
     float m[16];                        /* his place in the stage */
     HdHang hang;
     int placed;
+    float whip[MANE][3], whipped;       /* his hair thrown: its line from the head, and how much */
 } g_walk[4];
 
 static void mat_of(const float *q, float *m)
@@ -418,6 +422,164 @@ static const Clip *walk(Rig *r, const Clip *c, float dt)
  * how high a place may be by how far it is from the middle; what would be
  * higher is pressed under that, in the same order (tools/mods/xmas_hat_hd.py) */
 #define HAT_BONE 7
+
+/* and her mane, which stands straight back from the top of the head, is worn
+ * down with the hat on: its own chain of bones comes out under the brim, a
+ * little gathered, and falls behind her. It keeps the swing it has: only what is
+ * missing to hang so far down is added (WORK's check: tools/mods/xmas_hat_hd.py) */
+/* the longest chain of bones on the head, its last MANE */
+static int hair_chain(const Rig *r, int *bone)
+{
+    int i, j, k, last = -1, most = 0;
+
+    for (i = HAT_BONE + 1; i < r->nb; i++) {
+        for (k = 0, j = i; j > HAT_BONE; j = r->bone[j].parent)
+            k++;
+        if (j == HAT_BONE && k >= MANE && k > most) {
+            most = k;
+            last = i;
+        }
+    }
+    if (last < 0)
+        return 0;
+    for (k = most - 1, j = last; k >= 0; k--, j = r->bone[j].parent)
+        if (k >= most - MANE)
+            bone[k - (most - MANE)] = j;
+    return 1;
+}
+
+/* Sindel's hair throw: the game hides her and draws a body and a whip of hair,
+ * a mesh each a frame. She is drawn herself, and her hair goes where that
+ * whip does: the bones on its middle line, each turned as the line is */
+static struct { const void *skin, *scene; long frame; } g_whip;
+
+void port_hdrig_whip(const void *skin, const void *scene, long frame)
+{
+    g_whip.skin = skin;
+    g_whip.scene = scene;
+    g_whip.frame = frame;
+}
+
+static void whip(Rig *r, int own_, float dt)
+{
+    float (*at)[3] = g_walk[own_].whip, line[MANE][3], old[MANE][3], new_[MANE][3], w;
+    const Mat *head = &r->world[HAT_BONE < r->nb ? HAT_BONE : 0];
+    int bone[MANE], i, k, on = 0;
+
+    if ((g_whip.skin != r->skin[0] && g_walk[own_].whipped <= 0) || r->nb <= HAT_BONE || !hair_chain(r, bone))
+        return;
+    if (g_whip.skin == r->skin[0]) {
+        g_whip.skin = NULL;
+        on = port_scene_whip(g_whip.scene, g_whip.frame, r->world[bone[0]].t, line, MANE);
+    }
+    if (on) {
+        /* kept from the head, which moves between the whip's frames */
+        for (k = 0; k < MANE; k++)
+            for (i = 0; i < 3; i++) {
+                float to = line[k][i] - head->t[i];
+                at[k][i] += (to - at[k][i]) * (g_walk[own_].whipped > 0 && dt < 0.03f ? dt / 0.03f : 1);
+            }
+        g_walk[own_].whipped = g_walk[own_].whipped + dt / 0.05f > 1 ? 1 : g_walk[own_].whipped + dt / 0.05f;
+    } else if ((g_walk[own_].whipped -= dt / 0.15f) <= 0) {
+        g_walk[own_].whipped = 0;
+        return;
+    }
+    w = g_walk[own_].whipped * g_walk[own_].whipped * (3 - 2 * g_walk[own_].whipped);
+    for (k = 0; k < MANE; k++)
+        for (i = 0; i < 3; i++) {
+            old[k][i] = r->world[bone[k]].t[i];
+            /* its root stays on her head */
+            new_[k][i] = k ? old[k][i] + (at[k][i] + head->t[i] - old[k][i]) * w * (k < 3 ? k / 3.0f : 1) : old[k][i];
+        }
+    for (k = 0; k < MANE; k++) {
+        const int a = k < MANE - 1 ? k : k - 1;
+        float u[3], v[3], c[3], lu = 0, lv = 0, d = 0;
+        Mat turn, *m = &r->world[bone[k]];
+
+        for (i = 0; i < 3; i++) {
+            u[i] = old[a + 1][i] - old[a][i];
+            v[i] = new_[a + 1][i] - new_[a][i];
+            lu += u[i] * u[i];
+            lv += v[i] * v[i];
+        }
+        lu = sqrtf(lu);
+        lv = sqrtf(lv);
+        if (lu > 1e-3f && lv > 1e-3f) {
+            float q[4], n;
+            for (i = 0; i < 3; i++)
+                d += u[i] * v[i] / (lu * lv);
+            c[0] = (u[1] * v[2] - u[2] * v[1]) / (lu * lv);
+            c[1] = (u[2] * v[0] - u[0] * v[2]) / (lu * lv);
+            c[2] = (u[0] * v[1] - u[1] * v[0]) / (lu * lv);
+            if (d > -0.999f) {          /* the least turn from one to the other */
+                q[0] = c[0], q[1] = c[1], q[2] = c[2], q[3] = 1 + d;
+                n = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                for (i = 0; i < 4; i++)
+                    q[i] /= n;
+                mat_of(q, turn.r);
+                memset(turn.t, 0, sizeof turn.t);
+                mul(m, &turn, m);
+            }
+        }
+        memcpy(m->t, new_[k], sizeof m->t);
+        mul(&r->restinv[bone[k]], m, &r->move[bone[k]]);
+    }
+}
+
+static void mane(Rig *r)
+{
+    static const float down[MANE] = { 18, 40, 58, 68, 72, 74, 75, 76, 76, 76, 76, 76 };
+    static const float drop[3] = { 0, -9, 2 };
+    const Mat *head = &r->world[HAT_BONE];
+    Mat rest, h, l[MANE];
+    float d[MANE][3], at[3];
+    int bone[MANE], i, j, k;
+
+    if (r->nb <= HAT_BONE || !hair_chain(r, bone))
+        return;
+    /* the head's space with the axes the model stands in: y up, z forward */
+    mat_loc(&r->bone[HAT_BONE].rest, &rest);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            h.r[i * 3 + j] = rest.r[i] * head->r[j] + rest.r[3 + i] * head->r[3 + j] + rest.r[6 + i] * head->r[6 + j];
+    memcpy(h.t, head->t, sizeof h.t);
+    inverse(&h, &rest);
+    for (k = 0; k < MANE; k++)
+        mul(&r->world[bone[k]], &rest, &l[k]);
+    for (k = 0; k < MANE; k++)
+        for (i = 0; i < 3; i++)
+            d[k][i] = k < MANE - 1 ? l[k + 1].t[i] - l[k].t[i] : d[k - 1][i];
+    for (i = 0; i < 3; i++)
+        at[i] = l[0].t[i] + drop[i];
+    for (k = 0; k < MANE; k++) {
+        float add = down[k] - atan2f(-d[k][1], -d[k][2] > 1e-3f ? -d[k][2] : 1e-3f) * 57.29578f;
+        float c, s, thin = 0.72f + (k > 6 ? 0.028f * (k - 6) : 0), way[3], len;
+        Mat o = l[k];
+
+        add = add < 0 ? 0 : add > 80 ? 80 : add;
+        c = cosf(add / 57.29578f);
+        s = sinf(add / 57.29578f);
+        way[0] = d[k][0];
+        way[1] = d[k][1] * c + d[k][2] * s;
+        way[2] = d[k][2] * c - d[k][1] * s;
+        len = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+        if (len < 1e-4f)
+            return;
+        for (i = 0; i < 3; i++) {
+            float *q = &o.r[i * 3], y = q[1] * c + q[2] * s, z = q[2] * c - q[1] * s, along;
+            along = (1 - thin) * (q[0] * way[0] + y * way[1] + z * way[2]) / (len * len);
+            q[0] = q[0] * thin + way[0] * along;
+            q[1] = y * thin + way[1] * along;
+            q[2] = z * thin + way[2] * along;
+        }
+        memcpy(o.t, at, sizeof at);
+        mul(&o, &h, &r->world[bone[k]]);
+        mul(&r->restinv[bone[k]], &r->world[bone[k]], &r->move[bone[k]]);
+        for (i = 0; i < 3; i++)
+            at[i] += way[i];
+    }
+}
+
 static void tuck(Rig *r, const float *fit)
 {
     const Mat *head;
@@ -473,7 +635,7 @@ static void tuck(Rig *r, const float *fit)
         h = -0.082f + (0.128f * q[2] - 0.087f * q[0]) * e;      /* the brim's lower edge, not level */
         e = far_ / 0.19f;
         h += far_ < 0.19f ? 0.2f - 0.17f * e * e : far_ < 0.22f ? 0.03f - 1.4f * (far_ - 0.19f)
-             : far_ < 0.27f ? -0.012f : 1.5f * (far_ - 0.27f) - 0.012f;
+             : -0.012f;
         if (q[1] <= h - d)
             continue;
         over = h - d * expf(-(q[1] - h + d) / d) - q[1];
@@ -684,6 +846,9 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         for (i = 0; i < r->nb; i++)
             mul(&r->restinv[i], &r->world[i], &r->move[i]);
     }
+    if (xmas_hat_tucks(r->skin[0]))
+        mane(r);
+    whip(r, own_, dt);
     /* what hangs on the fighter's joints goes where the model's are */
     for (i = 0; i < r->nb; i++) {
         const Bone *b = &r->bone[i];

@@ -10,7 +10,7 @@
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
     SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] } },
-    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true },
+    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true },
     OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets' },
@@ -25,7 +25,7 @@ export const LOOKS = {
     KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
     JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets' },
     KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets', metal: 0.42, glow: 'T1', burns: /LASER/i },
-    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8], still: /hair/i },
+    SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8] },
     SEKTOR: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T1' },
     CYRAX: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T2' },
     SMOKE: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T3', smoke: true },

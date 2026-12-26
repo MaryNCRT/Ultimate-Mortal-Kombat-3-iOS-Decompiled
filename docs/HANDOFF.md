@@ -10,6 +10,16 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Latest, 2026-12-25 -- Legacy apart
+
+Legacy is the `legacy` branch (worktree `D:\MK3 PROJECT\LEGACY`): fix it there and only there. PROGRESS, same day.
+Next: faces of Shang Tsung, Jade, Stryker and Motaro; F4 in a fight; then show Mary and install.
+
+## Before it, 2026-12-25 -- Godot: HD models' sizes and heads, Shao Kahn's death, MORE GAMES
+
+Compiled, **not seen in the game yet**: PROGRESS, same title. Next: test it in
+the game, show Mary the captures, then install in `Test\godot`.
+
 ## Latest, 2026-12-25 -- Godot: the first screen, no loading screens, a limit on video memory
 
 - **First screen** (`godot/choice.gd`): ULTIMATE or iOS LEGACY, a 3D room; only ULTIMATE plays, LEGACY says it is

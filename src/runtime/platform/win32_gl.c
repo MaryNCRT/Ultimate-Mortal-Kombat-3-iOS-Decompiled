@@ -830,6 +830,7 @@ static int g_vk[PK_COUNT] = {
     'T', 'C',                           /* the select screen: OUTFIT, COLOR */
     /* PHOTO MODE (port, photo_mode.c) */
     [PK_PHOTO] = VK_F3,
+    [PK_HDVIEW] = VK_F4,
     [PK_PH_NAV_UP] = VK_UP, [PK_PH_NAV_DOWN] = VK_DOWN,
     [PK_PH_NAV_LEFT] = VK_LEFT, [PK_PH_NAV_RIGHT] = VK_RIGHT,
     [PK_PH_RISE] = 'E', [PK_PH_SINK] = 'Q',

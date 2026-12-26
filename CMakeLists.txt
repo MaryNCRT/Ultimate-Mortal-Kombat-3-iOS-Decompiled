@@ -271,6 +271,7 @@ if(UMK3_BINARY)
                 src/runtime/hd_cloth.c
                 src/runtime/hd_smoke.c
                 src/runtime/hd_spear.c
+                src/runtime/hd_statue.c
                 src/runtime/palettes.c
                 src/runtime/custom_palettes.c
                 src/runtime/palette_studio.c

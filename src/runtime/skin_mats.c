@@ -56,6 +56,10 @@
 #include "hd_tints.h"
 #include "hd_rig.h"
 #include "mkx_light.h"
+#include "xmas_hat.h"
+#ifdef UMK3_REAL_GL
+#include "render/rgl.h"
+#endif
 
 TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 
@@ -70,6 +74,7 @@ TEXTURE *port_pal_texture(TEXTURE *t, int n);   /* draw_gl.c */
 typedef struct {
     long first, count;
     int alpha;
+    int cap;                /* his own cap: not drawn under the Christmas hat */
     char name[96];          /* "" the block's own texture */
     char name2[96];         /* COLOR 2's; "" <name>2, else name */
     TEXTURE *tex[2][2];     /* [colour][plain, iced]: loaded on the first draw */
@@ -413,6 +418,14 @@ void port_skin_mats_loaded(const void *skin, const char *filename)
             printf("skin_mats: %s asks for SMOOTH MODELS\n", rel);
             continue;
         }
+        if (sscanf(line, "cap %d %ld", &b, &pt.first) == 2) {   /* after the parts: which one is his cap */
+            Mats *m = b >= 0 && b <= 1 ? find(blk[b]) : NULL;
+            int i;
+            for (i = 0; m && i < m->n; i++)
+                if (m->p[i].first == pt.first)
+                    m->p[i].cap = 1;
+            continue;
+        }
         if (line[0] == '#'
             || (got = sscanf(line, "%d %ld %ld %d %95s %95s", &b, &pt.first,
                              &pt.count, &pt.alpha, tex, tex2)) < 5
@@ -563,6 +576,12 @@ static void load_parts(Mats *m)
     }
 }
 
+/* Hair is cards with strands painted on them, see-through between (Mortal
+ * Kombat X's HairTranslucent). What is nearly solid is drawn first and hides
+ * what is behind; the rest is blended over it and hides nothing, or one card's
+ * faint edge cut the ones under it and the ends came out as a block. */
+#define HAIR_SOLID 0.75f
+
 int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
                              unsigned tex_name, port_mats_map map, void *ctx)
 {
@@ -575,27 +594,35 @@ int port_skin_mats_draw_runs(const void *tris, unsigned type, umk3_long nfaces,
     g_lit = !g_ice && !map && type == GL_UNSIGNED_SHORT
             && port_mkx_begin(m->skin, (const unsigned short *)tris, (long)nfaces);
     /* the opaque parts, then the ones that see through */
-    for (pass = 0; pass < 2; pass++) {
+    for (pass = 0; pass < 3; pass++) {
         if (pass == 1) {
             if (!any)
                 break;
             glEnable(GL_ALPHA_TEST);
-            glAlphaFunc(GL_GREATER, 0.1f);
+            glAlphaFunc(GL_GREATER, HAIR_SOLID);
             limeEnableAlphaBlending_Basic();
+            rgl_strands = 1;
+        } else if (pass == 2) {         /* the strands' soft edges: they hide nothing behind them */
+            glAlphaFunc(GL_LEQUAL, HAIR_SOLID);
+            glDepthMask(GL_FALSE);
         }
         for (i = 0; i < m->n; i++) {
             const Part *pt = &m->p[i];
             long first = pt->first, count = pt->count;
-            if (pt->alpha != pass) {
+            if (pt->alpha != (pass > 0)) {
                 any |= pt->alpha;
                 continue;
             }
+            if (pt->cap && xmas_hat_on(m->skin))
+                continue;
             if (map && !map(ctx, first, count, &first, &count))
                 continue;
             part(pt, tris, type, first, count, (long)nfaces, tex_name);
         }
     }
     if (any) {
+        rgl_strands = 0;
+        glDepthMask(GL_TRUE);
         limeDisableAlphaBlending();
         glDisable(GL_ALPHA_TEST);
     }

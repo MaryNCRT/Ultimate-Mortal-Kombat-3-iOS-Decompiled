@@ -1056,9 +1056,11 @@ static void build(void)
         head(tx("JUEGO", "GAME"));
         /* NOOB SAIBOT ON THE ROSTER is gone: he is part of the game
          * (FrontEnd.c drawCharacterSelection) */
+#if !defined(UMK3_GODOT) || defined(UMK3_LEGACY)       /* the new version keeps every fighter */
         add(R_HSMOKE, 0, tx("HUMAN SMOKE", "HUMAN SMOKE"), "< %s >",
             port_human_smoke_cell ? tx("CASILLA PROPIA", "OWN CELL")
                                   : tx("SECRETO (MANTENER SMOKE)", "SECRET (HOLD SMOKE)"));
+#endif
         add(R_SLIDE, 0, tx("DESLIZAMIENTO EN KOMBOS", "KOMBO SLIDE"), "%s", sw(port_kombo_slide));
         add(R_XMAS, 0, tx("GORRO DE NAVIDAD", "CHRISTMAS HAT"), "< %s >",
             port_xmas_hat == 0 ? tx("NO", "OFF") : port_xmas_hat == 1 ? tx("SI", "ON")

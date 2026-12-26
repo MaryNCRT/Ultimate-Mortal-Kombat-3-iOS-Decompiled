@@ -194,6 +194,8 @@ static void scripted_pad(PLAT_PAD *p)
     }
 }
 
+long port_tick_now(void) { return g_tick; }
+
 static int scripted_key(int code)
 {
     static const struct { const char *n; int code; } k_names[] = {
@@ -205,7 +207,7 @@ static int scripted_key(int code)
         { "esc", PK_SETTINGS }, { "ok", PK_OK },
         { "tab", PK_DBG_PAGE_NEXT },
         /* PHOTO MODE (photo_mode.c) */
-        { "photo", PK_PHOTO }, { "shot", PK_PH_SHOT }, { "phtab", PK_PH_TAB },
+        { "hdview", PK_HDVIEW }, { "photo", PK_PHOTO }, { "shot", PK_PH_SHOT }, { "phtab", PK_PH_TAB },
         { "phhide", PK_PH_HIDE }, { "phreset", PK_PH_RESET },
         { "phrise", PK_PH_RISE }, { "phsink", PK_PH_SINK },
         { "phrolll", PK_PH_ROLL_L }, { "phrollr", PK_PH_ROLL_R },
@@ -1350,7 +1352,11 @@ static void read_config(const char *dir)
         }
         else if (strcmp(line, "human_smoke_cell") == 0) {  /* FrontEnd.c */
             extern int port_human_smoke_cell;
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+            port_human_smoke_cell = 1;          /* the new version: no fighter can be taken out (Mary) */
+#else
             port_human_smoke_cell = atoi(v) != 0;
+#endif
         }
         else if (strcmp(line, "noob_saibot") == 0) {   /* FrontEnd.c */
             extern int port_noob_saibot;
@@ -1569,6 +1575,8 @@ static void read_config(const char *dir)
                 plat_bind_key(PK_SPECIAL, atoi(v));
             else if (strcmp(line + 4, "photo") == 0)
                 plat_bind_key(PK_PHOTO, atoi(v));
+            else if (strcmp(line + 4, "hdview") == 0)
+                plat_bind_key(PK_HDVIEW, atoi(v));
             else if (strcmp(line + 4, "tag") == 0)
                 plat_bind_key(PK_TAG, atoi(v));
             else if (strcmp(line + 4, "assist") == 0)
@@ -4910,6 +4918,23 @@ int main(int argc, char **argv)
             if (((GameMode == 1 && (CurrentTask == 6 || CurrentTask == 9))
                  || mpnet_session_exists()) && dbg_menu_is_open())
                 dbg_menu_toggle();
+#ifdef UMK3_GODOT
+            {
+                void godot_options_take(void);  /* platform/godot_host.c */
+                godot_options_take();
+            }
+#endif
+            {   /* F4 (key_hdview=): the fighters' HD models or the game's own.
+                 * Only what is drawn, so in any fight, online too */
+                extern int port_hd_view_any(void);          /* Players.c */
+                static int was_f4;
+                int f4 = plat_key(PK_HDVIEW);
+                if (f4 && !was_f4 && CurrentTask == 6 && !set_menu_is_open() && port_hd_view_any()) {
+                    port_hd_seen = !port_hd_seen;
+                    printf("hd view: %s\n", port_hd_seen ? "HD MODELS" : "the game's own");
+                }
+                was_f4 = f4;
+            }
             if (g_cfg_debug_keys && !set_menu_is_open() && !mpnet_session_exists()
                 && !(GameMode == 1 && (CurrentTask == 6 || CurrentTask == 9))) {
                 static int was_f2, was_f3;

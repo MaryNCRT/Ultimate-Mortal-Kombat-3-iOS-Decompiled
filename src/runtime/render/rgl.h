@@ -148,6 +148,7 @@ typedef struct {
     unsigned char mag_linear, min_linear, mip; /* mip: 0 none, 1 nearest, 2 linear */
     unsigned char wrap_s_clamp, wrap_t_clamp;
     unsigned char aniso;                   /* 1..16 */
+    unsigned char sharp;                   /* its larger copies, in quarters of a level (rgl_strands) */
 } rgl_samp;
 
 /* GL rectangles, lower-left origin, on the current target. */
@@ -301,6 +302,7 @@ int  rgl_mkx_hall(float q[5]);
 int  rgl_mkx_torch(float q[4]);
 extern float rgl_mkx_floor;
 extern char rgl_stage_now[64];          /* the stage loaded, "PIT_LEVEL_SCENE"; "" none */
+extern int  rgl_strands;                /* hair being drawn: its strands not blurred into a block */
 extern int  rgl_want_mips;              /* the textures loaded now get their smaller copies */
 
 extern rgl_backend rgl_vk;

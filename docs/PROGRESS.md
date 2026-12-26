@@ -10,6 +10,49 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-25 -- Legacy apart, the first screen's menus, Nightwolf's face
+
+**State: tested in the test copy; not installed in Mary's.**
+
+- **Legacy's code is its own**: branch `legacy`, from `v0.8.6-beta`, in the worktree `D:\MK3 PROJECT\LEGACY`; local,
+  not pushed. `node build-legacy.js <ipa>` compiles it into its `game/`. Nothing of this branch reaches it. Its
+  repository, the new version's and the first screen's will be three, later.
+- **Legacy's select screen** is the binary's 7 x 4 with the .ipa's portraits, always; `select_grid=` is ignored there.
+  ESSENTIALS stays, whole (Rain's and Human Smoke's portraits are in it).
+- **Playing Legacy** (`main.gd play_legacy`): another program, in `godot/legacy/` with its own `umk3.ini`, mods, saves and
+  `res/` (copied the first time). The first screen closes; `play.cmd` opens it again when Legacy ends, by MORE GAMES
+  or closed. Seen working both ways. Each version's graphics settings go to its own `umk3.ini`: checked.
+- **The first screen is the whole screen**, without borders; the game's own window settings are worn after it.
+- **Version pages**: categories, options on the other side; REQUIRED FILES (.ipa shared; MKX, MK1 and MK Mobile's APK for
+  the new version, optional: `sources.gd`, `UMK3_HD_SOURCES`); HD MODELS all together, no switch each.
+- **Nightwolf's face, as MK Mobile has it**: measured in his 124 animations, no lid or brow ever moves, nor in the
+  shared reactions; his mesh has no morphs. The jaw alone does, 20 degrees, in his specials (`mkmtry.mjs mouth`,
+  `hdrig.js clips.mouth`: arrow, lightning, reflect, shoulder). Seen in a fight with the arrow. He stands and walks as
+  there: `pies.py` is no longer run on him.
+- `hdface.js` puts Mortal Kombat X's face bones on a model without them (blinks, brows, lips). It works in the viewer
+  and is used by nobody: Mary's to decide.
+- Conversion from MKX, MK1 and the APK is still done by the tools, not by the game.
+
+## 2026-12-25 -- Godot: HD models' sizes and heads, Shao Kahn's death, MORE GAMES
+
+**State: compiled; none of it seen in the game yet.** Poses and sizes were
+measured and looked at in Blender only.
+
+- **Shao Kahn's death** does not draw the fighter: `SK_LOOP.meshset` has his
+  body as one still mesh, `Object01`, SHADEAD's last frame a little moved.
+  `hdstatue.js` poses the HD model on it, bone by bone, into `<skin>.statue`;
+  `runtime/hd_statue.c` draws it from `LIME_RenderMesh`. With F4 or HD MODELS off
+  the game's mesh is drawn, in palette 2 if he fought in it.
+- **CPU Stryker in Endurance**: `Preload1Character` asks for the HD skin too.
+- **Original Shao Kahn grey**: the CPU gave him palette 2, which he has not got.
+  `tools/mods/kahn_palette2.py` paints `SHAOKAHN_GAME_DIFFUSE2.png` (player's files).
+- **Heads and heights**: `clips.upright` / `clips.stands` in `hdrig.js`; the feet
+  of Kabal by `tools/mods/hd_blender/pies.py`, to be run again
+  each time he is converted.
+- **MORE GAMES**: `EASDK_GetMoreGames` raises `port_choose_version`; `main.gd`
+  stops the game's ticks and opens the first screen again.
+- Open: KANO, SINDEL, LIUKANG, KITANA, MILEENA and KUNGLAO HD look down too.
+
 ## 2026-12-25 -- Godot: the first screen, no loading screens, a limit on video memory
 
 - **First screen** (`godot/choice.gd`): ULTIMATE or iOS LEGACY, a 3D room; only ULTIMATE plays, LEGACY says it is

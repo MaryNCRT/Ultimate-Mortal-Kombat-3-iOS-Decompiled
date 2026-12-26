@@ -20,6 +20,7 @@
 #include "../../runtime/hd_rig.h"      /* port: a model with its own skeleton */
 #include "../../runtime/hd_hat.h"
 #include "../../runtime/hd_spear.h"
+#include "../../runtime/hd_statue.h"
 #include "../../runtime/hd_smoke.h"
 
 /* ------------------------------------------------------------------ types
@@ -613,6 +614,7 @@ void LIME_FreeSkin(SKININFO *skin)
     port_hdrig_forget(skin);            /* port */
     port_hdhat_forget(skin);            /* port */
     port_hdspear_forget(skin);
+    port_hdstatue_forget(skin);
     port_hdsmoke_forget(skin);
     if (lime_port_skin_freed)
         lime_port_skin_freed(skin);
@@ -1175,6 +1177,7 @@ const char *LIME_LoadSkin1(const char *data, SKININFO *skin)
  * nothing read, and never set the three cursors, so
  * CreateMatrixPaletteRecurse2 walked from wherever they had been left.
  */
+int lime_port_unit_turns;               /* port: below */
 void CreateMatrixPaletteForGeneratingMesh(char *data, long stride,
                                           long frameA, long frameB,
                                           float t, BONESINFO *bones)
@@ -1195,6 +1198,17 @@ void CreateMatrixPaletteForGeneratingMesh(char *data, long stride,
     for (i = 0; i < bones->numBones; i++)
         GetSlerpedQ(&DecompAnimFrames0[i], &DecompAnimFrames1[i], t,
                     &DecompAnimFrames0[i]);
+    /* port: SMOOTH ANIMATIONS' own blend (GameCode.c port_smooth_pose), not
+     * the binary's. GetSlerpedQ leaves the turn short of a unit one, which
+     * the matrices take as a scale: halfway through a wide turn (Sindel's
+     * first punch) he was drawn small and off the floor. */
+    if (lime_port_unit_turns && t != 0.0f)
+        for (i = 0; i < bones->numBones; i++) {
+            float *q = (float *)(void *)&DecompAnimFrames0[i];
+            float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (l > 1e-4f)
+                q[0] /= l, q[1] /= l, q[2] /= l, q[3] /= l;
+        }
 
     MatrixSource0     = DecompAnimFrames0;
     MatrixSourceCount = 0;

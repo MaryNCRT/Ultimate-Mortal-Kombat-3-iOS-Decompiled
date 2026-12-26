@@ -351,6 +351,19 @@ static void trim(char *v)
 
 static const char *skin_tex(const Skin *k, const char *key);
 
+/* HD MODELS: <model>_L1... is what ILUMINACION MKX lights a part by, no outfit.
+ * It counts as a colour (skin_guess_colors), but a scene with the game's own
+ * model in it (Sindel's hair whip) is not to wear it: he came out green and
+ * violet. It gets the game's sheet. */
+static int light_sheet(const Skin *k, const char *s)
+{
+    const char *dot = strchr(k->model, '.');
+    size_t l = dot ? (size_t)(dot - k->model) : strlen(k->model);
+
+    return k->hd && l && strncmp(s, k->model, l) == 0 && s[l] == '_' && s[l + 1] == 'l'
+           && s[l + 2] >= '0' && s[l + 2] <= '9';
+}
+
 /* A skin's sheets when mod.ini does not say which is which and they do
  * not have the game's names: by their own names -- one with "ice" in it is
  * the frozen one, one ending in 2..6 (COLOR2, _B3...) that colour, the
@@ -650,6 +663,7 @@ int mods_skin_list(const char *texbase, int *ids, int max)
  * the setting off or none for him, and the game's own model is loaded. By
  * the sheets' name, so Rain -- on Scorpion's model -- has his own. */
 int port_hd_models;
+int port_hd_seen = 1;
 
 int mods_skin_hd(const char *texbase)
 {
@@ -878,6 +892,8 @@ static const char *skin_tex(const Skin *k, const char *key)
     snprintf(name, sizeof name, "%s%s", base, conv[which]);
     if ((hit = map_get(&k->tex, name)) != NULL)
         return hit;
+    if (light_sheet(k, k->color[which]) || light_sheet(k, k->color[0]))
+        return NULL;
     if (k->color[which][0] && (hit = map_get(&k->tex, k->color[which])) != NULL)
         return hit;
     if (which == 0)
@@ -1026,6 +1042,8 @@ static int mod_is_dlss5(const char *dir)
     return strcmp(t, "dlss5") == 0;
 }
 
+static int hd_model(const char *dir);
+
 static int mod_essential(const char *root, const char *folder)
 {
     char dir[PATH_MAX_];
@@ -1104,8 +1122,11 @@ int mods_list(MODS_ITEM *out, int max)
 
     for (i = 0; i < n && k < max; i++) {
         char dir[PATH_MAX_];
-        MODS_ITEM *m = &out[k++];
+        MODS_ITEM *m;
         snprintf(dir, sizeof(dir), "%s/%s", g_root, names[i]);
+        if (hd_model(dir))
+            continue;                   /* the HD models are no list: F4 changes them all */
+        m = &out[k++];
         snprintf(m->folder, sizeof(m->folder), "%s", names[i]);
         mod_ini(dir, m->name, sizeof(m->name), &m->pack, &m->essential, &m->skin);
         mod_card(dir, m);
@@ -1152,6 +1173,43 @@ int mods_set(const char *folder, int on_now)
 int mods_changed(void)
 {
     return g_changed;
+}
+
+/* THE HD MODELS ARE ONE SET (Mary): never on or off one by one, all of them
+ * change with F4. Each comes from a game of the player's own, its mod.ini's
+ * from= (mkx, mk1, apk): the first screen (godot/sources.gd) says in
+ * UMK3_HD_SOURCES which of those are there, and without one its models are
+ * not loaded. 0 dir is no HD model, 1 it is, -1 it is and its game is
+ * missing. Always 0 outside the Godot version, which has its own list. */
+static int hd_model(const char *dir)
+{
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    char path[PATH_MAX_], line[512], from[16] = "", have[64];
+    int hd = 0;
+    DWORD n;
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/mod.ini", dir);
+    if (!(f = fopen(path, "r")))
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (strncmp(line, "hd=", 3) == 0)
+            hd = atoi(line + 3) != 0;
+        else if (strncmp(line, "from=", 5) == 0)
+            snprintf(from, sizeof from, "%s", line + 5);
+    }
+    fclose(f);
+    if (!hd)
+        return 0;
+    n = GetEnvironmentVariableA("UMK3_HD_SOURCES", have, sizeof have);
+    if (!from[0] || n >= sizeof have || (!n && GetLastError() == ERROR_ENVVAR_NOT_FOUND))
+        return 1;
+    return n && strstr(have, from) ? 1 : -1;
+#else
+    (void)dir;
+    return 0;
+#endif
 }
 
 void mods_init(const char *res_root)
@@ -1201,9 +1259,10 @@ void mods_init(const char *res_root)
     }
 
     for (i = 0; i < nnamed; i++) {
-        if (named[i][0] != '+')
-            continue;
         snprintf(path, sizeof(path), "%s/%s", root, named[i] + 1);
+        j = hd_model(path);
+        if (j < 0 || (!j && named[i][0] != '+'))
+            continue;
         if (skin_take(path, named[i] + 1))
             continue;                   /* a skin that adds, not replaces */
         if (mod_is_dlss5(path))
@@ -1222,6 +1281,8 @@ void mods_init(const char *res_root)
         if (known)
             continue;
         snprintf(path, sizeof(path), "%s/%s", root, dirs[i]);
+        if (hd_model(path) < 0)
+            continue;
         if (skin_take(path, dirs[i]))
             continue;
         if (mod_is_dlss5(path))
@@ -1260,6 +1321,14 @@ void mods_init(const char *res_root)
         printf("mods: %d on, %d files\n", g_mods_on, (int)g_files.used);
     if (g_nskins)
         printf("mods: %d added skins\n", g_nskins);
+}
+
+/* 1 when the skin named in front ("@S8@X.meshset", tex 1 "@S8@X", a
+ * sheet) has the file itself */
+int mods_skin_has(const char *name, int tex)
+{
+    char path[1024];
+    return skin_find(name, tex, path, sizeof path);
 }
 
 /* Online, only what is seen and changes nothing of the fight: models
