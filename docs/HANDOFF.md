@@ -15,6 +15,14 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 PROGRESS, same title. Installed; Mary tries it now. To make Sheeva again: `tools/hdmodels/mk11/README.md`. Open: the front
 of her skirt folds for an instant when she rises from a duck; the spear and hammer with HD off, not seen.
 
+### Fixes to make (Mary's list; all first, then one review at the end)
+
+1. **HD Kitana's uppercut ends late** (Mary, playing, 2026-12-26). Wanted: exactly the original's length, and back in the
+   state before it on the same tick, so nothing goes out of step. "Within 3 ticks", as PROGRESS measured, is not enough:
+   the aim is 0. Start: `Rig.timed` in `hd_rig.c`, `hd_lag` with `UMK3_LOG_RIG`.
+2. **Uppercuts that sometimes miss with HD models on**: not reproduced yet.
+3. **HD Sheeva's skirt** folds for an instant when she rises from a duck.
+
 ## Before it, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons
 
 PROGRESS, same title. Installed; Mary tries it now. Open: uppercuts that sometimes miss with HD models, a real pad in
