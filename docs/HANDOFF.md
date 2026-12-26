@@ -10,6 +10,11 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Newest, 2026-12-26 -- No limit of HD rigs in a session
+
+PROGRESS, "HD fighters with the old skeleton". Installed; Mary tests it. Tell her before changing anything. To decide by her: whether the
+walks the converter changed go back to what they were.
+
 ## Latest, 2026-12-26 -- Rigging and texture guides, checkers, and a plan that waits for Mary
 
 Read [art/DIAGNOSIS-2026-12-26.md](art/DIAGNOSIS-2026-12-26.md) before touching an HD fighter: it has the list, worst first, and the

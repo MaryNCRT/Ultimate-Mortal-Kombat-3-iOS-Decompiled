@@ -43,7 +43,6 @@ extern umk3_long DoIntro;
 extern int port_hdcloth_calm;           /* hd_cloth.c */
 
 #define EASE 0.12f                      /* seconds into and out of the idle */
-#define RIGS 12
 #define MANE 12                         /* bones of the hair that hangs from the head */
 #define BONES 1024
 #define CLIPS 64
@@ -78,7 +77,7 @@ typedef struct { uint32_t clip, first, last; } Run;
 typedef struct { uint32_t v; float d[3]; } Moved;
 typedef struct { int32_t bone; float unit; uint32_t n; const Moved *at; } Morph;
 #define MORPHS 32
-typedef struct {
+typedef struct Rig {
     const SKININFO *skin[2];
     int start[2], n[2];
     void *file;
@@ -107,8 +106,11 @@ typedef struct {
     int nmorphs;
     float *face;                        /* the points at rest with their faces on, or NULL */
     int calm;                           /* what hangs on him is not thrown up (hd_cloth.c) */
+    struct Rig *next;
 } Rig;
-static Rig g_rig[RIGS];
+/* as many as are loaded: a character select goes through all of them. One let
+ * go keeps its place here for the next, so no Rig ever moves */
+static Rig *g_rigs;
 long port_hdrig_tick;
 static long g_speared = -100, g_pulled = -100;
 /* each player's own, for two of the same fighter */
@@ -206,15 +208,17 @@ static void mix(const Loc *a, const Loc *b, float t, Loc *o)
 
 static Rig *find(const void *skin)
 {
-    for (int i = 0; skin && i < RIGS; i++)
-        if (g_rig[i].skin[0] == skin || g_rig[i].skin[1] == skin)
-            return &g_rig[i];
+    for (Rig *r = g_rigs; skin && r; r = r->next)
+        if (r->skin[0] == skin || r->skin[1] == skin)
+            return r;
     return NULL;
 }
 int port_hdrig_has(const void *skin) { return find(skin) != NULL; }
 
 static void drop(Rig *r)
 {
+    Rig *next = r->next;
+
     port_hdcloth_free(r->cloth);
     free(r->file);
     free(r->local);
@@ -224,6 +228,7 @@ static void drop(Rig *r)
     free(r->out);
     free(r->face);
     memset(r, 0, sizeof *r);
+    r->next = next;
 }
 void port_hdrig_forget(const void *skin)
 {
@@ -365,12 +370,15 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     r.n[0] = skin->numMatrices;
     r.start[1] = r.n[0];
     r.n[1] = skin->next ? skin->next->numMatrices : 0;
-    for (i = 0; i < RIGS && !to; i++)
-        if (!g_rig[i].skin[0])
-            to = &g_rig[i];
+    for (to = g_rigs; to && to->skin[0]; to = to->next)
+        ;
+    if (!to && (to = calloc(1, sizeof *to)) != NULL) {
+        to->next = g_rigs;
+        g_rigs = to;
+    }
     /* an empty second block has a vertex of its own that is not in the file */
     if (!have || !to || !lay(&r, b, (size_t)size) || r.nv < r.n[0]) {
-        printf("hd_rig: %s left out (%s)\n", rel, !to ? "too many" : "not as expected");
+        printf("hd_rig: %s left out (%s)\n", rel, !to ? "no memory" : "not as expected");
         drop(&r);
         return 0;
     }
@@ -398,6 +406,7 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
         r.world[i] = w;
     }
     r.cloth = port_hdcloth_load(skinfile, (const float *)r.world, r.nb, skin_at, &r);
+    r.next = to->next;
     *to = r;
     printf("hd_rig: %s, %d bones, %d vertices, %d animations\n", rel, r.nb, r.nv, r.nclips);
     return 1;

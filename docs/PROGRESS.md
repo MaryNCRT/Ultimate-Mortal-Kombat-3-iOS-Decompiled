@@ -10,6 +10,19 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- HD fighters with the old skeleton after going through the select
+
+**State: installed in Mary's copy (before: `menu/instalado antes 5`), new version only; Mary tests it. Not seen past 12 fighters in one session yet.**
+
+- Mary saw almost every HD fighter in the old game's stance. Her log: 12 `.hdrig` loaded, then `left out (too many)` for
+  Stryker, Kano, Sindel, both Sub-Zeros, Ermac, Mileena, Jade and Scorpion. `hd_rig.c` had room for 12 (`RIGS`), and the new
+  character select loads each fighter the cursor passes. Without a rig a model moves on the game's own skeleton.
+- The table is a list now, as long as it has to be. No pose, model or file of a mod was touched.
+- Checked: it builds, 8 fighters gone through in the select and a fight, each with its own rig. A run through all 25 was not completed.
+- **Mary's rule:** every HD fighter keeps the stance, walk and rig of its own game, and nothing is changed without telling her first.
+- Open, for her to decide: the converter's work of today did change the walk of Kabal, Old Smoke, Sonya, Stryker and Shao Kahn and
+  the run of Ermac, Old Smoke and Old Sub-Zero (closed loops, feet held or levelled). The files from before are in `menu/instalado antes 3`.
+
 ## 2026-12-26 -- The HD fighters' pictures compressed (BC7)
 
 **State: installed in Mary's copy (`Test\godot`, before: `menu/instalado antes 4`), new version only; seen in captures.**
