@@ -13,9 +13,9 @@ enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT 
 enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW}
 const TEXT := {
 	"es": {"title": "Elige tu luchador", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
-		"move": "Cambiar", "original": "Original", "colour": "Color %d", "outfit": "Aspecto", "colours": "Paleta de color", "created": "Creadas", "open": "Ver todas", "of": "%d de %d", "none": "Todavía no hay ninguna para este aspecto."},
+		"roam": "Moverse", "original": "Original", "colour": "Color %d", "outfit": "Aspecto", "colours": "Paleta de color", "created": "Creadas", "open": "Ver todas", "all": "%d en total", "of": "%d de %d", "none": "Todavía no hay ninguna para este aspecto."},
 	"en": {"title": "Choose your fighter", "outfits": "Choose the look", "made": "Created palettes", "back": "Back", "pick": "Select", "fight": "Fight",
-		"move": "Change", "original": "Original", "colour": "Colour %d", "outfit": "Look", "colours": "Colour palette", "created": "Created", "open": "See all", "of": "%d of %d", "none": "None made for this look yet."},
+		"roam": "Move", "original": "Original", "colour": "Colour %d", "outfit": "Look", "colours": "Colour palette", "created": "Created", "open": "See all", "all": "%d in all", "of": "%d of %d", "none": "None made for this look yet."},
 }
 const ROWS := [8, 9, 8]
 const TALL := 1.5                       # how high a portrait is by its width
@@ -36,6 +36,7 @@ var people: Array = []                  # the roster, as the game gives it
 var page := "roster"                    # "roster", "looks", "made"
 var at := 0                             # the fighter under the cursor
 var line := 0                           # "looks": 0 the outfits, 1 the colours, 2 the ones the player made
+var spot := 0                           # and where in the made ones' row: the third place opens the window when they are more than three
 const COLUMNS := 5                      # the window of palettes: they are tried on as the cursor moves
 const SEEN_ROWS := 3
 var top := 0                            # its first row seen, and where the rows are on their way there
@@ -328,13 +329,14 @@ func accept() -> void:
 			game.set_sel(VOICE, 1)
 			go_to("looks")
 		"looks":
-			if line == 2:
+			if on_all():
 				go_to("made")
 			else:
 				leaving = 0.0
 		"made":
 			if int(made()[own].uid) + 10 != palette():
 				dye(int(made()[own].uid) + 10)
+			spot = made_seen().find(own)
 			page = "looks"
 
 
@@ -363,6 +365,21 @@ func made_at() -> int:
 		if int(l[i].uid) + 10 == palette():
 			return i
 	return -1
+
+
+## The made ones that fit in the row, by their number in made(): all of them up
+## to three; past that two, the one he wears among them, and the way to the rest
+func made_seen() -> Array:
+	var n := made().size()
+	if n <= 3:
+		return range(n)
+	var m := made_at()
+	return [0, m] if m > 1 else [0, 1]
+
+
+## On the way to all of them
+func on_all() -> bool:
+	return line == 2 and made().size() > 3 and spot == 2
 
 
 func cell_place(i: int) -> Vector2i:    # [column, row]
@@ -408,20 +425,7 @@ func step(what: String) -> void:
 				at = cell_number(clampi(roundi(x + (ROWS[r] - 1) * 0.5), 0, ROWS[r] - 1), r)
 			at = mini(at, people.size() - 1)
 		"looks":
-			if fall:
-				var l := lines_()
-				var c := chip_at() + fall * 3
-				if line == 1 and chip_at() >= 0 and c >= 0 and c < colours():   # his colours are in rows of three
-					dye(c + 1)
-				else:
-					line = l[clampi(l.find(line) + fall, 0, l.size() - 1)]
-			elif line == 0:
-				wear(outfit() + side)
-			elif line == 1:
-				dye(posmod(chip_at() + side, colours()) + 1 if chip_at() >= 0 else 1)
-			else:
-				var l := made()
-				dye(int(l[posmod(made_at() + side, l.size()) if made_at() >= 0 else 0].uid) + 10)
+			roam(side, fall)
 		"made":
 			var n := made().size()
 			if side:
@@ -432,6 +436,46 @@ func step(what: String) -> void:
 				own = mini(own + COLUMNS, n - 1)
 			settle = 0.18
 			keep_seen()
+
+
+## The cursor goes where it is pointed, over what is on the screen: the outfit
+## stands at the left and changes up and down, his colours are at its right in
+## rows of three, and the ones made under them. What it is on, he wears
+func roam(side: int, fall: int) -> void:
+	var made_ := made_seen()
+	if line == 0:
+		if fall:
+			wear(outfit() + fall)
+		elif side > 0:
+			spot = maxi(made_.find(made_at()), 0)
+			line = 2 if palette() >= 10 and made_.size() else 1
+			if line == 1 and chip_at() < 0:
+				dye(1)
+		return
+	var c := maxi(chip_at(), 0) if line == 1 else 6 + spot     # its place among the nine
+	var to := c + fall * 3 + side
+	if side and (to < 0 or to / 3 != c / 3):                    # off the row's end
+		if side < 0 and 0 in lines_():
+			line = 0
+		return
+	if line == 2 and fall < 0:                                  # up to a row that can be a short one
+		to = mini(to, colours() - 1)
+	elif line == 1 and fall > 0 and to >= colours():            # down past the last of them
+		to = 6 + c % 3
+	if to < 0:
+		return
+	if to < 6:
+		if to < colours():
+			line = 1
+			dye(to + 1)
+		return
+	if to > 8 or made_.is_empty():
+		return
+	to = mini(to - 6, 2 if made().size() > 3 else made_.size() - 1)
+	line = 2
+	spot = to
+	if not on_all() and made_[to] != made_at():
+		dye(int(made()[made_[to]].uid) + 10)
 
 
 ## The cursor's row among the ones seen
@@ -447,7 +491,7 @@ func wheel(way: int) -> void:
 
 func where() -> Array:
 	var p := who()
-	return [["roster", "looks", "made"].find(page), [at, line, own], [p.get("outfit"), p.get("palette")], "play" if leaving >= 0 else ""]
+	return [["roster", "looks", "made"].find(page), [at, line, own, spot], [p.get("outfit"), p.get("palette")], "play" if leaving >= 0 else ""]
 
 
 func clicked(p: Vector2, press: bool) -> void:
@@ -479,7 +523,11 @@ func clicked(p: Vector2, press: bool) -> void:
 		"created":
 			if press:
 				line = 2
-				go_to("made")
+				spot = n
+				if on_all():
+					go_to("made")
+				elif made_seen()[n] != made_at():
+					dye(int(made()[made_seen()[n]].uid) + 10)
 		"own":
 			if n != own:
 				own = n
@@ -923,11 +971,12 @@ func draw_looks(mid: float, a: float, u: float, r: float) -> void:
 	say(name_, Vector2(card.get_center().x, card.end.y - 24 * u - h / 2), h, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
 	frame(card, 5.5 * u, a, 1.0 if line == 0 else 0.0)
 	if n > 1:
-		for s: float in [-1.0, 1.0]:
-			var c := Vector2(card.get_center().x + s * (card.size.x / 2 - 24 * u), card.get_center().y)
-			arrow(c, s * 1.7, fade(EMBER, a * (1.0 if line == 0 else 0.6)), u)
+		for s: float in [-1.0, 1.0]:    # they change up and down: beside it are his colours
+			var c := Vector2(card.get_center().x, card.position.y + 26 * u if s < 0 else foot.position.y + 6 * u)
+			var q := fade(EMBER, a * (1.0 if line == 0 else 0.45))
+			draw_colored_polygon([c + Vector2(0, s * 13) * u, c + Vector2(-20, -s * 9) * u, c + Vector2(20, -s * 9) * u], q)
 			if here_:
-				spots.append([Rect2(c - Vector2(30, 60) * u, Vector2(60, 120) * u), "turn %d" % int(s)])
+				spots.append([Rect2(c - Vector2(60, 30) * u, Vector2(120, 60) * u), "turn %d" % int(s)])
 
 	var x := x0 + (WHOLE + 30) * u
 	w -= (WHOLE + 30) * u
@@ -941,16 +990,27 @@ func draw_looks(mid: float, a: float, u: float, r: float) -> void:
 	y += (48 + TILE.y * 2 + TILES + 26) * u
 	var l := made()
 	var m := made_at()
-	heading(words.created, x, y, w, line == 2, a, u, l[m].name if m >= 0 else words.open if l.size() else "")
+	heading(words.created, x, y, w, line == 2, a, u, l[m].name if m >= 0 else words.all % l.size() if l.size() > 3 else "")
 	if l.is_empty():
 		var box := Rect2(x, y + 48 * u, w, TILE.y * u)
 		empty(box, a, u)
 		say(words.none, box.get_center() - Vector2(0, 12 * u), 24 * u, fade(BONE_LOW, a), fade(BONE_LOW, a), 1, 0.12)
 		return
-	var first_ := clampi(m - 1, 0, maxi(l.size() - 3, 0))
+	var seen := made_seen()
 	for i in 3:
-		if first_ + i < l.size():
-			face(slot(x, y, i, u), int(l[first_ + i].uid) + 10, first_ + i == m, line == 2, a, u, "created")
+		if i < seen.size():
+			face(slot(x, y, i, u), int(l[seen[i]].uid) + 10, seen[i] == m, line == 2 and spot == i, a, u, "created %d" % i)
+		elif l.size() > 3:              # the way to all of them
+			var q := slot(x, y, i, u)
+			var on := on_all()
+			draw_rect(q, Color(0.30, 0.05, 0.04, 0.75 * a) if on else Color(0.12, 0.025, 0.025, 0.75 * a))
+			for k in 6:                 # a grid, as the window it opens
+				draw_rect(Rect2(q.get_center() + Vector2(-45 + (k % 3) * 32, -58 + (k / 3) * 32) * u, Vector2(26, 26) * u), fade(EMBER if on else BONE_LOW, a), false, 2.2 * u)
+			var h_ := minf(25.0, 25.0 * (q.size.x - 20 * u) / width(words.open, 25 * u)) * u
+			say(words.open, Vector2(q.get_center().x, q.end.y - 60 * u), h_, fade(EMBER if on else BONE_TOP, a), fade(GOLD if on else BONE_LOW, a), 1)
+			frame(q, 4.5 * u, a, 1.0 if on else 0.0)
+			if here_:
+				spots.append([q, "created %d" % i])
 		else:
 			empty(slot(x, y, i, u), a, u)
 
@@ -967,10 +1027,18 @@ func empty(r: Rect2, a: float, u: float) -> void:
 
 ## A small picture: him in that colour, down to his knees
 func face(box: Rect2, colour: int, on: bool, lit: bool, a: float, u: float, what: String) -> void:
-	draw_look(box, outfit(), colour, a, 1.2 if on else 0.80, true)
-	frame(box, 4.5 * u, a, (1.0 if lit else 0.4) if on else 0.0)
+	draw_look(box, outfit(), colour, a, 1.2 if on else 0.72, true)
+	frame(box, 4.5 * u, a, 1.0 if on and lit else 0.0)
+	if on:
+		tick_mark(Vector2(box.end.x - 22 * u, box.position.y + 22 * u), a, u)
 	if page == "looks" and leaving < 0:
 		spots.append([box, what])
+
+
+## The one he wears: the cursor's frame says where the cursor is, and only that
+func tick_mark(c: Vector2, a: float, u: float) -> void:
+	draw_circle(c, 14 * u, Color(0.03, 0.015, 0.015, a), true, -1, true)
+	draw_polyline([c + Vector2(-7, 0) * u, c + Vector2(-2, 6) * u, c + Vector2(8, -6) * u], fade(EMBER, a), 3.4 * u, true)
 
 
 ## The window on top: every palette made for that outfit, on him
@@ -1004,9 +1072,7 @@ func draw_made(mid: float, a: float, u: float) -> void:
 		var worn := int(l[i].uid) + 10 == before
 		say(n, Vector2(r.get_center().x, r.end.y + 12 * u), t, fade(EMBER if on or worn else BONE_TOP, k), fade(GOLD if on or worn else BONE_LOW, k), 1)
 		if worn:                        # the one he came in with
-			var c := Vector2(r.end.x - 22 * u, r.position.y + 22 * u)
-			draw_circle(c, 14 * u, Color(0.03, 0.015, 0.015, k), true, -1, true)
-			draw_polyline([c + Vector2(-7, 0) * u, c + Vector2(-2, 6) * u, c + Vector2(8, -6) * u], fade(EMBER, k), 3.4 * u, true)
+			tick_mark(Vector2(r.end.x - 22 * u, r.position.y + 22 * u), k, u)
 		if page == "made" and seen > 0.9:
 			spots.append([r.grow_individual(0, 0, 0, 40 * u), "own %d" % i])
 	var rows := ceili(l.size() / float(COLUMNS))
@@ -1021,16 +1087,16 @@ func draw_foot(a: float, u: float) -> void:
 	draw_polygon([Vector2(0, size.y - foot * 1.7), Vector2(size.x, size.y - foot * 1.7), Vector2(size.x, size.y), Vector2(0, size.y)],
 			[Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.72 * a), Color(0, 0, 0, 0.72 * a)])
 	var x := size.x - 74 * u
-	for what: String in ["back", "pick"] if page != "looks" else ["back", "pick", "move"]:
+	for what: String in ["back", "pick"] if page != "looks" else ["back", "pick", "roam"]:
 		var h := 34 * u
-		var fights := page == "looks" and line != 2
+		var fights := page == "looks" and not on_all()
 		var t: String = words.fight if what == "pick" and fights else words.open if what == "pick" and page == "looks" else words[what]
-		var kw := h * 1.5 if what == "move" else h if pad else width(cap(what), h * 0.42) + h * 0.55
+		var kw := h if pad or what == "roam" else width(cap(what), h * 0.42) + h * 0.55
 		var w := kw + 14 * u + width(t, 26 * u)
 		var p := Vector2(x - w, size.y - 62 * u)
 		var lit := over == what
 		key(what, p, h)
 		say(t, p + Vector2(kw + 14 * u, 4 * u), 26 * u, fade(EMBER if lit else BONE_TOP, a), fade(GOLD if lit else BONE_LOW, a))
-		if what != "move" and leaving < 0:
+		if what != "roam" and leaving < 0:
 			spots.append([Rect2(p - Vector2(8, 10) * u, Vector2(w + 16 * u, h + 20 * u)), what])
 		x -= w + 40 * u

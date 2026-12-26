@@ -10,8 +10,8 @@
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
     SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] }, size: 0.955 },  /* as tall as the game's own: at the others' size he was a sixth taller in every move */
-    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true },
-    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
+    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true, size: 1.03 },
+    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', size: 0.955 },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets' },
     RAIN: { model: 'SCORPION', pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', hue: [170, 265, 276, 1.25, 1] },
@@ -23,7 +23,7 @@ export const LOOKS = {
     SONYA: { pkg: 'CHAR_Sonya_T', anim: 'Char_Sonya_T_ScriptAssets' },
     LIUKANG: { pkg: 'CHAR_LiuKang_T', anim: 'Char_LiuKang_T_ScriptAssets' },
     KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
-    JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets' },
+    JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets', size: 0.96 },
     KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets', metal: 0.42, glow: 'T1', burns: /LASER/i },
     SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8] },
     SEKTOR: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T1' },
@@ -42,7 +42,8 @@ const COLOURS = {
     RAIN: { main: [[/costume|leather|facemask/i, 'A']] },
     OLDSMOKE: { main: [[/costume|leather|facemask/i, 'A']], colours: { 3: [0.526, 0.52, 0.519], 4: [0.137, 0.204, 0.398], 5: [0.276, 0.124, 0.37], 6: [0.179, 0.439, 0.291] } },
     NOOBSAIBOT: { main: [[/costume|leather|facemask/i, 'A']] },
-    REPTILE: { main: [[/costume|leather|facemask/i, 'P']], colours: { 3: [0.092, 0.437, 0.018], 4: [0.039, 0.436, 0.376], 5: [0.356, 0.589, 0.423], 6: [0.173, 0.246, 0.17] } },
+    /* his costume's own picture is what he wears under it, black in every colour */
+    REPTILE: { bare: true, main: [[/leather|facemask/i, 'PA']], colours: { 3: [0.092, 0.437, 0.018], 4: [0.039, 0.436, 0.376], 5: [0.356, 0.589, 0.423], 6: [0.173, 0.246, 0.17] } },
     MILEENA: { main: [[/facemask|leather2/i, 'P']], colours: { 3: [0.074, 0.01, 0.023], 4: [0.369, 0.014, 0.024], 5: [0.461, 0.171, 0.348], 6: [0.085, 0.084, 0.084] } },
     KITANA: { main: [[/facemask|leather1/i, 'PA']], colours: { 3: [0.009, 0.022, 0.029], 4: [0.186, 0.126, 0.432], 5: [0.035, 0.298, 0.266], 6: [0.469, 0.554, 0.596] } },
     JADE: { main: [[/facemask|leather1/i, 'PA']], colours: { 3: [0.064, 0.367, 0.261], 4: [0.479, 0.614, 0.543], 5: [0.004, 0.029, 0.004], 6: [0.144, 0.445, 0.032] } },

@@ -141,7 +141,7 @@ func cap(what: String) -> String:
 
 ## a key's cap or a pad's button, `h` high from `p`; its width
 func key(what: String, p: Vector2, h: float) -> float:
-	if pad and what != "move":
+	if pad and what != "move" and what != "roam":
 		var face := pad_picture({"pick": 0, "options": 2}.get(what, 1))
 		if face:
 			draw_texture_rect(face, Rect2(p - Vector2(h, h) * 0.09, Vector2(h, h) * 1.18), false)
@@ -152,8 +152,8 @@ func key(what: String, p: Vector2, h: float) -> float:
 		var tint: Color = {"pick": Color(0.55, 0.85, 0.30), "options": Color(0.98, 0.80, 0.25)}.get(what, Color(0.92, 0.25, 0.20))
 		say({"pick": "A", "options": "Y"}.get(what, "B"), c - Vector2(0, h * 0.27), h * 0.54, tint, tint, 1)
 		return h
-	var label := cap(what)
-	var w := h * 1.5 if what == "move" else width(label, h * 0.42) + h * 0.55
+	var label := "" if what == "roam" else cap(what)
+	var w := h * 1.5 if what == "move" else h if what == "roam" else width(label, h * 0.42) + h * 0.55
 	var r := Rect2(p, Vector2(w, h))
 	var cut := h * 0.16
 	for i in 2:
@@ -168,6 +168,11 @@ func key(what: String, p: Vector2, h: float) -> float:
 		for s: float in [-1.0, 1.0]:
 			var c := r.get_center() + Vector2(s * h * 0.36, -h * 0.03)
 			draw_colored_polygon([c + Vector2(s * h * 0.17, 0), c + Vector2(-s * h * 0.10, -h * 0.19), c + Vector2(-s * h * 0.10, h * 0.19)], BONE_TOP)
+	elif what == "roam":                # the four ways
+		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var c := r.get_center() + d * h * 0.22 - Vector2(0, h * 0.03)
+			var n := d.orthogonal() * h * 0.11
+			draw_colored_polygon([c + d * h * 0.11, c - d * h * 0.06 - n, c - d * h * 0.06 + n], BONE_TOP)
 	else:
 		say(label, r.get_center() - Vector2(0, h * 0.24), h * 0.42, BONE_TOP, BONE_TOP, 1)
 	return w

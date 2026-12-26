@@ -367,6 +367,23 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         }
     }
 
+    /* clips.nod: how far down (degrees) the game's own head looks in its rest and
+     * the model's does not (Shang Tsung, 35, measured on the two heads side by
+     * side): without it his was thrown back in every move. clips.wrists: his
+     * hands laid along the game's own, wrist to knuckles */
+    const lie = new Map();
+    if (clips.nod && head >= 0) { const q = clips.nod * Math.PI / 180, c = Math.cos(q), n = Math.sin(q); lie.set(of[head], [1, 0, 0, 0, c, n, 0, -n, c]); }
+    if (clips.wrists)
+        for (const side of ['L', 'R']) {
+            const g = f.names.indexOf('hand.' + side), on = ['finger1_1.', 'finger2_1.'].map(x => f.names.indexOf(x + side)).filter(x => x >= 0 && joint.has(x));
+            if (g < 0 || !on.length || !joint.has(g)) continue;
+            const way = (at0, T) => { const v = [0, 0, 0]; for (const x of on) { const d = sub(T(x), at0), l = Math.hypot(...d); d.forEach((y, i) => { v[i] += y / l; }); } const l = Math.hypot(...v); return v.map(y => y / l); };
+            const his = framePose(f.rig, f.clips[0].from), x = way(rest[joint.get(g).i].T, k => rest[joint.get(k).i].T),
+                y = vmul(vmul(way(his[g].T, k => his[k].T), tr3(his[g].R)), r.rest[g].R);
+            const ax = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], c = x[0] * y[0] + x[1] * y[1] + x[2] * y[2], h = 1 / (1 + c), [u, v, w] = ax;
+            lie.set(g, [c + u * u * h, u * v * h + w, u * w * h - v, u * v * h - w, c + v * v * h, v * w * h + u, u * w * h + v, v * w * h - u, c + w * w * h]);
+        }
+
     const nb = mdl.bones.length, nv = r.points.length;
     const morphs = (clips.morphs || []).map(m => ({ bone: at.get(m.bone.toLowerCase()), unit: m.unit * k * size,
         on: r.points.flatMap((x, i) => { const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
@@ -378,6 +395,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     rest.forEach((w, i) => {
         const rel = used[i] ? from(w, r.rest[of[i]]) : w;
         if (used[i] && upright.has(of[i])) rel.R = mul3(w.R, upright.get(of[i]));
+        if (used[i] && lie.has(of[i])) rel.R = mul3(mul3(w.R, lie.get(of[i])), tr3(r.rest[of[i]].R));
         i32(parent[i]); i32(of[i]); i32(used[i] && joint.get(of[i]).i === i ? 1 : 0);
         fl(...matToQuat(w.R), ...w.T, ...matToQuat(rel.R), ...rel.T);
     });
