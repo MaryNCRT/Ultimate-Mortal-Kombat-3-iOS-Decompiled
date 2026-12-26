@@ -970,7 +970,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         else if (!GamePaused)
             for (; gone > 0; gone--)
                 if (x < to_ - 0.05)
-                    x += (to_ - x) * 0.7;
+                    x += (to_ - x) * 0.7 * body->fps / 60;      /* slower where hdmade.js says so */
                 else if (frame == (long)made->last)
                     x = x < to_ - 0.001 ? to_ : x + 1;
         g_walk[own_].once[k] = (float)(x < n ? x / n : 1);

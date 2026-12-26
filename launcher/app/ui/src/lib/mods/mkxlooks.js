@@ -11,7 +11,7 @@
 export const LOOKS = {
     SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] }, size: 0.955 },  /* as tall as the game's own: at the others' size he was a sixth taller in every move */
     SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true, size: 1.03 },
-    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', size: 0.955 },
+    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', size: 0.925 },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets' },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets' },
     RAIN: { model: 'SCORPION', pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', hue: [170, 265, 276, 1.25, 1] },

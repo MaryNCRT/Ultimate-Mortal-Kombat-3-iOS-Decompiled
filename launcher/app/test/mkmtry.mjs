@@ -7,7 +7,9 @@ import { loadFighter } from '../ui/src/lib/mods/assets.js';
 import { readModel, boneMapStart, buildSkin, bonesText, matsText } from '../ui/src/lib/mods/modelin.js';
 import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence, sample } from '../ui/src/lib/mods/mkxanim.js'; import { hdrigBytes, MOVES } from '../ui/src/lib/mods/hdrig.js';
 import { litPictures, litText, masked, numbers } from '../ui/src/lib/mods/hdlight.js'; import { shadeAll } from '../ui/src/lib/mods/hdshade.js'; import { chain, readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
-import { faceView } from './faceview.mjs'; import { MKX_BONES } from '../ui/src/lib/mods/mkxbones.js'; import { mul3, tr3, vmul, matToQuat } from '../ui/src/lib/mods/rig.js'; import { LOOKS } from '../ui/src/lib/mods/mkxlooks.js';
+import { shangBones, shangFace, taken, between, slow } from './shangface.mjs';
+import { propMeshset } from '../ui/src/lib/mods/hdfan.js';
+import { faceView } from './faceview.mjs'; import { MKX_BONES } from '../ui/src/lib/mods/mkxbones.js'; import { mul3, tr3, vmul, matToQuat, rotBetween, framePose } from '../ui/src/lib/mods/rig.js'; import { LOOKS } from '../ui/src/lib/mods/mkxlooks.js';
 const [,, res, exp, psa, mkx, mods, ...ids] = process.argv;
 const A = p => path.join(psa, p + '.psa');
 export const WHO = {
@@ -15,14 +17,14 @@ export const WHO = {
     NOOBSAIBOT: { sheet: 'Noob_KL_A', on: [['NoobSaibot_KL_Mask_Sk', 'Noob_KL_Mask', [0, 90, -90], [-0.2577, 0, -0.7785], 'Head']], normal: 'Noob_KL_N', stance: 'NoobSaibot/NoobSaibot_Nav/NOO_Stance', ahead: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkFwd', back: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkBwd' }, OLDSMOKE: { sheet: 'Smoke_KL_A', normal: 'Klassic_Ninja_Male_N', stance: 'Smoke/Smoke_KL_Nav/SMK_Stance', ahead: 'Smoke/Smoke_KL_Nav/SMK_WalkFwd_Loop', back: 'Smoke/Smoke_KL_Nav/SMK_WalkBwd_Loop' },
     JADE: { mesh: 'Jade_KL_Sk', sheet: 'Jade_KL_A', normal: 'Jade_KL_N', look: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', ref: /Kitana_M\.psk$/i }, stance: 'Jade/JD_Nav/JD_Stance', ahead: 'Jade/JD_Nav/JD_WalkFwd', back: 'Jade/JD_Nav/JD_WalkBwd' },
     /* Mortal Kombat 1's, put together light by claude-tests/mk1/arma.py: that game's own bones already, a sheet a material */
-    STRYKER: { mk1: true, mouth: [['Attack1', /^OBSHOOT$/i, [3, 4]], ['Attack2', /^OBSTIKSWEEP$/i, [3, 4]], ['Attack3', /^OB(THROWBOMB|AIRSTICK)$/i, [3, 4]], ['Attack4', /^OBSTICKFLIP$/i, [3, 4]]], mesh: 'STRYKER', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, kinds: { CUERPO: 'Skin', CARA: 'Skin', OJO: 1, PELO: 2, PESTANAS: 2 }, same: { GORRA: 'ROPA' }, cap: 'GORRA', stance: 'Stance_Base', ahead: 'StepWalk_WalkFwd_Loop', back: 'StepWalk_WalkBwd_Loop' },
+    STRYKER: { mk1: true, level: true, mouth: [['Attack1', /^OBSHOOT$/i, [3, 4]], ['Attack2', /^OBSTIKSWEEP$/i, [3, 4]], ['Attack3', /^OB(THROWBOMB|AIRSTICK)$/i, [3, 4]], ['Attack4', /^OBSTICKFLIP$/i, [3, 4]], ['Smirk', /^OBVICTORY$/i, [3, 4]]], mesh: 'STRYKER', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, kinds: { CUERPO: 'Skin', CARA: 'Skin', OJO: 1, PELO: 2, PESTANAS: 2 }, same: { GORRA: 'ROPA' }, cap: 'GORRA', props: [[/^gun 1$/, 'PISTOLA', [0, 1.9033, 0, 0, 0, 1.333, 1.333, 0, 0, -9.252, 0.1143, -1.4236]], [/^gun 002$/, 'PISTOLA', [-0.2879, 1.5488, -0.7193, -0.2727, 0.9567, 1.1197, 1.2727, 0.5554, 0.0772, -4.9053, 1.178, 18.495]], [/^(BATON_HAND|BATTON001)$/, 'PORRA', [0, 0, -0.8474, 0, 0.8474, 0, 0.8474, 0, 0, 0, 0, -16.5709]]], stance: 'Stance_Base', ahead: 'StepWalk_WalkFwd_Loop', back: 'StepWalk_WalkBwd_Loop' },
     NIGHTWOLF: { upright: 'head', mouth: ['Nightwolf/NIT_11_PR_Passive/NIT_Specialmove_Wolf_Spirit', /^IN(ARROW|LIGHTNG|REFLECT|CHARGE)$/i, [11, 17]], mesh: 'Nightwolf_KL_Sk', sheet: 'Nightwolf_KL_A', normal: 'Nightwolf_KL_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'Nightwolf/NIT_11_PR_Nav/NIT_Stance', ahead: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkFwd_Loop', back: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkBwd_Loop' },
     KABAL: { upright: 'head', mesh: 'Kabal_KL_Sk', sheet: 'Kabal_KL_A', normal: 'Kabal_KL_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [71.6675, -116.7696, 106.4695], [29.8254, 15.9999, -16.3137], 'Spine2'], ['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [-84.0219, -69.8747, 118.419], [29.511, -15, -18.0841], 'Spine2']],
         stance: 'Kabal/KAB_Nav/KAB_Stance', ahead: 'Kabal/KAB_Nav/KAB_WalkFwd_Loop', back: 'Kabal/KAB_Nav/KAB_WalkBwd_Loop' },
     /* his sheet painted in the sprite's colours (claude-tests/sk/pinta.py) */
     SHAOKAHN: { statue: true, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
-    SHANGTSUNG: { nod: 35, wrists: true, mouth: ['ShangTsung/ShangTsung_Supermove/Cinematic/SHT1_Supermove', /^TS(THROWPRO|GROUNDPRO)$/i, [63, 69]], mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
+    SHANGTSUNG: { shapes: true, own: 'ShangTsung/ShangTsung_11_PR_Nav/', nod: 35, wrists: true, mouth: ['ShangTsung/ShangTsung_Supermove/Cinematic/SHT1_Supermove', /^TS(THROWPRO|GROUNDPRO)$/i, [63, 69]], mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['ShangTsung_11_PR_SoulContainer_Sk', 'ShangTsung_11_PR_SoulContainer', [-16.8295, 93.9761, -178.6549], [10.6756, 22.7135, -5.4417], 'Hips'], ['ShangTsung_11_PR_Scroll_Closed_Sk', 'ShangTsung_11_PR_Scroll', [0, -67.6156, 0], [6.0595, -21.7607, -0.4121], 'Hips']],
         stance: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_Stance', ahead: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkFwd_Loop', back: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkBwd_Loop' },
 };
@@ -78,11 +80,27 @@ function putOn(mdl, rests, mesh, pics, [pitch, yaw, roll], loc, name) {
     const tv = [], tuv = [], wide = at.k > 65535; for (let t = 0; t < F.k; t++) for (const o of [0, 2, 4]) { const p = W.at + v.getUint16(F.at + t * F.s + o, true) * W.s; tv.push(wide ? v.getInt32(p, true) : v.getUint16(p, true)); tuv.push(v.getFloat32(p + 4, true), v.getFloat32(p + 8, true)); }
     const n = mdl.materials.length; mdl.materials.push({ name: pics, file: pics, image: null, alpha: false }); mdl.meshes.push({ name: 'mask', pos, inf: Array.from({ length: at.k }, () => [[bone, 1]]), tv: new Int32Array(tv), tuv: new Float32Array(tuv), tn: null, tm: new Int32Array(F.k).fill(n) });
 }
+/* his feet flat where the original's stand: MK1's foot was matched to the game's
+ * leaning on its side, some 43 degrees, in every pose that is the game's own.
+ * Each foot's and toe's match is turned by what they lean, on average, over his stance */
+function levelFeet(f, r) {
+    const st = f.clips.find(c => /^..STANCE$/i.test(c.name));
+    const up = [0, 1, 0], unit = v => v.map(x => x / Math.hypot(...v));
+    for (const s of ['L', 'R']) for (const n of ['foot.', 'toe.']) {
+        const b = f.names.indexOf(n + s); let sum = [0, 0, 0];
+        /* the sole's way up is the rest's: seen from the game's bone, then in each frame */
+        const own = vmul(up, tr3(r.rest[b].R)), poses = []; for (let i = st.from; i <= st.to; i++) { const P = framePose(f.rig, i)[b].R; poses.push(P); sum = sum.map((x, k) => x + vmul(own, P)[k]); }
+        const lean = unit(sum), P = poses[poses.length >> 1], Q = rotBetween(lean, up);
+        r.rest[b] = { R: mul3(mul3(mul3(P, tr3(Q)), tr3(P)), r.rest[b].R), T: r.rest[b].T };
+        console.log('  ', n + s, 'inclinado', (Math.acos(lean[1]) * 180 / Math.PI).toFixed(1));
+    }
+}
 for (const id of ids) try {
   const w = WHO[id], look = w.look || LOOKS[id], d = path.join(mods, 'HD ' + id), st = 'HD_' + id;
   const mdl = await readModel({ name: 'mesh.psk', bytes: file((w.mesh || 'Klassic_Ninja_Male_Sk') + '.psk'), beside: { 'skeleton.bones.txt': new TextEncoder().encode(MKX_BONES) } });
   const raw = mdl.bones.map(b => ({ parent: b.parent, q: b.q, t: b.t })), done = turned(raw), rest = chain(done);
   mdl.bones.forEach((b, i) => Object.assign(b, { was: b.name, q0: b.q, t0: b.t, name: !w.mk1 && { Spine1: 'Spine2', Spine2: 'Spine3' }[b.name] || b.name, q: done[i].q, t: done[i].t, rest: rest[i] }));
+  if (w.shapes) shangBones(mdl);
   for (const o of w.on || []) putOn(mdl, chain(raw), ...o);
   for (const m of mdl.meshes) for (const k of ['pos', 'tn', 'nrm']) if (m[k]) for (let i = 0; i + 2 < m[k].length; i += 3) m[k].set(cv(YAW, m[k].slice(i, i + 3)), i);
   /* the same bones as that game's: said if not */
@@ -98,6 +116,7 @@ for (const id of ids) try {
   else mdl.materials.forEach((m, i) => { const pic = open(i ? w.on[i - 1][1] + '_A' : w.sheet), nor = open(i ? w.on[i - 1][1] + '_N' : w.normal); for (let k = 3; k < pic.data.length; k += 4) pic.data[k] = 255;
     m.image = pic; m.alpha = false; const l = { i, kind: 'cloth', p: {}, mask: null, eyes: null, normal: nor, detail: [null, null], numbers: numbers({}, 0) }, lp = litPictures(mdl, [l], pic, look), P = (i ? w.on[i - 1][1] : w.sheet.replace(/_A$/, '')) + '_P.tga', has = expF.some(x => path.basename(x).toLowerCase() === P.toLowerCase()); m.lit = { colour: lp.colour, sheet: lp.sheet, numbers: has ? masked(lp.sheet, tgaPixels(file(P))) : l.numbers }; });
   const f = await loadFighter(src, { id: look.model || id, file: (look.model || id) + '_STANDARD' }), map = boneMapStart(f, mdl) || {}, r = buildSkin(f, mdl, { keep: true, joints: map.joints, turns: map.turns, size: 1.1 * (TALL[id] || 1), apart: true, blockOf: mdl.materials.map(() => 0) });
+  if (w.level) levelFeet(f, r);
   if (w.floor && r.bones) r.bones.rootY += w.floor;      /* his soles on the floor in the game's poses */
   fs.mkdirSync(d, { recursive: true }); for (const n of fs.readdirSync(d)) fs.rmSync(path.join(d, n));
   const files = new Map(), put = p => { if (!files.has(p)) { const n = `${st}_M${files.size + 1}.png`; files.set(p, n); fs.writeFileSync(path.join(d, n), png(p)); } return files.get(p); };
@@ -125,10 +144,20 @@ for (const id of ids) try {
     face ||= part(0, 2); return { clip, seq: part(...span) }; });
     if (process.env.GESTOS) { faceView(mdl, process.env.GESTOS.split(',').map(n => [n, own(n), 4]), process.env.FACES + '-gestos.ppm', { S: 200 }); continue; }
     if (process.env.FACES) { faceView(mdl, [['reposo', null], ...mouth.map(m => ['boca', m.seq, 3])], process.env.FACES + '-' + id + '.ppm'); if (process.env.FACES_ONLY) continue; } }
+  let made = {}; if (w.shapes) { const j = q => { const t = q.tracks.get('Jaw'), n = q.frames >> 1; return { rot: t.rot && sample(t.rot, n, true), pos: t.pos && sample(t.pos, n) }; }; made = shangFace(mdl, j(face), j(mouth[0].seq)); face = made.face; mouth = null; }
   const [xs, xa, xb, xr] = await seq(look.anim, 'Stance', 'WalkFwd_Loop', 'WalkBwd_Loop', 'RunFwd');
   const stance = own(w.stance) || theirs(xs), cloth = { ...stance, tracks: new Map([...stance.tracks].filter(([n]) => /^c_|_.rag_/i.test(n))) };
   const moves = {}; for (const m of MOVES) if (!m.who || m.who === id) { const n = [].concat(m.seq).filter(x => !(x in moves)); if (n.length) (await seq(m.from || look.anim, ...n)).forEach((x, i) => { const s = theirs(x); if (s) for (const k of [...s.tracks.keys()]) if (/^c_|_.rag_/i.test(k)) s.tracks.delete(k); moves[n[i]] = s; }); }
-  fs.writeFileSync(path.join(d, st + '.skin.hdrig'), hdrigBytes(f, mdl, r, { stance, cloth, upright: w.upright, nod: w.nod, wrists: w.wrists, stands: w.stands, ahead: own(w.ahead) || theirs(xa), back: own(w.back) || theirs(xb), run: theirs(xr), moves, face, mouth, shade: shadeAll(mdl, () => false, null) }));
+  /* his own guard and way up, the others' moves in and out of his own stance, and the game's own victory */
+  if (w.own) { const g = n => own(w.own + n), guard = g('SHT_Block_Loop'), up = g('SHT_Getup_Back_FeetFacing');
+    Object.assign(moves, { Block_Loop: guard, Block_Into: between(stance, guard, 9), Block_Out: between(guard, stance, 12), Getup_Back_FeetFacing: up });
+    for (const n in moves) if (/^EndOfRound|^Getup_Back_FeetFacing_/.test(n)) delete moves[n];
+    const go = (n, how) => { if (moves[n]) moves[n] = taken(moves[n], stance, how); };
+    go('Stance2Duck', p => 1 - slow(p, 0.05, 0.65));
+    go('Duck2Stance', p => slow(p, 0.3, 0.95)); for (const n in moves) if (/Duck_BackPunch.*Out/.test(n)) go(n, p => slow(p, 0.15, 0.7)); }
+  fs.writeFileSync(path.join(d, st + '.skin.hdrig'), hdrigBytes(f, mdl, r, { stance, cloth, upright: w.upright, nod: w.nod, wrists: w.wrists, stands: w.stands, ahead: own(w.ahead) || theirs(xa), back: own(w.back) || theirs(xb), run: theirs(xr), moves, face, mouth, faces: made.faces, morphs: made.morphs, shade: shadeAll(mdl, () => false, null) }));
+  if (w.props) { const nm = id + '_STANDARD.meshset', m = propMeshset(await src.read(nm), w.props.map(([pieces, n, at]) => ({ pieces, at, mesh: readPsk(file(n + '.psk')), picture: st + '_' + n }))); fs.writeFileSync(path.join(d, nm), m.bytes);
+    for (const n of new Set(w.props.map(p => p[1]))) fs.writeFileSync(path.join(d, `${st}_${n}.png`), png(open(n))); console.log(id, 'objetos', m.done.join()); }
   if (w.statue) { const { statueBytes } = await import('../ui/src/lib/mods/hdstatue.js'), { parseMeshset } = await import('../ui/src/lib/mods/formats.js'), rd = n => new Uint8Array(fs.readFileSync(path.join(d, st + n)));
     const s = statueBytes(f, parseMeshset(await src.read('SK_LOOP.meshset'))[0], rd('.skin.hdrig'), rd('.skin'), files.get(mdl.materials[r.parts[0][0].mat].image)); fs.writeFileSync(path.join(d, st + '.skin.statue'), s.bytes); console.log(id, 'muerte: puntos', s.pairs, 'huesos', s.bones, 'error', s.miss.toFixed(2), 'talla', s.size.toFixed(4)); }
   if (process.env.TRIS) { const T = [], miss = []; mdl.meshes.forEach((m, k) => { const at = new Map(), first = new Map(), key = i => [0, 1, 2].map(a => m.pos[i * 3 + a].toFixed(2)).join(); r.points.forEach((x, i) => { const [a, j] = String(x.src || '').split(':'); if (a === String(k) && j) { at.set(+j, i); first.set(key(+j), i); } });

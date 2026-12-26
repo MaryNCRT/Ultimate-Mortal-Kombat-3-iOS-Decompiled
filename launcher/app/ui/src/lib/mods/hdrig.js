@@ -34,12 +34,13 @@
  *             how far from its place that bone is when it is all there, u32 its
  *             points, and a point u32 which, f32 x 3 how far it goes (Mortal
  *             Kombat 11's faces: clips.morphs, [{ bone, unit, move: Map(the
- *             file's point -> its way) }], all in the file's measures)
+ *             file's point -> its way) }], all in the file's measures; or
+ *             shape(place from the head's joint, 'mesh:point') -> its way, in the game's)
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
 import { mul3, tr3, vmul, matToQuat, quatToMat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
 import { sample } from './mkxanim.js';
-import { madeFor, madeMove } from './hdmade.js';
+import { madeBy, madeFor, madeMoves } from './hdmade.js';
 
 /* moves that are the same in both games, taken whole: that game's sequence
  * (`from` its package), the frames of it in the order played, in the ticks this
@@ -306,7 +307,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     }
     /* the one made by hand. Its hands are shut as they are in the frame of all
      * her own animations where the fingers are nearest the palm, the thumb over them */
-    if (runs.length && MOVES.some(m => madeFor(f.ch.id, m.clip))) {
+    if (runs.length && madeBy(f.ch.id)) {
         const fist = new Map(), J = n => { const x = joint.get(f.names.indexOf(n)); return x ? x.i : -1; };
         for (const s of ['left', 'right']) {
             const bone = n => at.get(s + 'hand' + n), hand = bone(''), tips = ['index3', 'middle3', 'ring3', 'pinky3'].map(bone);
@@ -324,15 +325,14 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 }
             }
         }
-        const made = madeMove(f, { parent, of, rest, fist, joint: J, points: r.points, rootY: r.bones ? r.bones.rootY : 1, rel: rest.map((w, i) => (used[i] ? from(w, r.rest[of[i]]) : w)) });
-        if (made) {
+        for (const made of madeMoves(f, { parent, of, rest, fist, joint: J, points: r.points, rootY: r.bones ? r.bones.rootY : 1, rel: rest.map((w, i) => (used[i] ? from(w, r.rest[of[i]]) : w)) })) {
             const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && !inHead(i) && !/^c_/i.test(mdl.bones[i].name));
             const data = new Float32Array(made.frames.length * bones.length * 7);
             made.frames.forEach((w, n) => bones.forEach((i, j) => {
                 const l = parent[i] < 0 ? w[i] : from(w[i], w[parent[i]]);
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
             }));
-            out.push({ kind: 15, frames: made.frames.length, fps: 60, bones, data });
+            out.push({ kind: 15, frames: made.frames.length, fps: Math.round(made.pace / 0.7 * 60), bones, data });
             runs.push([out.length - 1, made.from, made.to]);
         }
     }
@@ -386,7 +386,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
 
     const nb = mdl.bones.length, nv = r.points.length;
     const morphs = (clips.morphs || []).map(m => ({ bone: at.get(m.bone.toLowerCase()), unit: m.unit * k * size,
-        on: r.points.flatMap((x, i) => { const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
+        on: r.points.flatMap((x, i) => { if (m.shape) { const d = m.shape(sub(x.p, rest[head].T), x.src); return d ? [[i, ...d]] : []; } const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
     const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0) + (morphs.length ? 11 + morphs.reduce((a, m) => a + 12 + m.on.length * 16, 0) : 0)), d = new DataView(buf);
     let o = 0;
     const u = x => { d.setUint32(o, x, true); o += 4; }, i32 = x => { d.setInt32(o, x, true); o += 4; }, fl = (...l) => { for (const x of l) { d.setFloat32(o, x, true); o += 4; } };
