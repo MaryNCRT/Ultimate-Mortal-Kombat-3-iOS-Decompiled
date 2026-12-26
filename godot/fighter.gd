@@ -55,6 +55,10 @@ void vertex() {
 	UV = vec2(a.w, b.w);
 	VERTEX = vec3(a.x, a.z, -a.y) * 0.95;
 	NORMAL = vec3(b.x, b.z, -b.y);
+#ifdef SHINES
+	// a hair nearer the eye than the skin it lies on
+	VERTEX += normalize((inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX) * SHINES;
+#endif
 }
 
 vec3 turned(vec3 v) { return vec3(v.x, v.z, -v.y); }
@@ -78,6 +82,12 @@ void fragment() {
 			discard;
 		edge = 1.0 - smoothstep(0.0, 0.05, d);
 	}
+#ifdef SHINES
+	// it has its own light: an eye, a vein, a lamp in the chest (skin_mats.c glow_draw)
+	ALBEDO = vec3(0.0);
+	EMISSION = pow(tc.rgb * tint.rgb, vec3(2.2)) * (1.0 - edge) * 1.25;
+	ALPHA = a * smoothstep(0.0, 1.0, shown);
+#else
 	vec3 px = dFdx(at), py = dFdy(at), n0 = looks, c;
 	vec2 tx = dFdx(UV), ty = dFdy(UV);
 	vec3 al = pow(tc.rgb, vec3(2.2)) * pow(tint.rgb, vec3(material_ ? 1.0 : 2.2));
@@ -116,7 +126,8 @@ void fragment() {
 	ALBEDO = vec3(1.0);
 	EMISSION = c * (1.0 - edge) + vec3(1.0, 0.16, 0.02) * edge * 1.6;
 	sun *= 1.0 - edge;
-%s}
+%s#endif
+}
 
 void light() { if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += sun * ATTENUATION; }
 """
@@ -182,15 +193,20 @@ func give_back(all := false) -> void:
 
 
 func shader(flags: int) -> Shader:
-	flags &= 1 | 2 | 4
+	flags &= 1 | 2 | 4 | 32 | 64
 	if not shaders.has(flags):
 		var s := Shader.new()
 		var wrap := "repeat_disable" if flags & 4 else "repeat_enable"
 		var mode := "cull_back" if flags & 2 else "cull_disabled"
-		if flags & 1:
+		if flags & 32:                      # what glows, over him or added to him
+			mode += ", depth_draw_never, shadows_disabled" + (", blend_add" if flags & 64 else "")
+		elif flags & 1:
 			mode += ", depth_prepass_alpha"
 		var names: String = roof.NAMES
-		s.code = (TOP % mode) + names + FileAccess.get_file_as_string(roof.LIGHT) + FileAccess.get_file_as_string(LIGHT) \
+		var top := TOP % mode
+		if flags & 32:
+			top += "#define SHINES %s\n" % ("0.004" if flags & 64 else "0.0015")
+		s.code = top + names + FileAccess.get_file_as_string(roof.LIGHT) + FileAccess.get_file_as_string(LIGHT) \
 				+ (BODY % [wrap, wrap, "\tALPHA = a;\n" if flags & 1 else ""])
 		shaders[flags] = s
 	return shaders[flags]
@@ -281,7 +297,17 @@ func build(b: Body, nv: int, index: PackedInt32Array) -> void:
 		b.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var m := ShaderMaterial.new()
 		m.shader = shader(d[2])
+		m.render_priority = 1 if d[2] & 32 else 0
 		b.mesh.surface_set_material(b.mesh.get_surface_count() - 1, m)
+
+
+## Nothing to be seen, drawn with the shader of `flags`: so it is compiled (shaders.gd)
+func sample(flags: int) -> MeshInstance3D:
+	var b := Body.new()
+	b.draws = [[0, 3, flags]]
+	build(b, 3, PackedInt32Array([0, 1, 2]))
+	b.node.mesh = b.mesh
+	return b.node
 
 
 ## He is to change: what is here burns away, and the next one comes in the other

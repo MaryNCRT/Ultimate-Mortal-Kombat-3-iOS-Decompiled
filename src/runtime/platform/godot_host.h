@@ -43,4 +43,9 @@ const char *godot_base(const char *rel, char *out, size_t n);
 /* back to Godot until its next frame */
 void godot_yield(void);
 
+/* called all through a load: back to Godot when this frame has had enough of
+ * it, so that its screens go on moving. 1: it went. Only on the game's own
+ * stack, and never while a fighter is being given away (rgl_catch) */
+int godot_breathe(void);
+
 #endif

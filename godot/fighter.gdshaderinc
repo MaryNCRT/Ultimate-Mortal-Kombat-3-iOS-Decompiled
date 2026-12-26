@@ -79,6 +79,14 @@ float3 mkx_light(float3 al, float4 sheet, float3 n0, float3 wp, float3 px, float
 {
     float rough = clamp(lerp(k0.x, k0.y, sheet.b), 0.05, 1.0), spec = lerp(k0.z, k0.w, sheet.b);
     float metal = saturate(lerp(k1.x, k1.y, sheet.b)), under = saturate(lerp(k1.z, k1.w, sheet.b));
+    // Mortal Kombat Mobile's and 1's sheets say how rough each point is, and which
+    // are metal: up to half, cloth and skin; from there back, metal (hdlight.js masked)
+    if (k0.x > 1.5) {
+        rough = clamp(1.0 - abs(2.0 * sheet.b - 1.0), 0.05, 1.0);
+        metal = max(metal, sheet.b > 0.5 ? 1.0 : 0.0);
+        spec = k0.z;
+        under = saturate(k1.z);
+    }
     float3 V = normalize(lb_mkeye.xyz - wp), G = normalize(n0), F = cross(px, py), T, B, N, P, W;
     float dt = tx.x * ty.y - ty.x * tx.y, sg = dt < 0.0 ? -1.0 : 1.0;
 

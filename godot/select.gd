@@ -10,7 +10,7 @@ signal left                             # back to the menu
 signal chosen                           # to the tower
 
 enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16}   # godot_select.h
-enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY}
+enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW}
 const TEXT := {
 	"es": {"title": "Elige tu luchador", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
 		"move": "Cambiar", "original": "Original", "colour": "Color %d", "outfit": "Aspecto", "colours": "Paleta de color", "created": "Creadas", "open": "Ver todas", "of": "%d de %d", "none": "Todavía no hay ninguna para este aspecto."},
@@ -24,7 +24,8 @@ const GAP := 11.0
 const SPOT := Vector3(1.62, 0.0, 0.7)   # where he stands on the roof
 const BONE_STEEL := [Color(0.86, 0.84, 0.80), Color(0.30, 0.28, 0.27)]
 const BLOOD := Color(0.42, 0.03, 0.03)
-const LOOKS := "v5"                     # the pictures kept from another version are made again
+const BACK_TO_MENU := 150.0             # `leaving` from there on: menu.gd has the page back
+const LOOKS := "v6"                     # the pictures kept from another version are made again
 
 var game: RefCounted
 var roof: Node3D
@@ -35,6 +36,12 @@ var people: Array = []                  # the roster, as the game gives it
 var page := "roster"                    # "roster", "looks", "made"
 var at := 0                             # the fighter under the cursor
 var line := 0                           # "looks": 0 the outfits, 1 the colours, 2 the ones the player made
+const COLUMNS := 5                      # the window of palettes: they are tried on as the cursor moves
+const SEEN_ROWS := 3
+var top := 0                            # its first row seen, and where the rows are on their way there
+var slip := 0.0
+var before := 0                         # what he wore when it opened
+var settle := 0.0
 var own := 0                            # the cursor in the window of palettes
 var clock := 0.0
 var come := 0.0                         # the frames coming in
@@ -170,6 +177,9 @@ func read_people() -> void:
 		var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
 		if got is Array:
 			people = got
+	for p: Dictionary in people:        # tests: as if he had made that many
+		while OS.has_environment("UMK3_TEST_MADE") and p.made.size() and p.made.size() < OS.get_environment("UMK3_TEST_MADE").to_int():
+			p.made.append(p.made[p.made.size() % 2 if p.made.size() > 1 else 0].duplicate())
 	# the two kinds of model are never side by side: with the HD ones on, a fighter
 	# who has his wears only that; the outfits made for the game's own models are
 	# there with the classic graphics
@@ -297,10 +307,15 @@ func go_to(p: String) -> void:
 		ask_looks()
 	elif p == "made":
 		own = 0
+		before = palette()
 		var l := made()
 		for i in l.size():
 			if int(l[i].uid) + 10 == palette():
 				own = i
+		top = 0
+		keep_seen()
+		slip = top
+		settle = 0.3
 		for m: Dictionary in l:
 			ask(outfit(), int(m.uid) + 10, m.mark)
 
@@ -318,7 +333,8 @@ func accept() -> void:
 			else:
 				leaving = 0.0
 		"made":
-			dye(int(made()[own].uid) + 10)
+			if int(made()[own].uid) + 10 != palette():
+				dye(int(made()[own].uid) + 10)
 			page = "looks"
 
 
@@ -328,10 +344,12 @@ func back() -> void:
 	match page:
 		"roster":
 			game.set_sel(BACK, 1)
-			keep_him()
 			left.emit()
 		"looks": page = "roster"
-		"made": page = "looks"
+		"made":
+			if palette() != before:
+				dye(before)
+			page = "looks"
 
 
 ## Which of his colours he wears, or of the palettes made; -1 none of them
@@ -408,8 +426,23 @@ func step(what: String) -> void:
 			var n := made().size()
 			if side:
 				own = posmod(own + side, n)
-			elif own + fall * 5 >= 0 and own + fall * 5 < n:
-				own += fall * 5
+			elif fall < 0:
+				own = own - COLUMNS if own >= COLUMNS else own
+			elif own / COLUMNS < (n - 1) / COLUMNS:      # the last row can be a short one
+				own = mini(own + COLUMNS, n - 1)
+			settle = 0.18
+			keep_seen()
+
+
+## The cursor's row among the ones seen
+func keep_seen() -> void:
+	top = clampi(top, own / COLUMNS - SEEN_ROWS + 1, own / COLUMNS)
+
+
+## The mouse's wheel, in the window of palettes
+func wheel(way: int) -> void:
+	if page == "made":
+		top = clampi(top + way, 0, maxi(ceili(made().size() / float(COLUMNS)) - SEEN_ROWS, 0))
 
 
 func where() -> Array:
@@ -448,7 +481,9 @@ func clicked(p: Vector2, press: bool) -> void:
 				line = 2
 				go_to("made")
 		"own":
-			own = n
+			if n != own:
+				own = n
+				settle = 0.18
 			if press:
 				accept()
 		"pick":
@@ -508,6 +543,7 @@ func mind_looks() -> void:
 			var im := lens.get_texture().get_image()
 			lens_pic.texture = null
 			im.convert(Image.FORMAT_RGBA8)
+			im = im.get_region(Rect2i(0, 4, im.get_width(), im.get_height() - 6))      # the first row is a dark line across the game's picture
 			var all := im.get_used_rect()
 			if all.has_area():
 				im = im.get_region(all)
@@ -529,10 +565,12 @@ func mind_looks() -> void:
 func take(picture_: Texture2D) -> void:
 	var what: int = game.sel(DRAWN)
 	if what == 0:
-		if fresh > 0:                   # still the one before, or his pictures loading
+		if game.sel(WHO_NOW) != shown_who:
+			pass                        # still the one before: his pictures are loading
+		elif fresh > 0:
 			fresh -= 1
 		else:
-			him.take(game, game.sel(AWAY) / 1000.0)
+			him.take(game, game.sel(AWAY))
 	elif what > 0 and shot.size():
 		var h := 900.0
 		lens.size = Vector2i(1440, 900)     # the whole of him, arms out
@@ -553,7 +591,12 @@ func see_him(delta: float) -> void:
 	for i in 6:
 		game.set_sel(EYE + i, roundi(v[i] * 1000))
 	game.set_sel(FOV, roundi(e.fov * 100))
-	if people.is_empty() or game.sel(HERE) == 0:
+	if people.is_empty():
+		return
+	if leaving >= BACK_TO_MENU or game.sel(HERE) == 0:      # back to the menu: he burns away as the roof draws off
+		live = move_toward(live, 0.0, delta * 3.0)
+		gone = move_toward(gone, 0.0, delta * 3.0)
+		show_him(e)
 		return
 	var w := int(who().who)
 	rested = 0.0 if shown_who != w and rested < 0 else rested + delta
@@ -570,6 +613,10 @@ func see_him(delta: float) -> void:
 	if fresh == 0 and him.live.ready and shown_who == w and game.sel(DRAWN) >= 0:
 		live = move_toward(live, 1.0, delta * 3.4)
 	gone = move_toward(gone, 0.0, delta * 3.4)
+	show_him(e)
+
+
+func show_him(e: Camera3D) -> void:
 	him.position = SPOT
 	him.live.shown = live
 	him.past.shown = gone
@@ -587,6 +634,11 @@ func tick(delta: float) -> void:
 		rested = 0.0
 	come = move_toward(come, 1.0 if leaving < 0 else 0.0, delta * 1.9)
 	turned = move_toward(turned, 0.0 if page == "roster" else 1.0, delta * 4.2)
+	slip = lerpf(slip, top, 1 - exp(-delta * 16))
+	if page == "made" and settle > 0 and live >= 1.0:       # he puts on the one under the cursor
+		settle -= delta
+		if settle <= 0 and own < made().size() and int(made()[own].uid) + 10 != palette():
+			dye(int(made()[own].uid) + 10)
 	opened = move_toward(opened, 1.0 if page == "made" else 0.0, delta * 5.5)
 	if not people.is_empty():
 		slide = lerpf(slide, outfit(), 1 - exp(-delta * 13))
@@ -621,9 +673,9 @@ func _draw() -> void:
 		draw_looks(mid, a * r, u, r)
 	draw_name(a, u)
 	if opened > 0:
-		draw_made(smoothstep(0.0, 1.0, opened) * a, u)
+		draw_made(mid, smoothstep(0.0, 1.0, opened) * a, u)
 	draw_foot(a, u)
-	if leaving >= 0:
+	if leaving >= 0 and leaving < BACK_TO_MENU:     # to the tower; back to the menu only the roof draws away
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.1, 0.5, leaving)))
 
 
@@ -793,12 +845,12 @@ func draw_look(r: Rect2, k: int, colour: int, a: float, dim: float, face := fals
 	var b := body_of(look_name(k, colour), t)
 	var h: float = b[0].size.y * 0.68
 	if not face:                        # the whole of him, arms out and all
-		h = maxf(b[0].size.y * 1.16, b[0].size.x * 1.08 * r.size.y / r.size.x)
+		h = maxf(b[0].size.y * 1.16, b[0].size.x * 0.96 * r.size.y / r.size.x)
 	var w := h * r.size.x / r.size.y
 	var part := Rect2(b[1] - w / 2, b[0].position.y - h * 0.07, w, h)
 	if not face:
 		part.position = b[0].get_center() - part.size / 2
-		part.position.y = b[0].end.y - h * 0.92
+		part.position.y = b[0].end.y - h * 0.90
 	# only what the picture has: past its edge the last of it would be drawn out in a line
 	var has := part.intersection(Rect2(Vector2.ZERO, t.get_size()))
 	var k_ := r.size.x / w
@@ -922,42 +974,46 @@ func face(box: Rect2, colour: int, on: bool, lit: bool, a: float, u: float, what
 
 
 ## The window on top: every palette made for that outfit, on him
-func draw_made(a: float, u: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.62 * a))
+func draw_made(mid: float, a: float, u: float) -> void:
 	spots = []
 	var l := made()
-	var cell := Vector2(176, 232) * u
-	var gap := 22 * u
-	var w := 5 * cell.x + 4 * gap + 88 * u
-	var rows := mini(ceili(l.size() / 5.0), 2)
-	var h := 150 * u + rows * (cell.y + 54 * u)
-	var box := Rect2((size.x - w) / 2, (size.y - h) / 2 - 20 * u + (1 - a) * 24 * u, w, h)
-	draw_polygon([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)],
-			[Color(0.055, 0.035, 0.035, 0.98 * a), Color(0.055, 0.035, 0.035, 0.98 * a), Color(0.13, 0.02, 0.02, 0.98 * a), Color(0.13, 0.02, 0.02, 0.98 * a)])
-	frame(box, 7 * u, a)
-	draw_rect(box.grow(-15 * u), Color(GOLD, 0.45 * a), false, 1.5 * u)
-	say(words.made, Vector2(size.x / 2, box.position.y + 40 * u), 38 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a), 1, 0.13)
-	var top := maxi(own / 5 - 1, 0)     # two rows are seen; the cursor's is one of them
-	for i in range(top * 5, mini(l.size(), top * 5 + 10)):
-		var r := Rect2(box.position + Vector2(44 * u + (i % 5) * (cell.x + gap), 108 * u + (i / 5 - top) * (cell.y + 54 * u)), cell)
+	var w := 900 * u
+	var x := mid - w / 2 + (1 - a) * 40 * u
+	var y := 222 * u
+	var gap := 20 * u
+	var cell := Vector2((w - gap * (COLUMNS - 1)) / COLUMNS, 184 * u)
+	var step_ := cell.y + 48 * u
+	var plate := Rect2(x - 34 * u, y - 24 * u, w + 68 * u, 62 * u + step_ * SEEN_ROWS + 24 * u)
+	draw_polygon([plate.position, Vector2(plate.end.x, plate.position.y), plate.end, Vector2(plate.position.x, plate.end.y)],
+			[Color(0.035, 0.02, 0.022, 0.97 * a), Color(0.035, 0.02, 0.022, 0.97 * a), Color(0.09, 0.016, 0.016, 0.97 * a), Color(0.09, 0.016, 0.016, 0.97 * a)])
+	draw_rect(plate, Color(GOLD, 0.45 * a), false, 1.6 * u)
+	heading(words.made, x, y, w, true, a, u, words.of % [own + 1, l.size()])
+	var first := y + 62 * u
+	for i in l.size():
+		var row_ := i / COLUMNS - slip
+		var seen: float = clampf(1 + row_ * 2, 0, 1) * clampf((SEEN_ROWS - 1 - row_) * 2 + 1, 0, 1)
+		if seen <= 0:
+			continue
+		var k := a * seen
+		var r := Rect2(Vector2(x + (i % COLUMNS) * (cell.x + gap), first + row_ * step_), cell)
 		var on := i == own
-		draw_look(r, outfit(), int(l[i].uid) + 10, a, 1.1 if on else 0.75)
-		frame(r, 5 * u, a, 1.0 if on else 0.0)
+		draw_look(r, outfit(), int(l[i].uid) + 10, k, 1.1 if on else 0.75, true)
+		frame(r, 5 * u, k, 1.0 if on else 0.0)
 		var n: String = l[i].name
 		var t := minf(23.0, 23.0 * cell.x / width(n, 23 * u)) * u
-		var worn := int(l[i].uid) + 10 == palette()
-		say(n, Vector2(r.get_center().x, r.end.y + 13 * u), t, fade(EMBER if on or worn else BONE_TOP, a), fade(GOLD if on or worn else BONE_LOW, a), 1)
-		if worn:                        # the one he wears
+		var worn := int(l[i].uid) + 10 == before
+		say(n, Vector2(r.get_center().x, r.end.y + 12 * u), t, fade(EMBER if on or worn else BONE_TOP, k), fade(GOLD if on or worn else BONE_LOW, k), 1)
+		if worn:                        # the one he came in with
 			var c := Vector2(r.end.x - 22 * u, r.position.y + 22 * u)
-			draw_circle(c, 14 * u, Color(0.03, 0.015, 0.015, a), true, -1, true)
-			draw_polyline([c + Vector2(-7, 0) * u, c + Vector2(-2, 6) * u, c + Vector2(8, -6) * u], fade(EMBER, a), 3.4 * u, true)
-		if page == "made":
-			spots.append([r, "own %d" % i])
-	for s: int in [0, 1]:               # there are more above, below
-		if (top > 0) if s == 0 else (top * 5 + 10 < l.size()):
-			var c := Vector2(size.x / 2, box.position.y + 92 * u if s == 0 else box.end.y - 20 * u)
-			var d := -9.0 if s == 0 else 9.0
-			draw_colored_polygon([c + Vector2(-14, -d) * u, c + Vector2(14, -d) * u, c + Vector2(0, d) * u], fade(EMBER, a))
+			draw_circle(c, 14 * u, Color(0.03, 0.015, 0.015, k), true, -1, true)
+			draw_polyline([c + Vector2(-7, 0) * u, c + Vector2(-2, 6) * u, c + Vector2(8, -6) * u], fade(EMBER, k), 3.4 * u, true)
+		if page == "made" and seen > 0.9:
+			spots.append([r.grow_individual(0, 0, 0, 40 * u), "own %d" % i])
+	var rows := ceili(l.size() / float(COLUMNS))
+	if rows > SEEN_ROWS:                # where in the list this is
+		var bar := Rect2(plate.end.x - 16 * u, first, 5 * u, step_ * SEEN_ROWS - 48 * u)
+		draw_rect(bar, Color(0, 0, 0, 0.6 * a))
+		draw_rect(Rect2(bar.position.x, bar.position.y + bar.size.y * slip / rows, bar.size.x, bar.size.y * SEEN_ROWS / rows), fade(EMBER, a))
 
 
 func draw_foot(a: float, u: float) -> void:

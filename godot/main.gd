@@ -8,6 +8,7 @@ extends Control
 const Setup := preload("res://setup.gd")
 const Choice := preload("res://choice.gd")
 const Menu := preload("res://menu.gd")
+const Shaders := preload("res://shaders.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -18,6 +19,7 @@ var serial := -1
 var folder := ""
 var setup: Control
 var choice: Control                     # the first screen, while it is up
+var shaders := Shaders.new()
 var menu: Control                       # the main menu (menu.gd): over the game while it is at its own
 var menu_at := "start"                  # where it opens next
 var menu_up := false
@@ -114,6 +116,10 @@ func first_time(dir: String) -> void:
 ## Making the fighters' colours, once, takes longer and is said (setup.gd).
 func play(dir: String) -> void:
 	folder = dir
+	shaders.game_dir = dir
+	if shaders.get_parent() == null:
+		add_child(shaders)
+		shaders.give()
 	var colours := not FileAccess.file_exists(dir.path_join("res/.colours"))
 	if colours and setup == null:
 		setup = load("res://setup.tscn").instantiate()
@@ -161,7 +167,7 @@ func close_setup() -> void:
 
 func open_choice() -> void:
 	picture.visible = false             # the room is 3D: behind every Control
-	if menu:
+	if menu and menu.built:
 		menu.rest()
 		menu_up = false
 	get_viewport().disable_3d = false
@@ -171,6 +177,10 @@ func open_choice() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	choice.game = game
 	choice.sources = sources
+	choice.shaders = shaders
+	choice.shaders_wanted.connect(func():
+		if menu and menu.built:
+			shaders.make(menu, true))
 	for v in [Choice.LEGACY, Choice.ULTIMATE]:      # each version has its own mods
 		var n := Choice.Mods.new()
 		n.dir = home().path_join("legacy/mods") if v == Choice.LEGACY else (folder if folder else game_dir()).path_join("mods")
@@ -239,6 +249,9 @@ func game_dir() -> String:
 	return dir if not dir.is_empty() else home().path_join("game")
 
 
+var hitches := OS.has_environment("UMK3_LOG_HITCH")     # tests: every frame that took over 25 ms
+var last_frame := 0
+
 func _process(delta: float) -> void:
 	if game == null:
 		test_shots()
@@ -249,6 +262,11 @@ func _process(delta: float) -> void:
 	var size_now := DisplayServer.window_get_size()
 	var t0 := Time.get_ticks_usec()
 	var on: bool = game.tick(size_now.x, size_now.y)
+	if hitches:
+		var now := Time.get_ticks_usec()
+		if now - last_frame > 25000:
+			print("hitch at %.2f: %.0f ms, the game %.0f" % [now / 1e6, (now - last_frame) / 1000.0, (now - t0) / 1000.0])
+		last_frame = now
 	if choice and OS.has_environment("UMK3_LOG_PACE"):
 		print("choice: frame %.1f ms, game %.1f, script %.1f, gpu %.1f" % [delta * 1000, (Time.get_ticks_usec() - t0) / 1000.0,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
@@ -276,22 +294,34 @@ func _process(delta: float) -> void:
 
 ## The main menu is Godot's (menu.gd): up while the game is at its own, which
 ## then draws nothing and leaves the keys alone (FrontEnd.c, PortGodotMenu).
+func make_menu() -> void:
+	menu = Menu.new()
+	menu.ahead = choice != null
+	menu.game = game
+	menu.dir = folder
+	menu.res = folder.path_join("res")
+	add_child(menu)
+	menu.arcade_wanted.connect(func(how: int): game.go(how))
+	menu.back_wanted.connect(func():
+		resting = true
+		menu_at = "start"
+		open_choice())
+
+
 func mind_menu() -> void:
+	if menu and menu.built and choice and shaders.total == 0 and not shaders.busy:
+		shaders.make(menu)
+	if menu == null and choice and game.booted():       # made meanwhile, so it is there at once
+		make_menu()
 	var here: int = game.menu(2 if menu_up else 1)
 	if choice or (here != 0) == menu_up:
 		return
 	if here:
 		if menu == null:
-			menu = Menu.new()
-			menu.game = game
-			menu.dir = folder
-			menu.res = folder.path_join("res")
-			add_child(menu)
-			menu.arcade_wanted.connect(func(how: int): game.go(how))
-			menu.back_wanted.connect(func():
-				resting = true
-				menu_at = "start"
-				open_choice())
+			make_menu()
+		if not menu.built:
+			picture.visible = false
+			return
 		game.menu(2)
 		var test := OS.get_environment("UMK3_GODOT_MENU")   # tests: the page it opens at
 		var on := test.trim_suffix("!").get_slice(" ", 0)    # "options", "menu 2!": that page, on that row

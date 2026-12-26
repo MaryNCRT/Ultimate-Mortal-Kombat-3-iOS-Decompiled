@@ -1245,7 +1245,11 @@ void LoadFrontEndCharacters(long who)
  * front-end character, so its frames are the ones the slot plays -- and
  * kept beside the slot's own until the front end's fighters are freed.
  * RenderFECharacters lends it the slot while it draws. */
+#ifdef UMK3_GODOT
+#define FESKIN_MAX 27                   /* everybody seen once is there at once the second time */
+#else
 #define FESKIN_MAX 8
+#endif
 static struct { long slot; int id; ANIMATEDCHARACTER *c; } g_feskin[FESKIN_MAX];
 extern int PortSkinLoad;
 

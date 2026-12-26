@@ -153,7 +153,7 @@ void co_first(void);
 
 #define CO_STACK (16u << 20)            /* what the exe's main thread has */
 
-static void *g_co_game, *g_co_godot;
+static void *g_co_game, *g_co_godot, *g_co_low;
 static void stay_loaded(void);
 static int   g_started, g_ended, g_inside;
 
@@ -187,6 +187,7 @@ static int co_make(void)
     *--sp = (uint64_t)(uintptr_t)low;
     *--sp = (uint64_t)(uintptr_t)low;
     g_co_game = sp;
+    g_co_low = low;
     return 1;
 }
 
@@ -203,6 +204,25 @@ void godot_yield(void)
     QueryPerformanceCounter(&b);
     QueryPerformanceFrequency(&f);
     godot_away_ms += 1000.0 * (double)(b.QuadPart - a.QuadPart) / (double)f.QuadPart;
+}
+
+static LARGE_INTEGER g_in;              /* when Godot last gave the game its turn */
+#define TURN 0.010                      /* seconds of a load in one frame of Godot's */
+
+int godot_breathe(void)
+{
+    LARGE_INTEGER now, f;
+    int rgl_catching(void);
+    char here;
+
+    if (!g_inside || rgl_catching() || (void *)&here < g_co_low || (void *)&here >= (void *)((char *)g_co_low + CO_STACK))
+        return 0;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&f);
+    if ((double)(now.QuadPart - g_in.QuadPart) / (double)f.QuadPart < TURN)
+        return 0;
+    godot_yield();
+    return 1;
 }
 
 /* ------------------------------------------------- what the game tells us */
@@ -538,6 +558,7 @@ static int64_t m_tick(const arg *a)
         godot_h = (int)a[1].i;
     }
     g_inside = 1;
+    QueryPerformanceCounter(&g_in);
     co_swap(&g_co_godot, g_co_game);
     g_inside = 0;
     return !g_ended;

@@ -6,7 +6,7 @@ import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:z
 import { loadFighter } from '../ui/src/lib/mods/assets.js';
 import { readModel, boneMapStart, buildSkin, bonesText, matsText } from '../ui/src/lib/mods/modelin.js';
 import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence, sample } from '../ui/src/lib/mods/mkxanim.js'; import { hdrigBytes, MOVES } from '../ui/src/lib/mods/hdrig.js';
-import { litPictures, litText, numbers } from '../ui/src/lib/mods/hdlight.js'; import { shadeAll } from '../ui/src/lib/mods/hdshade.js'; import { chain, readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
+import { litPictures, litText, masked, numbers } from '../ui/src/lib/mods/hdlight.js'; import { shadeAll } from '../ui/src/lib/mods/hdshade.js'; import { chain, readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
 import { faceView } from './faceview.mjs'; import { MKX_BONES } from '../ui/src/lib/mods/mkxbones.js'; import { mul3, tr3, vmul, matToQuat } from '../ui/src/lib/mods/rig.js'; import { LOOKS } from '../ui/src/lib/mods/mkxlooks.js';
 const [,, res, exp, psa, mkx, mods, ...ids] = process.argv;
 const A = p => path.join(psa, p + '.psa');
@@ -93,10 +93,10 @@ for (const id of ids) try {
   if (w.mk1) mdl.materials.forEach((m, i) => { const as = w.same && mdl.materials.find(x => x.name === w.same[m.name]); if (as) { m.image = as.image; m.alpha = as.alpha; m.lit = as.lit; return; }
     const pic = open(m.name + '_A'), nor = open(m.name + '_N'), k = w.kinds[m.name], see = k === 2; if (!see) for (let j = 3; j < pic.data.length; j += 4) pic.data[j] = 255;
     m.image = pic; m.alpha = see; const l = { i, kind: 'cloth', p: {}, mask: null, eyes: k === 1 ? { w: 1, h: 1, data: [255, 255, 255, 255] } : null, normal: nor, detail: [null, null], numbers: numbers({}, +k || 0, k === 'Skin' ? k : '') }, lp = litPictures(mdl, [l], pic, look); if (see) { /* what is cut out keeps its cut in the lit picture too, and is not its shade */
-      for (let j = 3; j < lp.sheet.data.length; j += 4) lp.sheet.data[j] = 255; lp.colour = { ...pic, tag: 'lit' }; if (m.name === 'PESTANAS') l.numbers = [1, 1, 0, 0, 0, 0, 0, 0, 2]; }
+      for (let j = 3; j < lp.sheet.data.length; j += 4) lp.sheet.data[j] = 255; lp.colour = { ...pic, tag: 'lit' }; if (m.name === 'PESTANAS') l.numbers = [1, 1, 0, 0, 0, 0, 0, 0, 2]; } if (expF.some(x => path.basename(x) === m.name + '_ART.tga')) l.numbers = masked(lp.sheet, open(m.name + '_ART'), true);
     m.lit = { colour: lp.colour, sheet: lp.sheet, numbers: l.numbers }; });
   else mdl.materials.forEach((m, i) => { const pic = open(i ? w.on[i - 1][1] + '_A' : w.sheet), nor = open(i ? w.on[i - 1][1] + '_N' : w.normal); for (let k = 3; k < pic.data.length; k += 4) pic.data[k] = 255;
-    m.image = pic; m.alpha = false; const l = { i, kind: 'cloth', p: {}, mask: null, eyes: null, normal: nor, detail: [null, null], numbers: numbers({}, 0) }, lp = litPictures(mdl, [l], pic, look); m.lit = { colour: lp.colour, sheet: lp.sheet, numbers: l.numbers }; });
+    m.image = pic; m.alpha = false; const l = { i, kind: 'cloth', p: {}, mask: null, eyes: null, normal: nor, detail: [null, null], numbers: numbers({}, 0) }, lp = litPictures(mdl, [l], pic, look), P = (i ? w.on[i - 1][1] : w.sheet.replace(/_A$/, '')) + '_P.tga', has = expF.some(x => path.basename(x).toLowerCase() === P.toLowerCase()); m.lit = { colour: lp.colour, sheet: lp.sheet, numbers: has ? masked(lp.sheet, tgaPixels(file(P))) : l.numbers }; });
   const f = await loadFighter(src, { id: look.model || id, file: (look.model || id) + '_STANDARD' }), map = boneMapStart(f, mdl) || {}, r = buildSkin(f, mdl, { keep: true, joints: map.joints, turns: map.turns, size: 1.1 * (TALL[id] || 1), apart: true, blockOf: mdl.materials.map(() => 0) });
   if (w.floor && r.bones) r.bones.rootY += w.floor;      /* his soles on the floor in the game's poses */
   fs.mkdirSync(d, { recursive: true }); for (const n of fs.readdirSync(d)) fs.rmSync(path.join(d, n));

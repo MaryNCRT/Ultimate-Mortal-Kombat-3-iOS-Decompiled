@@ -483,10 +483,17 @@ void port_hdrig_ground(const void *p, const void *skin, const float *m)
     r->walk = k;
 }
 
+/* a fighter with no place of his in a fight, who walks all the same (the
+ * character select, godot_select.h): how fast, in his model's units a second,
+ * -1 he does not; ease: seconds from his walk into his stance, 0 as in a fight */
+static float g_pace = -1, g_pace_ease;
+
+void port_hdrig_pace(float units, float ease) { g_pace = units; g_pace_ease = ease; }
+
 /* the walk he is in, of the clip his frame asks for, moved on by dt */
 static const Clip *walk(Rig *r, const Clip *c, float dt)
 {
-    float way = r->going, *turn = &g_walk[r->walk].turn;
+    float way = g_pace >= 0 ? g_pace : r->going, *turn = &g_walk[r->walk].turn;
     int i;
 
     if (c->kind == 2 && way < 0)
@@ -495,7 +502,7 @@ static const Clip *walk(Rig *r, const Clip *c, float dt)
                 c = &r->clip[i];
     /* against a wall or the other fighter he goes on walking, slowly */
     way /= c->fps;
-    if (way < 0.35f)
+    if (way < 0.35f && g_pace < 0)
         way = 0.35f;
     *turn = fmodf(*turn + way * dt, 1.0f);
     r->turn = *turn;
@@ -981,6 +988,12 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
             r->caught = port_hdrig_tick;
     } else if (body && body->kind >= 2 && body->kind != HELD)
         body = walk(r, body, dt);
+    else if (g_pace > 0)                /* his last steps, slower and slower as he comes to stand */
+        for (i = 0; i < r->nclips; i++)
+            if (r->clip[i].kind == 2) {
+                walk(r, &r->clip[i], dt);
+                break;
+            }
     for (i = 0; i < r->nclips; i++)
         if (r->clip[i].kind == 1)
             face = &r->clip[i];
@@ -995,7 +1008,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         memset(weight, 0, sizeof g_walk[own_].weight);
         weight[to] = 1;
     } else if (weight[to] < 1) {
-        float was = weight[to], is = was + dt / (!r->timed ? body && body->kind >= 5 ? QUICK : EASE : body && body->kind < 5 ? SETTLE : STRIKE);
+        float was = weight[to], is = was + dt / (g_pace_ease > 0 ? g_pace_ease : !r->timed ? body && body->kind >= 5 ? QUICK : EASE : body && body->kind < 5 ? SETTLE : STRIKE);
         is = is > 1 ? 1 : is;
         for (i = 0; i <= r->nclips; i++)
             weight[i] = i == to ? is : weight[i] * (1 - is) / (1 - was);

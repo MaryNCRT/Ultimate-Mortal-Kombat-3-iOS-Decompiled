@@ -33,7 +33,8 @@ static func folder() -> String:
 			else OS.get_executable_path().get_base_dir().path_join("ui")
 
 
-func load_pictures() -> void:
+## `ahead`: while something else is seen, which goes on meanwhile
+func load_pictures(ahead := false) -> void:
 	var names: Array[String] = []
 	for d: String in [folder(), folder().get_base_dir().path_join("base/ui")]:
 		if DirAccess.dir_exists_absolute(d):
@@ -46,8 +47,12 @@ func load_pictures() -> void:
 		var im := Image.load_from_file(names[i])
 		im.generate_mipmaps()
 		images[i] = im, names.size())
+	while ahead and not WorkerThreadPool.is_group_task_completed(job):
+		await get_tree().process_frame
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for i in names.size():
+		if ahead:
+			await get_tree().process_frame
 		pictures[names[i].get_file().get_basename()] = ImageTexture.create_from_image(images[i])
 	glyphs = JSON.parse_string(FileAccess.get_file_as_string(folder().path_join("font.json")))
 

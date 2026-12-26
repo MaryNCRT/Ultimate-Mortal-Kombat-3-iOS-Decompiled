@@ -39,14 +39,21 @@ static func at(b: PackedByteArray, o: int, n: int) -> String:
 func texture(name_: String) -> ImageTexture:
 	if textures.has(name_):
 		return textures[name_]
+	var im: Image = images[name_] if images.has(name_) else unpack(name_)
+	textures[name_] = ImageTexture.create_from_image(im) if im else null
+	return textures[name_]
+
+
+var images := {}                        # unpacked on another thread (apart())
+
+func unpack(name_: String) -> Image:
 	var im: Image = null
 	var raw := OS.get_user_data_dir().path_join("picture.raw")
 	var size: int = game.picture(res.path_join("Textures/%s.pvr" % name_), raw)
 	if size:
 		im = Image.create_from_data(size & 0xffff, size >> 16, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(raw))
 		im.generate_mipmaps()
-	textures[name_] = ImageTexture.create_from_image(im) if im else null
-	return textures[name_]
+	return im
 
 
 ## The relief the picture suggests: its lights stand out, its lines sink
@@ -365,9 +372,10 @@ func build() -> void:
 	stage.name = "Stage"
 	stage.scale = Vector3.ONE * S
 	add_child(stage)
-	var set_ := meshes("ROOFTOP_LEVEL_SCENE.meshset")
+	var set_: Dictionary = await apart("ROOFTOP_LEVEL_SCENE.meshset")
 	var sc := scene("ROOFTOP_LEVEL_SCENE.scene")
 	for o: Array in sc.objects:
+		await breathe()
 		if o[0].begins_with("EVENT") or not set_.has(o[0]):
 			continue
 		var mesh: ArrayMesh = set_[o[0]][0]
@@ -388,9 +396,10 @@ func build() -> void:
 		if OS.has_environment("UMK3_LOG_ROOFTOP"):
 			print(o[0], " ", stage.transform * node.transform * mesh.get_aabb())
 	for e: Array in events("ROOFTOP_LEVEL_SCENE.events"):
-		var its := meshes(e[0] + ".meshset")
+		var its: Dictionary = await apart(e[0] + ".meshset")
 		var sc2 := scene(e[0] + ".scene")
 		for o: Array in sc2.objects:
+			await breathe()
 			if not its.has(o[0]):
 				continue
 			if e[0] == "ROOFTOP_CLOUDS":
@@ -408,7 +417,9 @@ func build() -> void:
 				var g := put(q, glow_look(Color(1.0, 0.07, 0.03)), Transform3D(Basis.IDENTITY, spot.origin), false)
 				glows.append(g)
 				looks.append([g, g.material_override, null])
+	await breathe()
 	light()
+	await breathe()
 	embers()
 
 
@@ -484,8 +495,39 @@ const HIGH := [Vector3(2.6, 2.7, 4.6), Vector3(2.0, 9.5, -14.0), 52.0]
 const ROOF := [Vector3(3.2, 1.62, 5.7), Vector3(2.85, 1.78, -8.0), 36.0]
 const NEAR := [Vector3(3.05, 1.25, 4.75), Vector3(2.85, 0.17, -8.0), 36.0]      # choosing a fighter (select.gd)
 
+var built := false
+var ahead := false                      # built while something else is seen, a bit in each frame
+var turn := 0
+
+func breathe() -> void:
+	if ahead and Time.get_ticks_usec() - turn > 3000:
+		await get_tree().process_frame
+		turn = Time.get_ticks_usec()
+
+
+## meshes(), on another thread when the frames go on meanwhile
+func apart(file: String) -> Dictionary:
+	if not ahead:
+		return meshes(file)
+	var got := [{}]
+	var job := WorkerThreadPool.add_task(func():
+		var all := meshes(file)
+		for o: Array in all.values():
+			if not images.has(o[1]):
+				images[o[1]] = unpack(o[1])
+		got[0] = all)
+	while not WorkerThreadPool.is_task_completed(job):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(job)
+	turn = Time.get_ticks_usec()
+	return got[0]
+
+
 func _ready() -> void:
-	build()
+	set_process(false)
+	await build()
+	built = true
+	set_process(visible)
 	add_child(eye)
 	eye.far = 400
 	eye.near = 0.1

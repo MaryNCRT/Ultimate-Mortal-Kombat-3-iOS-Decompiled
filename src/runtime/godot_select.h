@@ -13,6 +13,10 @@
  * last frame drew is godot_select_get(SEL_DRAWN). */
 
 #include <math.h>
+#include "tex_ahead.h"
+#include "platform/godot_host.h"
+
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
 
 enum {                                  /* godot_select_set; godot/select.gd has the same */
     SEL_WHO, SEL_OUTFIT, SEL_PALETTE, SEL_CONFIRM, SEL_BACK, SEL_WALK, SEL_VOICE,
@@ -21,7 +25,7 @@ enum {                                  /* godot_select_set; godot/select.gd has
     SEL_SHOT = 16, SEL_SHOT_WHO, SEL_SHOT_OUTFIT, SEL_SHOT_PALETTE,
     SEL_N
 };
-enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X };
+enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X, SEL_WHO_NOW };
 
 #define SEL_METRE (1.0f / 0.95f)        /* the game's units in one of Godot's metres */
 
@@ -39,10 +43,12 @@ extern long port_fe_walk_who, port_fe_walk_fid;
 
 static int   g_sel[SEL_N] = { -1 };
 static int   g_sel_drawn = -1;
+static int   g_sel_who = -1;            /* the fighter given away last */
 static int   g_sel_lit;                 /* the roof's light is on */
 static float g_sel_x;                   /* how far he is from his place, in units; 0 there */
 static float g_sel_step;                /* ticks since his last step's frame */
 static int   g_sel_frame;
+static int   g_sel_steps;               /* his walk begins */
 
 int godot_select_here(void)
 {
@@ -64,6 +70,7 @@ int godot_select_get(int k)
     case SEL_HERE:       return godot_select_here();
     case SEL_DRAWN:      return g_sel_drawn;
     case SEL_WALKING:    return g_sel_x != 0.0f;
+    case SEL_WHO_NOW:    return g_sel_who;
     case SEL_X:          return (int)(g_sel_x / SEL_METRE * 1000.0f);
     }
     if (who < 0 || who >= 27)
@@ -164,9 +171,15 @@ static void sel_voice(long c)
 }
 
 /* He walks in as he walks in a fight: his own steps, their ticks and his own
- * speed (walk_forward_info), so the feet hold the floor. */
-static void sel_walk(long who)
+ * speed (walk_forward_info), so the feet hold the floor. An HD model takes
+ * his last steps slower and comes to stand meanwhile, all in SEL_STOP ticks;
+ * the game's own ends his walk on its last step, from which its stance goes. */
+#define SEL_STOP 34.0f
+void port_hdrig_pace(float units, float ease);
+
+static void sel_walk(long who, int hd)
 {
+    float per = PlayerDefs[who].scale * PlayerSize, stop;
     long fids[24];
     int n = port_fe_walk_list(who, fids, 24);
     long rate = (long)walk_forward_info[who * 2];
@@ -174,6 +187,7 @@ static void sel_walk(long who)
     float tick = 1.0f / limeFPSScaleFactor;
 
     port_fe_walk_fid = -1;
+    port_hdrig_pace(g_sel_x == 0.0f ? -1.0f : 0.0f, hd ? SEL_STOP / 60.0f : 0.0f);
     if (g_sel_x == 0.0f)
         return;
     if (n < 2 || speed <= 0.0f || rate <= 0) {
@@ -185,11 +199,25 @@ static void sel_walk(long who)
         g_sel_step -= (float)rate;
         g_sel_frame = (g_sel_frame + 1) % n;
     }
+    if (g_sel_steps && !hd) {           /* from as far as his whole steps take */
+        float all = speed * (float)rate * (float)n;
+        g_sel_x = -all * ceilf(-g_sel_x / all - 0.25f);
+        if (g_sel_x == 0.0f)
+            g_sel_x = -all;
+    }
+    g_sel_steps = 0;
+    stop = hd ? speed * SEL_STOP * 0.5f : 0.0f;
+    if (-g_sel_x < stop)
+        speed *= sqrtf(-g_sel_x / stop);
     g_sel_x += speed * tick;
-    if (g_sel_x >= 0.0f) {
+    if (g_sel_x >= -0.001f) {
         g_sel_x = 0.0f;
+        port_hdrig_pace(-1.0f, hd ? SEL_STOP / 60.0f : 0.0f);
         return;
     }
+    port_hdrig_pace(speed * 60.0f / per, hd ? SEL_STOP / 60.0f : 0.0f);
+    if (-g_sel_x < stop)                /* his stance already, his legs still going */
+        return;
     port_fe_walk_who = who;
     port_fe_walk_fid = fids[g_sel_frame % n];
 }
@@ -197,6 +225,8 @@ static void sel_walk(long who)
 void rgl_catch(int on);
 
 #define SEL_TURN 38.0f                  /* degrees */
+
+static char sel_seen[27][64];           /* his sheets were asked for already */
 
 /* give: to Godot, which draws him in its own scene, and not here */
 static void sel_draw(int give, long who, int outfit, int palette, float x, const int *cam)
@@ -206,12 +236,24 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     int ids[SKINS_MAX], n = skins_of(who, ids), skin;
     void *lent, *P32 *anim;
     void *P32 own;
-    float turn = -SEL_TURN * (1.0f - fminf(fabsf(x) / 0.6f, 1.0f));     /* he walks in sideways */
+    float near_ = 1.0f - fminf(fabsf(x) / 0.6f, 1.0f), turn = -SEL_TURN * near_ * near_ * (3.0f - 2.0f * near_);  /* he walks in sideways */
     float scale = def->scale * PlayerSize, was = PortProjScale, base;
 
     if (port_hd_look() == 1 && fe_hd(0, who))   /* the HD models and the game's own are never mixed */
         outfit = 0;
     skin = fe_hd(outfit > 0 && outfit <= n ? ids[outfit - 1] : 0, who);
+    if (skin && !sel_seen[who][skin & 63]) {
+        /* his sheets are read by threads and go to the card a few a frame, and
+         * Godot has its frames between them (godot_breathe): the one before him
+         * stands there until he is whole */
+        sel_seen[who][skin & 63] = 1;
+        tex_ahead_skin(skin, sel_base((int)who));
+        while (!tex_ahead_ready()) {
+            tex_ahead_tick();
+            if (!godot_breathe())
+                Sleep(1);
+        }
+    }
     lent = skin ? PortFESkinAnim(who, skin) : NULL;
     if (port_fe_walk_fid < 0 && !HaveFrameInList((const long *)(ch + 0x5f4), *(const long *)(ch + 0x664)))
         return;
@@ -314,9 +356,10 @@ static int PortGodotSelect(void)
         g_sel_x = -g_sel[SEL_WALK] * 0.001f * SEL_METRE;
         g_sel_step = 0.0f;
         g_sel_frame = 0;
+        g_sel_steps = 1;
         g_sel[SEL_WALK] = 0;
     }
-    sel_walk(who);
+    sel_walk(who, port_hd_look() == 1 && fe_hd(0, who));
     FrameCompensationFE += 2.0f / limeFPSScaleFactor;
     while (FrameCompensationFE > 1.0f) {
         FrameCompensationFE -= 1.0f;
@@ -341,6 +384,7 @@ static int PortGodotSelect(void)
     } else if (g_sel[SEL_FOV] > 0) {
         sel_draw(1, who, PortSkinPick[0][who], *pick_of(0, who), g_sel_x, &g_sel[SEL_EYE]);
         g_sel_drawn = 0;
+        g_sel_who = (int)who;
     }
     if (g_sel_lit)
         port_mkx_stage(0, 0.0f);

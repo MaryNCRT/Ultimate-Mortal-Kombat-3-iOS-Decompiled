@@ -56,6 +56,7 @@
 #include "lime/pvr.h"
 #include "lime/par.h"
 #include "tex_ahead.h"
+int godot_breathe(void);               /* platform/godot_host.c */
 
 #include "../decomp/lime/lime.h"
 
@@ -781,7 +782,15 @@ static void pf_work(void)
 }
 
 #ifdef _WIN32
-static DWORD WINAPI pf_thread(LPVOID a) { (void)a; pf_work(); return 0; }
+static DWORD WINAPI pf_thread(LPVOID a)
+{
+    (void)a;
+#ifdef UMK3_GODOT                       /* its screens move meanwhile */
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+    pf_work();
+    return 0;
+}
 #else
 static void *pf_thread(void *a) { (void)a; pf_work(); return NULL; }
 #endif
@@ -816,6 +825,7 @@ void lime_tex_prefetch_start(const char *dir)
     n = (int)sysconf(_SC_NPROCESSORS_ONLN) - 1;
 #endif
 #ifdef UMK3_GODOT
+    n = n / 3;                          /* more of them and Godot's own frames wait for memory */
     if (n > 12) n = 12;
 #else
     if (n > 8) n = 8;
@@ -859,6 +869,10 @@ static int pf_take(const char *path, LimeImage *img, int *ok)
                 return 0;
             }
         }
+#ifdef UMK3_GODOT
+        if (godot_breathe())
+            continue;
+#endif
 #ifdef _WIN32
         Sleep(0);
 #else
@@ -1067,6 +1081,9 @@ static TEXTURE *load_texture(const char *path, int a, int b)
             return &e->tex;
     }
 
+#ifdef UMK3_GODOT
+    godot_breathe();                    /* a load is hundreds of these */
+#endif
     memset(&img, 0, sizeof(img));
     {
         int ok = 0;

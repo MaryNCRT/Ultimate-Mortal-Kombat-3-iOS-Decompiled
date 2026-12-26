@@ -64,6 +64,8 @@ var leaving := -1.0
 var going := -1                         # what follows: 0 the versions, 1 a new game, 2 the one kept
 var flare := 0.0                        # START pressed
 var roof: Node3D
+var ahead := false                      # made while the first screen is up: a bit in each frame
+var built := false
 var title: ColorRect
 var title_look: ShaderMaterial
 var cloth: ColorRect
@@ -78,11 +80,17 @@ var look := -1                          # F4: 1 the HD look, 0 the game's own, -
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	load_pictures()
+	set_process(false)
+	visible = false
+	await load_pictures(ahead)
 	roof = Rooftop.new()
+	roof.ahead = ahead
 	roof.game = game
 	roof.res = res
+	roof.visible = false
 	add_child(roof)
+	while not roof.built:
+		await get_tree().process_frame
 	title = sheet(TITLE)
 	title_look = title.material
 	title_look.set_shader_parameter("bones", pictures.get("start_skulls"))
@@ -103,6 +111,7 @@ func _ready() -> void:
 		glide = at
 		turned = 0.0)
 	focus_mode = FOCUS_ALL
+	built = true
 
 
 func sheet(code: String) -> ColorRect:
@@ -356,7 +365,9 @@ func touched(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:
 		other_look()
 	elif page == "select":
-		if e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			picker.wheel(1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+		elif e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 			if picker.visible:
 				picker.clicked(e.position, e is InputEventMouseButton)
 				mouse_default_cursor_shape = CURSOR_POINTING_HAND if picker.over else CURSOR_ARROW

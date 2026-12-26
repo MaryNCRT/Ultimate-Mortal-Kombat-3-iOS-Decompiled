@@ -1505,12 +1505,14 @@ static struct {
 #define CATCH_HEAD 16
 #define CATCH_DRAW 20
 static struct {
-    int on, nv, ni, nd, cv, ci;
+    int on, nv, ni, nd, cv, ci, covered;
     mat4 inv;
     float *v;                           /* 12 a corner: p u, n v, colour */
     unsigned *i;
     union { int i; float f; } d[CATCH_DRAWS][CATCH_DRAW];
 } CA;
+
+int rgl_catching(void) { return CA.on; }
 
 void rgl_catch(int on)
 {
@@ -4325,11 +4327,21 @@ static unsigned char bf(GLenum f)
 unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born);
 static void catch_draw(const rgl_pipe *p, const rgl_frag *f, const rgl_samp *sm, int handle, const rgl_vtx *v, int n)
 {
-    int ni = g_sub_idx ? g_sub_ni : n, i, turn = p->cull == RGL_CULL_BACK, w, h, l, born = 0;
+    int ni = g_sub_idx ? g_sub_ni : n, i, turn = p->cull == RGL_CULL_BACK, w, h, l, born = 0, glows;
     float *o;
 
-    if (CA.nd >= CATCH_DRAWS || (p->blend && p->dst == RGL_BF_ONE))
-        return;                         /* a glow is no part of him */
+    if (CA.nd >= CATCH_DRAWS)
+        return;
+    /* what glows (skin_mats.c glow_draw). An eye is two draws, one that covers
+     * what is there and one that adds its light, by the same measure: here one
+     * alone, laid over it. Without the second the first left Sindel's and
+     * Ermac's eyes a dark round no model of theirs has. */
+    if (p->blend && p->src == RGL_BF_ZERO) {
+        CA.covered = 1;
+        return;
+    }
+    glows = p->blend && p->dst == RGL_BF_ONE ? CA.covered ? 32 : 32 | 64 : 0;
+    CA.covered = 0;
     if (CA.nv + n > CA.cv) {
         float *q = (float *)realloc(CA.v, (size_t)(CA.nv + n) * 2 * 12 * sizeof *q);
         if (!q)
@@ -4368,7 +4380,7 @@ static void catch_draw(const rgl_pipe *p, const rgl_frag *f, const rgl_samp *sm,
     if (rgl_vk_lend(f->mkx, &w, &h, &l, &born))
         CA.d[CA.nd][5].i = born;
     CA.d[CA.nd][6].i = p->blend | (p->cull != RGL_CULL_NONE) << 1 | (sm->wrap_s_clamp || sm->wrap_t_clamp) << 2
-                     | (f->tex_mode == RGL_TEX_REPLACE) << 3 | (f->alpha_func != 0) << 4;
+                     | (f->tex_mode == RGL_TEX_REPLACE) << 3 | (f->alpha_func != 0) << 4 | glows;
     CA.d[CA.nd][7].f = f->alpha_ref;
     for (i = 0; i < 9; i++)
         CA.d[CA.nd][8 + i].f = f->mk[i];
