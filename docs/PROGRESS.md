@@ -29,8 +29,21 @@ correct an earlier one; the current state is always the summary to trust.
   shared reactions; his mesh has no morphs. The jaw alone does, 20 degrees, in his specials (`mkmtry.mjs mouth`,
   `hdrig.js clips.mouth`: arrow, lightning, reflect, shoulder). Seen in a fight with the arrow. He stands and walks as
   there: `pies.py` is no longer run on him.
+- **The other mouths** (Mary: as MK Mobile has them, no blinking; only in specials). Shang Tsung: his jaw, from his
+  Supermove (`SHT1_Supermove`, 12 degrees), throwing fire or a ground blast. Jade is masked: left as she was.
+- **Stryker and Motaro have Mortal Kombat 1's own mouths** (Mary: teeth and tongue too, as that game does it). There
+  the upper teeth hang from the skull, the lower from `Jaw_lod`, the tongue is four bones under it, and lips and chin
+  have bones of their own; the light models had them all on the head. `claude-tests/mk1/arma_boca.py` and
+  `arma_mot_boca.py` keep those 32 bones (the points are the same, byte for byte); `gesto.py` puts a face of
+  `<fighter>/Facial/Expressions` on them. Stryker: gun Attack1 (lips shut), low baton Attack2, grenade and baton rush
+  (`OBAIRSTICK`) Attack3, `OBSTICKFLIP` Attack4 (a yell). Motaro: tail shot Attack4, grab Attack5 (teeth shut).
+  Seen in fights: Stryker's grenade and baton rush, Shang Tsung's fire, Motaro's grab. Not seen: Stryker's gun with
+  this face, `OBSTICKFLIP`, Motaro's tail shot, Nightwolf's other three.
+- `mk1motaro.mjs` came from another worktree; with the old model it gives the installed Motaro byte for byte.
 - `hdface.js` puts Mortal Kombat X's face bones on a model without them (blinks, brows, lips). It works in the viewer
-  and is used by nobody: Mary's to decide.
+  and is used by nobody: Mary chose no blinking.
+- Seen in fights, with the MKX lighting: Sub-Zero's and Kabal's heads up, Shao Kahn's height. F4 in the middle
+  of a fight, both ways (`hdview` in `UMK3_KEYS`). MORE GAMES from the new version goes back to the first screen (Mary saw it).
 - Conversion from MKX, MK1 and the APK is still done by the tools, not by the game.
 
 ## 2026-12-25 -- Godot: HD models' sizes and heads, Shao Kahn's death, MORE GAMES

@@ -15,14 +15,14 @@ export const WHO = {
     NOOBSAIBOT: { sheet: 'Noob_KL_A', on: [['NoobSaibot_KL_Mask_Sk', 'Noob_KL_Mask', [0, 90, -90], [-0.2577, 0, -0.7785], 'Head']], normal: 'Noob_KL_N', stance: 'NoobSaibot/NoobSaibot_Nav/NOO_Stance', ahead: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkFwd', back: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkBwd' }, OLDSMOKE: { sheet: 'Smoke_KL_A', normal: 'Klassic_Ninja_Male_N', stance: 'Smoke/Smoke_KL_Nav/SMK_Stance', ahead: 'Smoke/Smoke_KL_Nav/SMK_WalkFwd_Loop', back: 'Smoke/Smoke_KL_Nav/SMK_WalkBwd_Loop' },
     JADE: { mesh: 'Jade_KL_Sk', sheet: 'Jade_KL_A', normal: 'Jade_KL_N', look: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', ref: /Kitana_M\.psk$/i }, stance: 'Jade/JD_Nav/JD_Stance', ahead: 'Jade/JD_Nav/JD_WalkFwd', back: 'Jade/JD_Nav/JD_WalkBwd' },
     /* Mortal Kombat 1's, put together light by claude-tests/mk1/arma.py: that game's own bones already, a sheet a material */
-    STRYKER: { mk1: true, mesh: 'STRYKER', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, kinds: { CUERPO: 'Skin', CARA: 'Skin', OJO: 1, PELO: 2, PESTANAS: 2 }, same: { GORRA: 'ROPA' }, cap: 'GORRA', stance: 'Stance_Base', ahead: 'StepWalk_WalkFwd_Loop', back: 'StepWalk_WalkBwd_Loop' },
+    STRYKER: { mk1: true, mouth: [['Attack1', /^OBSHOOT$/i, [3, 4]], ['Attack2', /^OBSTIKSWEEP$/i, [3, 4]], ['Attack3', /^OB(THROWBOMB|AIRSTICK)$/i, [3, 4]], ['Attack4', /^OBSTICKFLIP$/i, [3, 4]]], mesh: 'STRYKER', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, kinds: { CUERPO: 'Skin', CARA: 'Skin', OJO: 1, PELO: 2, PESTANAS: 2 }, same: { GORRA: 'ROPA' }, cap: 'GORRA', stance: 'Stance_Base', ahead: 'StepWalk_WalkFwd_Loop', back: 'StepWalk_WalkBwd_Loop' },
     NIGHTWOLF: { upright: 'head', mouth: ['Nightwolf/NIT_11_PR_Passive/NIT_Specialmove_Wolf_Spirit', /^IN(ARROW|LIGHTNG|REFLECT|CHARGE)$/i, [11, 17]], mesh: 'Nightwolf_KL_Sk', sheet: 'Nightwolf_KL_A', normal: 'Nightwolf_KL_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'Nightwolf/NIT_11_PR_Nav/NIT_Stance', ahead: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkFwd_Loop', back: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkBwd_Loop' },
     KABAL: { upright: 'head', mesh: 'Kabal_KL_Sk', sheet: 'Kabal_KL_A', normal: 'Kabal_KL_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [71.6675, -116.7696, 106.4695], [29.8254, 15.9999, -16.3137], 'Spine2'], ['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [-84.0219, -69.8747, 118.419], [29.511, -15, -18.0841], 'Spine2']],
         stance: 'Kabal/KAB_Nav/KAB_Stance', ahead: 'Kabal/KAB_Nav/KAB_WalkFwd_Loop', back: 'Kabal/KAB_Nav/KAB_WalkBwd_Loop' },
     /* his sheet painted in the sprite's colours (claude-tests/sk/pinta.py) */
     SHAOKAHN: { statue: true, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
-    SHANGTSUNG: { mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
+    SHANGTSUNG: { mouth: ['ShangTsung/ShangTsung_Supermove/Cinematic/SHT1_Supermove', /^TS(THROWPRO|GROUNDPRO)$/i, [63, 69]], mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['ShangTsung_11_PR_SoulContainer_Sk', 'ShangTsung_11_PR_SoulContainer', [-16.8295, 93.9761, -178.6549], [10.6756, 22.7135, -5.4417], 'Hips'], ['ShangTsung_11_PR_Scroll_Closed_Sk', 'ShangTsung_11_PR_Scroll', [0, -67.6156, 0], [6.0595, -21.7607, -0.4121], 'Hips']],
         stance: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_Stance', ahead: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkFwd_Loop', back: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkBwd_Loop' },
 };
@@ -114,13 +114,17 @@ for (const id of ids) try {
       return locals(mdl.bones.map(b => b.parent), mine); });
     return seqOf(s.name, mdl.bones.map(b => ({ name: b.name })), L, s.length, b => b.name === 'Hips'); };
   /* his face as MK Mobile has it: the jaw is all that moves in it, open and
-   * shut in his specials; no fighter there blinks or frowns (its rig has the
-   * bones, and no animation turns them) */
+   * shut in his specials; no fighter there blinks or frowns in a fight: of its
+   * 6947 animations only 7 turn a lid or a brow, faces of fatalities.
+   * Mortal Kombat 1's have that game's own faces of attack, Facial/Expressions
+   * (claude-tests/mk1/gesto.py): jaw, lower teeth, tongue, lips and chin */
   let mouth = null, face = null; if (w.mouth) {
     /* the game goes in and out of a face by itself: his at rest, and his open as long as he holds it there */
-    const m = own(w.mouth[0]), part = (a, b) => ({ ...m, frames: b - a + 1, length: m.length * (b - a) / (m.frames - 1), tracks: new Map([...m.tracks].filter(([n]) => n === 'Jaw').map(([n, t]) => [n, Object.fromEntries(Object.entries(t).map(([k, l]) => [k, l.filter(x => x[0] >= a && x[0] <= b).map(x => [x[0] - a, x[1]])]))])) });
-    face = part(0, 2); mouth = { clip: w.mouth[1], seq: part(...w.mouth[2]) };
-    if (process.env.FACES) { faceView(mdl, [['reposo', null], ...[0, 3, 6].map(k => ['boca', mouth.seq, k])], process.env.FACES + '-' + id + '.ppm'); if (process.env.FACES_ONLY) continue; } }
+    mouth = (Array.isArray(w.mouth[0]) ? w.mouth : [w.mouth]).map(([file, clip, span]) => {
+    const m = own(file), part = (a, b) => ({ ...m, frames: b - a + 1, length: m.length * (b - a) / (m.frames - 1), tracks: new Map([...m.tracks].filter(([n]) => /^Jaw$|_lod$/.test(n)).map(([n, t]) => [n, Object.fromEntries(Object.entries(t).map(([k, l]) => [k, l.filter(x => x[0] >= a && x[0] <= b).map(x => [x[0] - a, x[1]])]))])) });
+    face ||= part(0, 2); return { clip, seq: part(...span) }; });
+    if (process.env.GESTOS) { faceView(mdl, process.env.GESTOS.split(',').map(n => [n, own(n), 4]), process.env.FACES + '-gestos.ppm', { S: 200 }); continue; }
+    if (process.env.FACES) { faceView(mdl, [['reposo', null], ...mouth.map(m => ['boca', m.seq, 3])], process.env.FACES + '-' + id + '.ppm'); if (process.env.FACES_ONLY) continue; } }
   const [xs, xa, xb, xr] = await seq(look.anim, 'Stance', 'WalkFwd_Loop', 'WalkBwd_Loop', 'RunFwd');
   const stance = own(w.stance) || theirs(xs), cloth = { ...stance, tracks: new Map([...stance.tracks].filter(([n]) => /^c_|_.rag_/i.test(n))) };
   const moves = {}; for (const m of MOVES) if (!m.who || m.who === id) { const n = [].concat(m.seq).filter(x => !(x in moves)); if (n.length) (await seq(m.from || look.anim, ...n)).forEach((x, i) => { const s = theirs(x); if (s) for (const k of [...s.tracks.keys()]) if (/^c_|_.rag_/i.test(k)) s.tracks.delete(k); moves[n[i]] = s; }); }

@@ -292,11 +292,11 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     const always = [clips.cloth, clips.face].filter(x => x);
     if (always.length) bake(1, always, (i, named) => named && (inHead(i) || /^c_/i.test(mdl.bones[i].name)), x => x);
 
-    /* clips.mouth: { seq, clip } -- MK Mobile's faces, a jaw that opens in his
+    /* clips.mouth: [{ seq, clip }] -- MK Mobile's faces, a jaw that opens in his
      * specials and nothing else */
     if (clips.faces || clips.mouth)
-        for (const [name, re] of [...(clips.faces ? Object.entries(FACES) : []), ...(clips.mouth ? [['', clips.mouth.clip]] : [])]) {
-            const s = name ? clips.faces[name] : clips.mouth.seq, his = s ? f.clips.filter(c => re.test(c.name)) : [];
+        for (const [name, re] of [...(clips.faces ? Object.entries(FACES) : []), ...(clips.mouth || []).map(m => [m, m.clip])]) {
+            const s = name.seq || clips.faces[name], his = s ? f.clips.filter(c => re.test(c.name)) : [];
             if (!his.length) continue;
             bake(13, [s], (i, named) => named && inHead(i), x => x);
             for (const c of his) runs.push([out.length - 1, c.from, c.to]);

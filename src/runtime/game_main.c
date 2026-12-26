@@ -213,7 +213,7 @@ static int scripted_key(int code)
         { "phrolll", PK_PH_ROLL_L }, { "phrollr", PK_PH_ROLL_R },
         { "phup", PK_PH_NAV_UP }, { "phdown", PK_PH_NAV_DOWN },
         { "phleft", PK_PH_NAV_LEFT }, { "phright", PK_PH_NAV_RIGHT },
-        { "pause", PK_PAUSE }, { "phplay", PK_PH_PLAY },
+        { "pause", PK_PAUSE }, { "phplay", PK_PH_PLAY }, { "hdview", PK_HDVIEW },
     };
     const char *q = getenv("UMK3_KEYS");
 
