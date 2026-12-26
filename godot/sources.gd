@@ -1,12 +1,13 @@
 extends RefCounted
-## The files a version needs of the player's: where their Mortal Kombat X and
-## Mortal Kombat 1 are installed, and their MK Mobile file. The HD models come
-## from them. Only their places are kept (sources.ini); nothing of them is
+## The files a version needs of the player's: where their Mortal Kombat X,
+## Mortal Kombat 1 and Mortal Kombat 11 are installed, and their MK Mobile
+## file. The HD models come from them. Only their places are kept (sources.ini); nothing of them is
 ## copied or sent anywhere.
 
 const GAMES := {
 	"mkx": {"folders": ["MK10"], "inside": "Asset"},
 	"mk1": {"folders": ["Mortal Kombat 1", "MK12"], "inside": "MK12/Content/Paks"},
+	"mk11": {"folders": ["Mortal Kombat 11"], "inside": "Asset"},
 }
 
 var file := ""
@@ -31,7 +32,7 @@ func path(what: String) -> String:
 
 ## What is there now, for the game (UMK3_HD_SOURCES) and to tell a change
 func all() -> String:
-	return ",".join(["mkx", "mk1", "apk"].filter(func(w): return not path(w).is_empty()))
+	return ",".join(["mkx", "mk1", "mk11", "apk"].filter(func(w): return not path(w).is_empty()))
 
 
 ## Before the game starts: what is installed, or beside it, is found by itself

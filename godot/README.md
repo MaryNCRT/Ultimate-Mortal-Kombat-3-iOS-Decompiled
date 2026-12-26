@@ -80,3 +80,10 @@ Test aids: `UMK3_GODOT_IPA=<file>` answers the first screen by itself,
 `godot-8.png` in the game folder and closes after the last (that way of
 closing, with the game still running, can end in a crash; the window's X does
 not). The game's own `UMK3_*` ones work too.
+
+## HD models' games
+
+`sources.gd` looks for Mortal Kombat X, Mortal Kombat 1, Mortal Kombat 11 and the MK Mobile .apk on the player's PC; HD MODELS
+in the first screen lists them. A mod's `from=` (mkx, mk1, mk11, apk) says which one it needs: without it, that
+fighter stays the original. Each game has its own converter and settings (docs/PROGRESS.md, 2026-12-26). HD objects are
+drawn only with HD models on.

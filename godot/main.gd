@@ -130,7 +130,7 @@ func play(dir: String) -> void:
 		await get_tree().process_frame
 	sources.look([home(), dir])
 	sources.given = sources.all()       # the HD models of the games that are there
-	OS.set_environment("UMK3_HD_SOURCES", sources.given)
+	OS.set_environment("UMK3_HD_SOURCES", OS.get_environment("UMK3_TEST_SOURCES") if OS.has_environment("UMK3_TEST_SOURCES") else sources.given)
 	game = ClassDB.instantiate("UMK3Game")
 	game.hold(1 if game_held else 0)
 	var size_now := DisplayServer.window_get_size()

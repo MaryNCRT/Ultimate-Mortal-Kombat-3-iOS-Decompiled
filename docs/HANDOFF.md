@@ -10,10 +10,15 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Latest, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons
+## Latest, 2026-12-26 -- Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
+
+PROGRESS, same title. Installed; Mary tries it now. To make Sheeva again: `tools/hdmodels/mk11/README.md`. Open: the front
+of her skirt folds for an instant when she rises from a duck; the spear and hammer with HD off, not seen.
+
+## Before it, 2026-12-26 -- One Rooftop, HD fighters on time, fans, buttons
 
 PROGRESS, same title. Installed; Mary tries it now. Open: uppercuts that sometimes miss with HD models, a real pad in
-the select and the pause, and giving the other HD fighters `Rig.timed` (hd_rig.c) if she likes these two.
+the select and the pause.
 
 ## Before it, 2026-12-26 -- The new version's START and main menu
 

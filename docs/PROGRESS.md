@@ -10,6 +10,31 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- Godot: Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
+
+**State: installed in Mary's copy (`Test\godot`), new version only (Legacy has none of it); seen in captures, not yet
+played by her.** What was there before is in `WORK\claude-tests\mk11` (`instalado antes`, `retratos antes`).
+
+- **Mortal Kombat 11 as a source** (`godot/sources.gd`, `choice.gd`): found by itself in Steam's libraries, shown under
+  HD MODELS with the fighters it gives. `mods.c hd_model()` now compares whole names ("mk1" is inside "mk11").
+- **Sheeva** (`tools/hdmodels/mk11`, `launcher/app/test/mk11try.mjs`): her fifth costume, 35k points and 62k triangles
+  (thinned from 131k), four arms on this game's four, her stance, walk, run, duck, block, uppercut, getting up and
+  victory from that game. Maroon, as in Mary's picture: the package has the red palette alone, so the maroon and
+  colours 2 to 6 are tinted, the maroon measured on that game's own pictures of the costume.
+- **Her faces** are not bones there: `hd_rig.c` ("MRPH" in the .hdrig) moves the points themselves. At rest, blinking,
+  three of attack, five of pain, victory. `UMK3_LOG_RIG` prints `hd_face`.
+- **Her skirt** is a net of ours on that game's bones, since its cloth files are in a newer form that is not read. On
+  rising from a duck the front piece is folded for about a fifth of a second.
+- **Size** 1.04: her stance is upright and the original's bent; as tall as her in both would be impossible.
+- **Settings apart by source**: `mkxtry.mjs` (Mortal Kombat X), `mkmtry.mjs` (Mobile, and Mortal Kombat 1's Stryker),
+  `mk1motaro.mjs`, `mk11try.mjs`: what is put right in one does not reach the others. The engine's own part is shared.
+- **Time**: `Rig.timed` is every HD fighter's now. Measured, 27 of them (Shao Kahn and Motaro have few blows to
+  measure): a blow in 1-2 ticks, the stance in 3-4, no pose that lasts one tick alone.
+- **HD objects** (fans, spear, hammer) only on HD models: the fans seen right with HD on and off; the spear and the
+  hammer were not caught in a capture with it off.
+- **Portraits** (`portraits/<ID>.png`, HD on only; off, `portraits/original`): Kitana's is Mortal Kombat X's picture of the
+  costume she wears, Stryker's Mortal Kombat 1's own, Sheeva's a render of her model (that game's is 128x256).
+
 ## 2026-12-26 -- Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons
 
 **State: installed in Mary's copy (`Test\godot`); seen in captures of the worktree's build, not yet by her.** What was
@@ -25,7 +50,7 @@ there before is in `WORK\claude-tests\rooftop` (`instalado antes`, `HD KITANA an
 - **Time** (Kitana and Scorpion only, `Rig.timed`): every change of pose took 7 ticks. Now a blow is on the game's pose in
   1-2 and the stance is back in 3-5; rising from a duck or a block no longer goes down again for one tick. The
   uppercut ends within 3 ticks of the original's. `UMK3_LOG_RIG` prints `hd_lag`: each tick's frame, clip and distance
-  to the original's joints. `UMK3_HD_UNTIMED=1` is the old blend. The others still have it: extend when Mary says.
+  to the original's joints. `UMK3_HD_UNTIMED=1` is the old blend. (All of them since the entry above.)
 - **Hair and cloth** of those two: carried with the head when it goes more than 4 units a tick, and never thrown up on.
 - **In front of the original**: an HD stance, its walk, duck and block stand back one fixed distance (`lean()`), so they are
   never before the original model. The fight's hit boxes are the game's and were never the models'.

@@ -1196,7 +1196,7 @@ int mods_changed(void)
 
 /* THE HD MODELS ARE ONE SET (Mary): never on or off one by one, all of them
  * change with F4. Each comes from a game of the player's own, its mod.ini's
- * from= (mkx, mk1, apk): the first screen (godot/sources.gd) says in
+ * from= (mkx, mk1, mk11, apk): the first screen (godot/sources.gd) says in
  * UMK3_HD_SOURCES which of those are there, and without one its models are
  * not loaded. 0 dir is no HD model, 1 it is, -1 it is and its game is
  * missing. Always 0 outside the Godot version, which has its own list. */
@@ -1224,7 +1224,11 @@ static int hd_model(const char *dir)
     n = GetEnvironmentVariableA("UMK3_HD_SOURCES", have, sizeof have);
     if (!from[0] || n >= sizeof have || (!n && GetLastError() == ERROR_ENVVAR_NOT_FOUND))
         return 1;
-    return n && strstr(have, from) ? 1 : -1;
+    /* the whole name: mk1 is not mk11 */
+    for (const char *p = n ? have : NULL; p && *p; p = strchr(p, ','), p = p ? p + 1 : NULL)
+        if (!strncmp(p, from, strlen(from)) && (p[strlen(from)] == ',' || !p[strlen(from)]))
+            return 1;
+    return -1;
 #else
     (void)dir;
     return 0;

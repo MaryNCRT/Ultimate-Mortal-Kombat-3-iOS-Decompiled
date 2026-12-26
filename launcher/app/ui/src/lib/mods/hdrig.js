@@ -29,6 +29,11 @@
  *             stands for
  *   i32 the bone of his chest, where a spear sticks (-1: none), i32 his hips
  *   maybe u8 a vertex, how much light reaches it (hdshade.js)
+ *   maybe, on a multiple of 4, "MRPH", u32 how many, and each: i32 a bone, f32
+ *             how far from its place that bone is when it is all there, u32 its
+ *             points, and a point u32 which, f32 x 3 how far it goes (Mortal
+ *             Kombat 11's faces: clips.morphs, [{ bone, unit, move: Map(the
+ *             file's point -> its way) }], all in the file's measures)
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
 import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
@@ -318,7 +323,9 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     }
 
     const nb = mdl.bones.length, nv = r.points.length;
-    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0)), d = new DataView(buf);
+    const morphs = (clips.morphs || []).map(m => ({ bone: at.get(m.bone.toLowerCase()), unit: m.unit * k * size,
+        on: r.points.flatMap((x, i) => { const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
+    const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0) + (morphs.length ? 11 + morphs.reduce((a, m) => a + 12 + m.on.length * 16, 0) : 0)), d = new DataView(buf);
     let o = 0;
     const u = x => { d.setUint32(o, x, true); o += 4; }, i32 = x => { d.setInt32(o, x, true); o += 4; }, fl = (...l) => { for (const x of l) { d.setFloat32(o, x, true); o += 4; } };
     for (const c of 'HDR1') d.setUint8(o++, c.charCodeAt(0));
@@ -340,5 +347,11 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     i32(at.has('spine3') ? at.get('spine3') : -1); i32(hips);
     /* mesh:point of the file each vertex came from */
     if (clips.shade) for (const x of r.points) { const [a, b] = x.src.split(':'); d.setUint8(o++, x.src ? Math.round(255 * clips.shade[a][b]) : 255); }
+    if (morphs.length) {
+        o = (o + 3) & ~3;
+        for (const c of 'MRPH') d.setUint8(o++, c.charCodeAt(0));
+        u(morphs.length);
+        for (const m of morphs) { i32(m.bone); fl(m.unit); u(m.on.length); for (const [i, ...q] of m.on) { u(i); fl(...q); } }
+    }
     return new Uint8Array(buf);
 }

@@ -52,7 +52,7 @@ extern int port_hdcloth_calm;           /* hd_cloth.c */
 enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL };
 #define MOOD 0.08f                      /* into and out of such a face */
 #define QUICK 0.05f                     /* the same, into a move played once */
-/* who keeps the game's own time (Rig.timed): into a blow at once, for it to
+/* the game's own time (Rig.timed): into a blow at once, for it to
  * land when the game's does; out of it as fast as the game's own is out */
 #define STRIKE 0.034f
 #define SETTLE 0.067f
@@ -71,6 +71,13 @@ typedef struct {
     const Loc *key;
 } Clip;
 typedef struct { uint32_t clip, first, last; } Run;
+/* Mortal Kombat 11's faces are not moved by bones: each is a list of points and
+ * how far each goes. How much of one there is, is how far its bone (one that
+ * holds nothing) is from its place, against `unit`, so a face comes and goes
+ * and is mixed as every other does */
+typedef struct { uint32_t v; float d[3]; } Moved;
+typedef struct { int32_t bone; float unit; uint32_t n; const Moved *at; } Morph;
+#define MORPHS 32
 typedef struct {
     const SKININFO *skin[2];
     int start[2], n[2];
@@ -95,7 +102,11 @@ typedef struct {
     HdCloth *cloth;                     /* what hangs, or NULL */
     float behind;                       /* how far back he stands, so as not to be before the game's own */
     int measured;
-    int timed;                          /* STRIKE and SETTLE */
+    int timed;                          /* STRIKE and SETTLE: all, but in a test of the old blend */
+    Morph morph[MORPHS];
+    int nmorphs;
+    float *face;                        /* the points at rest with their faces on, or NULL */
+    int calm;                           /* what hangs on him is not thrown up (hd_cloth.c) */
 } Rig;
 static Rig g_rig[RIGS];
 long port_hdrig_tick;
@@ -116,6 +127,8 @@ static struct {
     float m[16];                        /* his place in the stage */
     HdHang hang;
     int placed;
+    long left, left_at, held_at;        /* the frame before `was`, when it went, and the last tick it was not let back */
+    float pose[150][12];                /* the game's own pose, as it was last taken */
     float whip[MANE][3], whipped;       /* his hair thrown: its line from the head, and how much */
 } g_walk[4];
 
@@ -209,6 +222,7 @@ static void drop(Rig *r)
     free(r->move);
     free(r->restinv);
     free(r->out);
+    free(r->face);
     memset(r, 0, sizeof *r);
 }
 void port_hdrig_forget(const void *skin)
@@ -273,6 +287,32 @@ static int lay(Rig *r, char *b, size_t size)
     for (i = 0; i < r->nruns; i++)
         if (r->run[i].clip >= h[2])
             return 0;
+    o = (o + 8 + h[1] + 3) & ~(size_t)3;
+    if (r->shade && size >= o + 8 && !memcmp(b + o, "MRPH", 4)) {
+        uint32_t n;
+        memcpy(&n, b + o + 4, 4);
+        o += 8;
+        if (n > MORPHS)
+            return 0;
+        for (i = 0; i < (int)n; i++) {
+            Morph *m = &r->morph[i];
+            if (size < o + 12)
+                return 0;
+            memcpy(&m->bone, b + o, 4);
+            memcpy(&m->unit, b + o + 4, 4);
+            memcpy(&m->n, b + o + 8, 4);
+            o += 12;
+            if (m->bone < 0 || m->bone >= r->nb || r->bone[m->bone].parent < 0 || !(m->unit > 0)
+                || m->n > h[1] || size < o + (size_t)m->n * sizeof(Moved))
+                return 0;
+            m->at = (const Moved *)(void *)(b + o);
+            o += (size_t)m->n * sizeof(Moved);
+            for (j = 0; j < (int)m->n; j++)
+                if (m->at[j].v >= h[1])
+                    return 0;
+        }
+        r->nmorphs = (int)n;
+    }
     for (i = 0; i < r->nb; i++)
         if (r->bone[i].parent >= i || r->bone[i].parent < -1)
             return 0;
@@ -318,7 +358,8 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     have = b && fread(b, 1, (size_t)size, f) == (size_t)size;
     fclose(f);
     r.file = b;
-    r.timed = (strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION")) && !getenv("UMK3_HD_UNTIMED");
+    r.timed = !getenv("UMK3_HD_UNTIMED");
+    r.calm = strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION") || strstr(skinfile, "SHEEVA");
     r.skin[0] = skin;
     r.skin[1] = skin->next;
     r.n[0] = skin->numMatrices;
@@ -338,7 +379,9 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     r.move = malloc(sizeof(Mat) * (size_t)r.nb);
     r.restinv = malloc(sizeof(Mat) * (size_t)r.nb);
     r.out = calloc((size_t)(r.n[0] + r.n[1]) * 3, sizeof(float));
-    if (!r.local || !r.world || !r.move || !r.restinv || !r.out) {
+    if (r.nmorphs)
+        r.face = malloc(sizeof(float) * 3 * (size_t)r.nv);
+    if (!r.local || !r.world || !r.move || !r.restinv || !r.out || (r.nmorphs && !r.face)) {
         drop(&r);
         return 0;
     }
@@ -358,6 +401,36 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     *to = r;
     printf("hd_rig: %s, %d bones, %d vertices, %d animations\n", rel, r.nb, r.nv, r.nclips);
     return 1;
+}
+
+/* his points at rest, with the face he has now */
+static void faces(Rig *r)
+{
+    int i, v, tell = getenv("UMK3_LOG_RIG") != NULL;
+
+    for (v = 0; v < r->nv; v++)
+        memcpy(r->face + v * 3, r->vert[v].p, sizeof(float) * 3);
+    for (i = 0; i < r->nmorphs; i++) {
+        const Morph *m = &r->morph[i];
+        Mat up, l;
+        float d = 0;
+        inverse(&r->world[r->bone[m->bone].parent], &up);
+        mul(&r->world[m->bone], &up, &l);
+        for (v = 0; v < 3; v++)
+            d += (l.t[v] - r->local[m->bone].t[v]) * (l.t[v] - r->local[m->bone].t[v]);
+        d = sqrtf(d) / m->unit;
+        if (tell && d > 0.004f)         /* port diagnostic, with UMK3_LOG_RIG */
+            printf("hd_face: %ld way %d %.2f\n", port_hdrig_tick, i, d);
+        if (d < 0.004f)
+            continue;
+        d = d > 1 ? 1 : d;
+        for (v = 0; v < (int)m->n; v++) {
+            float *p = r->face + m->at[v].v * 3;
+            p[0] += m->at[v].d[0] * d;
+            p[1] += m->at[v].d[1] * d;
+            p[2] += m->at[v].d[2] * d;
+        }
+    }
 }
 
 /* `at` seconds in; of a walk, how much of it is done */
@@ -804,6 +877,25 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         r->behind = lean(r, skin);
         printf("hd_rig: %p stands %.1f back\n", skin, r->behind);
     }
+    /* rising, landing and the like, the game goes back for one tick to the
+     * frame it just left. With STRIKE that is a jolt of the whole body: he
+     * stays as he was for that tick, and goes if it lasts. Not again for a
+     * while, or a frame that shakes on purpose would stand still. */
+    if (r->timed && placed && npal <= 150 && dt < 0.5f) {
+        if (frame != g_walk[own_].was && frame == g_walk[own_].left
+            && (port_hdrig_tick == g_walk[own_].held_at
+                || (port_hdrig_tick - g_walk[own_].left_at <= 3 && port_hdrig_tick - g_walk[own_].held_at > 12))) {
+            g_walk[own_].held_at = port_hdrig_tick;
+            frame = g_walk[own_].was;
+            memcpy(pal, g_walk[own_].pose, (size_t)npal * sizeof g_walk[own_].pose[0]);
+        } else {
+            if (frame != g_walk[own_].was) {
+                g_walk[own_].left = g_walk[own_].was;
+                g_walk[own_].left_at = port_hdrig_tick;
+            }
+            memcpy(g_walk[own_].pose, pal, (size_t)npal * sizeof g_walk[own_].pose[0]);
+        }
+    }
     if (GamePaused)
         dt = 0;
     else if (dt > 0.05f)
@@ -983,7 +1075,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         if (g_walk[own_].placed != placed)
             g_walk[own_].hang.of = NULL;
         g_walk[own_].placed = placed;
-        port_hdcloth_calm = r->timed;
+        port_hdcloth_calm = r->calm;
         port_hdcloth_move(r->cloth, &g_walk[own_].hang, (float *)r->world, placed ? g_walk[own_].m : still, placed ? port_hdrig_tick : (long)(now * 60), 
                           /* thrown through the Subway's roof the floor is the street's already while
                            * he is still under it: what hangs would be drawn up to it */
@@ -1031,15 +1123,18 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     back(r, stands, pal, npal);
     if (port_tick_unseen)
         return;
+    if (r->face)
+        faces(r);
     for (v = 0; v < r->n[0] + r->n[1]; v++) {
         const Vert *x = &r->vert[v];
+        const float *p = r->face ? r->face + v * 3 : x->p;
         float *o = &r->out[v * 3], s[3] = { 0, 0, 0 };
         if (v >= r->nv)
             break;
         for (k = 0; k < 4 && x->b[k] != 0xffff; k++) {
             const Mat *m = &r->move[x->b[k]];
             for (i = 0; i < 3; i++)
-                s[i] += x->w[k] * (x->p[0] * m->r[i] + x->p[1] * m->r[3 + i] + x->p[2] * m->r[6 + i] + m->t[i]);
+                s[i] += x->w[k] * (p[0] * m->r[i] + p[1] * m->r[3 + i] + p[2] * m->r[6 + i] + m->t[i]);
         }
         s[0] -= stands;
         memcpy(o, s, sizeof s);

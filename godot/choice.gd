@@ -30,9 +30,10 @@ const TEXT := {
 		"files": "Archivos necesarios", "about_files": "El archivo que hace falta para jugar. Es el mismo para las dos versiones.",
 		"extra": "Modelos HD", "about_extra": "En la pelea, F4 cambia a todos entre HD y original. Salen de estos archivos, que son opcionales: sin ellos se juega con los modelos originales.", "optional": "Opcional",
 		"found": "Encontrado", "missing": "Falta", "ready": "Listo", "bad": "Ahí no está ese juego.", "bad_apk": "Ese archivo no es de MK Mobile.",
-		"mkx": "Mortal Kombat X", "mk1": "Mortal Kombat 1", "apk": "MK Mobile .apk", "ipa": "UMK3 iOS .ipa",
+		"mkx": "Mortal Kombat X", "mk1": "Mortal Kombat 1", "mk11": "Mortal Kombat 11", "apk": "MK Mobile .apk", "ipa": "UMK3 iOS .ipa",
 		"about_mkx": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_mk1": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
+		"about_mk11": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_apk": "Opcional: sin él se juega igual, pero sin los modelos HD de MK Mobile. Elige tu archivo .apk o .xapk.",
 		"about_sound": "El idioma de los textos, el volumen y los botones que se ven, solo de esta versión.",
 		"about_add": "Elige tu archivo .ipa de Ultimate Mortal Kombat 3, versión 1.2.59. Hace falta una sola vez para las dos versiones. También puedes soltarlo sobre esta ventana.",
@@ -56,9 +57,10 @@ const TEXT := {
 		"files": "Needed files", "about_files": "The file needed to play. It is the same one for both versions.",
 		"extra": "HD models", "about_extra": "In a fight, F4 changes everyone between HD and original. They come from these files, which are optional: without them you play with the original models.", "optional": "Optional",
 		"found": "Found", "missing": "Missing", "ready": "Ready", "bad": "That game is not there.", "bad_apk": "That file is not MK Mobile.",
-		"mkx": "Mortal Kombat X", "mk1": "Mortal Kombat 1", "apk": "MK Mobile .apk", "ipa": "UMK3 iOS .ipa",
+		"mkx": "Mortal Kombat X", "mk1": "Mortal Kombat 1", "mk11": "Mortal Kombat 11", "apk": "MK Mobile .apk", "ipa": "UMK3 iOS .ipa",
 		"about_mkx": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_mk1": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
+		"about_mk11": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_apk": "Optional: the game plays without it, but not with the HD models of MK Mobile. Choose your .apk or .xapk file.",
 		"about_sound": "The language of the text, the volume and the buttons shown, of this version only.",
 		"about_add": "Choose your Ultimate Mortal Kombat 3 .ipa file, version 1.2.59. It is needed only once, for both versions. You can also drop it on this window.",
@@ -334,7 +336,7 @@ func items(which: int) -> Array:
 			hub.append(["hub", d.name, d.about, d, str(m.percent()) + "%" if m.getting == d.id else {"": words.get, "old": words.update, "here": words.here}[h], h == "here", d.cover])
 		var tells: String = words.asking if m.state == "asking" else words.no_hub if m.state == "failed" else words.empty_hub if m.state == "ready" and hub.is_empty() else words.about_hub
 		list.append(["hub", words.hub, tells, hub])
-	for g: Array in ([] if which == LEGACY else [["extra", ["mkx", "mk1", "apk"]]]) + [["files", ["ipa"]]]:
+	for g: Array in ([] if which == LEGACY else [["extra", ["mkx", "mk1", "mk11", "apk"]]]) + [["files", ["ipa"]]]:
 		var files := []
 		for f: String in g[1]:
 			var there := has(f)
@@ -391,7 +393,7 @@ func open_page(which: int) -> void:
 	if mods.has(which):
 		mods[which].refresh()
 	if which == ULTIMATE and sources:   # what is installed is found by itself
-		for f in ["mkx", "mk1"]:
+		for f in ["mkx", "mk1", "mk11"]:
 			if not has(f):
 				sources.find(f)
 
