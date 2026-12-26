@@ -12,7 +12,8 @@ correct an earlier one; the current state is always the summary to trust.
 
 ## 2026-12-25 -- Legacy apart, the first screen's menus, Nightwolf's face
 
-**State: tested in the test copy; not installed in Mary's.**
+**State: installed in Mary's copy (`Test\godot`) and opened there: first screen, a fight, Legacy and back.** What was
+there is in `Test-respaldo-antes-Legacy-2026-12-25_2243`.
 
 - **Legacy's code is its own**: branch `legacy`, from `v0.8.6-beta`, in the worktree `D:\MK3 PROJECT\LEGACY`; local,
   not pushed. `node build-legacy.js <ipa>` compiles it into its `game/`. Nothing of this branch reaches it. Its

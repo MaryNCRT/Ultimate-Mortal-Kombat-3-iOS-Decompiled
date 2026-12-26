@@ -13,7 +13,7 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 ## Latest, 2026-12-25 -- Legacy apart
 
 Legacy is the `legacy` branch (worktree `D:\MK3 PROJECT\LEGACY`): fix it there and only there. PROGRESS, same day.
-Mouths of the MK Mobile and MK1 fighters are done (same entry). Next: show Mary and install.
+Mouths of the MK Mobile and MK1 fighters are done (same entry). Installed in Mary's copy; next is what she finds playing.
 
 ## Before it, 2026-12-25 -- Godot: HD models' sizes and heads, Shao Kahn's death, MORE GAMES
 
