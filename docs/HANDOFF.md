@@ -10,7 +10,12 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Latest, 2026-12-26 -- A character select of its own, Kitana's uppercut, uppercuts that looked as if they hit
+## Latest, 2026-12-26 -- Rigging and texture guides, checkers, and a plan that waits for Mary
+
+Read [art/DIAGNOSIS-2026-12-26.md](art/DIAGNOSIS-2026-12-26.md) before touching an HD fighter: it has the list, worst first, and the
+order agreed on or still to agree. Guides and tools are in [art/README.md](art/README.md). Nothing was changed in the game.
+
+## Before it, 2026-12-26 -- A character select of its own, Kitana's uppercut, uppercuts that looked as if they hit
 
 PROGRESS, same title. Installed; Mary tries it now. Next: install the DLL with Sheeva's skirt
 (the game was open); the launcher's converter (`hdrig.js`, `hdmade.js`)

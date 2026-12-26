@@ -6,7 +6,7 @@
 
 **A clean-room decompilation of the 2011 iOS release of *Ultimate Mortal Kombat 3* (v1.2.59): all 2,572 game functions transcribed to C and checked against the original binary, with a native PC port for Windows and Linux built from the player's own copy of the game.**
 
-[How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md) · [Support on Patreon](https://www.patreon.com/cw/MaryNCRTProjects)
+[How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Rigging and Textures](docs/art/README.md) · [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md) · [Support on Patreon](https://www.patreon.com/cw/MaryNCRTProjects)
 
 </div>
 

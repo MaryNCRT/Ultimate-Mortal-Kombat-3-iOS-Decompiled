@@ -10,6 +10,20 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-26 -- Rigging, animation and textures: skills, guides, checkers, a diagnosis
+
+**State: study only. No fighter, texture or game file was changed; the plan waits for Mary's yes.**
+
+- Skills added to `.claude/skills`: `keyframe-coach`, `blender-animation-rigging`, `substance-3d-texturing` (MIT, read before
+  copying). Which others were read and why they were left out: [art/README.md](art/README.md).
+- Guides: [art/RIGGING-ANIMATION.md](art/RIGGING-ANIMATION.md), [art/TEXTURING.md](art/TEXTURING.md).
+- Tools in `tools/hdmodels`: `rig_check.py`, `texture_check.py` (read only, run on the 27 installed HD fighters);
+  `painter_to_game.py` (tested on made pictures; its material opens in Godot 4.8); `painter_export.py`
+  (**not run inside Painter yet**).
+- Found: [art/DIAGNOSIS-2026-12-26.md](art/DIAGNOSIS-2026-12-26.md). The sheets of `<skin>.lit` are DirectX (green down);
+  Godot's own materials want OpenGL.
+- In the converter and **not installed**: Shang Tsung's head and hands (`clips.nod`, `clips.wrists`), sizes of Jax and both Sub-Zeros.
+
 ## 2026-12-26 -- Godot: a character select of its own, Kitana's uppercut by hand, uppercuts that looked as if they hit
 
 **State: installed in Mary's copy (`Test\godot`), new version only; seen in captures, not yet played by her.** What was
