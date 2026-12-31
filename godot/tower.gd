@@ -17,12 +17,12 @@ const TEXT := {
 }
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",
 		"LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE", "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN"]
-const PIECES := ["block0", "block1", "block2", "base", "plaque", "spike0", "spike1", "spike2", "spike3", "ground"]
+const PIECES := ["block0", "block1", "block2", "base", "plaque", "spike0", "spike1", "spike2", "spike3", "crag0", "crag1", "crag2", "crag3", "ground"]
 const FACE := Vector2(0.607, 0.708)     # a window
 const FACE_X := 0.4835                  # where it is on a block
 const PLAQUE_X := -0.489
 const VIEW := 31.4                      # degrees, the game's
-const MOON := Vector3(-0.375, 0.215, -1.0)
+const MOON := Vector3(-0.352, 0.172, -1.0)
 
 var game: RefCounted
 var dir := ""                           # the game folder
@@ -201,6 +201,7 @@ func set_stage(looks: Dictionary) -> void:
 	for c in 4:
 		var x := -6.0 + 3.0 * c
 		lists.base.append([Transform3D(Basis.IDENTITY, Vector3(x, -1, 0)), Color(0.15, 0.15, 0.15)])
+		lists["crag%d" % c].append([Transform3D(Basis.IDENTITY, Vector3(x, -1, 0)), Color(0.40, 0.285, 0.225)])      # torn rock against it
 		for r in 8 + c:
 			var t := dice.randf_range(0.19, 0.24)
 			lists["block%d" % ((r * 2 + c) % 3)].append([Transform3D(Basis.IDENTITY, Vector3(x, r, 0)), Color(t, t, t)])
@@ -208,8 +209,8 @@ func set_stage(looks: Dictionary) -> void:
 			f.position = Vector3(x + FACE_X, r + 0.5, -0.10)
 			cells.append([f, c, r])
 	# the rock at their feet: [which, x, towards who looks, y, size, turned]
-	for s: Array in [[0, -7.9, 0.55, -1.35, 1.0, 0], [1, -5.6, 1.3, -1.7, 0.8, 40], [3, -4.5, 0.7, -1.4, 0.95, 120], [2, -2.2, 1.0, -1.5, 0.8, 200],
-			[1, -0.6, 0.6, -1.4, 0.95, 15], [0, 1.5, 1.1, -1.55, 0.75, 170], [3, 3.0, 0.8, -1.4, 0.95, 60], [2, 4.9, 0.6, -1.4, 0.95, -20],
+	for s: Array in [[0, -7.9, 0.55, -1.35, 1.0, 0], [1, -4.75, -1.6, -1.5, 1.25, 40], [3, -4.2, 1.5, -1.65, 0.45, 120], [0, -1.7, 1.7, -1.75, 0.6, 250],
+			[3, 1.35, -1.2, -1.4, 0.8, 15], [2, 1.75, 1.3, -1.6, 0.4, 200], [2, 5.3, 0.4, -1.4, 1.1, -20], [0, 4.6, 1.6, -1.7, 0.5, 140],
 			[1, 6.9, -1.0, -1.4, 1.5, 80], [2, -10.4, -1.5, -1.4, 1.5, 100], [0, 10.6, -2.5, -1.6, 1.6, 30], [3, -13.5, -3.0, -1.6, 1.8, 10]]:
 		lists["spike%d" % s[0]].append([turned(s[5], s[4], Vector3(s[1], s[3], s[2])), Color(0.27, 0.21, 0.20)])
 	# older towers, far, fallen to a side
@@ -269,6 +270,16 @@ float flash(float t) {                  // a storm far inside: two beats, now an
 }
 // a ridge of far hills: how high it stands there
 float ridge(float x, float n) { return noise(vec3(x * 5.0, n, 0.0)) * 0.055 + noise(vec3(x * 14.0, n, 4.0)) * 0.024 + noise(vec3(x * 41.0, n, 8.0)) * 0.007; }
+// heaped cloud: round crests, dark folds between
+float heap(vec2 p, float t) {
+	float h = 0.0, w = 0.54;
+	for (int i = 0; i < 5; i++) {
+		h += w * abs(noise(vec3(p, t)) * 2.0 - 1.0);
+		p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p + 3.7;
+		w *= 0.52;
+	}
+	return 1.0 - h;
+}
 // the clouds and the hole are soft: drawn at half the size
 vec3 storm(vec2 q, float bolt) {
 	vec2 p = (q - vec2(0.022, 0.085)) * vec2(1.45, 1.0);     // taller than wide, as in the arcade
@@ -301,6 +312,13 @@ vec3 storm(vec2 q, float bolt) {
 		c *= mix(0.60, 1.65, smoothstep(0.01, 0.16, dot(k, vec3(0.5, 0.4, 0.1))));
 		c += k * vec3(1.0, 0.10, 0.12) * 0.55;
 	}
+	// banks of cloud that drift round it, lit from the hole's side; threads the pull has combed out of them
+	vec2 in_to = -p / r, bank = q * vec2(5.5, 10.5) + bend.xy * 1.3 + vec2(now_ * 0.030, 0.0);
+	float h0 = heap(bank, now_ * 0.035), h1 = heap(bank + in_to * 0.16, now_ * 0.035);
+	float away = smoothstep(0.13, 0.42, r);
+	float comb = noise(vec3(cos(a) * 15.0, sin(a) * 15.0, lr * 2.6 - now_ * 0.10) + bend * 2.0) * 0.6 + noise(vec3(cos(a) * 34.0, sin(a) * 34.0, lr * 4.2 - now_ * 0.14) + bend * 3.0) * 0.4;
+	c *= mix(1.0, mix(0.16, 1.75, smoothstep(0.50, 0.90, h0)), 0.85 * away) * mix(0.55, 1.45, smoothstep(0.28, 0.72, comb));
+	c += vec3(0.75, 0.030, 0.014) * clamp((h0 - h1) * 4.0, 0.0, 1.0) * away * (0.12 + 1.3 * glow_) * (0.3 + body);
 	c *= 1.0 - veil * mix(0.80, 0.45, glow_);
 	c += vec3(0.42, 0.006, 0.006) * veil * (1.0 - veil) * 1.6 * glow_;       // the dark one's rims
 	// the hole: nothing, and a few cold threads drawn into it
@@ -326,6 +344,12 @@ void sky() {
 		COLOR = storm(q, bolt);
 	} else {
 	vec3 c = HALF_RES_COLOR.rgb;
+	// a few cold stars where the clouds let the black through
+	vec2 far_ = q * 72.0, star = floor(far_);
+	float die = roll(vec3(star, 4.0));
+	vec2 e = fract(far_) - 0.5 - (vec2(roll(vec3(star, 6.0)), roll(vec3(star, 9.0))) - 0.5) * 0.7;
+	c += vec3(0.75, 0.72, 0.85) * step(0.86, die) * smoothstep(0.075, 0.015, length(e)) * (0.35 + 0.65 * roll(vec3(star, 12.0))) * (0.7 + 0.3 * sin(now_ * 1.7 + die * 90.0))
+			* smoothstep(0.12, 0.26, q.y) * smoothstep(0.030, 0.004, c.r);
 	// the last hills, one behind another, each a little clearer: their air is lit by the vortex
 	float air_ = 0.35 + 1.0 * exp(-q.x * q.x * 7.0);
 	for (int i = 0; i < 3; i++) {
@@ -335,16 +359,17 @@ void sky() {
 		c = mix(c, hill * (1.0 + 0.8 * bolt), in_);
 	}
 	vec3 m = normalize(moon_at), side = normalize(cross(m, vec3(0, 1, 0))), top = cross(side, m);
-	vec2 u = vec2(dot(d, side), dot(d, top)) / 0.118;
+	vec2 u = vec2(dot(d, side), dot(d, top)) / 0.064;
 	float o = length(u);
 	if (dot(d, m) > 0.0 && o < 1.6) {
 		float ball = sqrt(max(1.0 - o * o, 0.0));
 		vec3 rock = texture(moon, vec2(u.x, -u.y) * mix(0.44, 0.49, o) + 0.5).rgb * vec3(0.95, 0.50, 0.34);
-		rock *= mix(0.42, 1.08, smoothstep(0.0, 0.75, ball)) * mix(0.72, 1.06, smoothstep(-0.9, 0.7, u.x * 0.6 + u.y * 0.7));
+		rock *= mix(0.66, 1.08, smoothstep(0.0, 0.75, ball)) * mix(0.72, 1.06, smoothstep(-0.9, 0.7, u.x * 0.6 + u.y * 0.7));
 		rock *= 0.72 + 0.62 * smoothstep(0.30, 0.70, noise(vec3(u * 3.2, 4.0)) * 0.6 + noise(vec3(u * 9.0, 7.0)) * 0.4);      // seas and highlands
 		float over_ = smoothstep(0.52, 0.80, smoke(vec3(u * vec2(1.1, 2.6) + vec2(now_ * 0.018, 0.0), 2.0))) * 0.80;    // thin cloud across it
-		c += vec3(0.80, 0.05, 0.02) * exp(-max(o - 1.0, 0.0) * 5.0) * 0.16 * step(1.0, o) * smoothstep(1.6, 1.2, o);
-		c = mix(c, rock * 0.62 * (1.0 - over_) + vec3(0.07, 0.002, 0.002) * over_, 1.0 - smoothstep(0.985, 1.0, o));
+		// its rim melts into the red air before it: no line round it
+		c += vec3(0.80, 0.06, 0.02) * exp(-max(o - 0.95, 0.0) * 4.5) * 0.24 * smoothstep(1.6, 1.15, o);
+		c = mix(c, rock * 0.62 * (1.0 - over_) + vec3(0.07, 0.002, 0.002) * over_, 1.0 - smoothstep(0.945, 1.012, o));
 	}
 	COLOR = c;
 	}

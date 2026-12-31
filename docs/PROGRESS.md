@@ -29,6 +29,9 @@ opponents, in both lights; not played inside the game: Mary tests it.**
   only asked for .pvr (`plain_picture`, `godot_host.c`; a mod's own first, as the game). The select's music goes on until a tower is
   picked. Stone nearly black, crimson sky with a burning ring, far ridges, low smoke, rays, red light from behind: the START screen's
   look. 1.7 ms of the card a frame at 1080p with the HD look, 0.6 with the game's own (RTX 5070).
+- **Then, also as she asked** (before: `menu/instalado antes 11`): torn rock at the towers' feet, another at each of the four
+  (`tools/art/tower_crags.py`, Blender alone, its colour laid on from the spikes' Painter pictures); the moon smaller, whole, without a
+  line round it; the sky with heaped cloud, combed threads and a few stars. 2.1 ms with the HD look, 0.8 with the game's own.
 - **Not checked**: inside the game, a real pad, going on with a tower halfway, survival, an endurance cell, 4:3.
 - **Shao Kahn** stood 16.6 units deeper than his original in the stance (`nearer` in `mkmtry.mjs`): every clip of his own comes that much towards who looks.
   Along the fight he was already in place (1.4 units).
