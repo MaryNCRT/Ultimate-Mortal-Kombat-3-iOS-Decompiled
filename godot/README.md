@@ -73,6 +73,8 @@ settings panel. The game writes the rows and does the changes (`src/runtime/godo
 `pause.gd` is the pause of a fight and the moves list; the game does what is picked and writes the moves to
 `godot-pause.json` (`src/runtime/godot_pause.h`). Its Buttons, Video and Audio open `options.gd` over the fight.
 
+`over.gd` is CONTINUE or GAME OVER after a fight lost in the arcade; the countdown and the answers are the game's (`src/runtime/godot_over.h`).
+
 `pads3d.gd` draws the pad in use for the options' Pad page, from `ui/pads/` (credits in its `CREDITS.md`; made with `tools/godot_ui/pads_free.py`,
 `pad_dreamcast.py` and `pads_out.py`). `rooftop.gdshaderinc` lights ROOFTOP, THE STREET and, in its fight, KAHN'S KAVE (kinds 40 to 49).
 

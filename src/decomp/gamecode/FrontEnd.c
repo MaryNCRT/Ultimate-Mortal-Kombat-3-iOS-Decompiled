@@ -6080,6 +6080,11 @@ const char *getStageName(long tier, long index);
 void EASDK_LogEventEnumEnumString(long id, long a, const char *s1,
                                   long b, const char *s2);
 
+#ifdef UMK3_GODOT
+static int godot_over, godot_over_do;   /* port: Godot's own screen is up, and its answer (runtime/godot_over.h) */
+int godot_over_over(void);
+#endif
+
 void FE_Task_Continue_Screen(void)
 {
     long yes, no, action;
@@ -6093,6 +6098,9 @@ void FE_Task_Continue_Screen(void)
                  (float)limeScreenWidth, (float)limeScreenHeight,
                  0.0f, 0.0f, 0.0f, 1.0f);
 
+#ifdef UMK3_GODOT
+    if (!godot_over_over()) {           /* port */
+#endif
     PortDrawGameOverTop(col);
     PortDrawGameOverBottom((float)FE_Y(143.0f), col);
 
@@ -6102,6 +6110,9 @@ void FE_Task_Continue_Screen(void)
                  (float)FE_Y(224.0f) + dy, 1, FE_WidthScale, fontcol);
     limeDrawFONT(&GameFont, GameText(0x5b), (float)FE_X(PC_TR(360.0f)),
                  (float)FE_Y(224.0f) + dy, 1, FE_WidthScale, fontcol);
+#ifdef UMK3_GODOT
+    }
+#endif
 
     KontinueTime = (float)((double)KontinueTime
                            + -0.016666666666666666 / (double)limeFPSScaleFactor);
@@ -6110,6 +6121,15 @@ void FE_Task_Continue_Screen(void)
 
     action = 0;
 
+#ifdef UMK3_GODOT
+    if (godot_over_over()) {            /* port: answered there, or the clock ran out */
+        if (FE_FadeAdd == 0.0f) {
+            action = godot_over_do == 1 ? 1 : godot_over_do == 2 || KontinueTime == 0.0f ? 2 : 0;
+            godot_over_do = 0;
+        }
+        goto answered;
+    }
+#endif
     yes = TouchAreaWH(PC_LX(0x10), PC_Y(0xb8), PC_LW(0xd0), PC_H(bh));
     if (yes == 2) {
         DrawRedHighlight(PC_LX(0x10), PC_Y(0xb8), PC_LW(0xd0), PC_H(bh), 0xb);
@@ -6138,6 +6158,9 @@ void FE_Task_Continue_Screen(void)
                      (float)FE_Y(240.0f) + dy, 1, FE_WidthScale, fontcol);
     }
 
+#ifdef UMK3_GODOT
+answered:
+#endif
     if (action == 1) {
         PushFETaskDeferred(0x1b);
         EASDK_LogEventEnumEnumString(0x754a, 15, DestinyNames[Destiny],
@@ -28126,4 +28149,5 @@ void FE_Task_Replays(void)
 #ifdef UMK3_GODOT
 #include "../../runtime/godot_select.h"
 #include "../../runtime/godot_tower.h"
+#include "../../runtime/godot_over.h"
 #endif

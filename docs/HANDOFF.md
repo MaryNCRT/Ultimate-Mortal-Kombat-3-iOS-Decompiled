@@ -1,6 +1,11 @@
 # Handoff: how to pick up the work
 
-## Newest, 2026-12-31 -- KAHN'S KAVE's light, the pad's page, the pause's options
+## Newest, 2026-12-31 -- CONTINUE / GAME OVER
+
+`godot/over.gd` + `src/runtime/godot_over.h`: PROGRESS, first entry. Installed, waiting for Mary's test: lose a fight of the arcade, continue, and again with
+GAME OVER and letting the clock run out.
+
+## Before it, 2026-12-31 -- KAHN'S KAVE's light, the pad's page, the pause's options
 
 PROGRESS, first entry. Installed, waiting for Mary's test. Look first, in a fight in KAHN'S KAVE: that each piece is lit where it stands (if the
 lava's light is off its place, it is `from` in `mkx_roof`, mkx.hlsli) and the four flames. Then the pause's Buttons, Video and Audio, and back.

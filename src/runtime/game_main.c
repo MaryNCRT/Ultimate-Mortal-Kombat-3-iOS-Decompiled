@@ -104,6 +104,7 @@
 extern int godot_menu;                  /* platform/godot_host.c */
 int godot_select_here(void);
 int godot_tower_over(void);             /* godot_tower.h */
+int godot_over_over(void);              /* godot_over.h */
 int godot_pause_over(void);             /* godot_pause.h */
 void godot_pause_set(int k, int v);
 int godot_pause_esc(void);
@@ -1804,7 +1805,7 @@ static void nav_hints(void)
 
     /* the moves list has no buttons left for the pad, but its hints */
 #if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
-    if (godot_pause_over())             /* its screen has its own */
+    if (godot_pause_over() || godot_over_over())    /* its screen has its own */
         return;
 #endif
     if (!PortHideControls
@@ -5232,7 +5233,7 @@ int main(int argc, char **argv)
                     PortNavPick = 0;
                 }
 #ifdef UMK3_GODOT
-                if (godot_tower_over())
+                if (godot_tower_over() || godot_over_over())
                     ;                   /* Godot's towers say it themselves */
                 else
 #endif

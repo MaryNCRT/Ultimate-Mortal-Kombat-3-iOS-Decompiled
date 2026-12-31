@@ -11,6 +11,7 @@ const Menu := preload("res://menu.gd")
 const Shaders := preload("res://shaders.gd")
 const Tower := preload("res://tower.gd")
 const Pause := preload("res://pause.gd")
+const Over := preload("res://over.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -29,6 +30,7 @@ var menu_up := false
 var tower: Control                      # the arcade's towers (tower.gd): over the game's own
 var tower_up := false
 var pause: Control                      # a fight's pause (pause.gd): over the game's picture
+var over: Control                       # CONTINUE or GAME OVER (over.gd): over the game's picture
 var over_look: Material                 # the game's picture as it is, and added to the towers
 var added_look: Material
 var own_menu := OS.get_environment("UMK3_GODOT_MENU") != "none" and OS.get_environment("UMK3_FIGHT").is_empty()
@@ -359,8 +361,15 @@ func mind_pause(delta: float) -> void:
 		pause.pictures = menu.pictures
 		pause.glyphs = menu.glyphs
 		add_child(pause)
+		over = Over.new()
+		over.game = game
+		over.dir = folder
+		over.pictures = menu.pictures
+		over.glyphs = menu.glyphs
+		add_child(over)
 	if pause:
 		pause.mind(delta)
+		over.mind(delta)
 
 
 func mind_menu() -> void:

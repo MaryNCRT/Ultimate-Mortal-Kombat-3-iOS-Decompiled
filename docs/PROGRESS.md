@@ -10,6 +10,17 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-31 -- The Godot version's own CONTINUE / GAME OVER
+
+**State: installed in Mary's copy (before: `menu/instalado antes 17`), new version only. Seen in Godot by itself with a fake game; not played.**
+
+- `godot/over.gd` over `FE_Task_Continue_Screen` (29), with `src/runtime/godot_over.h` (keys 48 to 53): the start screen's bones in red, nearly dark; the
+  fallen fighter's portrait in a gold frame (HD or original, as he is drawn), which loses its colour as the seconds go; the seconds in the clock's gold,
+  red in the last ones; two plates. The countdown, what each answer does and the fade are the game's. Back only moves to GAME OVER, it does not take it.
+- The letters got `?` and `¿` (`tools/godot_ui/make_art.py`); the others are where they were.
+- **Not done**: the screen that asks to continue a saved ladder (`FE_Task_Single_Player`) shares the old blue picture and keeps it.
+- **Not checked**: in the game, after a real defeat; with a pad; at 21:9 and 4:3.
+
 ## 2026-12-31 -- KAHN'S KAVE's new light, the pad in three dimensions, the pause opens the new options
 
 **State: installed in Mary's copy (before: `menu/instalado antes 15`), new version only. Nothing was played: Mary tests it.**
