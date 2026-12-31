@@ -9,6 +9,7 @@ const Setup := preload("res://setup.gd")
 const Choice := preload("res://choice.gd")
 const Menu := preload("res://menu.gd")
 const Shaders := preload("res://shaders.gd")
+const Tower := preload("res://tower.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -24,6 +25,10 @@ var bc7 := preload("res://bc7.gd").new()     # the HD pictures, compressed
 var menu: Control                       # the main menu (menu.gd): over the game while it is at its own
 var menu_at := "start"                  # where it opens next
 var menu_up := false
+var tower: Control                      # the arcade's towers (tower.gd): over the game's own
+var tower_up := false
+var over_look: Material                 # the game's picture as it is, and added to the towers
+var added_look: Material
 var own_menu := OS.get_environment("UMK3_GODOT_MENU") != "none" and OS.get_environment("UMK3_FIGHT").is_empty()
 var game_held := false
 var resting := false                    # the first screen again, from MORE GAMES: the game waits
@@ -285,7 +290,11 @@ func _process(delta: float) -> void:
 	if menu_up:
 		menu.take(picture.texture)
 	if own_menu:
+		if tower_up and not game.sel(Tower.HERE):
+			show_tower(false)
 		mind_menu()
+		if tower and tower.built and not tower_up and not menu_up and choice == null and game.sel(Tower.HERE):
+			show_tower(true)
 	window_request(game.window_request())
 	if game.choose() and choice == null:    # MORE GAMES, in the main menu
 		resting = true
@@ -302,11 +311,40 @@ func make_menu() -> void:
 	menu.dir = folder
 	menu.res = folder.path_join("res")
 	add_child(menu)
+	tower = Tower.new()
+	tower.ahead = true
+	tower.game = game
+	tower.dir = folder
+	tower.res = menu.res
+	tower.pictures = menu.pictures
+	add_child(tower)
+	move_child(tower, 0)                # under the game's picture
 	menu.arcade_wanted.connect(func(how: int): game.go(how))
 	menu.back_wanted.connect(func():
 		resting = true
 		menu_at = "start"
 		open_choice())
+
+
+## The towers are Godot's while the game is at its own, which then paints
+## itself black: its picture is added to them, for what it says over them.
+func show_tower(on: bool) -> void:
+	if added_look == null:
+		over_look = picture.material
+		var s := Shader.new()
+		s.code = "shader_type canvas_item;\nrender_mode blend_add, unshaded;\nvoid fragment() { COLOR = vec4(texture(TEXTURE, UV).rgb, 1.0); }"
+		added_look = ShaderMaterial.new()
+		added_look.shader = s
+	tower_up = on
+	game.set_sel(Tower.HERE, int(on))
+	picture.material = added_look if on else over_look
+	if on:
+		if menu:
+			menu.fit()
+			tower.glyphs = menu.glyphs
+		tower.enter(menu.roof.red if menu else null)
+	else:
+		tower.rest()
 
 
 func mind_menu() -> void:

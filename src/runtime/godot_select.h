@@ -56,8 +56,12 @@ int godot_select_here(void)
         && ((FE_CurrentTask == 0x1b) || (FE_CurrentTask == 0 && PendingPush == 0x1b));
 }
 
+static int tower_get(int k);              /* godot_tower.h */
+
 void godot_select_set(int k, int v)
 {
+    if (k == 32)                        /* Godot's towers are over the game's */
+        godot_tower = v;
     if (k >= 0 && k < SEL_N)
         g_sel[k] = v;
 }
@@ -66,6 +70,8 @@ int godot_select_get(int k)
 {
     int who = g_sel[SEL_WHO];
 
+    if (k >= 32)
+        return tower_get(k);
     switch (k) {
     case SEL_HERE:       return godot_select_here();
     case SEL_DRAWN:      return g_sel_drawn;

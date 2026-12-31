@@ -24,7 +24,7 @@ export const WHO = {
         on: [['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [71.6675, -116.7696, 106.4695], [29.8254, 15.9999, -16.3137], 'Spine2'], ['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [-84.0219, -69.8747, 118.419], [29.511, -15, -18.0841], 'Spine2']],
         stance: 'Kabal/KAB_Nav/KAB_Stance', ahead: 'Kabal/KAB_Nav/KAB_WalkFwd_Loop', back: 'Kabal/KAB_Nav/KAB_WalkBwd_Loop' },
     /* his sheet painted in the sprite's colours (claude-tests/sk/pinta.py) */
-    SHAOKAHN: { statue: true, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
+    SHAOKAHN: { statue: true, nearer: 16.6, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
     SHANGTSUNG: { shapes: true, own: 'ShangTsung/ShangTsung_11_PR_Nav/', nod: 35, wrists: true, mouth: ['ShangTsung/ShangTsung_Supermove/Cinematic/SHT1_Supermove', /^TS(THROWPRO|GROUNDPRO)$/i, [63, 69]], mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['ShangTsung_11_PR_SoulContainer_Sk', 'ShangTsung_11_PR_SoulContainer', [-16.8295, 93.9761, -178.6549], [10.6756, 22.7135, -5.4417], 'Hips'], ['ShangTsung_11_PR_Scroll_Closed_Sk', 'ShangTsung_11_PR_Scroll', [0, -67.6156, 0], [6.0595, -21.7607, -0.4121], 'Hips']],
         stance: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_Stance', ahead: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkFwd_Loop', back: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkBwd_Loop' },
@@ -96,6 +96,17 @@ function levelFeet(f, r) {
         console.log('  ', n + s, 'inclinado', (Math.acos(lean[1]) * 180 / Math.PI).toFixed(1));
     }
 }
+/* every clip of his own (not the cloth's, kind 1) towards the eye: his hips
+ * where the original's are, he stood that much behind them */
+function nearer(b, z) {
+    const nb = b.readUInt32LE(4), nv = b.readUInt32LE(8), nc = b.readUInt32LE(12);
+    for (let c = 0, o = 24 + nb * 68 + nv * 36; c < nc; c++) {
+        const kind = b.readUInt32LE(o), frames = b.readUInt32LE(o + 4), n = b.readUInt32LE(o + 8), at = o + 16 + n * 4;
+        for (let k = 0; k < n && kind !== 1; k++) if (b.readInt32LE(24 + b.readUInt32LE(o + 16 + k * 4) * 68) < 0)
+            for (let f = 0; f < frames; f++) { const p = at + (f * n + k) * 28 + 24; b.writeFloatLE(b.readFloatLE(p) + z, p); }
+        o = at + frames * n * 28;
+    }
+}
 for (const id of ids) try {
   const w = WHO[id], look = w.look || LOOKS[id], d = path.join(mods, 'HD ' + id), st = 'HD_' + id;
   const mdl = await readModel({ name: 'mesh.psk', bytes: file((w.mesh || 'Klassic_Ninja_Male_Sk') + '.psk'), beside: { 'skeleton.bones.txt': new TextEncoder().encode(MKX_BONES) } });
@@ -160,6 +171,7 @@ for (const id of ids) try {
     go('Stance2Duck', p => 1 - slow(p, 0.05, 0.65));
     go('Duck2Stance', p => slow(p, 0.3, 0.95)); for (const n in moves) if (/Duck_BackPunch.*Out/.test(n)) go(n, p => slow(p, 0.15, 0.7)); }
   fs.writeFileSync(path.join(d, st + '.skin.hdrig'), hdrigBytes(f, mdl, r, { stance, cloth, upright: w.upright, nod: w.nod, wrists: w.wrists, stands: w.stands, ahead: w.walk ? walked(w.walk.ahead) : own(w.ahead) || theirs(xa), back: w.walk ? walked(w.walk.back) : own(w.back) || theirs(xb), run: theirs(xr), moves, face, mouth, faces: made.faces, morphs: made.morphs, shade: shadeAll(mdl, () => false, null) }));
+  if (w.nearer) { const p = path.join(d, st + '.skin.hdrig'), b = fs.readFileSync(p); nearer(b, w.nearer); fs.writeFileSync(p, b); }
   if (w.props) { const nm = id + '_STANDARD.meshset', m = propMeshset(await src.read(nm), w.props.map(([pieces, n, at]) => ({ pieces, at, mesh: readPsk(file(n + '.psk')), picture: st + '_' + n }))); fs.writeFileSync(path.join(d, nm), m.bytes);
     for (const n of new Set(w.props.map(p => p[1]))) fs.writeFileSync(path.join(d, `${st}_${n}.png`), png(open(n))); console.log(id, 'objetos', m.done.join()); }
   if (w.statue) { const { statueBytes } = await import('../ui/src/lib/mods/hdstatue.js'), { parseMeshset } = await import('../ui/src/lib/mods/formats.js'), rd = n => new Uint8Array(fs.readFileSync(path.join(d, st + n)));

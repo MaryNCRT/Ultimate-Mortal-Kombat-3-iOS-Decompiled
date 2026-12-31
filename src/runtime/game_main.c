@@ -103,6 +103,7 @@
 
 extern int godot_menu;                  /* platform/godot_host.c */
 int godot_select_here(void);
+int godot_tower_over(void);             /* godot_tower.h */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5206,11 +5207,18 @@ int main(int argc, char **argv)
                     g_ktap_nav = 0;     /* let go: up within two frames */
                     PortNavPick = 0;
                 }
+#ifdef UMK3_GODOT
+                if (godot_tower_over())
+                    ;                   /* Godot's towers say it themselves */
+                else
+#endif
+                {
                 if (pad_nav_focus(1, &fx, &fy, &fw, &fh))
                     ui_nav_frame(fx, fy, fw, fh, (float)limeScreenHeight, 0);
                 if (pad_nav_focus(2, &fx, &fy, &fw, &fh))
                     ui_nav_frame(fx, fy, fw, fh, (float)limeScreenHeight, 1);
                 nav_hints();
+                }
             }
             /* skip_intro=1 (the launcher's box, or UMK3_SKIP_INTRO): once
              * Task_LoadSplashScreen's first frame has loaded both logos,

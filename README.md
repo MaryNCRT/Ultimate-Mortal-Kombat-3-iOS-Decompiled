@@ -128,6 +128,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 - **HD uppercuts** (Godot version): they no longer step in further than the original's; Sindel's and Reptile's fists are still
   seen a little past where the fight has them. Which uppercuts land is the same with HD on and off.
+- **The new towers** (Godot version, 2026-12-31) were seen on their own, not yet inside a game.
 - **HD fighters changed on 2026-12-30** (Godot version; not played yet): the size of Ermac, Reptile, Liu Kang and Jade, Jade's walk,
   Mileena's hair, the faces of Stryker and Motaro. MK Mobile's fighters do not blink: their models have no lids.
 - **The Godot version** has no RTX, displacement or DLSS 5 (Direct3D 12

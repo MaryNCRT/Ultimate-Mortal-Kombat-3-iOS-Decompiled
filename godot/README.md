@@ -65,6 +65,12 @@ there, as the launcher's build does.
 pictures) and `mods/Essentials`. The game looks there when the game folder has
 no file of that name (`godot_base`).
 
+## The towers
+
+`tower.gd` draws the arcade's towers over the game's own, which keeps the opponents, the times and the input
+(`src/runtime/godot_tower.h`). `tower/` has its models and stone, made by `tools/art/towers.py` (Blender) and
+`tools/art/towers_painter.py` (Substance 3D Painter). F4 changes their light and their portraits.
+
 ## Build and run
 
     node godot/build.js <UMK3 1.2.59 .ipa> [launcher's game folder]

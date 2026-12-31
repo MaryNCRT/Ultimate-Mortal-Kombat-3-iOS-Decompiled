@@ -6275,6 +6275,8 @@ static void DrawMainMenuLogo(void)
  * It is drawn over this task, which stays under it for the music, the fades
  * and what the menu resets, draws nothing and reads no touches. */
 extern int godot_menu, godot_menu_go;   /* platform/godot_host.c */
+static int godot_tower;                 /* its towers are up (runtime/godot_tower.h) */
+int godot_tower_over(void);
 extern int PortPractice;
 extern long JustWon;                    /* 0x000ff9b0 */
 extern long newGameFlag;                /* 0x000ff850 */
@@ -8205,6 +8207,16 @@ void Task_FEMain(void)
 #endif
     if (fn == FE_Task_Main_Menu)        /* port: the player's banner, top right */
         PortMainBanner();
+
+#ifdef UMK3_GODOT
+    if (task == FEMAIN_TASK_TOWER && godot_tower_over()) {    /* its words and buttons are Godot's too */
+        limeSet2DDrawing();
+        limeDisableDepthTest();
+        limeEnableAlphaBlending_Basic();
+        limeFillRect(0.0f, 0.0f, (float)limeScreenWidth, (float)limeScreenHeight,
+                     0.0f, 0.0f, 0.0f, 1.0f);
+    }
+#endif
 
     /* ---- the fade, and the transitions that ride the bottom of it ---- */
     if (FE_FadeAdd != 0.0f) {
@@ -11160,6 +11172,10 @@ void DrawTower3D(void)
 {
     long colm, row, idx;
 
+#ifdef UMK3_GODOT
+    if (godot_tower_over())             /* port: Godot draws its own */
+        return;
+#endif
     limeSet2DDrawing();
     limeFillRect(0.0f, 0.0f,
                  (float)limeScreenWidth, (float)limeScreenHeight,
@@ -25565,6 +25581,10 @@ static float Tower_X(float v)
 {
     float k = PortIPadTall ? TowerPulledPos[1] / TOWER_PULLED_Y : 1.0f;
 
+#ifdef UMK3_GODOT
+    if (godot_tower_over())             /* Godot's camera is 27 of its units back (godot/tower.gd) */
+        k = -TowerPulledPos[1] * 10.0f / 27.0f;
+#endif
     return (float)(limeScreenWidth / 2) + (v - 240.0f) * Tower_S() * k;
 }
 
@@ -28100,4 +28120,5 @@ void FE_Task_Replays(void)
 
 #ifdef UMK3_GODOT
 #include "../../runtime/godot_select.h"
+#include "../../runtime/godot_tower.h"
 #endif

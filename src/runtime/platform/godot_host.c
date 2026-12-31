@@ -594,6 +594,8 @@ void godot_select_set(int k, int v);
 int  godot_select_roster(const char *path);
 static int64_t m_sel(const arg *a)     { return godot_select_get((int)a[0].i); }
 static int64_t m_set_sel(const arg *a) { godot_select_set((int)a[0].i, (int)a[1].i); return 0; }
+int  godot_tower_list(const char *path);     /* runtime/godot_tower.h */
+static int64_t m_tower(const arg *a)   { return godot_tower_list(a[0].s); }
 static int64_t m_roster(const arg *a)  { return godot_select_roster(a[0].s); }
 
 /* A .pvr of the player's copy, for Godot's own stages (godot/rooftop.gd) */
@@ -793,6 +795,7 @@ static const struct method {
     { "sel", m_sel, 1, 0, 0 },
     { "set_sel", m_set_sel, 2, 0, 0 },
     { "roster", m_roster, 1, 1, 0 },
+    { "tower", m_tower, 1, 1, 0 },
     { "him", m_him, 1, 0, 2 },
     { "lend", m_lend, 1, 0, 2 },
     { "picture", m_picture, 2, 2, 0 },
