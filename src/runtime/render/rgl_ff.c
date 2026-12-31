@@ -2764,8 +2764,8 @@ static void lights_send(rgl_light_block *b)
                 b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
             b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
         }
-        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && strstr(rgl_stage_now, "ROOFTOP")) {
-            b->mkvig[1] = -1.0f;                /* THE ROOFTOP: the menu's light (mkx_roof) */
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET"))) {
+            b->mkvig[1] = -1.0f;                /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof) */
             b->mkfog2[2] = rgl_mkx_floor;
             b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
         }
@@ -2833,7 +2833,8 @@ static int mesh_sky(void)
 
 /* THE ROOFTOP is lit by the file that lights it under the main menu
  * (godot/rooftop.gdshaderinc): what each of its pieces is there; 0 for the
- * rest, lit as on any stage. rooftop.gd's KIND is the same list */
+ * rest, lit as on any stage. rooftop.gd's kinds are the same list, and
+ * street.gd's THE STREET's, which is behind the options */
 static unsigned g_roof_sky;             /* Mortal Kombat X's red sky (mkx_fx.c) */
 void rgl_roof_sky(unsigned gl) { g_roof_sky = gl; }
 static float roof_kind(void)
@@ -2843,9 +2844,24 @@ static float roof_kind(void)
         { "ATST_buildings2ndLayer", 9 }, { "ATST_buildings3rdLayer", 10 }, { "Plane002", 11 },
         { "ALPHA_cloud1", 12 }, { "Circle001", 13 }, { "Gargoyle_New", 14 }, { "Box004", 15 }, { "Box45", 16 },
     };
+    static const struct { const char *mesh; float kind; } s[] = {
+        { "Plane005", 20 }, { "ALPHA_background", 22 }, { "ALPHA_background001", 21 }, { "ALPHA_background002", 21 },
+        { "ALPHA_2", 23 }, { "ALPHA_3", 24 }, { "road", 25 }, { "backroad001", 26 }, { "Object027", 27 }, { "Plane030", 28 },
+    };
     int i;
 
-    if (!g_roof_sky || !g_mesh_now || !strstr(rgl_stage_now, "ROOFTOP"))
+    if (!g_roof_sky || !g_mesh_now)
+        return 0.0f;
+    if (MK.stage && strstr(rgl_stage_now, "STREET")) {
+        for (i = 0; i < (int)(sizeof s / sizeof s[0]); i++)
+            if (strcmp(g_mesh_now, s[i].mesh) == 0)
+                return s[i].kind;
+        if (strncmp(g_mesh_now, "ADDITIVE_Plane", 14) == 0)
+            return 30.0f;
+        i = strncmp(g_mesh_now, "Plane0", 6) == 0 ? atoi(g_mesh_now + 6) : 0;
+        return i >= 7 && i <= 29 ? 29.0f : 0.0f;        /* the papers */
+    }
+    if (!strstr(rgl_stage_now, "ROOFTOP"))
         return 0.0f;
     for (i = 0; i < (int)(sizeof k / sizeof k[0]); i++)
         if (strcmp(g_mesh_now, k[i].mesh) == 0)
@@ -4578,7 +4594,8 @@ static void submit(int topo, rgl_vtx *v, int n)
         f.layer = (p.blend ? 1.0f : 3.0f) + v;
         p.mask |= 0x10;                 /* the backend's layered blend */
     }
-    if (g_sh_on == 2 && topo == RGL_TRIS) {
+    if (g_sh_on == 2 && topo == RGL_TRIS
+        && !(MK.stage && !SH.caster && roof_kind() == 27.0f)) {  /* THE STREET's bank would black the whole street out (Mary) */
         if (rgl_rt_on())                /* RTX: the same casters, traced */
             rt_add(v, n, g_sub_idx, g_sub_ni, SH.caster);
         if (g_sub_idx)

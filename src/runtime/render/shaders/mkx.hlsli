@@ -199,7 +199,8 @@ float3 mkx_stage(float3 base, float3 al, float3 nb, float3 n0, float3 wp, float3
 // ------------------------------------------------------------- THE ROOFTOP
 //
 // Lit by the very file that lights it under the main menu. Its places in the
-// menu's metres: the world is the scene's units, 75 to one, from (1.70, 1.24).
+// menu's metres: the world is the scene's units, 75 to one, from (1.70, 1.24);
+// THE STREET's (kinds from 20) at 0.7988 of that, from (1.36, 1.045).
 #include "../../../../godot/rooftop.gdshaderinc"
 
 float3 roof_turn(float3 v) { return float3(v.x, v.z, -v.y) * 0.6375; }
@@ -228,6 +229,8 @@ float3 mkx_roof_fighter(float3 c, float3 al, float4 sheet, float3 n0, float3 wp,
 
 float4 mkx_roof(float kind, float2 uv, float2 gx, float2 gy, float3 wp, float3 px, float3 py, float3 n0, float lt, float ao)
 {
-    float3 from = float3(1.70, 1.24, 0.0);
-    return roof_look(kind, uv, gx, gy, roof_turn(wp - from), roof_turn(px), roof_turn(py), roof_turn(n0) / 0.6375, roof_turn(lb_mkeye.xyz - from), lt, ao, lb_mkfog2.w);
+    bool street = kind > 19.5;
+    float3 from = street ? float3(1.361, 1.045, 0.008) : float3(1.70, 1.24, 0.0);
+    float k = street ? 1.2519 : 1.0;
+    return roof_look(kind, uv, gx, gy, roof_turn(wp - from) * k, roof_turn(px) * k, roof_turn(py) * k, roof_turn(n0) / 0.6375, roof_turn(lb_mkeye.xyz - from) * k, lt, ao, lb_mkfog2.w);
 }

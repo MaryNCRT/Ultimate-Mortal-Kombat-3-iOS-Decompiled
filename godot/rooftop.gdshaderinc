@@ -10,6 +10,12 @@
 // What a piece is: 6 the sky, 7 the vortex, 8 9 10 the city from near to far,
 // 11 the floor, 12 smoke, 13 the parapet, 14 gargoyles, 15 the temple,
 // 16 the building. What comes back is as the screen shows it, and its alpha.
+//
+// THE STREET, under the options (street.gd) and in its fight, is lit by it too:
+// 20 the sky, 21 22 23 24 the city from near to far, 25 the road with its lamps
+// and stalls, 26 the pavement, 27 the bank, 28 the ground far off, 29 the
+// papers in the wind, 30 what the lamps light in the air. No vortex there: the
+// same red sky, the same cold night before it, and the street's own lamps.
 
 float roof_noise(float2 p)
 {
@@ -95,6 +101,38 @@ float3 roof_shown(float3 c)
     return clamp(lerp(float3(g, g, g), v, 1.04), float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
 }
 
+// The street's lamps, where the stage has them: four posts with two heads each,
+// and the bank's six globes. `s` the same on what shines, `v` to the eye
+float3 street_lamps(float3 at, float3 n, float3 v, float tight, out float3 s)
+{
+    float3 c = float3(0.0, 0.0, 0.0);
+    s = c;
+    for (int i = 0; i < 14; i++) {
+        float3 p;
+        float3 hue = float3(0.80, 0.83, 0.74);
+        float power;
+        if (i < 8) {
+            int post = i / 2;
+            p = float3(post == 0 ? -8.87 : post == 1 ? -2.98 : post == 2 ? 2.92 : 8.46, 3.12, i - post * 2 == 0 ? -1.28 : -2.58);
+        } else {
+            int k = i - 8;
+            p = k == 0 ? float3(-4.50, 2.28, -9.30) : k == 1 ? float3(-4.02, 2.17, -9.30) : k == 2 ? float3(4.46, 2.28, -9.30)
+              : k == 3 ? float3(4.93, 2.17, -9.30) : k == 4 ? float3(-2.16, 1.60, -10.05) : float3(2.18, 1.60, -10.05);
+            hue = float3(1.0, 0.62, 0.27);
+        }
+        float3 l = p - at;
+        float d = length(l);
+        l /= max(d, 0.001);
+        if (i < 8)                      // hooded: down, and a little about
+            power = 2.6 * smoothstep(0.42, 0.92, l.y) / (1.0 + d * d * 0.42);
+        else
+            power = 0.62 / (0.25 + d * d * 1.5);
+        c += hue * power * clamp(dot(n, l) * 0.8 + 0.2, 0.0, 1.0);
+        s += hue * (i < 8 ? 1.0 : 0.5) * pow(clamp(dot(reflect(-v, n), l), 0.0, 1.0), tight) / (1.0 + d * 0.25);
+    }
+    return c;
+}
+
 float roof_grey(float2 uv, float2 gx, float2 gy)
 {
     return dot(ROOF_PIC(uv, gx, gy).rgb, float3(0.3, 0.55, 0.15));
@@ -105,12 +143,13 @@ float roof_grey(float2 uv, float2 gx, float2 gy)
 // place; lt, ao: how much of the lights and of the open air reaches it; t: seconds
 float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 px, float3 py, float3 n0, float3 eye, float lt, float ao, float t)
 {
-    float3 hole = float3(1.937, 4.137, -11.225);    // the vortex, 5.27 across its half
+    bool street = kind > 19.5;
+    float3 hole = street ? float3(-9.0, 21.0, -60.0) : float3(1.937, 4.137, -11.225);    // the vortex, 5.27 across its half
     float3 e = at - eye;
     float far = length(e);
     float3 d = e / max(far, 0.001);
     float3 h = normalize(hole - eye);
-    if (kind < 6.5)
+    if (kind < 6.5 || (street && kind < 20.5))
         return float4(roof_shown(roof_heavens(d, h, t)), 1.0);
     if (kind < 7.5) {                   // its picture wound up, drawn as light over the sky
         float2 p = (uv - 0.5) * 2.0;
@@ -128,8 +167,10 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     }
     float4 pic = ROOF_PIC(uv, gx, gy);
     float3 al = roof_linear(pic.rgb);
-    if (kind < 10.5) {                  // the farther the darker, against the sky; its windows keep their light
-        float near = kind < 8.5 ? 1.0 : kind < 9.5 ? 0.62 : 0.34;
+    if (kind > 29.5)                    // the lamps' light in the air, added
+        return float4(roof_shown(al * float3(0.80, 0.83, 0.74) * 0.13), 1.0);
+    if (kind < 10.5 || (street && kind < 24.5)) {   // the farther the darker, against the sky; its windows keep their light
+        float near = street ? (kind < 21.5 ? 0.95 : kind < 22.5 ? 0.74 : kind < 23.5 ? 0.50 : 0.32) : kind < 8.5 ? 1.0 : kind < 9.5 ? 0.62 : 0.34;
         float l = dot(al, float3(0.3, 0.55, 0.15));
         float red = clamp((al.r - max(al.g, al.b)) * 2.6, 0.0, 1.0);
         float lamp = smoothstep(0.16, 0.42, min(al.r, al.g) - al.b) * smoothstep(0.25, 0.6, l);
@@ -149,7 +190,7 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     f *= rsqrt(max(dot(f, f), 1e-20));
     if (dot(f, d) > 0.0)
         f = -f;
-    float3 g = dot(n0, n0) > 0.25 ? normalize(n0) : f;
+    float3 g = dot(n0, n0) > 0.25 && !(kind > 26.5 && kind < 27.5) ? normalize(n0) : f;     // (the bank's own lean to one side)
     if (dot(g, f) < 0.0)
         g = -g;
     float sg = gx.x * gy.y - gy.x * gx.y < 0.0 ? -1.0 : 1.0;
@@ -166,8 +207,29 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     float pool = 0.0;
     float rough = 0.62;
     float f0 = 0.028;
+    float glow = 0.0;                   // a lamp's own glass, a window with light behind
     float foot = 1.0;                   // lit beforehand: how much of the open air reaches so low
-    if (kind < 11.5) {                  // the floor after the rain: worn dry at places, a mirror at others
+    if (street) {
+        float lum = dot(al, float3(0.3, 0.55, 0.15));
+        float flat_ = smoothstep(0.7, 0.95, g.y);
+        if (kind < 26.5 || (kind > 27.5 && kind < 28.5)) {      // the road and the pavement after the rain too
+            float ground = flat_ * (1.0 - smoothstep(0.27, 0.34, at.y));
+            pool = smoothstep(0.46, 0.66, roof_fbm(at.xz * float2(0.55, 0.9)) + (0.42 - lum) * 0.22) * ground * (kind < 25.5 ? 1.0 : 0.6);
+            al *= lerp((at.y < 0.27 ? float3(3.4, 3.4, 3.6) : float3(1.7, 1.6, 1.8)) / (1.0 + lum * 9.0), lerp(0.66, 1.0, roof_fbm(at.xz * 2.3)) * float3(1.0, 1.02, 1.12) * lerp(0.95, 0.42, pool), ground);
+            rough = lerp(0.80, 0.30, pool);
+            f0 = lerp(0.018, 0.034, pool);
+            foot = lerp(lerp(0.75, 1.0, smoothstep(0.0, 1.6, at.y)), lerp(0.45, 1.0, smoothstep(-9.0, 1.0, at.z)), ground);
+            glow = kind < 25.5 ? smoothstep(0.45, 0.8, lum) * step(3.0, at.y) * 2.2 : 0.0;
+        } else if (kind < 27.5) {       // the bank: its picture's own light held down, its lamps and doors lit
+            float warm = smoothstep(0.05, 0.22, al.r - al.b) * smoothstep(0.10, 0.30, lum);
+            float globe = smoothstep(0.35, 0.7, lum) * step(-9.55, at.z) * step(1.95, at.y) * step(at.y, 2.55)
+                        + smoothstep(0.30, 0.6, lum) * step(abs(abs(at.x) - 2.17), 0.22) * step(1.38, at.y) * step(at.y, 1.84) * step(-10.25, at.z);
+            glow = max(globe * 1.5, warm * 0.75 * step(at.y, 2.4) * step(at.z, -10.3));
+            al = al * 3.0 / (1.0 + lum * 9.0) * lerp(float3(0.68, 0.69, 0.78), float3(0.95, 0.72, 0.50), clamp(warm, 0.0, 1.0) * step(at.y, 2.0));
+            foot = lerp(0.40, 1.0, smoothstep(0.0, 4.5, at.y)) * lerp(1.0, 0.45, smoothstep(6.0, 11.0, at.y));
+        } else
+            al *= 0.40;                 // paper
+    } else if (kind < 11.5) {           // the floor after the rain: worn dry at places, a mirror at others
         float up = smoothstep(0.7, 0.95, g.y);
         pool = smoothstep(0.44, 0.62, roof_fbm(at.xz * 0.9) + (0.42 - dot(al, float3(0.333, 0.333, 0.333))) * 0.35) * up;
         al *= lerp(0.62, 1.0, roof_fbm(at.xz * 3.1 + at.y * 2.0)) * float3(0.95, 0.96, 1.0) * lerp(0.34, 0.14, pool);
@@ -203,8 +265,8 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     // the vortex from behind and above; the night from the front, cold
     float3 l0 = roof_from(t);
     float3 l1 = float3(-0.5455, 0.6364, 0.5455);
-    float3 c0 = float3(1.35, 0.0803, 0.0265) * lt * roof_burn(t) * (1.0 + bolt * 0.9);
-    float3 c1 = float3(0.532, 0.615, 0.868) * lerp(0.35, 1.0, lt);
+    float3 c0 = float3(1.35, 0.0803, 0.0265) * lt * (street ? 0.38 : roof_burn(t)) * (1.0 + bolt * 0.9);
+    float3 c1 = float3(0.532, 0.615, 0.868) * (street ? 1.5 : 1.0) * lerp(0.35, 1.0, lt);
     float shade = lerp(foot, 1.0, 0.45) * lerp(1.0, ao, 0.5) * lerp(hollow, 1.0, 0.5);
     c += al * shade * (c0 * clamp((dot(n, l0) + 0.18) / 1.18, 0.0, 1.0) + c1 * clamp(dot(n, l1), 0.0, 1.0));
     float a2 = max(rough * rough * rough * rough, 0.004);
@@ -214,7 +276,13 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     k = clamp(dot(n, normalize(l1 + v)), 0.0, 1.0);
     k = k * k * (a2 - 1.0) + 1.0;
     c += c1 * min(a2 / (k * k) * f0 * 0.18 * clamp(dot(n, l1), 0.0, 1.0) / max(nv, 0.2), 1.0) * shade;
-    if (kind > 12.5) {                  // the edge the sky behind gives what stands
+    if (street) {
+        float3 wet;
+        float3 lamps = street_lamps(at, n, v, lerp(9.0, 70.0, pool), wet);
+        c += al * lamps * lerp(ao, 1.0, 0.3) * lerp(hollow, 1.0, 0.5) + wet * (0.012 + pool * 0.20 * (0.25 + pow(1.0 - nv, 3.0)));
+        c += pow(max(pic.rgb, 0.0), float3(1.6, 1.6, 1.6)) * glow;
+    }
+    if (kind > 12.5 && !(street && pool > 0.01)) {      // the edge the sky behind gives what stands
         float edge = dot(g, v);
         float rim = pow(1.0 - clamp(edge, 0.0, 1.0), 3.0) * smoothstep(0.0, 0.22, edge) * smoothstep(-0.3, 0.6, g.y + 0.3);
         c += float3(0.62, 0.060, 0.030) * rim * foot * (0.10 + al) * (1.0 + bolt) * (kind > 15.5 ? 0.4 : 1.0);
@@ -224,8 +292,10 @@ float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
         r.y = max(r.y, 0.02);
         float2 x = r.xz * ((hole.y - at.y) / r.y) - (hole.xz - at.xz);
         float o = length(x) / 5.27;
-        float3 sky = roof_heavens(normalize(r), h, t) + float3(1.25, 0.20, 0.07) * exp(-(o - 0.33) * (o - 0.33) / 0.03) * 1.1;
-        c += sky * (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * pool * lerp(0.45, 1.0, lt) * 1.5 * foot;
+        float3 sky = roof_heavens(normalize(r), h, t);
+        if (!street)
+            sky += float3(1.25, 0.20, 0.07) * exp(-(o - 0.33) * (o - 0.33) / 0.03) * 1.1;
+        c += sky * (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * pool * lerp(0.45, 1.0, lt) * (street ? 0.85 : 1.5) * foot;
     }
     c = lerp(c, float3(0.0106, 0.0009, 0.0009), clamp((far - 7.0) / 39.0, 0.0, 1.0) * 0.72);
     return float4(roof_shown(c), 1.0);

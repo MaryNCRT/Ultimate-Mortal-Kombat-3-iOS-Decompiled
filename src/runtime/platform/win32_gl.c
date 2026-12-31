@@ -1591,6 +1591,9 @@ static int pad_mine(int r, PLAT_PAD *out)
 
 int plat_pad_read(PLAT_PAD *out)  { return pad_mine(pad_read(&g_slot[0], out), out); }
 int plat_pad2_read(PLAT_PAD *out) { return pad_mine(pad_read(&g_slot[1], out), out); }
+#ifdef UMK3_GODOT
+int plat_pad_raw(int player, PLAT_PAD *out) { return pad_read(&g_slot[player & 1], out); }  /* the options wait for a button (godot_settings.h) */
+#endif
 
 /* --list-pads: every WinMM pad by the name Windows gives it (an Xbox pad
  * listed as "xinput", since that is how the game reads it), then any XInput

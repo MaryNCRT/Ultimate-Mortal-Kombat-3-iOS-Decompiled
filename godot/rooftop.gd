@@ -163,6 +163,8 @@ func events(file: String) -> Array:
 ## Read as text and not by #include, so that a change in it is seen at once
 ## with the game open (fresh).
 const LIGHT := "res://rooftop.gdshaderinc"
+const HOLE_AT := "vec3(1.937, 4.137, -11.225)"
+var hole_at := HOLE_AT
 const NAMES := """
 #define float2 vec2
 #define float3 vec3
@@ -178,7 +180,7 @@ uniform sampler2D red_sky_ : filter_linear, repeat_enable;
 uniform float now_ = 0.0;
 """
 ## What each piece is to it, as rgl_ff.c's roof_kind has them
-const KIND := {"Plane006": 6, "Rectangle001": 7, "ATST_buildingsFrontLayer": 8, "ATST_buildings2ndLayer": 9,
+var kinds := {"Plane006": 6, "Rectangle001": 7, "ATST_buildingsFrontLayer": 8, "ATST_buildings2ndLayer": 9,
 		"ATST_buildings3rdLayer": 10, "Plane002": 11, "ALPHA_cloud1": 12, "Circle001": 13, "Gargoyle_New": 14, "Box004": 15, "Box45": 16}
 # the light's file gives colours as the screen shows them
 const PIECE := """
@@ -232,17 +234,17 @@ func shader(code: String) -> ShaderMaterial:
 
 ## One of the stage's pieces under that light
 func piece(name_: String, picture: String) -> ShaderMaterial:
-	var kind: int = KIND.get(name_, 13)
+	var kind: int = kinds.get(name_, 13)
 	var head := "shader_type spatial;\n"
 	var tail := PIECE
-	if kind >= 13 or kind == 11:
+	if (kind >= 13 and kind < 20) or kind == 11 or (kind >= 25 and kind < 30):
 		head += "render_mode ambient_light_disabled, specular_disabled, fog_disabled, cull_disabled;\n"
 		tail += STONE
 	else:
-		head += "render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled%s;\n" % (", depth_draw_never" if kind in [7, 12] else "")
+		head += "render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled%s;\n" % (", depth_draw_never" if kind in [7, 12] else ", depth_draw_never, blend_add" if kind == 30 else "")
 		if kind == 12:
 			head += "uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;\n"
-		tail += AIR + (HOLE if kind == 7 else SMOKE if kind == 12 else FAR)
+		tail += AIR + (HOLE if kind == 7 else SMOKE if kind == 12 else "}" if kind == 30 else FAR)
 	var m := lit_by(head + NAMES, tail)
 	m.set_shader_parameter("tex", texture(picture))
 	m.set_shader_parameter("kind", float(kind))
@@ -253,8 +255,8 @@ func sky_shader() -> ShaderMaterial:
 	return lit_by("shader_type sky;\n" + NAMES, """
 void sky() {
 	vec3 eye = POSITION;
-	COLOR = pow(roof_shown(roof_heavens(EYEDIR, normalize(vec3(1.937, 4.137, -11.225) - eye), now_)), vec3(2.2));
-}""")
+	COLOR = pow(roof_shown(roof_heavens(EYEDIR, normalize(HOLE - eye), now_)), vec3(2.2));
+}""".replace("HOLE", hole_at))
 
 
 func lit_by(head: String, tail: String) -> ShaderMaterial:
@@ -350,7 +352,8 @@ func own_light(on: bool) -> void:
 		o.visible = l[2 if on else 1] != null
 		o.material_override = l[2 if on else 1]
 	world.environment = plain if on else here
-	sparks.visible = not on
+	if sparks:
+		sparks.visible = not on
 
 
 # ------------------------------------------------------------------ build
@@ -381,7 +384,7 @@ func build() -> void:
 		var mesh: ArrayMesh = set_[o[0]][0]
 		var picture: String = set_[o[0]][1]
 		var where: Transform3D = sc.places[o[1][0]]
-		var shade: bool = KIND.get(o[0], 0) in [11, 13, 14, 15, 16]
+		var shade: bool = kinds.get(o[0], 0) in [11, 13, 14, 15, 16]
 		var look: Material = null if o[0] == "Plane006" else piece(o[0], picture)      # the sky is all round
 		var node := put(mesh, look, where, shade)
 		node.visible = look != null

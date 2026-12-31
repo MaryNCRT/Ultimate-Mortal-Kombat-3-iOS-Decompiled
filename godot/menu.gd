@@ -12,37 +12,28 @@ signal arcade_wanted(how: int)          # 1 from the start, 2 go on
 
 const Rooftop := preload("res://rooftop.gd")
 const Select := preload("res://select.gd")
+const Street := preload("res://street.gd")
+const Options := preload("res://options.gd")
 const TEXT := {
 	"es": {"arcade": "Arcade", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
-		"about_options": "Idioma, sonido, pantalla y mando.",
+		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
 		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
-		"about_new": "Empieza otra torre. La que tienes a medias se pierde.",
-		"language": "Idioma", "music": "Música", "sfx": "Efectos", "screen": "Pantalla", "full": "Completa", "window": "Ventana", "tongue": "Español",
-		"about_language": "El idioma de los menús y de los textos del juego.", "about_music": "El volumen de la música.",
-		"about_sfx": "El volumen de los golpes, las voces y el público.", "about_screen": "El juego en toda la pantalla o en una ventana.",
-		"size": "Resolución", "about_size": "A qué tamaño se dibuja el juego. Automática usa el de tu pantalla.", "auto": "Automática",
-		"pad": "Botones", "about_pad": "Los botones que se ven: los de tu mando. Auto los elige por él."},
+		"about_new": "Empieza otra torre. La que tienes a medias se pierde."},
 	"en": {"arcade": "Arcade", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
-		"about_options": "Language, sound, screen and controller.",
+		"about_options": "Game, display, graphics, sound and controls.",
 		"about_games": "Go back and choose between Reborn and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
-		"about_new": "Start another tower. The one you have halfway is lost.",
-		"language": "Language", "music": "Music", "sfx": "Effects", "screen": "Screen", "full": "Full", "window": "Window", "tongue": "English",
-		"about_language": "The language of the menus and of the game text.", "about_music": "The volume of the music.",
-		"about_sfx": "The volume of hits, voices and crowd.", "about_screen": "The game on the whole screen or in a window.",
-		"size": "Resolution", "about_size": "How large the game is drawn. Automatic uses the size of your screen.", "auto": "Automatic",
-		"pad": "Buttons", "about_pad": "The buttons shown on screen, as on your controller. Auto picks them by itself."},
+		"about_new": "Start another tower. The one you have halfway is lost."},
 }
 ## a profile's picture, by its number (runtime/profiles.c, k_pal)
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",
 		"LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE", "NOOBSAIBOT"]
-const SLIM := 430.0                     # the banner's width, and with the options in it
-const WIDE := 760.0
+const SLIM := 430.0                     # the banner's width
 const TOP := 196.0                      # where it hangs from
 const STEP := 88.0
 
@@ -74,6 +65,10 @@ var over := ""
 var player := {}
 var picker: Control                     # the character select (select.gd), one more page
 var near := 0.0                         # the camera closer, for it
+var street: Node3D                      # THE STREET (street.gd), and the options over it (options.gd)
+var settings: Control
+var moved := false                      # the street is the one seen
+var veil := 0.0                         # the dark between the two
 var look := -1                          # F4: 1 the HD look, 0 the game's own, -1 there is no HD
 
 
@@ -110,8 +105,28 @@ func _ready() -> void:
 		at = kept.get("menu", 0)
 		glide = at
 		turned = 0.0)
+	settings = Options.new()
+	settings.game = game
+	settings.dir = dir
+	settings.pictures = pictures
+	settings.glyphs = glyphs
+	settings.changed = func():
+		speak()
+		fit()
+	add_child(settings)
+	settings.left.connect(func(): turn("menu"))
+	resized.connect(func():
+		if visible:
+			fit())
 	focus_mode = FOCUS_ALL
 	built = true
+	street = Street.new()               # after all the rest: it is made while the menu is used
+	street.ahead = true
+	street.game = game
+	street.res = res
+	street.red = roof.red
+	street.visible = false
+	add_child(street)
 
 
 func sheet(code: String) -> ColorRect:
@@ -144,6 +159,15 @@ func enter(where: String) -> void:
 	look = game.option(5)
 	near = 1.0 if where == "select" else 0.0
 	picker.rest()
+	settings.rest()
+	moved = false
+	settings.visible = false
+	veil = 1.0 if where == "options" else 0.0
+	if street and street.built:
+		street.visible = false
+		street.set_process(false)
+	if where == "options":
+		settings.enter()
 	fit()
 	pad_awake = false
 	read_player()
@@ -161,7 +185,12 @@ func rest() -> void:
 	visible = false
 	roof.visible = false
 	roof.set_process(false)
+	if street and street.built:
+		street.visible = false
+		street.set_process(false)
 	picker.rest()
+	settings.rest()
+	moved = false
 	get_viewport().scaling_3d_scale = 1.0
 	set_process(false)
 	mouse_default_cursor_shape = CURSOR_ARROW
@@ -205,10 +234,6 @@ func items() -> Array:
 					["games", words.games, words.about_games]]
 		"arcade":
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
-		"options":
-			return [["language", words.language, words.about_language], ["music", words.music, words.about_music],
-					["sfx", words.sfx, words.about_sfx], ["screen", words.screen, words.about_screen],
-					["size", words.size, words.about_size], ["pad", words.pad, words.about_pad]]
 	return []
 
 
@@ -244,9 +269,10 @@ func choose() -> void:
 				go(1)
 		"go_on": go(2)
 		"new": go(1)
-		"options": turn("options")
+		"options":
+			turn("options")
+			settings.enter()
 		"games": go(0)
-		_: change(1, true)
 
 
 func go(how: int) -> void:
@@ -259,28 +285,11 @@ func go(how: int) -> void:
 	leaving = 0.0
 
 
-func change(way: int, picked := false) -> void:
-	if page != "options":
-		return
-	if at == 0 or at == 3:
-		game.set_option(at, 1 - game.option(at))
-		speak()
-	elif at == 4:
-		game.set_option(6, posmod(game.option(6) + way, SIZES.size()))
-		fit()
-	elif at == 5:
-		game.set_option(4, next_style(way))
-		speak()
-	elif not picked:
-		game.set_option(at, clampi(roundi(game.option(at) / 10.0) * 10 + way * 10, 0, 100))
-
-
 ## The resolution, on the roof too: the game takes it for the fights by itself
 const SIZES := [0, 720, 900, 1080, 1440, 2160]
-const NAMES := ["", "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"]
 
 func fit() -> void:
-	var tall_: int = SIZES[clampi(game.option(6), 0, SIZES.size() - 1)]
+	var tall_: int = settings.tall if settings.tall >= 0 else SIZES[clampi(game.option(6), 0, SIZES.size() - 1)]
 	get_viewport().scaling_3d_scale = clampf(tall_ / maxf(DisplayServer.window_get_size().y, 1), 0.25, 2.0) if tall_ else 1.0
 
 
@@ -317,9 +326,9 @@ func loudness() -> int:
 
 
 func where() -> Array:
-	if page == "select":
-		var w: Array = picker.where()
-		return [w[0] + 1, w[1], w[2], w[3]]
+	if page == "select" or page == "options":
+		var w: Array = picker.where() if page == "select" else settings.where()
+		return [w[0] + (1 if page == "select" else 2), w[1], w[2], w[3]]
 	var set_ := []
 	for i in 7:
 		set_.append(game.option(i))
@@ -331,6 +340,10 @@ func turn_of(what: String) -> void:
 		if picker.visible:
 			picker.turn_of(what)
 		return
+	if page == "options":
+		if moved:
+			settings.turn_of(what)
+		return
 	var n := items().size()
 	match what:
 		"accept": choose()
@@ -341,9 +354,6 @@ func turn_of(what: String) -> void:
 		"up", "down":
 			if n and leaving < 0:
 				at = posmod(at + (1 if what == "down" else -1), n)
-		"left", "right":
-			if leaving < 0:
-				change(1 if what == "right" else -1)
 
 
 ## F4: the stage's light and the portraits, HD or the game's own
@@ -353,17 +363,26 @@ func other_look() -> void:
 	look = 1 - look
 	game.set_option(5, look)
 	roof.own_light(look == 0)
+	if street and street.built:
+		street.own_light(look == 0)
 	read_player()
 	if picker.visible:
 		picker.light(look)
 
 
 func touched(e: InputEvent) -> void:
+	if page == "options" and (settings.waiting or settings.quiet > 0):      # the key pressed is the one being assigned
+		settings.touched(e)
+		return
 	var said := key_turn(e)
 	if said:
 		turn_of(said)
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:
 		other_look()
+	elif page == "options":
+		if moved:
+			settings.touched(e)
+		return
 	elif page == "select":
 		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			picker.wheel(1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
@@ -384,13 +403,7 @@ func touched(e: InputEvent) -> void:
 		var spot := spot_at(e.position)
 		if spot.begins_with("row"):
 			at = spot.substr(3, 1).to_int()
-			var part := spot.substr(4)
-			if part.is_valid_int():
-				game.set_option(at, part.to_int() * 10)
-			elif part:
-				change(-1 if part == "<" else 1)
-			else:
-				choose()
+			choose()
 		match spot:
 			"pick", "start": choose()
 			"back": leave()
@@ -416,14 +429,15 @@ func _process(delta: float) -> void:
 		flare = move_toward(flare, 0.0, delta * 0.7)
 	down = move_toward(down, 0.0 if page == "start" else 1.0, delta * (4.0 if page == "start" else 0.42))
 	near = move_toward(near, 1.0 if page == "select" else 0.0, delta * 1.05)
-	hung = move_toward(hung, 1.0 if page != "start" and page != "select" and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" else 3.0))
+	hung = move_toward(hung, 1.0 if page != "start" and page != "select" and page != "options" and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" and page != "options" else 3.0))
 	turned = move_toward(turned, 1.0, delta * 4.0)
 	glide = lerpf(glide, at, 1 - exp(-delta * 20))
 	var ease_ := 1 - exp(-delta * 10)
-	wide = lerpf(wide, WIDE if page == "options" else SLIM, ease_)
+	wide = lerpf(wide, SLIM, ease_)
 	tall = lerpf(tall, 128 + maxi(items().size(), 2) * STEP + 200, ease_)
 	roof.look(down, near)
 	mind_picker(delta)
+	mind_settings(delta)
 	if leaving >= 0:
 		leaving += delta
 		if leaving > 0.5 and going >= 0 and not Input.is_anything_pressed():
@@ -453,6 +467,38 @@ func mind_picker(delta: float) -> void:
 		picker.tick(delta)
 		if picker.leaving >= 200 and picker.come <= 0:
 			picker.rest()
+
+
+## The options: the roof goes dark, and the street comes out of it
+func mind_settings(delta: float) -> void:
+	settings.pad = pad
+	settings.pad_style = pad_style
+	settings.pad_auto = pad_auto
+	var to := page == "options"
+	if to != moved:
+		veil = move_toward(veil, 1.0, delta * 4.5)
+		if veil >= 1 and (not to or street.built):
+			show_street(to)
+	else:
+		veil = move_toward(veil, 0.0, delta * 3.2)
+	if moved:
+		settings.shown = 1 - veil
+		settings.tick(delta)
+
+
+func show_street(on: bool) -> void:
+	moved = on
+	settings.visible = on
+	if not on:
+		settings.rest()
+	roof.visible = not on
+	roof.set_process(not on)
+	if street.built:
+		street.visible = on
+		street.set_process(on)
+		if on:
+			street.own_light(look == 0)
+	(street if on else roof).eye.make_current()
 
 
 ## The game's picture of this frame (main.gd)
@@ -577,6 +623,8 @@ func _draw() -> void:
 		draw_banner(u)
 	if page != "start" and hung > 0:
 		draw_strips(u)
+	if veil > 0 and not moved:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.0, 1.0, veil)))
 	if leaving > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.0, 0.45, leaving)))
 	elif down == 1.0 and clock < 0.5 and flare == 0:  # back from a game: out of the dark
@@ -669,33 +717,11 @@ func draw_banner(u: float) -> void:
 		var on := i == at
 		var hot := fade(BONE_TOP if on else Color(0.80, 0.76, 0.69), shows)
 		var low := fade(EMBER if on else BONE_LOW, shows)
-		var h_ := (28 if rows[i][0] == "games" else 34 if page == "options" else 38) * u    # what is not for playing, smaller
+		var h_ := (28 if rows[i][0] == "games" else 38) * u    # what is not for playing, smaller
 		var x := in_ + 34 * u + (1 - turned) * -24 * u
 		say(rows[i][1], Vector2(x, y + (74 * u - h_) / 2), h_, hot, low)
-		if page == "options":
-			value(i, in_ + wide_ - 30 * u, y, on, hot, low, shows, u)
 		if leaving < 0:
 			spots.append([Rect2(in_, y, wide_, step_), "row%d" % i])
-
-
-## What a row of the options is set to
-func value(i: int, end: float, y: float, on: bool, hot: Color, low: Color, a: float, u: float) -> void:
-	var v: int = game.option([0, 1, 2, 3, 6, 4][i])
-	if i == 0 or i > 2:
-		var mid := end - 130 * u
-		var said: String = words.tongue if i == 0 else NAMES[clampi(v, 0, 5)] if i == 4 and v > 0 else words.auto if i == 4 else PADS[clampi(v, 0, 5)] if i == 5 else words.full if v else words.window
-		var tall_ := minf(30.0, 30.0 * 196 * u / width(said, 30 * u)) * u
-		say(said, Vector2(mid, y + 37 * u - tall_ / 2), tall_, hot, low, 1)
-		for s: float in [-1.0, 1.0]:
-			arrow(Vector2(mid + s * 118 * u, y + 37 * u), s, fade(EMBER, a * (1.0 if on else 0.3)), u)
-			spots.append([Rect2(mid + (s * 118 - 28) * u, y, 56 * u, 74 * u), "row%d%s" % [i, "<" if s < 0 else ">"]])
-		return
-	say(str(v), Vector2(end - width(str(v), 28 * u), y + 23 * u), 28 * u, hot, low)
-	var x0 := end - 326 * u
-	strokes(Vector2(x0, y + 23 * u), v, on, a, u)
-	for n in 10:
-		spots.append([Rect2(x0 + n * 25 * u, y, 25 * u, 74 * u), "row%d%d" % [i, n + 1]])
-	spots.append([Rect2(x0 - 30 * u, y, 30 * u, 74 * u), "row%d0" % i])
 
 
 ## The player at the top, over the banner, and what each key does at the foot
@@ -724,16 +750,16 @@ func draw_strips(u: float) -> void:
 		var k := a * turned
 		say(rows[at][2], Vector2(78 * u, size.y - 66 * u), 27 * u, fade(BONE_TOP, k), fade(BONE_LOW.lightened(0.25), k), 0, 0.12)
 	var x := size.x - 74 * u
-	for what: String in ["back", "pick"] if page != "options" else ["back", "move"]:
+	for what: String in ["back", "pick"]:
 		var h := 36 * u
-		var t: String = words.change if what == "move" else words[what]
-		var kw := h * 1.5 if what == "move" else h if pad else width(cap(what), h * 0.42) + h * 0.55
+		var t: String = words[what]
+		var kw := h if pad else width(cap(what), h * 0.42) + h * 0.55
 		var w := kw + 14 * u + width(t, 27 * u)
 		var p := Vector2(x - w, size.y - 72 * u)
 		var lit := over == what
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 		key(what, p, h)
 		say(t, p + Vector2(kw + 14 * u, 5 * u), 27 * u, fade(EMBER if lit else BONE_TOP, a), fade(GOLD if lit else BONE_LOW, a))
-		if what != "move" and leaving < 0:
+		if leaving < 0:
 			spots.append([Rect2(p - Vector2(8, 10) * u, Vector2(w + 16 * u, h + 20 * u)), what])
 		x -= w + 40 * u

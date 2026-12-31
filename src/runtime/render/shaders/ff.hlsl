@@ -1221,7 +1221,7 @@ float4 ps(PSIn i) : SV_Target
     }
     if (mkx > 0 && sm < 2 && k2.x > 5.5) {
         float4 roof = mkx_roof(k2.x, i.uv, ktx, kty, i.p, kpx, kpy, i.n, roof_lt, roof_ao);
-        if (k2.x > 10.5 && (k2.x < 11.5 || k2.x > 12.5))
+        if ((k2.x > 10.5 && k2.x < 11.5) || (k2.x > 12.5 && k2.x < 19.5) || (k2.x > 24.5 && k2.x < 29.5))
             roof.rgb = pow(pow(max(roof.rgb, 0.0), 2.2) + roof_dyn * roof_ao, 1.0 / 2.2);
         c = float4(roof.rgb, k2.x > 6.5 && k2.x < 7.5 ? roof.a : c.a * roof.a);
     } else if (mkx > 0 && sm < 2)

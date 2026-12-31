@@ -59,10 +59,14 @@ int godot_select_here(void)
 static int tower_get(int k);              /* godot_tower.h */
 int  godot_pause_get(int k);              /* godot_pause.h */
 void godot_pause_set(int k, int v);
+int  godot_settings_get(int k);           /* godot_settings.h */
+void godot_settings_set(int k, int v);
 
 void godot_select_set(int k, int v)
 {
-    if (k >= 64)
+    if (k >= 80)
+        godot_settings_set(k, v);
+    else if (k >= 64)
         godot_pause_set(k, v);
     if (k == 32)                        /* Godot's towers are over the game's */
         godot_tower = v;
@@ -74,6 +78,8 @@ int godot_select_get(int k)
 {
     int who = g_sel[SEL_WHO];
 
+    if (k >= 80)
+        return godot_settings_get(k);
     if (k >= 64)
         return godot_pause_get(k);
     if (k >= 32)
