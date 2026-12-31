@@ -200,7 +200,8 @@ float3 mkx_stage(float3 base, float3 al, float3 nb, float3 n0, float3 wp, float3
 //
 // Lit by the very file that lights it under the main menu. Its places in the
 // menu's metres: the world is the scene's units, 75 to one, from (1.70, 1.24);
-// THE STREET's (kinds from 20) at 0.7988 of that, from (1.36, 1.045).
+// THE STREET's (kinds from 20) at 0.7988 of that, from (1.36, 1.045); KAHN'S
+// KAVE's (from 40) as the first, from (1.70, 1.30).
 #include "../../../../godot/rooftop.gdshaderinc"
 
 float3 roof_turn(float3 v) { return float3(v.x, v.z, -v.y) * 0.6375; }
@@ -223,14 +224,17 @@ float3 mkx_roof_fighter(float3 c, float3 al, float4 sheet, float3 n0, float3 wp,
     N.xy = sheet.rg * 2.0 - 1.0 - 1.0 / 255.0;
     N.z = sqrt(saturate(1.0 - dot(N.xy, N.xy)));
     N = normalize(T * N.x + B * N.y + G * N.z);
+    if (lb_mkvig.y < -1.5)              // KAHN'S KAVE
+        return cave_fighter(c, al, roof_turn(N) / 0.6375, roof_turn(G) / 0.6375, roof_turn(V) / 0.6375, sheet.a,
+                            max(wp.z - lb_mkfog2.z, 0.0) * 0.6375, lb_mkfog2.w);
     return roof_fighter(c, al, roof_turn(N) / 0.6375, roof_turn(G) / 0.6375, roof_turn(V) / 0.6375, sheet.a,
                         max(wp.z - lb_mkfog2.z, 0.0) * 0.6375, lb_mkfog2.w);
 }
 
 float4 mkx_roof(float kind, float2 uv, float2 gx, float2 gy, float3 wp, float3 px, float3 py, float3 n0, float lt, float ao)
 {
-    bool street = kind > 19.5;
-    float3 from = street ? float3(1.361, 1.045, 0.008) : float3(1.70, 1.24, 0.0);
+    bool street = kind > 19.5 && kind < 39.5;
+    float3 from = street ? float3(1.361, 1.045, 0.008) : float3(1.70, kind > 39.5 ? 1.30 : 1.24, 0.0);
     float k = street ? 1.2519 : 1.0;
     return roof_look(kind, uv, gx, gy, roof_turn(wp - from) * k, roof_turn(px) * k, roof_turn(py) * k, roof_turn(n0) / 0.6375, roof_turn(lb_mkeye.xyz - from) * k, lt, ao, lb_mkfog2.w);
 }

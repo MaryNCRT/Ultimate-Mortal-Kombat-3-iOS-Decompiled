@@ -1,10 +1,15 @@
 # Handoff: how to pick up the work
 
-## Newest, 2026-12-31 -- The options screen, over THE STREET
+## Newest, 2026-12-31 -- KAHN'S KAVE's light, the pad's page, the pause's options
+
+PROGRESS, first entry. Installed, waiting for Mary's test. Look first, in a fight in KAHN'S KAVE: that each piece is lit where it stands (if the
+lava's light is off its place, it is `from` in `mkx_roof`, mkx.hlsli) and the four flames. Then the pause's Buttons, Video and Audio, and back.
+
+## Before it, 2026-12-31 -- The options screen, over THE STREET
 
 `godot/options.gd` + `street.gd` + `src/runtime/godot_settings.h`: see PROGRESS. Installed, waiting for Mary's test. A new row of the settings
 panel needs a name in `gs_name` and a place in `SETS` (options.gd), or it is not shown. Look first, in a fight: THE STREET's light and that the
-bank casts no shadow. The pause still opens the old panel.
+bank casts no shadow.
 
 ## Before it, 2026-12-31 -- The pause and the moves list
 

@@ -71,7 +71,10 @@ no file of that name (`godot_base`).
 settings panel. The game writes the rows and does the changes (`src/runtime/godot_settings.h`). `plates.gd` has what it shares with the pause.
 
 `pause.gd` is the pause of a fight and the moves list; the game does what is picked and writes the moves to
-`godot-pause.json` (`src/runtime/godot_pause.h`).
+`godot-pause.json` (`src/runtime/godot_pause.h`). Its Buttons, Video and Audio open `options.gd` over the fight.
+
+`pads3d.gd` draws the pad in use for the options' Pad page, from `ui/pads/` (credits in its `CREDITS.md`; made with `tools/godot_ui/pads_free.py`,
+`pad_dreamcast.py` and `pads_out.py`). `rooftop.gdshaderinc` lights ROOFTOP, THE STREET and, in its fight, KAHN'S KAVE (kinds 40 to 49).
 
 `tower.gd` draws the arcade's towers over the game's own, which keeps the opponents, the times and the input
 (`src/runtime/godot_tower.h`). `tower/` has its models and stone, made by `tools/art/towers.py` (Blender) and

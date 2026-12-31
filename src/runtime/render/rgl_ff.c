@@ -2764,8 +2764,8 @@ static void lights_send(rgl_light_block *b)
                 b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
             b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
         }
-        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET"))) {
-            b->mkvig[1] = -1.0f;                /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof) */
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET") || strstr(rgl_stage_now, "CAVE_LEVEL"))) {
+            b->mkvig[1] = strstr(rgl_stage_now, "CAVE_LEVEL") ? -2.0f : -1.0f;  /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof); KAHN'S KAVE */
             b->mkfog2[2] = rgl_mkx_floor;
             b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
         }
@@ -2848,10 +2848,21 @@ static float roof_kind(void)
         { "Plane005", 20 }, { "ALPHA_background", 22 }, { "ALPHA_background001", 21 }, { "ALPHA_background002", 21 },
         { "ALPHA_2", 23 }, { "ALPHA_3", 24 }, { "road", 25 }, { "backroad001", 26 }, { "Object027", 27 }, { "Plane030", 28 },
     };
+    static const struct { const char *mesh; float kind; } c[] = {       /* KAHN'S KAVE */
+        { "Plane007", 40 }, { "Object03", 40 }, { "Plane01", 41 }, { "Plane006", 42 }, { "Plane008", 42 }, { "Plane009", 42 },
+        { "Dias", 43 }, { "teeth", 43 }, { "teeth01", 43 }, { "SITTING_KHAN", 44 }, { "ATST_Object02", 45 }, { "Plane002", 46 },
+        { "Object015", 47 }, { "Plane001", 48 },
+    };
     int i;
 
     if (!g_roof_sky || !g_mesh_now)
         return 0.0f;
+    if ((MK.stage || MK.lit) && !MK.on && strstr(rgl_stage_now, "CAVE_LEVEL")) {
+        for (i = 0; i < (int)(sizeof c / sizeof c[0]); i++)
+            if (strcmp(g_mesh_now, c[i].mesh) == 0)
+                return MK.stage || c[i].kind == 48.0f ? c[i].kind : 0.0f;
+        return strncmp(g_mesh_now, "newfire", 7) == 0 ? 49.0f : 0.0f;
+    }
     if (MK.stage && strstr(rgl_stage_now, "STREET")) {
         for (i = 0; i < (int)(sizeof s / sizeof s[0]); i++)
             if (strcmp(g_mesh_now, s[i].mesh) == 0)
@@ -4702,7 +4713,7 @@ static void submit(int topo, rgl_vtx *v, int n)
         mkx_draw(&f, &sm, t);
         if (rgl_strands && sm.mip)
             sm.sharp = 4;                 /* one level: at three it is grain */
-    } else if ((MK.stage || (MK.lit && roof_kind() == 12.0f))   /* the smoke is a scene of its own, drawn after the stage's */
+    } else if ((MK.stage || (MK.lit && (roof_kind() == 12.0f || roof_kind() == 48.0f)))   /* the smoke is a scene of its own, drawn after the stage's */
              && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky() || roof_kind() > 0.0f)
              && g_pr.s[g_pr.top].m[11] != 0.0f) {
         float c[3] = { 0, 0, 0 }, d2 = 0.0f;
