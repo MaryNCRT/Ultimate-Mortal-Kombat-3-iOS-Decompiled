@@ -18,7 +18,9 @@ correct an earlier one; the current state is always the summary to trust.
   fallen fighter's portrait in a gold frame (HD or original, as he is drawn), which loses its colour as the seconds go; the seconds in the clock's gold,
   red in the last ones; two plates. The countdown, what each answer does and the fade are the game's. Back only moves to GAME OVER, it does not take it.
 - The letters got `?` and `¿` (`tools/godot_ui/make_art.py`); the others are where they were.
-- **Not done**: the screen that asks to continue a saved ladder (`FE_Task_Single_Player`) shares the old blue picture and keeps it.
+- **A run that was left** (`FE_Task_Single_Player`, 2) has the same screen (before: `menu/instalado antes 18`): no clock, the fight he was at (or a
+  survival's wins), go on or a new one, which is asked again there instead of in a system window, and back. The new main menu has Continue and New game
+  in its own Arcade page and does not come here: it is reached only from the old PLAY menu (`FE_Task_Play`), so for the modes still to be put in the new one.
 - **Not checked**: in the game, after a real defeat; with a pad; at 21:9 and 4:3.
 
 ## 2026-12-31 -- KAHN'S KAVE's new light, the pad in three dimensions, the pause opens the new options

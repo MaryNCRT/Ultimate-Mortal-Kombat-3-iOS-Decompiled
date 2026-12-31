@@ -3,7 +3,7 @@
 ## Newest, 2026-12-31 -- CONTINUE / GAME OVER
 
 `godot/over.gd` + `src/runtime/godot_over.h`: PROGRESS, first entry. Installed, waiting for Mary's test: lose a fight of the arcade, continue, and again with
-GAME OVER and letting the clock run out.
+GAME OVER and letting the clock run out. The same file has the screen of a run that was left; the new menu does not lead to it yet (survival will).
 
 ## Before it, 2026-12-31 -- KAHN'S KAVE's light, the pad's page, the pause's options
 

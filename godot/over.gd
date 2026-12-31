@@ -3,6 +3,9 @@ extends "res://plates.gd"
 ## start screen, the one who fell in a gold frame, the seconds left and two
 ## plates. The countdown and what each answer does are the game's
 ## (src/runtime/godot_over.h); this says which was picked.
+##
+## A run that was left asks the same way, without a clock: go on, or drop it for
+## a new one, which is asked twice.
 
 const ON := 48                          # godot_over.h has the same
 const DO := 49
@@ -10,18 +13,25 @@ const TIME := 50
 const FADE := 51
 const LOOK := 52
 const ES := 53
+const WHO := 54                         # a survival's fighter; -1 the run's own
+const STAGE := 55                       # the fight he was at; under 0, how many a survival has won
 const ALL := 20.0                       # seconds it starts with
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG",
 		"LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE", "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN"]
 const TEXT := {
-	"en": {"ask": "CONTINUE?", "yes": "CONTINUE", "no": "GAME OVER", "pick": "SELECT", "move": "CHOOSE"},
-	"es": {"ask": "¿CONTINUAR?", "yes": "CONTINUAR", "no": "FIN DEL JUEGO", "pick": "ACEPTAR", "move": "ELEGIR"},
+	"en": {"ask": "CONTINUE?", "yes": "CONTINUE", "no": "GAME OVER", "pick": "SELECT", "back": "BACK",
+		"saved": "RUN IN PROGRESS", "new": "NEW GAME", "sure": "START OVER?", "lose": "YOU WILL LOSE THIS RUN", "keep": "CANCEL", "drop": "START OVER",
+		"fight": "FIGHT", "won": "WINS"},
+	"es": {"ask": "¿CONTINUAR?", "yes": "CONTINUAR", "no": "FIN DEL JUEGO", "pick": "ACEPTAR", "back": "VOLVER",
+		"saved": "PARTIDA EN CURSO", "new": "NUEVA PARTIDA", "sure": "¿EMPEZAR DE NUEVO?", "lose": "PERDERÁS ESTA PARTIDA", "keep": "CANCELAR", "drop": "EMPEZAR",
+		"fight": "COMBATE", "won": "VICTORIAS"},
 }
 
 var game: RefCounted
 var dir := ""
 var words: Dictionary = TEXT.en
-var state := 0                          # the game's: 0, 1 here, 3 its options over it
+var state := 0                          # the game's: 0, 1 a fight lost, 2 a run that was left, 3 its options over it
+var asking := false                     # a new run over it: sure?
 var at := 0                             # 0 continue, 1 game over
 var glide := 0.0
 var left := ALL
@@ -64,7 +74,7 @@ func loudness() -> int:
 
 
 func where() -> Array:
-	return [want, at, 0, ""]
+	return [1 if want in [1, 2] else -1 if want else int(asking), at, 0, ""]
 
 
 ## The game's screen as it is now; called in every frame
@@ -78,15 +88,17 @@ func mind(delta: float) -> void:
 		pad_held = {}
 		if was == 0:
 			enter()
-	visible = state == 1
-	if state != 1:
+	visible = here()
+	if not visible:
 		return
 	if game.sel(LOOK) != look:          # F4 is seen at once
 		read()
 	since += delta
-	left = game.sel(TIME) / 1000.0
+	left = game.sel(TIME) / 1000.0 if state == 1 else ALL
 	var second := int(left) + 1 if left > 0 else 0
-	if second != last:
+	if state == 2:
+		last = absi(game.sel(STAGE))
+	elif second != last:
 		if last < 99 and second < last and second <= 5:
 			sound("move")
 		last = second
@@ -105,8 +117,13 @@ func mind(delta: float) -> void:
 	queue_redraw()
 
 
+func here() -> bool:
+	return state == 1 or state == 2
+
+
 func enter() -> void:
 	at = 0
+	asking = false
 	glide = 0.0
 	want = 0
 	waited = 0.0
@@ -130,11 +147,12 @@ func read() -> void:
 
 
 func seat(d: Dictionary) -> void:
-	var id: String = FACES[clampi(int(d.who), 0, FACES.size() - 1)]
+	var other: int = game.sel(WHO) if state == 2 else -1
+	var id: String = FACES[clampi(other if other >= 0 else int(d.who), 0, FACES.size() - 1)]
 	var colour := int(d.palette)
 	var hd := look != 0
 	var names := []
-	if d.picture and (hd or not "@HD_" in d.picture):
+	if d.picture and other < 0 and (hd or not "@HD_" in d.picture):
 		names += [d.picture.get_basename() + "_C%d.png" % colour, d.picture]
 	for b: String in (["portraits/%s.png"] if hd else ["portraits/original/%s.png", "portraits/%s.png"]):
 		if colour >= 2 and colour <= 6:
@@ -151,11 +169,11 @@ func seat(d: Dictionary) -> void:
 # ------------------------------------------------------------------- input
 
 func _input(e: InputEvent) -> void:
-	if state != 1 or OS.has_environment("UMK3_GODOT_DEAF"):
+	if not here() or OS.has_environment("UMK3_GODOT_DEAF"):
 		return
 	if e is InputEventMouseMotion:
 		var over := spot_at(e.position)
-		if over and not want:
+		if over in ["0", "1"] and not want:
 			var was := where()
 			at = over.to_int()
 			heard(was)
@@ -163,9 +181,11 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		pad = false
 		var s := spot_at(e.position)
-		if s:
+		if s in ["0", "1"]:
 			at = s.to_int()
 			hear("accept")
+		elif s:
+			hear(s)
 	elif e is InputEventKey and e.pressed:
 		if e.keycode == KEY_ESCAPE:     # the game's options
 			return
@@ -189,19 +209,40 @@ func turn_of(what: String) -> void:
 		return
 	match what:
 		"left", "up": at = 0
-		"right", "down", "back": at = 1     # back asks for the way out, and does not take it
+		"right", "down": at = 1
+		"back":
+			if state == 1:
+				at = 1                  # it asks for the way out, and does not take it
+			elif asking:
+				asking = false
+				at = 1
+			else:
+				pick(3)
 		"accept":
-			if since > 0.7:             # not with the last blow of the fight
-				want = at + 1
-				waited = 0.0
-				sent = false
+			if since < 0.7:             # not with the last blow of the fight
+				return
+			if asking and at == 0:
+				asking = false
+				at = 1
+			elif state == 2 and at == 1 and not asking:
+				asking = true
+				at = 0                  # the one that loses nothing
+			else:
+				pick(at + 1)
+
+
+## 1 go on, 2 the end or a new run, 3 back
+func pick(what: int) -> void:
+	want = what
+	waited = 0.0
+	sent = false
 
 
 # ------------------------------------------------------------------- drawn
 
 func _draw() -> void:
 	spots.clear()
-	if state != 1:
+	if not here():
 		return
 	var w := size
 	var u := minf(w.y / 1080.0, w.x / 1440.0)
@@ -212,9 +253,9 @@ func _draw() -> void:
 	var m := wall.material as ShaderMaterial
 	m.set_shader_parameter("size", w)
 	m.set_shader_parameter("spent", spent)
-	m.set_shader_parameter("beat", beat if last <= 5 else beat * 0.35)
+	m.set_shader_parameter("beat", 0.0 if state == 2 else beat if last <= 5 else beat * 0.35)
 
-	say(words.ask, Vector2(c, top + 92 * u), 92 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
+	say(words.sure if asking else words.saved if state == 2 else words.ask, Vector2(c, top + 92 * u), 92 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
 	rule(Vector2(c, top + 226 * u), 520 * u, a, u)
 
 	# the one who fell
@@ -240,12 +281,15 @@ func _draw() -> void:
 	var sheet_ := small_picture("ui/hud_digits.png")
 	if sheet_:
 		var text := str(last if last < 99 else int(ALL))
-		var h := 330 * u * (1.0 + 0.10 * beat * beat)
+		if state == 2:                  # which fight he was at, or how many he has won
+			say(words.won if game.sel(STAGE) < 0 else words.fight, Vector2(here.x, r.position.y + 26 * u), 40 * u, fade(EMBER, a), fade(GOLD, a), 1)
+			here.y += 40 * u
+		var h := (260 if state == 2 else 330) * u * (1.0 + 0.10 * beat * beat)
 		var cell := Vector2(sheet_.get_width() / 10.0, sheet_.get_height())
 		var wide := h * cell.x / cell.y
 		var step_ := wide * 0.84
 		var x := here.x - (wide + step_ * (text.length() - 1)) * 0.5
-		var warm := Color.WHITE.lerp(Color(1.0, 0.46, 0.34), clampf((6 - last) / 3.0, 0.0, 1.0))
+		var warm := Color.WHITE.lerp(Color(1.0, 0.46, 0.34), clampf((6 - last) / 3.0, 0.0, 1.0) if state == 1 else 0.0)
 		for k in text:
 			draw_texture_rect_region(sheet_, Rect2(x, here.y - h * 0.5, wide, h), Rect2(Vector2(k.to_int() * cell.x, 0), cell), fade(warm, a))
 			x += step_
@@ -258,7 +302,7 @@ func _draw() -> void:
 		if near > 0.01:
 			halo(box, 46 * u, Color(1.0, 0.11, 0.05, 0.50 * near * a))
 		plate(box, a * lerpf(0.62, 1.0, near), u)
-		var said: String = words.yes if i == 0 else words.no
+		var said: String = [words.keep, words.drop][i] if asking else [words.yes, words.new if state == 2 else words.no][i]
 		var h := 40 * u
 		say(said, box.get_center() - Vector2(0, h * 0.5), h, fade(BONE_TOP if on else PALE, a), fade(EMBER if on else PALE.darkened(0.3), a), 1)
 		if near > 0.01:
@@ -266,8 +310,16 @@ func _draw() -> void:
 				coin(box.get_center() + Vector2(k * (width(said, h) * 0.5 + 40 * u), 0), 42 * u, near * a)
 		spots.append([box, str(i)])
 
-	hint("pick", words.pick, w.x - 60 * u, w.y - 62 * u, a, u)
-	spots = spots.filter(func(q: Array): return q[1] in ["0", "1"])
+	if asking:
+		say(words.lose, Vector2(c, top + 926 * u), 26 * u, fade(Color(0.95, 0.30, 0.20), a), fade(Color(0.72, 0.14, 0.09), a), 1)
+	var x1 := hint("pick", words.pick, w.x - 60 * u, w.y - 62 * u, a, u)
+	if state == 2:
+		hint("back", words.back, x1, w.y - 62 * u, a, u)
+
+
+## Escape is the game's options here
+func cap(what: String) -> String:
+	return ("RETROCESO" if spanish else "BACKSPACE") if what == "back" else super(what)
 
 
 ## The light a plate gives round it, in its own shape, dying outwards

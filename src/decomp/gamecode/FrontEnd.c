@@ -8763,6 +8763,24 @@ void FE_Task_Single_Player(void)
                  (float)limeScreenWidth, (float)limeScreenHeight,
                  0.0f, 0.0f, 0.0f, 1.0f);
 
+#ifdef UMK3_GODOT
+    if (godot_over_over()) {            /* port: 1 go on, 2 a new one (asked there), 3 back */
+        int what = FE_FadeAdd == 0.0f ? godot_over_do : 0;
+
+        back = what == 3;
+        if (what) {
+            JustWon = 0;
+            godot_over_do = 0;
+        }
+        if (what == 1)
+            sel = 1;
+        if (what == 2) {
+            Single_Player_NextTask = 1;
+            FE_FadeAdd = -FESP_FADE_STEP;
+        }
+        goto answered;
+    }
+#endif
     PortDrawGameOverTop(col);
     PortDrawGameOverBottom(FE_Y(143.0f), col);
 
@@ -8810,6 +8828,9 @@ void FE_Task_Single_Player(void)
         }
     }
 
+#ifdef UMK3_GODOT
+answered:
+#endif
     /* ---- the left half's action ---- */
     if (sel == 1) {
         if (GameMode == FESP_MODE_SURVIVAL) {
