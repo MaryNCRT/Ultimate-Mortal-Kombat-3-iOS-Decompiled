@@ -47,6 +47,8 @@
 #include "godot_host.h"
 #include "godot_tables.h"
 #include "../lime/pvr.h"
+#include "../lime/png.h"
+int mods_find_texture(const char *stem, char *out, size_t n);       /* mods.c */
 #include "platform.h"
 #include "../settings_menu.h"
 
@@ -598,7 +600,34 @@ int  godot_tower_list(const char *path);     /* runtime/godot_tower.h */
 static int64_t m_tower(const arg *a)   { return godot_tower_list(a[0].s); }
 static int64_t m_roster(const arg *a)  { return godot_select_roster(a[0].s); }
 
-/* A .pvr of the player's copy, for Godot's own stages (godot/rooftop.gd) */
+/* one that is no .pvr: a mod's, as the game takes it, else the copy's .PNG */
+static int plain_picture(const char *path, LimeImage *out)
+{
+    char file[1200], stem[128];
+    const char *name = path, *p;
+    uint8_t *px = NULL;
+    int w = 0, h = 0;
+
+    for (p = path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            name = p + 1;
+    p = strrchr(name, '.');
+    if (!p)
+        return 0;
+    snprintf(stem, sizeof stem, "%.*s", (int)(p - name), name);
+    if (!mods_find_texture(stem, file, sizeof file) || !lime_png_load(file, &px, &w, &h)) {
+        snprintf(file, sizeof file, "%.*s.PNG", (int)(p - path), path);
+        if (!lime_png_load(file, &px, &w, &h))
+            return 0;
+    }
+    memset(out, 0, sizeof *out);
+    out->rgba = px;
+    out->width = w;
+    out->height = h;
+    return 1;
+}
+
+/* A picture of the player's copy, for Godot's own screens (godot/rooftop.gd, tower.gd) */
 static int64_t m_picture(const arg *a)
 {
     LimeImage im;
@@ -606,7 +635,7 @@ static int64_t m_picture(const arg *a)
     size_t n;
     int ok;
 
-    if (!lime_pvr_load(a[0].s, &im))
+    if (!lime_pvr_load(a[0].s, &im) && !plain_picture(a[0].s, &im))
         return 0;
     n = (size_t)im.width * im.height * 4;
     f = fopen(a[1].s, "wb");

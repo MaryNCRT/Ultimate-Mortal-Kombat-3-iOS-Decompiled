@@ -25,6 +25,10 @@ opponents, in both lights; not played inside the game: Mary tests it.**
 - Models: `tools/art/towers.py` (Blender). Stone: `tools/art/towers_painter.py` (Substance 3D Painter 12.2, driven by its remote scripting; baked from
   the detailed models; its project is `claude-tests/torres/torres.spp`). Without colour management Painter's scripts can not set a plain
   colour: it goes in as a small picture.
+- **After Mary's first look in the game** (before: `menu/instalado antes 10`): endurance windows were white, their picture is a .PNG and Godot
+  only asked for .pvr (`plain_picture`, `godot_host.c`; a mod's own first, as the game). The select's music goes on until a tower is
+  picked. Stone nearly black, crimson sky with a burning ring, far ridges, low smoke, rays, red light from behind: the START screen's
+  look. 1.7 ms of the card a frame at 1080p with the HD look, 0.6 with the game's own (RTX 5070).
 - **Not checked**: inside the game, a real pad, going on with a tower halfway, survival, an endurance cell, 4:3.
 - **Shao Kahn** stood 16.6 units deeper than his original in the stance (`nearer` in `mkmtry.mjs`): every clip of his own comes that much towards who looks.
   Along the fight he was already in place (1.4 units).

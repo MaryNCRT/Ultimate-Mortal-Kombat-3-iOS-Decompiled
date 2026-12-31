@@ -8172,6 +8172,11 @@ void Task_FEMain(void)
 
     /* ---- the tune, latched on FETuneSelection ---- */
     task = FE_CurrentTask;
+#ifdef UMK3_GODOT
+    /* port: the select's tune until a tower is picked (Mary) */
+    if (godot_menu && task == FEMAIN_TASK_TOWER && TowerState <= 0 && GameStarted == 0)
+        task = FEMAIN_TASK_CHARSELECT_A;
+#endif
     if (task == FEMAIN_TASK_CHARSELECT_A || task == FEMAIN_TASK_CHARSELECT_B) {
         if (FETuneSelection != FEMAIN_TUNE_CHARSELECT) {
             FETuneSelection = FEMAIN_TUNE_CHARSELECT;
@@ -8209,7 +8214,7 @@ void Task_FEMain(void)
         PortMainBanner();
 
 #ifdef UMK3_GODOT
-    if (task == FEMAIN_TASK_TOWER && godot_tower_over()) {    /* its words and buttons are Godot's too */
+    if (godot_tower_over()) {    /* its words and buttons are Godot's too */
         limeSet2DDrawing();
         limeDisableDepthTest();
         limeEnableAlphaBlending_Basic();

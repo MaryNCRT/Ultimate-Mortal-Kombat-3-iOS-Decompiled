@@ -42,6 +42,8 @@ var models := {}
 var stones: Array = []                  # [node, its look in the light, the painted one]
 var lamp: OmniLight3D                   # on the tower that is looked at
 var lit := 0.0
+var coals: Array = []
+var mists: Array = []
 var skies: Array = []                   # both
 var here: Environment
 var plain: Environment
@@ -122,7 +124,7 @@ func stone(n: String, a: Dictionary) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = a[n]
 	m.normal_enabled = true
-	m.normal_scale = 0.45 if n == "ground" else 1.0
+	m.normal_scale = 0.30 if n == "ground" else 1.0
 	m.normal_texture = a[n + "_n"]
 	m.ao_enabled = true
 	m.ao_texture = a[n + "_o"]
@@ -143,11 +145,13 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D open_ : filter_linear_mipmap_anisotropic;
 varying vec3 n;
-void vertex() { n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+varying float tall;
+void vertex() { tall = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment() {
 	float up = max(dot(n, normalize(vec3(-0.45, 0.62, 0.65))), 0.0);
 	float warm = max(dot(n, normalize(vec3(0.85, -0.1, -0.35))), 0.0);
-	vec3 light = vec3(0.34, 0.30, 0.31) + vec3(1.15, 1.12, 1.05) * up + vec3(1.5, 0.42, 0.10) * warm;
+	float low = 1.0 - smoothstep(-1.2, 1.6, tall);      // painted too: red from the rock, darker towards the foot
+	vec3 light = (vec3(0.30, 0.27, 0.29) + vec3(1.02, 1.12, 1.26) * up) * mix(0.62, 1.12, smoothstep(-1.0, 9.0, tall)) + vec3(2.4, 0.22, 0.12) * warm + vec3(0.85, 0.07, 0.04) * low * low;
 	ALBEDO = texture(tex, UV).rgb * light * mix(0.35, 1.0, texture(open_, UV).r) * COLOR.rgb * 1.35;
 }""")
 	m.set_shader_parameter("tex", a[n])
@@ -180,7 +184,7 @@ func many(n: String, list: Array, looks: Dictionary, shade := true) -> void:
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(o)
 	if n == "ground":
-		o.layers = 2                    # no light from behind: it only glittered on its grain
+		o.layers = 2                    # its light from behind is softer: it glittered on its grain
 	stones.append([o, looks[n][0], looks[n][1]])
 
 
@@ -196,9 +200,9 @@ func set_stage(looks: Dictionary) -> void:
 	dice.seed = 3
 	for c in 4:
 		var x := -6.0 + 3.0 * c
-		lists.base.append([Transform3D(Basis.IDENTITY, Vector3(x, -1, 0)), Color(0.5, 0.5, 0.5)])
+		lists.base.append([Transform3D(Basis.IDENTITY, Vector3(x, -1, 0)), Color(0.15, 0.15, 0.15)])
 		for r in 8 + c:
-			var t := dice.randf_range(0.50, 0.62)
+			var t := dice.randf_range(0.19, 0.24)
 			lists["block%d" % ((r * 2 + c) % 3)].append([Transform3D(Basis.IDENTITY, Vector3(x, r, 0)), Color(t, t, t)])
 			var f := face_node()
 			f.position = Vector3(x + FACE_X, r + 0.5, -0.10)
@@ -207,16 +211,16 @@ func set_stage(looks: Dictionary) -> void:
 	for s: Array in [[0, -7.9, 0.55, -1.35, 1.0, 0], [1, -5.6, 1.3, -1.7, 0.8, 40], [3, -4.5, 0.7, -1.4, 0.95, 120], [2, -2.2, 1.0, -1.5, 0.8, 200],
 			[1, -0.6, 0.6, -1.4, 0.95, 15], [0, 1.5, 1.1, -1.55, 0.75, 170], [3, 3.0, 0.8, -1.4, 0.95, 60], [2, 4.9, 0.6, -1.4, 0.95, -20],
 			[1, 6.9, -1.0, -1.4, 1.5, 80], [2, -10.4, -1.5, -1.4, 1.5, 100], [0, 10.6, -2.5, -1.6, 1.6, 30], [3, -13.5, -3.0, -1.6, 1.8, 10]]:
-		lists["spike%d" % s[0]].append([turned(s[5], s[4], Vector3(s[1], s[3], s[2])), Color(0.85, 0.72, 0.66)])
+		lists["spike%d" % s[0]].append([turned(s[5], s[4], Vector3(s[1], s[3], s[2])), Color(0.27, 0.21, 0.20)])
 	# older towers, far, fallen to a side
 	for s: Array in [[-11.5, 24, -7, 1.0, 7, 0.80], [1.55, 27, 6, 1.1, 9, 0.85], [10.5, 22, -4, 1.15, 8, 0.80], [-3.3, 40, -11, 1.0, 6, 0.6], [16, 36, 6, 1.1, 9, 0.6],
 			[-19, 46, 9, 1.2, 8, 0.5]]:
 		for r: int in s[4]:
 			var lean := deg_to_rad(s[2])
 			lists["block%d" % (r % 3)].append([turned(-32.0 if s[0] < 0 else 32.0, s[3], Vector3(s[0] + sin(lean) * r * s[3], -1.8 + cos(lean) * r * s[3], -s[1]), s[2]),
-					Color(0.95, 0.60, 0.44) * s[5]])
+					Color(0.26, 0.17, 0.16) * s[5]])
 	var wide := Transform3D(Basis.from_scale(Vector3(1, 0.62, 1)), Vector3(-1.5, -1.3, 0))
-	lists.ground.append([wide, Color(0.26, 0.22, 0.22)])
+	lists.ground.append([wide, Color(0.075, 0.062, 0.066)])
 	for n: String in PIECES:
 		if not lists[n].is_empty():
 			many(n, lists[n], looks, n != "ground")
@@ -245,6 +249,7 @@ func face_node() -> MeshInstance3D:
 
 ## The red sky winds round a hole. `mkx`: Mortal Kombat X's own clouds in it
 const SKY := """shader_type sky;
+render_mode use_half_res_pass;
 uniform sampler2D clouds : filter_linear, repeat_enable;
 uniform sampler2D moon : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 moon_at;
@@ -257,50 +262,93 @@ float noise(vec3 x) {
 	return mix(mix(mix(roll(i), roll(i + vec3(1, 0, 0)), f.x), mix(roll(i + vec3(0, 1, 0)), roll(i + vec3(1, 1, 0)), f.x), f.y),
 			mix(mix(roll(i + vec3(0, 0, 1)), roll(i + vec3(1, 0, 1)), f.x), mix(roll(i + vec3(0, 1, 1)), roll(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-float smoke(vec3 p) { return noise(p) * 0.52 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.3) * 0.14 + noise(p * 8.2) * 0.07; }
-void sky() {
-	vec3 d = EYEDIR;
-	float ahead = max(-d.z, 0.02);
-	vec2 q = d.xy / ahead;
+float smoke(vec3 p) { return noise(p) * 0.50 + noise(p * 2.03 + 7.1) * 0.26 + noise(p * 4.1 + 3.3) * 0.14 + noise(p * 8.2) * 0.07 + noise(p * 16.7) * 0.035; }
+float flash(float t) {                  // a storm far inside: two beats, now and then
+	float k = floor(t / 5.5), f = fract(t / 5.5) * 5.5, w = roll(vec3(k, 3.7, 9.1)) * 3.5;
+	return step(0.35, roll(vec3(k, 1.3, 5.9))) * (exp(-max(f - w, 0.0) * 9.0) * step(w, f) + 0.7 * exp(-max(f - w - 0.22, 0.0) * 5.0) * step(w + 0.22, f));
+}
+// a ridge of far hills: how high it stands there
+float ridge(float x, float n) { return noise(vec3(x * 5.0, n, 0.0)) * 0.055 + noise(vec3(x * 14.0, n, 4.0)) * 0.024 + noise(vec3(x * 41.0, n, 8.0)) * 0.007; }
+// the clouds and the hole are soft: drawn at half the size
+vec3 storm(vec2 q, float bolt) {
 	vec2 p = (q - vec2(0.022, 0.085)) * vec2(1.45, 1.0);     // taller than wide, as in the arcade
 	float r = length(p) + 0.0001;
 	float lr = log(r);
-	float a = atan(p.y, p.x) + lr * 1.5 - now_ * 0.045;
-	vec2 arm = vec2(cos(a), sin(a));
-	float s = smoke(vec3(arm * 2.3, lr * 2.6 - now_ * 0.05));
-	float fine = smoke(vec3(arm * 6.5, lr * 5.0 - now_ * 0.09));
-	float body = smoothstep(0.30, 0.78, s * 0.72 + fine * 0.28);
-	float hole = smoothstep(0.050, 0.135, r + (s - 0.5) * 0.035);
-	float ring = exp(-pow((r - 0.17) / 0.085, 2.0));
-	float far = exp(-r * 1.15);
-	vec3 c = mix(vec3(0.085, 0.004, 0.002), vec3(0.60, 0.026, 0.006), body) * (0.34 + 1.05 * far);
-	c += vec3(0.95, 0.105, 0.014) * ring * pow(body, 1.8) * 0.9;
-	if (mkx > 0.5) {                    // its clouds wound the same way, over them
-		float t = 0.5 + 0.5 * sin(a);
-		vec3 k = texture(clouds, vec2(0.16 + 0.22 * t + lr * 0.05, 0.36 + 0.10 * cos(a) - 0.05 * lr)).rgb;
+	float turn = atan(p.y, p.x) + lr * 1.7;
+	// two depths of cloud: the one behind slower and burning, the one before it dark
+	float a = turn - now_ * 0.040;
+	vec3 at = vec3(cos(a) * 2.2, sin(a) * 2.2, lr * 2.4 - now_ * 0.045);
+	vec3 bend = vec3(noise(at * 1.3 + 11.0), noise(at * 1.3 + 23.0), noise(at * 1.3 + 37.0)) - 0.5;
+	float s = smoke(at + bend * 1.5);
+	float lit = smoke(at + bend * 1.5 + vec3(-0.10, 0.16, -0.22));     // towards the hole's glow: its thick edge catches it
+	float body = smoothstep(0.33, 0.72, s);
+	float edge = clamp((s - lit) * 5.0 + 0.35, 0.0, 1.0);
+	float b = turn * 1.0 - now_ * 0.085 + 1.9;
+	vec3 near_at = vec3(cos(b) * 3.1, sin(b) * 3.1, lr * 3.4 - now_ * 0.11);
+	float veil = smoothstep(0.46, 0.74, smoke(near_at + bend * 0.9 + 5.0));
+	float ring = exp(-pow((r - 0.165) / 0.075, 2.0));
+	float glow_ = exp(-r * 2.6);
+	float wide = exp(-r * 0.9);
+	vec3 c = mix(vec3(0.050, 0.002, 0.002), vec3(0.46, 0.003, 0.004), body) * (0.25 + 1.0 * wide);
+	c += vec3(0.85, 0.010, 0.008) * body * edge * (0.25 + 1.5 * glow_);
+	c += vec3(1.25, 0.035, 0.016) * ring * pow(body, 1.5) * (0.35 + edge) * 0.95;
+	float rim = r + (s - 0.5) * 0.022;            // what falls in burns white, as over the Rooftop
+	c += (vec3(1.35, 0.34, 0.09) * exp(-pow((rim - 0.142) / 0.011, 2.0)) + vec3(1.3, 0.12, 0.04) * exp(-pow((rim - 0.158) / 0.026, 2.0))) * (0.35 + 1.1 * body);
+	c += vec3(1.0, 0.08, 0.07) * bolt * (0.12 + edge * body) * glow_ * 1.5;
+	if (mkx > 0.5) {                    // Mortal Kombat X's own clouds, wound the same way
+		vec3 k = texture(clouds, vec2(0.27 + 0.11 * sin(a) + lr * 0.05, 0.36 + 0.10 * cos(a) - 0.05 * lr)).rgb;
 		k = pow(k, vec3(2.2));
-		float l = dot(k, vec3(0.5, 0.4, 0.1));
-		c *= mix(0.55, 1.75, smoothstep(0.01, 0.16, l));
-		c += k * vec3(1.0, 0.30, 0.22) * 0.22 * (1.0 - far * 0.5);
+		c *= mix(0.60, 1.65, smoothstep(0.01, 0.16, dot(k, vec3(0.5, 0.4, 0.1))));
+		c += k * vec3(1.0, 0.10, 0.12) * 0.55;
 	}
+	c *= 1.0 - veil * mix(0.80, 0.45, glow_);
+	c += vec3(0.42, 0.006, 0.006) * veil * (1.0 - veil) * 1.6 * glow_;       // the dark one's rims
+	// the hole: nothing, and a few cold threads drawn into it
+	float hole = smoothstep(0.045, 0.140, r + (s - 0.5) * 0.05);
 	c *= hole;
-	float spark = pow(max(noise(vec3(p * 46.0, now_ * 0.5)), 0.0), 7.0);
-	c += vec3(0.06, 0.13, 0.95) * (1.0 - hole) * (exp(-pow((r - 0.055) / 0.03, 2.0)) * 0.012 + spark * 0.55);
-	// black above, with the red thinning into it; darker down by the hills
-	float high = q.y + (s - 0.5) * 0.16;
-	c *= mix(1.0, 0.03, smoothstep(0.07, 0.29, high));
-	c *= mix(0.45, 1.0, smoothstep(-0.10, 0.10, q.y));
+	float thread = smoothstep(0.54, 0.80, smoke(vec3(cos(b * 1.0 + lr), sin(b + lr), lr * 0.7) * vec3(5.0, 5.0, 2.2) + vec3(0.0, 0.0, now_ * 0.16)));
+	c += vec3(0.03, 0.08, 0.50) * thread * smoothstep(0.02, 0.07, r) * (1.0 - smoothstep(0.075, 0.150, r)) * (0.75 + 2.0 * bolt);
+	// black above, with the red thinning into it
+	float high = q.y + (s - 0.5) * 0.24 - 0.05 * exp(-q.x * q.x * 14.0);
+	c *= mix(1.0, 0.025, smoothstep(0.06, 0.27, high));
+	float air_ = 0.35 + 1.0 * exp(-q.x * q.x * 7.0);
+	c = c * mix(0.30, 0.78, exp(-r * 2.4)) ;      // it burns at its heart and dies away
+	return c + vec3(0.13, 0.003, 0.003) * exp(-max(q.y + 0.03, 0.0) * 13.0) * air_ * hole;
+}
+void sky() {
+	if (AT_CUBEMAP_PASS) {              // nothing here is lit by it
+		COLOR = vec3(0.0);
+	} else {
+	vec3 d = EYEDIR;
+	vec2 q = d.xy / max(-d.z, 0.02);
+	float bolt = flash(now_);
+	if (AT_HALF_RES_PASS) {
+		COLOR = storm(q, bolt);
+	} else {
+	vec3 c = HALF_RES_COLOR.rgb;
+	// the last hills, one behind another, each a little clearer: their air is lit by the vortex
+	float air_ = 0.35 + 1.0 * exp(-q.x * q.x * 7.0);
+	for (int i = 0; i < 3; i++) {
+		float n = float(i), top_ = -0.030 - 0.016 * n + ridge(q.x + n * 3.7, 2.0 + n * 9.0) * (1.0 - 0.12 * n);
+		float in_ = smoothstep(0.0012, -0.0012, q.y - top_);
+		vec3 hill = vec3(0.026, 0.001, 0.0015) * air_ * pow(0.42, n) * (0.55 + 0.45 * smoothstep(-0.06, 0.0, q.y - top_));
+		c = mix(c, hill * (1.0 + 0.8 * bolt), in_);
+	}
 	vec3 m = normalize(moon_at), side = normalize(cross(m, vec3(0, 1, 0))), top = cross(side, m);
 	vec2 u = vec2(dot(d, side), dot(d, top)) / 0.118;
 	float o = length(u);
 	if (dot(d, m) > 0.0 && o < 1.6) {
 		float ball = sqrt(max(1.0 - o * o, 0.0));
-		vec3 rock = texture(moon, vec2(u.x, -u.y) * mix(0.44, 0.49, o) + 0.5).rgb * vec3(1.0, 0.72, 0.55);
+		vec3 rock = texture(moon, vec2(u.x, -u.y) * mix(0.44, 0.49, o) + 0.5).rgb * vec3(0.95, 0.50, 0.34);
 		rock *= mix(0.42, 1.08, smoothstep(0.0, 0.75, ball)) * mix(0.72, 1.06, smoothstep(-0.9, 0.7, u.x * 0.6 + u.y * 0.7));
-		c += vec3(0.80, 0.20, 0.03) * exp(-max(o - 1.0, 0.0) * 6.0) * 0.10 * step(1.0, o);
-		c = mix(c, rock * 0.92, 1.0 - smoothstep(0.985, 1.0, o));
+		rock *= 0.72 + 0.62 * smoothstep(0.30, 0.70, noise(vec3(u * 3.2, 4.0)) * 0.6 + noise(vec3(u * 9.0, 7.0)) * 0.4);      // seas and highlands
+		float over_ = smoothstep(0.52, 0.80, smoke(vec3(u * vec2(1.1, 2.6) + vec2(now_ * 0.018, 0.0), 2.0))) * 0.80;    // thin cloud across it
+		c += vec3(0.80, 0.05, 0.02) * exp(-max(o - 1.0, 0.0) * 5.0) * 0.16 * step(1.0, o) * smoothstep(1.6, 1.2, o);
+		c = mix(c, rock * 0.62 * (1.0 - over_) + vec3(0.07, 0.002, 0.002) * over_, 1.0 - smoothstep(0.985, 1.0, o));
 	}
 	COLOR = c;
+	}
+	}
 }"""
 
 
@@ -321,8 +369,19 @@ func air(moon: Texture2D) -> void:
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 		if i == 0:
 			e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			e.ambient_light_color = Color(0.62, 0.30, 0.27)
-			e.ambient_light_energy = 0.38
+			e.ambient_light_color = Color(0.36, 0.33, 0.40)
+			e.ambient_light_energy = 0.30
+			e.ssao_enabled = true       # the joints and the windows sink
+			e.ssao_radius = 0.7
+			e.ssao_intensity = 2.6
+			e.ssao_light_affect = 0.25
+			e.volumetric_fog_enabled = true     # the vortex's rays between the towers
+			e.volumetric_fog_density = 0.0013
+			e.volumetric_fog_albedo = Color(0.55, 0.36, 0.34)
+			e.volumetric_fog_anisotropy = 0.55
+			e.volumetric_fog_length = 60
+			e.volumetric_fog_ambient_inject = 0.0
+			e.volumetric_fog_sky_affect = 0.0
 			e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 			e.tonemap_white = 3.0
 			e.glow_enabled = true
@@ -330,37 +389,85 @@ func air(moon: Texture2D) -> void:
 			e.glow_bloom = 0.02
 			e.glow_hdr_threshold = 0.95
 			e.fog_enabled = true        # the farther, the darker: nothing whitens
-			e.fog_light_color = Color(0.045, 0.005, 0.004)
+			e.fog_light_color = Color(0.016, 0.002, 0.002)
 			e.fog_density = 0.012
 			e.fog_sky_affect = 0.0
 			here = e
 		else:
 			plain = e
 	# one that throws the shadows, high at the left as the moon is, and the vortex behind
-	lamp_at(Color(0.95, 0.95, 1.0), 2.1, Vector3(-6, 8.5, 9), true)
-	lamp_at(Color(1.0, 0.26, 0.07), 3.2, Vector3(7, 3.0, -9), false)
-	lamp_at(Color(1.0, 0.20, 0.06), 1.1, Vector3(-9, 2.0, -7), false)
+	lamp_at(Color(0.78, 0.87, 1.0), 2.3, Vector3(-9, 8.0, 7.5), true, 3, 0.05)
+	lamp_at(Color(1.0, 0.09, 0.05), 7.5, Vector3(5, 3.4, -10), true, 1, 0.22)
+	lamp_at(Color(1.0, 0.08, 0.05), 3.0, Vector3(-9, 2.0, -7), false, 1, 0.0)
+	lamp_at(Color(1.0, 0.08, 0.05), 2.2, Vector3(2, 4.2, -9), false, 2, 0.0)       # the ground's own, from the vortex
+	for x: float in [-7.6, -1.4, 5.2]:                  # what burns under the rock, at their feet
+		var low := OmniLight3D.new()
+		low.light_color = Color(1.0, 0.13, 0.05)
+		low.light_energy = 0.9
+		low.omni_range = 5.5
+		low.position = Vector3(x, -0.7, 2.1)
+		low.light_volumetric_fog_energy = 0.25
+		stage.add_child(low)
+		coals.append(low)
 	lamp = OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.50, 0.20)
 	lamp.omni_range = 13
 	lamp.omni_attenuation = 1.1
 	stage.add_child(lamp)
 	embers()
+	mist()
 
 
-func lamp_at(colour: Color, energy: float, from: Vector3, shade: bool) -> void:
+func lamp_at(colour: Color, energy: float, from: Vector3, shade: bool, on_what: int, rays: float) -> void:
 	var l := DirectionalLight3D.new()
 	l.light_color = colour
 	l.light_energy = energy
 	l.shadow_enabled = shade
 	l.shadow_blur = 1.4
 	l.directional_shadow_max_distance = 60
-	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	l.transform = Transform3D(Basis.looking_at(-from), Vector3.ZERO)
-	if not shade:
-		l.light_cull_mask = 1
+	l.light_volumetric_fog_energy = rays
+	if not shade or on_what == 1:
+		l.light_cull_mask = on_what
 	stage.add_child(l)
+
+
+## Low smoke between the hills and at the towers' feet: it drifts, thins upwards
+## and at its ends, and lets go of what stands in it
+func mist() -> void:
+	for m: Array in [[-3.2, 34.0, 3.2, 0.30, 0.0], [-11.0, 60.0, 5.5, 0.42, 3.0], [-22.0, 90.0, 8.0, 0.55, 7.0], [-36.0, 130.0, 10.0, 0.60, 11.0], [3.4, 24.0, 1.7, 0.22, 17.0]]:
+		var look_ := paint("""shader_type spatial;
+render_mode unshaded, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float thick; uniform float seed; uniform float now_ = 0.0; uniform vec2 big;
+float roll(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(roll(i), roll(i + vec2(1, 0)), f.x), mix(roll(i + vec2(0, 1)), roll(i + vec2(1, 1)), f.x), f.y); }
+void fragment() {
+	vec2 p = UV * big * vec2(0.22, 0.42) + vec2(seed * 7.0 + now_ * 0.055, 0.0);
+	float n = noise(p + now_ * 0.02) * 0.5 + noise(p * 2.1 + vec2(now_ * 0.05, 3.0)) * 0.3 + noise(p * 4.3 + 9.0) * 0.2;
+	float up = 1.0 - UV.y;
+	float a = smoothstep(0.30, 0.75, n + (0.45 - up) * 0.55) * smoothstep(1.0, 0.35, up) * smoothstep(0.0, 0.18, up) * smoothstep(0.0, 0.2, UV.x) * smoothstep(1.0, 0.8, UV.x);
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
+	a *= clamp((VERTEX.z - v.z / v.w) / 2.2, 0.0, 1.0);
+	float mid = exp(-pow((UV.x - 0.5) * 2.6, 2.0));
+	ALBEDO = mix(vec3(0.030, 0.006, 0.006), vec3(0.115, 0.007, 0.007), mid * n * 1.2);
+	ALPHA = a * thick * 0.75;
+}""")
+		look_.set_shader_parameter("thick", m[3])
+		look_.set_shader_parameter("seed", m[4])
+		look_.set_shader_parameter("big", Vector2(m[1], m[2]))
+		var q := QuadMesh.new()
+		q.size = Vector2(m[1], m[2])
+		var o := MeshInstance3D.new()
+		o.mesh = q
+		o.material_override = look_
+		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.position = Vector3(-1.5, -1.5 + m[2] * 0.42, m[0])
+		stage.add_child(o)
+		mists.append(look_)
 
 
 func embers() -> void:
@@ -435,8 +542,8 @@ void fragment() {
 	vec2 e = min(UV, 1.0 - UV) * vec2(%f, %f);
 	c *= mix(0.35, 1.0, smoothstep(0.0, 0.07, min(e.x, e.y)));    // sunk in the stone
 	%s
-}""" % (["unshaded, fog_disabled, shadows_disabled", FACE.x, FACE.y, "ALBEDO = c;"] if own
-			else ["specular_disabled, fog_disabled", FACE.x, FACE.y, "ALBEDO = c * 0.55; EMISSION = c * 0.52;"]))
+}""" % (["unshaded, fog_disabled, shadows_disabled", FACE.x, FACE.y, "ALBEDO = c * 0.82;"] if own
+			else ["specular_disabled, fog_disabled", FACE.x, FACE.y, "ALBEDO = c * 0.42; EMISSION = c * 0.40;"]))
 	m.set_shader_parameter("tex", t)
 	m.set_shader_parameter("from_", from)
 	m.set_shader_parameter("part", part)
@@ -527,7 +634,10 @@ func _process(delta: float) -> void:
 		look = game.sel(LOOK)
 		own_light(look == 0)
 		fill()
-	skies[1 if own else 0].set_shader_parameter("now_", clock)
+	for m: ShaderMaterial in mists + [skies[1 if own else 0]]:
+		m.set_shader_parameter("now_", clock)
+	for i in coals.size():
+		coals[i].light_energy = 0.9 + 0.25 * sin(clock * 2.3 + i * 2.1) + 0.18 * sin(clock * 7.1 + i * 4.0)
 	var state: int = game.sel(STATE)
 	var pick: int = game.sel(PICK) if state <= 0 and not game.sel(STARTED) else -1
 	var destiny: int = game.sel(DESTINY)
@@ -550,7 +660,7 @@ func _process(delta: float) -> void:
 	var want := 1.0 if pick >= 0 or plaque.visible else 0.0
 	lit = move_toward(lit, want, delta * 2.0)
 	lamp.position = there if lit < 0.05 or delta == 0.0 else lamp.position.lerp(there, 1.0 - exp(-delta * 7.0))
-	lamp.light_energy = lit * (2.6 if pick >= 0 else 1.1) * (1.0 + 0.07 * sin(clock * 9.0) + 0.05 * sin(clock * 23.0))
+	lamp.light_energy = lit * (1.9 if pick >= 0 else 0.7) * (1.0 + 0.07 * sin(clock * 9.0) + 0.05 * sin(clock * 23.0))
 	options = move_toward(options, 1.0 if game.sel(OPTIONS) else 0.0, delta * 6.0)
 	pad = game.sel(PAD) != 0
 	queue_redraw()
