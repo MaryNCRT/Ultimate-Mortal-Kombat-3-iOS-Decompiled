@@ -331,6 +331,8 @@ const MESHINFO *port_mkx_fx(const MESHSETINFO *set, const MESHINFO *mesh, TEXTUR
 
     if (!rgl_mkx_lit() || !*tex || !t || g_state < 0)
         return mesh;
+    if (strstr(set->name, "STREET") || strstr(set->name, "CAVE_LEVEL"))
+        load();                         /* the red sky: without it their light (roof_kind, rgl_ff.c) waited for a fight on THE ROOFTOP */
     if (strstr(set->name, "BALCONY") && strcmp(mesh->meshName, "backfloor") == 0 && load())
         well();
     if (strstr(set->name, "ROOFTOP") && strcmp(mesh->meshName, "Plane006") == 0 && load() && mesh->numVerts <= 64) {

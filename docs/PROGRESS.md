@@ -24,6 +24,8 @@ correct an earlier one; the current state is always the summary to trust.
   `pad_dreamcast.py` and `pads_out.py`.
 - **Pause**: Buttons, Video, Audio and the game's settings open the new options over the fight, see-through (`over_fight`). C side: `PAUSE_SETS`,
   `godot_pause_esc`, `godot_pause_busy`. Checked with a fake game, 1500 random orders included; the C side compiles, not run in a fight.
+- **Fixed after Mary's first look** (before: `menu/instalado antes 16`): the cave still had its old light in the fight. The light needs Mortal Kombat
+  X's red sky, which was read only on THE ROOFTOP; `mkx_fx.c` now reads it on KAHN'S KAVE and THE STREET too. Not seen again in a fight yet.
 - **Not checked**: all three in a real fight; the cave's light against the game's own place of each piece (worked out from Mary's log); a real pad.
 
 ## 2026-12-31 -- The Godot version's own options screen, over THE STREET
