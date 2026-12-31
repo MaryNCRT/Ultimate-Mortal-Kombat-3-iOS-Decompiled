@@ -10721,9 +10721,19 @@ void hud_bar(float edge, float dir, float s, float x0, float x1, float y0, float
 void *PortHudEyes(int side, long c1, long c2);  /* FrontEnd.c */
 int  hud_clock(float cx, float s, int value);
 int  hud_coin(float x, float y, float size);
-#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : 84.0f)   /* past the eyes */
-#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 50.0f)
+#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : 60.0f)   /* past the eyes */
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 57.0f : 32.0f)
+#define PARTNER_Y 34.0f
+#define STREAK_X 9.0f
+#define STREAK_Y UNDER_BARS
+#define KING_X 9.0f
+#define KING_Y UNDER_BARS
+#define UNDER_BARS (PortTag && (GameMode == 6 || GameMode == 1) ? 73.0f : 48.0f)   /* streaks and the king's crown */
 #else
+#define STREAK_X 34.0f
+#define STREAK_Y 6.0f
+#define KING_X 30.0f
+#define KING_Y 6.0f
 #define COINS_IN 0.0f
 #define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f)
 #endif
@@ -10766,12 +10776,16 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
     float hp = (float)tag_health((int)p, m) / TAG_FULL;
     float red = (float)tag_red((int)p, m) / TAG_FULL;
     static const float grey[4] = { 0.62f, 0.62f, 0.66f, 1.0f };
-    const float y = 54.0f * s;
+#ifdef PORT_HUD_BARS
+    const float y = PARTNER_Y * s, top = 7.0f * s;
+#else
+    const float y = 54.0f * s, top = 24.0f * s;
+#endif
 
     if (c < 0 || c > 26)
         return;
 
-    tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);
+    tag_portrait(in, edge, dir, top, s, 1.0f);
     if (PortSimul) {
         /* SIMUL: the partner fights too, so a full bar of his own the
          * plate's width under it (no team meter: nobody tags) -- the
@@ -10782,7 +10796,7 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
         /* the main bar's own colours (DrawPlayerPlate): the plate's bar,
          * then the atlas's depleted column from the inner end (Mary) */
 #ifdef PORT_HUD_BARS
-        hud_bar(edge, dir, s, 19.0f, 209.0f, 65.0f, 73.0f, hp, 0);
+        hud_bar(edge, dir, s, 19.0f, 209.0f, PARTNER_Y + 12.0f, PARTNER_Y + 18.0f, hp, 0);
         if (0)
 #endif
         limeDrawSprite(HUDTPage, edge + dir * 19.0f * s, y + 11.0f * s,
@@ -10854,9 +10868,15 @@ static void DrawPlayerPlate(long p)
                    1.0f / HUD_ATLAS, 7.0f / HUD_ATLAS, col);
 #endif
 
+#ifdef PORT_HUD_BARS                    /* under the bar, too thin now to hold it: beside his eyes */
+    limeDrawFONT(&NameFont, CharacterNames[model],
+                 edge + dir * (PortTag && (GameMode == 6 || GameMode == 1) ? 20.0f : 79.0f) * s, 21.5f * s,
+                 p ? 2 : 0, s * 0.75f, fontcol);
+#else
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
                  p ? 2 : 0, s, fontcol);
+#endif
 
     if (PortTag && (GameMode == 6 || GameMode == 1))
         DrawTagPartner(p, edge, dir, s);    /* port: TAG TEAM */
@@ -10876,12 +10896,12 @@ static void DrawRoundWinCoins(long p)
         wins--;                         /* port: ROUNDS 1's round given at the start */
 
 #ifdef PORT_HUD_BARS
-    {   /* its own coin, as tall as the window with his eyes and beside it */
+    {   /* its own coin, under his name */
         const int tag = PortTag && (GameMode == 6 || GameMode == 1);
         long k;
         for (k = 0; k < wins && k < 5; k++) {
-            float in = (tag ? 18.0f : 103.0f) + 31.0f * (float)k;
-            if (!hud_coin(edge + dir * in * s - (p ? 28.0f * s : 0.0f), (tag ? 82.0f : 52.0f) * s, 28.0f * s))
+            float in = (tag ? 19.0f : 71.0f) + 14.0f * (float)k;
+            if (!hud_coin(edge + dir * in * s - (p ? 12.0f * s : 0.0f), COINS_Y * s, 12.0f * s))
                 break;
         }
         if (k > 0 || wins <= 0)
@@ -11264,11 +11284,11 @@ void DrawHUD(void)
 
     if (GameMode == 0 && winStreak > 1) {
         usprintf(strBuf, UC("%s: %d"), GameTextNoHeader(0xb4), winStreak);
-        limeDrawFONT(&GameFont, limeUC(strBuf), s * 34.0f, s * 6.0f,
+        limeDrawFONT(&GameFont, limeUC(strBuf), s * STREAK_X, s * STREAK_Y,
                      0, s, fontcol);
     } else if (GameMode == 4 && survivalWinStreak > 1) {
         usprintf(strBuf, UC("%s: %d"), GameTextNoHeader(0xb4), survivalWinStreak);
-        limeDrawFONT(&GameFont, limeUC(strBuf), s * 34.0f, s * 6.0f,
+        limeDrawFONT(&GameFont, limeUC(strBuf), s * STREAK_X, s * STREAK_Y,
                      0, s, fontcol);
     }
 
@@ -11324,7 +11344,7 @@ void DrawHUD(void)
             char line[96];
             if (ks == 0 || ks == 1) {
                 float edge = ks ? (float)limeScreenWidth : 0.0f, dir = ks ? -1.0f : 1.0f;
-                float cx0 = edge + dir * 30.0f * s, cy = 6.0f * s, cw = 22.0f * s;
+                float cx0 = edge + dir * KING_X * s, cy = KING_Y * s, cw = 22.0f * s;
                 float x0 = ks ? cx0 - cw : cx0;
                 /* the crown: a band and three points, gold */
                 limeFillRect(x0, cy + 10.0f * s, cw, 6.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
@@ -11332,7 +11352,7 @@ void DrawHUD(void)
                 limeFillRect(x0 + cw * 0.5f - 2.0f * s, cy, 4.0f * s, 10.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
                 limeFillRect(x0 + cw - 4.0f * s, cy + 2.0f * s, 4.0f * s, 8.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
                 snprintf(line, sizeof line, es ? "REY  RACHA %d" : "KING  STREAK %d", st);
-                limeDrawFONT(&GameFont, line, edge + dir * (56.0f + 0.0f) * s, 10.0f * s, ks ? 2 : 0,
+                limeDrawFONT(&GameFont, line, edge + dir * (KING_X + 26.0f) * s, cy + 4.0f * s, ks ? 2 : 0,
                              s * 0.55f, fontcol);
             }
             if (PortKothBanner > 0) {

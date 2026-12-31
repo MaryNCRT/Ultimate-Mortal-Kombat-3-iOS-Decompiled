@@ -184,7 +184,7 @@ static void frame(const SIDE *k, float x0, float x1, float y0, float y1, float w
 
     for (i = 0; i < 2; i++) {
         const float *hi = i ? GOLD_HI : SHADOW, *lo = i ? GOLD_LO : SHADOW;
-        float t = i ? w : w + 1.8f;
+        float t = i ? w : w + 1.2f;
         line(k, x0, y0, x1, y0, t, hi, hi);
         line(k, x0, y1, x2, y1, t, lo, lo);
         line(k, x0, y0, x0, y1, t, hi, lo);
@@ -211,11 +211,11 @@ void hud_bar(float edge, float dir, float s, float x0, float x1, float y0, float
     if (left > 0) {
         fill(&k, x0, x, y0, mid, c[0], c[1]);
         fill(&k, x0, x - (mid - y0) * LEAN, mid, y1, c[1], c[2]);
-        fill(&k, x0, x - 1.0f, y0 + 1.0f, y0 + (y1 - y0) * 0.30f, shine, none);
+        fill(&k, x0, x - 0.5f, y0 + 0.4f, y0 + (y1 - y0) * 0.34f, shine, none);
         if (left < 1 && x - (y1 - y0) * LEAN > x0)
             line(&k, x, y0, x - (y1 - y0) * LEAN, y1, 0.8f, hot, hot);
     }
-    frame(&k, x0, x1, y0, y1, 1.2f);
+    frame(&k, x0, x1, y0, y1, 0.8f);
 }
 
 /* the window: the fire, and his eyes before it (a picture of 288 x 120) */
@@ -224,7 +224,7 @@ void hud_eyes(float edge, float dir, float s, float x0, float y0, float y1, void
     static const float back_hi[4] = { 0.10f, 0.01f, 0.01f, 1 }, back_lo[4] = { 0.42f, 0.07f, 0.01f, 1 };
     static const float foot[4] = { 0, 0, 0, 0.55f }, none[4] = { 0, 0, 0, 0 };
     SIDE k = { edge, dir, s };
-    const float h = y1 - y0, pic = h * 288.0f / 120.0f, w = pic + 17.0f, x1 = x0 + w, x2 = x1 - h * LEAN;
+    const float h = y1 - y0, pic = h * 288.0f / 120.0f, w = pic + h * 0.6f, x1 = x0 + w, x2 = x1 - h * LEAN;
     float xy[8] = { edge + dir * x0 * s, y0 * s, edge + dir * x1 * s, y0 * s,
                     edge + dir * x2 * s, y1 * s, edge + dir * x0 * s, y1 * s };
     float white[16];
@@ -263,7 +263,7 @@ void hud_eyes(float edge, float dir, float s, float x0, float y0, float y1, void
         limeTexQuadGrad(eyes, at, uv, white);
     }
     quad4(&k, x0, x2 + h * 0.25f * LEAN, x2, x0, y1 - h * 0.25f, y1, none, foot);
-    frame(&k, x0, x1, y0, y1, 1.2f);
+    frame(&k, x0, x1, y0, y1, 0.9f);
 }
 
 /* A player's: `half` is half the screen in the HUD's units, the clock in its
@@ -271,14 +271,13 @@ void hud_eyes(float edge, float dir, float s, float x0, float y0, float y1, void
  * and what is under the bars. */
 void hud_player(float edge, float dir, float s, float half, float health, float run, int boxed, void *eyes)
 {
-    float x0 = boxed ? 14.0f : 18.0f, x1 = boxed ? half - 30.0f : 210.0f;
+    /* as thin and as long as Mortal Kombat X's (Mary's picture): right up to the clock */
+    float x0 = boxed ? 9.0f : 19.0f;
 
-    if (x1 > 290.0f)
-        x1 = 290.0f;
-    hud_bar(edge, dir, s, x0, x1, 23.0f, 42.0f, health, 0);
-    hud_bar(edge, dir, s, x0, x0 + 116.0f, 44.0f, 50.0f, run, 1);
+    hud_bar(edge, dir, s, x0, half - 17.0f, 8.0f, 14.0f, health, 0);
+    hud_bar(edge, dir, s, x0, x0 + 96.0f, 15.8f, 19.4f, run, 1);
     if (boxed)
-        hud_eyes(edge, dir, s, x0, 52.0f, 80.0f, eyes);
+        hud_eyes(edge, dir, s, x0, 21.5f, 43.5f, eyes);
 }
 
 /* The clock, in the figures of tools/art/hud_art.py, and the coin of a round
@@ -288,7 +287,7 @@ int hud_clock(float cx, float s, int value)
     static const float white[16] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     char t[8];
     int n = 0, i, v = value < 0 ? 0 : value > 999 ? 999 : value;
-    float h = 34.0f, step, x;
+    float h = 20.0f, step, x;
 
     if (!g_digits)
         return 0;
@@ -300,7 +299,7 @@ int hud_clock(float cx, float s, int value)
     step = h * 0.61f;
     x = cx + step * s * (n - 2) * 0.5f;
     for (i = 0; i < n; i++, x -= step * s) {
-        float w = h * 0.75f * s, y0 = (32.5f - h * 0.5f) * s, a = x + (step * s - w) * 0.5f;
+        float w = h * 0.75f * s, y0 = (15.0f - h * 0.5f) * s, a = x + (step * s - w) * 0.5f;
         float xy[8] = { a, y0, a + w, y0, a + w, y0 + h * s, a, y0 + h * s };
         float u0 = (t[i] * 96.0f + 0.5f) / 960.0f, u1 = (t[i] * 96.0f + 95.5f) / 960.0f;
         float uv[8] = { u0, 0.004f, u1, 0.004f, u1, 0.996f, u0, 0.996f };
