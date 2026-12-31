@@ -234,7 +234,33 @@ void rgl_catch(int on);
 
 #define SEL_TURN 38.0f                  /* degrees */
 
-static char sel_seen[27][64];           /* his sheets were asked for already */
+static char sel_seen[27][64];           /* 1 his sheets are on their way, 2 they are here */
+static double sel_since[27][64];
+
+/* His sheets are read by threads and go to the card a few a frame
+ * (tex_ahead_tick). Until they are there he is not drawn: the one before him
+ * stands on the roof, and the game, its music and the menu go on. */
+static int sel_ready(long who, int outfit)
+{
+    double plat_time(void);
+    int ids[SKINS_MAX], n = skins_of(who, ids), skin;
+    char *seen;
+
+    if (port_hd_look() == 1 && fe_hd(0, who))
+        outfit = 0;
+    skin = fe_hd(outfit > 0 && outfit <= n ? ids[outfit - 1] : 0, who) & 63;
+    if (!skin)
+        return 1;
+    seen = &sel_seen[who][skin];
+    if (!*seen) {
+        *seen = 1;
+        sel_since[who][skin] = plat_time();
+        tex_ahead_skin(skin, sel_base((int)who));
+    }
+    if (*seen == 1 && (tex_ahead_skin_ready(skin) || plat_time() - sel_since[who][skin] > 6.0))
+        *seen = 2;
+    return *seen == 2;
+}
 
 /* give: to Godot, which draws him in its own scene, and not here */
 static void sel_draw(int give, long who, int outfit, int palette, float x, const int *cam)
@@ -250,18 +276,6 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     if (port_hd_look() == 1 && fe_hd(0, who))   /* the HD models and the game's own are never mixed */
         outfit = 0;
     skin = fe_hd(outfit > 0 && outfit <= n ? ids[outfit - 1] : 0, who);
-    if (skin && !sel_seen[who][skin & 63]) {
-        /* his sheets are read by threads and go to the card a few a frame, and
-         * Godot has its frames between them (godot_breathe): the one before him
-         * stands there until he is whole */
-        sel_seen[who][skin & 63] = 1;
-        tex_ahead_skin(skin, sel_base((int)who));
-        while (!tex_ahead_ready()) {
-            tex_ahead_tick();
-            if (!godot_breathe())
-                Sleep(1);
-        }
-    }
     lent = skin ? PortFESkinAnim(who, skin) : NULL;
     if (port_fe_walk_fid < 0 && !HaveFrameInList((const long *)(ch + 0x5f4), *(const long *)(ch + 0x664)))
         return;
@@ -330,7 +344,7 @@ static int PortGodotSelect(void)
 {
     static const int face[7] = { 0, 1190, 4500, 0, 1060, 0, 3100 };
     long who = g_sel[SEL_WHO];
-    int k;
+    int k, ready;
 
     if (!godot_menu || GameMode != 0)
         return 0;
@@ -362,14 +376,16 @@ static int PortGodotSelect(void)
         g_sel[SEL_VOICE] = 0;
         sel_voice(who);
     }
-    if (g_sel[SEL_WALK]) {              /* in from that many millimetres to his left */
+    ready = sel_ready(who, PortSkinPick[0][who]);
+    if (ready && g_sel[SEL_WALK]) {              /* in from that many millimetres to his left */
         g_sel_x = -g_sel[SEL_WALK] * 0.001f * SEL_METRE;
         g_sel_step = 0.0f;
         g_sel_frame = 0;
         g_sel_steps = 1;
         g_sel[SEL_WALK] = 0;
     }
-    sel_walk(who, port_hd_look() == 1 && fe_hd(0, who));
+    if (ready)
+        sel_walk(who, port_hd_look() == 1 && fe_hd(0, who));
     FrameCompensationFE += 2.0f / limeFPSScaleFactor;
     while (FrameCompensationFE > 1.0f) {
         FrameCompensationFE -= 1.0f;
@@ -385,13 +401,16 @@ static int PortGodotSelect(void)
     if (g_sel_lit)
         port_mkx_stage(1, 0.0f);
     k = g_sel[SEL_SHOT];
+    if (k > 0 && g_sel[SEL_SHOT_WHO] >= 0 && g_sel[SEL_SHOT_WHO] < 27
+        && !sel_ready(g_sel[SEL_SHOT_WHO], g_sel[SEL_SHOT_OUTFIT]))
+        k = 0;                          /* asked again next frame: it stays set */
     if (k > 0) {
         long w = g_sel[SEL_SHOT_WHO];
         g_sel[SEL_SHOT] = 0;
         if (w >= 0 && w < 27)
             sel_draw(0, w, g_sel[SEL_SHOT_OUTFIT], g_sel[SEL_SHOT_PALETTE], 0.0f, face);
         g_sel_drawn = k;
-    } else if (g_sel[SEL_FOV] > 0) {
+    } else if (ready && g_sel[SEL_FOV] > 0) {
         sel_draw(1, who, PortSkinPick[0][who], *pick_of(0, who), g_sel_x, &g_sel[SEL_EYE]);
         g_sel_drawn = 0;
         g_sel_who = (int)who;
@@ -423,7 +442,63 @@ void godot_select_rest(void)
     if (!(CurrentTask == 3 && FE_CurrentTask == 0x1b)) {
         g_sel_drawn = -1;               /* what it drew last is not him coming in again */
         g_sel_who = -1;
+        memset(sel_seen, 0, sizeof sel_seen);   /* a fight's load can let their sheets go */
     }
     if (g_sel_lit && !(CurrentTask == 3 && FE_CurrentTask == 0x1b))
         sel_light(0);
+}
+
+static const char *const sel_eyes_name[27] = {
+    "KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX",
+    "KUNGLAO", "KABAL", "SHEEVA", "SHANGTSUNG", "LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA",
+    "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE", "NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN",
+};
+
+/* The eyes of the fighter at `side` for the fight's bars (hud_bars.c), from
+ * portraits/eyes/ (tools/art/hud_eyes.py): the HD model's in his colour, or,
+ * for the game's own model, portraits/eyes/original/. The two are never mixed.
+ * NULL when there is none: the fire burns alone. */
+void *PortHudEyes(int side, long c1, long c2)
+{
+    int port_hd_look(void);
+    int mods_skin_is_hd(int id);
+    static struct { long c, c2; int look, skin, pal, age, known; void *t; } was[2];
+    const long c = side ? c2 : c1;
+    const int look = port_hd_look();
+    int skin, pal, hd, i;
+    char face[160], file[200], *dot;
+    void *t = NULL;
+
+    side &= 1;
+    if (c < 0 || c >= 27)
+        return NULL;
+    if (was[side].known && was[side].c == c && was[side].c2 == c2 && was[side].look == look && ++was[side].age < 60)
+        return was[side].t;             /* asked again once a second: a rematch in another colour */
+    skin = fe_hd(PortFightSkin(side, c1, c2), c);
+    pal = DbgFightActive ? DbgPalette[side] : PortFightPalette(side, c1, c2);
+    was[side].age = 0;
+    if (was[side].known && was[side].c == c && was[side].c2 == c2 && was[side].look == look
+        && was[side].skin == skin && was[side].pal == pal)
+        return was[side].t;
+    hd = skin > 0 && mods_skin_is_hd(skin);
+    for (i = skin > 0 && !hd ? 0 : 1; i < 3 && !t; i++) {
+        if (i == 0) {                   /* an added outfit's own */
+            mods_skin_portrait(skin, face, sizeof face);
+            snprintf(file, sizeof file, "portraits/eyes/%s", strncmp(face, "portraits/", 10) == 0 ? face + 10 : face);
+        } else {
+            snprintf(file, sizeof file, "portraits/eyes/%s%s.png", hd ? "" : "original/",
+                     sel_eyes_name[c]);
+            if (i == 1 && pal >= 2 && pal <= 6 && (dot = strrchr(file, '.')) != NULL)
+                snprintf(dot, 8, "_C%d.png", pal);
+        }
+        t = lime_load_extra_texture(file);
+    }
+    was[side].known = 1;
+    was[side].c = c;
+    was[side].c2 = c2;
+    was[side].look = look;
+    was[side].skin = skin;
+    was[side].pal = pal;
+    was[side].t = t;
+    return t;
 }

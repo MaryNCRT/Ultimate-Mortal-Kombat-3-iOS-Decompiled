@@ -180,6 +180,14 @@ static void pump(double secs)
             char path[96];
             strcpy(path, g_ah[best].path);
             lime_tex_ahead(path);
+            /* the card had it already, under another spelling: nobody takes
+             * this one, and it held up all that came after it (10 s, Mary) */
+            if (g_ah[best].state == DONE && strcmp(g_ah[best].path, path) == 0) {
+                LimeImage img;
+                int ok;
+                if (tex_ahead_take(path, &img, &ok) && ok)
+                    free(img.rgba);
+            }
         }
     } while (plat_time() - t0 < secs);
 }
@@ -200,6 +208,19 @@ int tex_ahead_ready(void)
     if (plat_time() - since < 10.0)
         return 0;
     since = 0.0;
+    return 1;
+}
+
+/* the select's: is a fighter's reading over? The game goes on meanwhile */
+int tex_ahead_skin_ready(int skin)
+{
+    char at[12];
+    int i;
+
+    snprintf(at, sizeof at, "@S%d@", skin);
+    for (i = 0; g_sem && i < AH_MAX; i++)
+        if (g_ah[i].state != EMPTY && g_ah[i].state != DROPPED && strncmp(g_ah[i].path, at, strlen(at)) == 0)
+            return 0;
     return 1;
 }
 
@@ -416,6 +437,7 @@ void tex_ahead_stage(int stage) { (void)stage; }
 void tex_ahead_skin(int skin, const char *base) { (void)skin; (void)base; }
 void tex_ahead_loaded(void) { }
 int  tex_ahead_ready(void) { return 1; }
+int  tex_ahead_skin_ready(int skin) { (void)skin; return 1; }
 void tex_ahead_file(const char *path, long size) { (void)path; (void)size; }
 void tex_ahead_missed(const char *path, double secs) { (void)path; (void)secs; }
 void tex_ahead_tick(void) { }

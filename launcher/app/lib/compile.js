@@ -281,6 +281,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/mkx_light.c'),
         path.join(rootDir, 'src/runtime/mkx_fx.c'),
         path.join(rootDir, 'src/runtime/tex_ahead.c'),
+        path.join(rootDir, 'src/runtime/hud_bars.c'),
         path.join(rootDir, 'src/runtime/palettes.c'),
         path.join(rootDir, 'src/runtime/custom_palettes.c'),
         path.join(rootDir, 'src/runtime/palette_studio.c'),

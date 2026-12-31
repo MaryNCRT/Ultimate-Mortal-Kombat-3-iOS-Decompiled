@@ -9348,6 +9348,14 @@ TEXTURE *PortFighterPortrait(long character)
 
 void PortMvPreloadPortraits(void)
 {
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    {   void hud_bars_ready(void);      /* the bars' fire and eyes, before the fight */
+        void *PortHudEyes(int side, long c1, long c2);
+        hud_bars_ready();
+        (void)PortHudEyes(0, PLAYER1MODEL, PLAYER2MODEL);
+        (void)PortHudEyes(1, PLAYER1MODEL, PLAYER2MODEL);
+    }
+#endif
     (void)PortMvPortraitTexture(PLAYER1MODEL);
     (void)PortMvPortraitTexture(PLAYER2MODEL);
 }
@@ -10706,6 +10714,20 @@ static void tag_fill(float edge, float dir, float x0, float x1, float y, float h
 TEXTURE *PortFighterPortrait(long character);
 extern int PortSimul;                   /* logic/port_simul.h */
 
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+#define PORT_HUD_BARS 1                 /* the Godot version's own bars (runtime/hud_bars.c) */
+void hud_player(float edge, float dir, float s, float half, float health, float run, int boxed, void *eyes);
+void hud_bar(float edge, float dir, float s, float x0, float x1, float y0, float y1, float left, int kind);
+void *PortHudEyes(int side, long c1, long c2);  /* FrontEnd.c */
+int  hud_clock(float cx, float s, int value);
+int  hud_coin(float x, float y, float size);
+#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : 84.0f)   /* past the eyes */
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 50.0f)
+#else
+#define COINS_IN 0.0f
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f)
+#endif
+
 static void tag_portrait(long c, float edge, float dir, float y, float s, float lit)
 {
     TEXTURE *t = PortFighterPortrait(c);
@@ -10759,16 +10781,22 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
         tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 20.0f * s, 0.0f, 0.0f, 0.0f, 0.75f);
         /* the main bar's own colours (DrawPlayerPlate): the plate's bar,
          * then the atlas's depleted column from the inner end (Mary) */
+#ifdef PORT_HUD_BARS
+        hud_bar(edge, dir, s, 19.0f, 209.0f, 65.0f, 73.0f, hp, 0);
+        if (0)
+#endif
         limeDrawSprite(HUDTPage, edge + dir * 19.0f * s, y + 11.0f * s,
                        dir * 190.0f * s, 8.0f * s,
                        1.0f / HUD_ATLAS, 0.0f,
                        190.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+#ifndef PORT_HUD_BARS
         if (hp < 1.0f)
             limeDrawSprite(HUDTPage, edge + dir * 209.0f * s, y + 11.0f * s,
                            dir * -190.0f * (1.0f - (hp > 0.0f ? hp : 0.0f)) * s,
                            8.0f * s,
                            1.0f / HUD_ATLAS, 0.125f,
                            1.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+#endif
         limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 22.0f * s, y + 1.0f * s,
                      p ? 2 : 0, s * 0.6f, hp > 0.0f ? fontcol : grey);
         return;
@@ -10798,6 +10826,14 @@ static void DrawPlayerPlate(long p)
     float dir  = p ? -1.0f : 1.0f;
     long  model = p ? PLAYER2MODEL : PLAYER1MODEL;
 
+#ifdef PORT_HUD_BARS
+    {
+        const int boxed = !(PortTag && (GameMode == 6 || GameMode == 1));
+        hud_player(edge, dir, s, (float)limeScreenWidth * 0.5f / s, (float)Health[p] / 100.0f,
+                   (float)RunBar[p] / 100.0f, boxed,
+                   boxed ? PortHudEyes((int)p, PLAYER1MODEL, PLAYER2MODEL) : NULL);
+    }
+#else
     limeDrawSprite(HUDTPage, edge + dir * 18.0f * s, 24.0f * s,
                    dir * HUD_PLATE_W * s, HUD_PLATE_H * s,
                    0.0f, 0.0f,
@@ -10816,6 +10852,7 @@ static void DrawPlayerPlate(long p)
                    7.0f * s,
                    0.125f, 0.125f,
                    1.0f / HUD_ATLAS, 7.0f / HUD_ATLAS, col);
+#endif
 
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
@@ -10838,13 +10875,26 @@ static void DrawRoundWinCoins(long p)
     if (PortOneRound && !(GameMode == 1 && *theKode == 0x13))
         wins--;                         /* port: ROUNDS 1's round given at the start */
 
+#ifdef PORT_HUD_BARS
+    {   /* its own coin, as tall as the window with his eyes and beside it */
+        const int tag = PortTag && (GameMode == 6 || GameMode == 1);
+        long k;
+        for (k = 0; k < wins && k < 5; k++) {
+            float in = (tag ? 18.0f : 103.0f) + 31.0f * (float)k;
+            if (!hud_coin(edge + dir * in * s - (p ? 28.0f * s : 0.0f), (tag ? 82.0f : 52.0f) * s, 28.0f * s))
+                break;
+        }
+        if (k > 0 || wins <= 0)
+            return;
+    }
+#endif
     if (wins > 0)
-        limeDrawSprite(CoinTPage, edge + dir * (p ? 50.0f : 18.0f) * s,
-                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+        limeDrawSprite(CoinTPage, edge + dir * (COINS_IN + (p ? 50.0f : 18.0f)) * s,
+                       COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     if (wins > 1)
-        limeDrawSprite(CoinTPage, edge + dir * (p ? 82.0f : 50.0f) * s,
-                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+        limeDrawSprite(CoinTPage, edge + dir * (COINS_IN + (p ? 82.0f : 50.0f)) * s,
+                       COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     /* Port, not in the binary: a Best of 5 (runtime/online_rules.h) wins
      * more than two rounds -- the third coin and on, 32 apart as the first
@@ -10853,8 +10903,8 @@ static void DrawRoundWinCoins(long p)
         long k;
         for (k = 2; k < wins && k < 5; k++)
             limeDrawSprite(CoinTPage,
-                           edge + dir * ((p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
-                           (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+                           edge + dir * (COINS_IN + (p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
+                           COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
     }
 }
@@ -11393,6 +11443,9 @@ void DrawHUD(void)
 
     if (!PortFT) {                      /* port: the FATALITY TRAINER has no clock (Mary) */
         sprintf(strBuf, "%d", (int)GameTime);
+#ifdef PORT_HUD_BARS
+        if (!hud_clock((float)(limeScreenWidth / 2), s, (int)GameTime))
+#endif
         limeDrawFONT(&CountDownFont, strBuf, (float)(limeScreenWidth / 2),
                      s * 20.0f, 1, s, fontcol);
     }

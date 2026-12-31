@@ -1044,7 +1044,17 @@ int lime_tex_read(const char *path, LimeImage *img)
 int lime_tex_have(const char *path)
 {
     const TexEntry *e = tex_find(path);
-    return e && !e->gone;
+    const char *dot = strrchr(path, '.');
+    const size_t n = dot ? (size_t)(dot - path) : strlen(path);
+
+    if (e)
+        return !e->gone;
+    /* or under the game's own spelling of it (tex_adopt): read again, it was
+     * a second copy on the card, or a reading nobody took */
+    for (e = path[0] == '@' ? g_textures : NULL; e; e = e->next)
+        if (!e->gone && _strnicmp(e->path, path, n) == 0 && (e->path[n] == '.' || !e->path[n]))
+            return 1;
+    return 0;
 }
 
 /* **The skins' sheets are not kept for ever.** One of 4096x4096 is 85 MB of
@@ -1910,6 +1920,27 @@ void limeFillQuadGrad(const float *xy, const float *c)
     glEnd();
     glDepthMask(GL_TRUE);
     g_fills++;
+}
+
+/* Port: the same with a picture in it, `uv` its corners' places there -- the
+ * bars' fire and eyes (hud_bars.c). */
+void limeTexQuadGrad(TEXTURE *t, const float *xy, const float *uv, const float *c)
+{
+    int i;
+
+    if (t == NULL)
+        return;
+    glDepthMask(GL_FALSE);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)t->name);
+    glBegin(GL_QUADS);
+    for (i = 0; i < 4; i++) {
+        glColor4f(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]);
+        glTexCoord2f(uv[i * 2], uv[i * 2 + 1]);
+        glVertex2f(xy[i * 2], xy[i * 2 + 1]);
+    }
+    glEnd();
+    glDepthMask(GL_TRUE);
 }
 
 

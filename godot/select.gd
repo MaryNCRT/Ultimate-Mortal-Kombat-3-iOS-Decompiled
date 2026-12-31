@@ -25,7 +25,7 @@ const SPOT := Vector3(1.62, 0.0, 0.7)   # where he stands on the roof
 const BONE_STEEL := [Color(0.86, 0.84, 0.80), Color(0.30, 0.28, 0.27)]
 const BLOOD := Color(0.42, 0.03, 0.03)
 const BACK_TO_MENU := 150.0             # `leaving` from there on: menu.gd has the page back
-const LOOKS := "v6"                     # the pictures kept from another version are made again
+const LOOKS := "v7"                     # the pictures kept from another version are made again
 
 var game: RefCounted
 var roof: Node3D
@@ -37,7 +37,7 @@ var page := "roster"                    # "roster", "looks", "made"
 var at := 0                             # the fighter under the cursor
 var line := 0                           # "looks": 0 the outfits, 1 the colours, 2 the ones the player made
 var spot := 0                           # and where in the made ones' row: the third place opens the window when they are more than three
-const COLUMNS := 5                      # the window of palettes: they are tried on as the cursor moves
+const COLUMNS := 3                      # the window of palettes: they are tried on as the cursor moves
 const SEEN_ROWS := 3
 var top := 0                            # its first row seen, and where the rows are on their way there
 var slip := 0.0
@@ -60,6 +60,7 @@ var rested := 0.0
 var live := 0.0                         # how much of him there is
 var gone := 0.0                         # how much is left of the one before
 var fresh := 0                          # frames until what the game draws is him
+var due := false                        # the one seen is the one before: he goes when the next is here
 var him: Node3D                         # on the roof with the rest of it (fighter.gd)
 var shade: MeshInstance3D
 var first := true
@@ -152,6 +153,7 @@ func enter(light: int, favourite: String) -> void:
 	gone = 0.0
 	shown_who = -1
 	first = true
+	due = false
 	shot = []
 	wanted = []
 	lens_wait = -1
@@ -261,8 +263,8 @@ func colours() -> int:
 	return int(who().outfits[outfit()].colours)
 
 
-## The rows the cursor can be on: an outfit when there is more than one, his
-## colours, and the palettes made when there are
+## The rows the cursor goes through: his outfits when he has more than one, his
+## colours, the ones made for him
 func lines_() -> Array:
 	return ([0] if who().outfits.size() > 1 else []) + [1] + ([2] if made().size() else [])
 
@@ -288,7 +290,7 @@ func dye(n: int) -> void:
 
 ## Something about him changes: what is seen now burns away, and he comes back
 func turn_him() -> void:
-	keep_him()
+	due = true
 	fresh = 3
 
 
@@ -438,32 +440,31 @@ func step(what: String) -> void:
 			keep_seen()
 
 
-## The cursor goes where it is pointed, over what is on the screen: the outfit
-## stands at the left and changes up and down, his colours are at its right in
-## rows of three, and the ones made under them. What it is on, he wears
+## The cursor goes where it is pointed: the outfit at the top changes to the
+## sides, his colours are under it in rows of three, and the ones made under
+## them. What it is on, he wears
 func roam(side: int, fall: int) -> void:
 	var made_ := made_seen()
 	if line == 0:
-		if fall:
-			wear(outfit() + fall)
-		elif side > 0:
-			spot = maxi(made_.find(made_at()), 0)
-			line = 2 if palette() >= 10 and made_.size() else 1
-			if line == 1 and chip_at() < 0:
+		if side:
+			wear(outfit() + side)
+		elif fall > 0:
+			line = 1
+			if chip_at() < 0:
 				dye(1)
 		return
 	var c := maxi(chip_at(), 0) if line == 1 else 6 + spot     # its place among the nine
 	var to := c + fall * 3 + side
-	if side and (to < 0 or to / 3 != c / 3):                    # off the row's end
-		if side < 0 and 0 in lines_():
+	if side and (to < 0 or to / 3 != c / 3):                    # the row's end
+		return
+	if to < 0:
+		if 0 in lines_():
 			line = 0
 		return
 	if line == 2 and fall < 0:                                  # up to a row that can be a short one
 		to = mini(to, colours() - 1)
 	elif line == 1 and fall > 0 and to >= colours():            # down past the last of them
 		to = 6 + c % 3
-	if to < 0:
-		return
 	if to < 6:
 		if to < colours():
 			line = 1
@@ -505,13 +506,6 @@ func clicked(p: Vector2, press: bool) -> void:
 			at = n
 			if press and same:
 				accept()
-		"card":
-			if press:
-				line = 0
-				if n == outfit():
-					accept()
-				else:
-					wear(n)
 		"turn":
 			if press:
 				line = 0
@@ -592,9 +586,7 @@ func mind_looks() -> void:
 			lens_pic.texture = null
 			im.convert(Image.FORMAT_RGBA8)
 			im = im.get_region(Rect2i(0, 4, im.get_width(), im.get_height() - 6))      # the first row is a dark line across the game's picture
-			var all := im.get_used_rect()
-			if all.has_area():
-				im = im.get_region(all)
+			im = only_him(im)
 			DirAccess.make_dir_recursive_absolute(dir.path_join("looks"))
 			im.save_png(dir.path_join("looks/%s.png" % shot[0]))
 			im.generate_mipmaps()
@@ -609,15 +601,35 @@ func mind_looks() -> void:
 		game.set_sel(SHOT, 1)
 
 
+## His picture cut to him. The game's has a dark line across at its edges, as
+## thick as the window is large: with one left, he was a speck in his tile
+func only_him(im: Image) -> Image:
+	var w := im.get_width()
+	var h := im.get_height()
+	for i in 24:
+		var y := i if i < 12 else h - 1 - (i - 12)
+		var full := 0
+		for k in 40:
+			full += int(im.get_pixel((k * 2 + 1) * w / 80, y).a > 0.0)
+		if full > 28:                   # no fighter is that wide
+			im.fill_rect(Rect2i(0, y, w, 1), Color(0, 0, 0, 0))
+	var all := im.get_used_rect()
+	return im.get_region(all) if all.has_area() else im
+
+
 ## What the game drew this frame (main.gd): him, or one of the pictures
 func take(picture_: Texture2D) -> void:
 	var what: int = game.sel(DRAWN)
 	if what == 0:
 		if game.sel(WHO_NOW) != shown_who:
 			pass                        # still the one before: his pictures are loading
-		elif fresh > 0:
+		elif fresh > 1:
 			fresh -= 1
 		else:
+			fresh = 0
+			if due:
+				due = false
+				keep_him()
 			him.take(game, game.sel(AWAY))
 	elif what > 0 and shot.size():
 		var h := 900.0
@@ -649,9 +661,8 @@ func see_him(delta: float) -> void:
 	var w := int(who().who)
 	rested = 0.0 if shown_who != w and rested < 0 else rested + delta
 	if w != shown_who:
-		if live > 0.05:
-			keep_him()
 		if rested > 0.14 or first:
+			due = not first
 			shown_who = w
 			game.set_sel(WHO, w)
 			fresh = 3
@@ -712,16 +723,17 @@ func _draw() -> void:
 	var right := size.x - 74 * u
 	var wide: float = (ROWS.max() * (CELL + GAP) - GAP) * u
 	var mid := right - wide / 2
-	draw_dark(a, mid - wide * 0.62)
-	draw_head(mid, wide, a, u)
 	var r := smoothstep(0.0, 1.0, turned)
+	var side := right - COLUMN / 2 * u  # the looks take half as much: he and the roof stay in sight
+	draw_dark(a * (1 - 0.35 * r), lerpf(mid - wide * 0.62, side - COLUMN * 0.60 * u, r))
+	draw_head(lerpf(mid, side, r), lerpf(wide, COLUMN * u, r), a, u)
 	if r < 1:
 		draw_roster(mid, a * (1 - r), u, r)
 	if r > 0:
-		draw_looks(mid, a * r, u, r)
+		draw_looks(side, a * r * (1 - smoothstep(0.0, 0.7, opened)), u, r)
 	draw_name(a, u)
 	if opened > 0:
-		draw_made(mid, smoothstep(0.0, 1.0, opened) * a, u)
+		draw_made(side, smoothstep(0.0, 1.0, opened) * a, u)
 	draw_foot(a, u)
 	if leaving >= 0 and leaving < BACK_TO_MENU:     # to the tower; back to the menu only the roof draws away
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.1, 0.5, leaving)))
@@ -891,7 +903,7 @@ func draw_look(r: Rect2, k: int, colour: int, a: float, dim: float, face := fals
 		draw_arc(c, s, clock * 4, clock * 4 + 4.2, 32, Color(GOLD, 0.7 * a), s * 0.12, true)
 		return
 	var b := body_of(look_name(k, colour), t)
-	var h: float = b[0].size.y * 0.68
+	var h: float = b[0].size.y * 0.50
 	if not face:                        # the whole of him, arms out and all
 		h = maxf(b[0].size.y * 1.16, b[0].size.x * 0.96 * r.size.y / r.size.x)
 	var w := h * r.size.x / r.size.y
@@ -933,69 +945,52 @@ func heading(t: String, x: float, y: float, w: float, on: bool, a: float, u: flo
 			[Color(GOLD, (0.9 if on else 0.45) * a), Color(GOLD, 0.12 * a), Color(GOLD, 0.12 * a), Color(GOLD, (0.9 if on else 0.45) * a)])
 
 
-## His outfits, his colours and the palettes made for him: three things apart in
-## one frame. The outfit he wears stands whole at the left, as tall as the other
-## two together; his colours and the palettes made are beside it, three in a row
-const TILE := Vector2(178.6, 172)
-const TILES := 14.0
-const WHOLE := 306.0
+## His outfits, his colours and the palettes made for him, one under another in
+## a narrow column with nothing behind it: he wears on the roof what is chosen
+## here, so the outfit is only its name between two arrows
+const COLUMN := 500.0
+const TILES := 12.0
+const TILE := Vector2((COLUMN - TILES * 2) / 3, 134)
 
 func draw_looks(mid: float, a: float, u: float, r: float) -> void:
 	var p := who()
 	var n: int = p.outfits.size()
-	var w := 900 * u
-	var x0 := mid - w / 2
-	var y0 := 222 * u + (1 - r) * 30 * u
-	var y := y0
+	var w := COLUMN * u
+	var x := mid - w / 2 + (1 - r) * 40 * u
+	var y := 226 * u
 	var here_ := page == "looks" and leaving < 0
 
-	var tall := (48 + TILE.y * 2 + TILES + 26 + 48 + TILE.y) * u
-	var plate := Rect2(x0 - 34 * u, y - 24 * u, w + 68 * u, tall + 54 * u)
-	draw_polygon([plate.position, Vector2(plate.end.x, plate.position.y), plate.end, Vector2(plate.position.x, plate.end.y)],
-			[Color(0.03, 0.018, 0.02, 0.80 * a), Color(0.03, 0.018, 0.02, 0.80 * a), Color(0.075, 0.014, 0.014, 0.86 * a), Color(0.075, 0.014, 0.014, 0.86 * a)])
-	draw_rect(plate, Color(GOLD, 0.40 * a), false, 1.6 * u)
-
-	# the outfit: one is seen, and the next comes in from its side
-	heading(words.outfit, x0, y, WHOLE * u, line == 0, a, u, words.of % [outfit() + 1, n] if n > 1 else "")
-	var card := Rect2(x0, y + 48 * u, WHOLE * u, tall - 48 * u)
-	for k in n:
-		var k_ := a * (1 - smoothstep(0.0, 0.9, absf(k - slide)))
-		if k_ > 0:
-			draw_look(card, k, 1 if k != outfit() else palette(), k_, 1.1)
-	var name_: String = p.outfits[outfit()].name
-	name_ = name_ if name_ else words.original
-	var foot := Rect2(card.position.x, card.end.y - 62 * u, card.size.x, 62 * u)
-	draw_polygon([foot.position, Vector2(foot.end.x, foot.position.y), foot.end, Vector2(foot.position.x, foot.end.y)],
-			[Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.85 * a), Color(0, 0, 0, 0.85 * a)])
-	var h := minf(29.0, 29.0 * 220 * u / width(name_, 29 * u)) * u
-	say(name_, Vector2(card.get_center().x, card.end.y - 24 * u - h / 2), h, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
-	frame(card, 5.5 * u, a, 1.0 if line == 0 else 0.0)
 	if n > 1:
-		for s: float in [-1.0, 1.0]:    # they change up and down: beside it are his colours
-			var c := Vector2(card.get_center().x, card.position.y + 26 * u if s < 0 else foot.position.y + 6 * u)
-			var q := fade(EMBER, a * (1.0 if line == 0 else 0.45))
-			draw_colored_polygon([c + Vector2(0, s * 13) * u, c + Vector2(-20, -s * 9) * u, c + Vector2(20, -s * 9) * u], q)
+		heading(words.outfit, x, y, w, line == 0, a, u, words.of % [outfit() + 1, n])
+		var bar := Rect2(x, y + 46 * u, w, 58 * u)
+		var on := line == 0
+		var c0 := Color(0.34, 0.05, 0.035, 0.85 * a) if on else Color(0.05, 0.02, 0.022, 0.62 * a)
+		draw_polygon([bar.position, Vector2(bar.end.x, bar.position.y), bar.end, Vector2(bar.position.x, bar.end.y)], [c0, c0, c0.darkened(0.45), c0.darkened(0.45)])
+		frame(bar, 3 * u, a, 1.0 if on else 0.0)
+		var name_: String = p.outfits[outfit()].name
+		name_ = name_ if name_ else words.original
+		var h := minf(28.0, 28.0 * (COLUMN - 130) * u / width(name_, 28 * u)) * u
+		var off := (slide - outfit()) * 60 * u      # it comes in from its side
+		var k := a * clampf(1 - absf(slide - outfit()) * 1.4, 0, 1)
+		say(name_, Vector2(bar.get_center().x - off, bar.get_center().y - h / 2), h, fade(EMBER if on else BONE_TOP, k), fade(GOLD if on else BONE_LOW, k), 1)
+		for s: float in [-1.0, 1.0]:
+			var c := Vector2(bar.get_center().x + s * (w / 2 - 30 * u), bar.get_center().y)
+			draw_colored_polygon([c + Vector2(s * 9, 0) * u, c + Vector2(-s * 7, -11) * u, c + Vector2(-s * 7, 11) * u], fade(EMBER, a * (1.0 if on else 0.5)))
 			if here_:
-				spots.append([Rect2(c - Vector2(60, 30) * u, Vector2(120, 60) * u), "turn %d" % int(s)])
+				spots.append([Rect2(bar.position.x if s < 0 else bar.get_center().x, bar.position.y, w / 2, bar.size.y), "turn %d" % int(s)])
+		y += (46 + 58 + 26) * u
 
-	var x := x0 + (WHOLE + 30) * u
-	w -= (WHOLE + 30) * u
 	heading(words.colours, x, y, w, line == 1, a, u, words.colour % palette() if chip_at() >= 0 else "")
-	for i in 6:
-		if i < colours():
-			face(slot(x, y, i, u), i + 1, i == chip_at(), line == 1, a, u, "chip %d" % i)
-		else:
-			empty(slot(x, y, i, u), a, u)
+	for i in mini(colours(), 6):
+		face(slot(x, y, i, u), i + 1, i == chip_at(), line == 1, a, u, "chip %d" % i)
 
-	y += (48 + TILE.y * 2 + TILES + 26) * u
+	y += (46 + ceili(mini(colours(), 6) / 3.0) * (TILE.y + TILES) + 16) * u
 	var l := made()
 	var m := made_at()
-	heading(words.created, x, y, w, line == 2, a, u, l[m].name if m >= 0 else words.all % l.size() if l.size() > 3 else "")
 	if l.is_empty():
-		var box := Rect2(x, y + 48 * u, w, TILE.y * u)
-		empty(box, a, u)
-		say(words.none, box.get_center() - Vector2(0, 12 * u), 24 * u, fade(BONE_LOW, a), fade(BONE_LOW, a), 1, 0.12)
+		say(words.none, Vector2(x, y), 21 * u, fade(BONE_LOW, 0.75 * a), fade(BONE_LOW, 0.75 * a), 0, 0.12)
 		return
+	heading(words.created, x, y, w, line == 2, a, u, l[m].name if m >= 0 else words.all % l.size() if l.size() > 3 else "")
 	var seen := made_seen()
 	for i in 3:
 		if i < seen.size():
@@ -1003,32 +998,24 @@ func draw_looks(mid: float, a: float, u: float, r: float) -> void:
 		elif l.size() > 3:              # the way to all of them
 			var q := slot(x, y, i, u)
 			var on := on_all()
-			draw_rect(q, Color(0.30, 0.05, 0.04, 0.75 * a) if on else Color(0.12, 0.025, 0.025, 0.75 * a))
+			draw_rect(q, Color(0.30, 0.05, 0.04, 0.80 * a) if on else Color(0.10, 0.025, 0.025, 0.70 * a))
 			for k in 6:                 # a grid, as the window it opens
-				draw_rect(Rect2(q.get_center() + Vector2(-45 + (k % 3) * 32, -58 + (k / 3) * 32) * u, Vector2(26, 26) * u), fade(EMBER if on else BONE_LOW, a), false, 2.2 * u)
-			var h_ := minf(25.0, 25.0 * (q.size.x - 20 * u) / width(words.open, 25 * u)) * u
-			say(words.open, Vector2(q.get_center().x, q.end.y - 60 * u), h_, fade(EMBER if on else BONE_TOP, a), fade(GOLD if on else BONE_LOW, a), 1)
-			frame(q, 4.5 * u, a, 1.0 if on else 0.0)
+				draw_rect(Rect2(q.get_center() + Vector2(-37 + (k % 3) * 27, -48 + (k / 3) * 27) * u, Vector2(21, 21) * u), fade(EMBER if on else BONE_LOW, a), false, 2.0 * u)
+			var h_ := minf(23.0, 23.0 * (q.size.x - 20 * u) / width(words.open, 23 * u)) * u
+			say(words.open, Vector2(q.get_center().x, q.end.y - 46 * u), h_, fade(EMBER if on else BONE_TOP, a), fade(GOLD if on else BONE_LOW, a), 1)
+			frame(q, 4 * u, a, 1.0 if on else 0.0)
 			if here_:
 				spots.append([q, "created %d" % i])
-		else:
-			empty(slot(x, y, i, u), a, u)
 
 
 func slot(x: float, y: float, i: int, u: float) -> Rect2:
-	return Rect2(Vector2(x + (i % 3) * (TILE.x + TILES) * u, y + (48 + (i / 3) * (TILE.y + TILES)) * u), TILE * u)
+	return Rect2(Vector2(x + (i % 3) * (TILE.x + TILES) * u, y + (46 + (i / 3) * (TILE.y + TILES)) * u), TILE * u)
 
 
-## A place nothing has taken yet
-func empty(r: Rect2, a: float, u: float) -> void:
-	draw_rect(r, Color(0, 0, 0, 0.30 * a))
-	draw_rect(r, Color(0.86, 0.80, 0.74, 0.13 * a), false, 1.5 * u)
-
-
-## A small picture: him in that colour, down to his knees
+## A small picture: him in that colour, down to his belt
 func face(box: Rect2, colour: int, on: bool, lit: bool, a: float, u: float, what: String) -> void:
 	draw_look(box, outfit(), colour, a, 1.2 if on else 0.72, true)
-	frame(box, 4.5 * u, a, 1.0 if on and lit else 0.0)
+	frame(box, 4 * u, a, 1.0 if on and lit else 0.0)
 	if on:
 		tick_mark(Vector2(box.end.x - 22 * u, box.position.y + 22 * u), a, u)
 	if page == "looks" and leaving < 0:
@@ -1045,16 +1032,13 @@ func tick_mark(c: Vector2, a: float, u: float) -> void:
 func draw_made(mid: float, a: float, u: float) -> void:
 	spots = []
 	var l := made()
-	var w := 900 * u
+	var w := COLUMN * u
 	var x := mid - w / 2 + (1 - a) * 40 * u
-	var y := 222 * u
-	var gap := 20 * u
-	var cell := Vector2((w - gap * (COLUMNS - 1)) / COLUMNS, 184 * u)
+	var y := 226 * u
+	var gap := 14 * u
+	var cell := Vector2((w - gap * (COLUMNS - 1)) / COLUMNS, 150 * u)
 	var step_ := cell.y + 48 * u
 	var plate := Rect2(x - 34 * u, y - 24 * u, w + 68 * u, 62 * u + step_ * SEEN_ROWS + 24 * u)
-	draw_polygon([plate.position, Vector2(plate.end.x, plate.position.y), plate.end, Vector2(plate.position.x, plate.end.y)],
-			[Color(0.035, 0.02, 0.022, 0.97 * a), Color(0.035, 0.02, 0.022, 0.97 * a), Color(0.09, 0.016, 0.016, 0.97 * a), Color(0.09, 0.016, 0.016, 0.97 * a)])
-	draw_rect(plate, Color(GOLD, 0.45 * a), false, 1.6 * u)
 	heading(words.made, x, y, w, true, a, u, words.of % [own + 1, l.size()])
 	var first := y + 62 * u
 	for i in l.size():
@@ -1077,7 +1061,7 @@ func draw_made(mid: float, a: float, u: float) -> void:
 			spots.append([r.grow_individual(0, 0, 0, 40 * u), "own %d" % i])
 	var rows := ceili(l.size() / float(COLUMNS))
 	if rows > SEEN_ROWS:                # where in the list this is
-		var bar := Rect2(plate.end.x - 16 * u, first, 5 * u, step_ * SEEN_ROWS - 48 * u)
+		var bar := Rect2(plate.end.x - 22 * u, first, 5 * u, step_ * SEEN_ROWS - 48 * u)
 		draw_rect(bar, Color(0, 0, 0, 0.6 * a))
 		draw_rect(Rect2(bar.position.x, bar.position.y + bar.size.y * slip / rows, bar.size.x, bar.size.y * SEEN_ROWS / rows), fade(EMBER, a))
 

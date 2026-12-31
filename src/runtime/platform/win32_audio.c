@@ -62,6 +62,43 @@ typedef struct {
     int                  active;
 } voice;
 
+/* The buffers are refilled by a thread of their own as well: the game's went
+ * silent while it loaded (Mary: the select's music cut at every fighter).
+ * Only what a buffer needs; tunes start and stop on the game's. */
+static CRITICAL_SECTION g_lock;
+static int g_locks;
+static void refill(void);
+
+static DWORD WINAPI feed(LPVOID p)
+{
+    (void)p;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    for (;;) {
+        Sleep(10);
+        EnterCriticalSection(&g_lock);
+        refill();
+        LeaveCriticalSection(&g_lock);
+    }
+    return 0;
+}
+
+static void snd_lock(void)
+{
+    if (!g_locks) {                     /* the first call is the game's thread's */
+        HANDLE t;
+        HMODULE me;
+        /* a library in the Godot version: not let go of under the thread */
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (LPCSTR)feed, &me);
+        InitializeCriticalSection(&g_lock);
+        g_locks = 1;
+        if ((t = CreateThread(NULL, 1 << 16, feed, NULL, 0, NULL)) != NULL)
+            CloseHandle(t);
+    }
+    EnterCriticalSection(&g_lock);
+}
+
+static void snd_unlock(void) { LeaveCriticalSection(&g_lock); }
+
 static HWAVEOUT g_dev;
 static int      g_open;
 static int      g_rate = 16000;
@@ -121,7 +158,7 @@ void plat_audio_list(void)
     fflush(stdout);
 }
 
-int plat_audio_open(int rate)
+static int audio_open_in(int rate)
 {
     WAVEFORMATEX wf;
     int i;
@@ -162,7 +199,17 @@ int plat_audio_open(int rate)
     return 1;
 }
 
-void plat_audio_close(void)
+int plat_audio_open(int rate)
+{
+    int r;
+
+    snd_lock();
+    r = audio_open_in(rate);
+    snd_unlock();
+    return r;
+}
+
+static void audio_close_in(void)
 {
     int i;
 
@@ -177,7 +224,14 @@ void plat_audio_close(void)
     g_open = 0;
 }
 
-int plat_audio_play_at(const unsigned char *pcm, int frames, int rate, float gain)
+void plat_audio_close(void)
+{
+    snd_lock();
+    audio_close_in();
+    snd_unlock();
+}
+
+static int audio_play_at_in(const unsigned char *pcm, int frames, int rate, float gain)
 {
     int i, quietest = -1;
     float lowest = 1e30f;
@@ -240,11 +294,21 @@ int plat_audio_play_at(const unsigned char *pcm, int frames, int rate, float gai
     return 0;
 }
 
+int plat_audio_play_at(const unsigned char *pcm, int frames, int rate, float gain)
+{
+    int r;
+
+    snd_lock();
+    r = audio_play_at_in(pcm, frames, rate, gain);
+    snd_unlock();
+    return r;
+}
+
 /* The voices play straight from the caller's buffer, so one still sounding
  * when its sound is deleted -- the announcer at the end of a fight, say --
  * would go on reading freed memory. Everything runs on the main thread (no
  * callback), so clearing the voice here is enough. */
-void plat_audio_stop_pcm(const unsigned char *pcm)
+static void audio_stop_pcm_in(const unsigned char *pcm)
 {
     int i;
 
@@ -253,14 +317,28 @@ void plat_audio_stop_pcm(const unsigned char *pcm)
             g_voice[i].active = 0;
 }
 
+void plat_audio_stop_pcm(const unsigned char *pcm)
+{
+    snd_lock();
+    audio_stop_pcm_in(pcm);
+    snd_unlock();
+}
+
 /* Every voice off at once: a save state loaded (savestate.c) puts back the
  * sounds the voices were reading. */
-void plat_audio_stop_all(void)
+static void audio_stop_all_in(void)
 {
     int i;
 
     for (i = 0; i < VOICES; i++)
         g_voice[i].active = 0;
+}
+
+void plat_audio_stop_all(void)
+{
+    snd_lock();
+    audio_stop_all_in();
+    snd_unlock();
 }
 
 /* The old spelling, for callers whose source really is the device rate. */
@@ -308,12 +386,21 @@ static void fill(short *out)
 }
 
 static void music_update(void);
+static void music_refill(void);
 
 void plat_audio_update(void)
 {
+    snd_lock();
+    music_update();
+    refill();
+    snd_unlock();
+}
+
+static void refill(void)
+{
     int spun = 0;
 
-    music_update();
+    music_refill();
     if (!g_open)
         return;
 
@@ -589,8 +676,6 @@ static void music_drop_request(void)
 
 static void music_update(void)
 {
-    int spun = 0;
-
     if (g_mreq && g_mreq->state == 1) {
         struct music_req *r = g_mreq;
 
@@ -601,6 +686,13 @@ static void music_update(void)
             fprintf(stderr, "music: cannot decode the tune\n");
         free(r);
     }
+    music_refill();
+}
+
+static void music_refill(void)
+{
+    int spun = 0;
+
     if (!g_music)
         return;
     while (spun < MBUFFERS) {
@@ -706,9 +798,11 @@ void plat_music_play(const char *path, int loop)
     g_mreq = NULL;
     r->pcm = mp3_decode(mp3, n, &r->rate, &r->ch, &r->frames);
     free(mp3);
-    if (r->pcm)
+    if (r->pcm) {
+        snd_lock();
         music_start(r->pcm, r->rate, r->ch, r->frames, loop);
-    else
+        snd_unlock();
+    } else
         fprintf(stderr, "music: cannot decode %s\n", path);
     free(r);
 }
@@ -734,7 +828,7 @@ int plat_music_playing(void)
 
 /* The buffers queued (about 0.37 s) are thrown away, so the jump is heard
  * at once; the tune is in memory, so the jump costs nothing. */
-void plat_music_section(double start_s, double end_s, int loop)
+static void music_section_in(double start_s, double end_s, int loop)
 {
     long from, to;
     int i;
@@ -766,7 +860,14 @@ void plat_music_section(double start_s, double end_s, int loop)
     music_update();
 }
 
-void plat_music_stop(void)
+void plat_music_section(double start_s, double end_s, int loop)
+{
+    snd_lock();
+    music_section_in(start_s, end_s, loop);
+    snd_unlock();
+}
+
+static void music_stop_in(void)
 {
     int i;
 
@@ -782,6 +883,13 @@ void plat_music_stop(void)
     free(g_mpcm);
     g_mpcm = NULL;
     g_music = 0;
+}
+
+void plat_music_stop(void)
+{
+    snd_lock();
+    music_stop_in();
+    snd_unlock();
 }
 
 /* An .mp3 sound (a mod's: lime_menu.c load_sound) as the game's sounds

@@ -9,6 +9,7 @@ void tex_ahead_fight(int side, int c, int skin, const char *base);
 void tex_ahead_stage(int stage);
 void tex_ahead_skin(int skin, const char *base);        /* the character select shows him next */
 int  tex_ahead_ready(void);             /* all that was asked for is on the card (or 10 s went by) */
+int  tex_ahead_skin_ready(int skin);    /* nothing of that skin's is still being read */
 void tex_ahead_loaded(void);            /* the fight's load is over */
 void tex_ahead_tick(void);              /* once a frame */
 

@@ -71,6 +71,11 @@ no file of that name (`godot_base`).
 (`src/runtime/godot_tower.h`). `tower/` has its models and stone, made by `tools/art/towers.py` (Blender) and
 `tools/art/towers_painter.py` (Substance 3D Painter). F4 changes their light and their portraits.
 
+## The bars of a fight
+
+`src/runtime/hud_bars.c`: health, run, the fighter's eyes over a moving fire, clock and coins. The eyes are cut from the portraits
+(`tools/art/hud_eyes.py <portraits folder>`), figures and coin made by `tools/art/hud_art.py`; both go in `base/textures/`.
+
 ## Build and run
 
     node godot/build.js <UMK3 1.2.59 .ipa> [launcher's game folder]
