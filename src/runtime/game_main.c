@@ -104,6 +104,8 @@
 extern int godot_menu;                  /* platform/godot_host.c */
 int godot_select_here(void);
 int godot_tower_over(void);             /* godot_tower.h */
+int godot_pause_over(void);             /* godot_pause.h */
+void godot_pause_set(int k, int v);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1799,6 +1801,10 @@ static void nav_hints(void)
     int i;
 
     /* the moves list has no buttons left for the pad, but its hints */
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    if (godot_pause_over())             /* its screen has its own */
+        return;
+#endif
     if (!PortHideControls
         || (!pad_nav_on() && !(CurrentTask == 6 && GamePaused == 2)))
         return;
@@ -1925,6 +1931,10 @@ static void hud_keys(void)
                            || (g_pad2.connected && (g_pad2.buttons & (1u << PB_EAST)))
                            || plat_key_backspace()));
         int hit = down && !was[k];
+        /* that circle or Backspace is the way back in Godot's screen, which reads it */
+        int east = !plat_key(PK_PAUSE + k) && !plat_key(PK_P2_PAUSE + k)
+                   && !(g_pad.buttons & (k ? moves1 : g_pad_pause))
+                   && !(g_pad2.buttons & (k ? g_p2pad_moves : g_p2pad_pause));
         float x = -1.0f, y = 10.0f;
 
         was[k] = down;
@@ -1964,6 +1974,14 @@ static void hud_keys(void)
             if (GamePaused == 0) x = 10.0f;
             else if (GamePaused == 2) x = R_EDGE;
         }
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+        if (godot_pause_over()) {       /* Godot's own screen: said, not touched */
+            if (hit && !set_menu_is_open() && (k == 0 || !east))
+                godot_pause_set(65, k && GamePaused == 1 ? 3 : 1);
+            keep[k] = 0;
+            continue;
+        }
+#endif
         if (x < 0.0f)
             continue;
         if (x == R_EDGE)

@@ -67,6 +67,9 @@ no file of that name (`godot_base`).
 
 ## The towers
 
+`pause.gd` is the pause of a fight and the moves list; the game does what is picked and writes the moves to
+`godot-pause.json` (`src/runtime/godot_pause.h`).
+
 `tower.gd` draws the arcade's towers over the game's own, which keeps the opponents, the times and the input
 (`src/runtime/godot_tower.h`). `tower/` has its models and stone, made by `tools/art/towers.py` (Blender) and
 `tools/art/towers_painter.py` (Substance 3D Painter). F4 changes their light and their portraits.

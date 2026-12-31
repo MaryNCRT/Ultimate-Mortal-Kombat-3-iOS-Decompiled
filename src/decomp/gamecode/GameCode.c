@@ -10721,14 +10721,14 @@ void hud_bar(float edge, float dir, float s, float x0, float x1, float y0, float
 void *PortHudEyes(int side, long c1, long c2);  /* FrontEnd.c */
 int  hud_clock(float cx, float s, int value);
 int  hud_coin(float x, float y, float size);
-#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : 60.0f)   /* past the eyes */
-#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 57.0f : 32.0f)
-#define PARTNER_Y 34.0f
+#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : -9.0f)   /* under the eyes */
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 60.0f : 41.8f)
+#define PARTNER_Y 37.0f
 #define STREAK_X 9.0f
 #define STREAK_Y UNDER_BARS
 #define KING_X 9.0f
 #define KING_Y UNDER_BARS
-#define UNDER_BARS (PortTag && (GameMode == 6 || GameMode == 1) ? 73.0f : 48.0f)   /* streaks and the king's crown */
+#define UNDER_BARS (PortTag && (GameMode == 6 || GameMode == 1) ? 76.0f : 55.0f)   /* streaks and the king's crown */
 #else
 #define STREAK_X 34.0f
 #define STREAK_Y 6.0f
@@ -10870,8 +10870,8 @@ static void DrawPlayerPlate(long p)
 
 #ifdef PORT_HUD_BARS                    /* under the bar, too thin now to hold it: beside his eyes */
     limeDrawFONT(&NameFont, CharacterNames[model],
-                 edge + dir * (PortTag && (GameMode == 6 || GameMode == 1) ? 20.0f : 79.0f) * s, 21.5f * s,
-                 p ? 2 : 0, s * 0.75f, fontcol);
+                 edge + dir * (PortTag && (GameMode == 6 || GameMode == 1) ? 20.0f : 58.0f) * s, (PortTag && (GameMode == 6 || GameMode == 1) ? 24.6f : 27.0f) * s,
+                 p ? 2 : 0, s * 0.68f, fontcol);
 #else
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
@@ -10896,12 +10896,12 @@ static void DrawRoundWinCoins(long p)
         wins--;                         /* port: ROUNDS 1's round given at the start */
 
 #ifdef PORT_HUD_BARS
-    {   /* its own coin, under his name */
+    {   /* its own coin, under his picture */
         const int tag = PortTag && (GameMode == 6 || GameMode == 1);
         long k;
         for (k = 0; k < wins && k < 5; k++) {
-            float in = (tag ? 19.0f : 71.0f) + 14.0f * (float)k;
-            if (!hud_coin(edge + dir * in * s - (p ? 12.0f * s : 0.0f), COINS_Y * s, 12.0f * s))
+            float in = (tag ? 19.0f : 9.0f) + 12.0f * (float)k;
+            if (!hud_coin(edge + dir * in * s - (p ? 10.0f * s : 0.0f), COINS_Y * s, 10.0f * s))
                 break;
         }
         if (k > 0 || wins <= 0)
@@ -14950,6 +14950,9 @@ static void PauseClick(void)
  * the front end's pages do, not half way out. */
 void PortFERightEdgeSet(int on);
 static void UpdateInGamePauseMenu_(void);
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+static int godot_pause_tick(void);      /* port: runtime/godot_pause.h */
+#endif
 
 extern float PortOptionHitBelow;        /* port: FrontEnd.c DrawOptionAsButton */
 
@@ -14957,6 +14960,10 @@ void UpdateInGamePauseMenu(void)
 {
     if (GamePaused == 3)                /* port: PHOTO MODE has the screen */
         return;
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    if (godot_pause_tick())             /* port: Godot's own screen */
+        return;
+#endif
     PortFERightEdgeSet(1);
     PortOptionHitBelow = 20.0f;         /* port: the rows ~33 apart, one a press */
     UpdateInGamePauseMenu_();
@@ -15492,3 +15499,7 @@ static void UpdateInGamePauseMenu_(void)
         return;
     }
 }
+
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+#include "../../runtime/godot_pause.h"
+#endif

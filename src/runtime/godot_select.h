@@ -57,9 +57,13 @@ int godot_select_here(void)
 }
 
 static int tower_get(int k);              /* godot_tower.h */
+int  godot_pause_get(int k);              /* godot_pause.h */
+void godot_pause_set(int k, int v);
 
 void godot_select_set(int k, int v)
 {
+    if (k >= 64)
+        godot_pause_set(k, v);
     if (k == 32)                        /* Godot's towers are over the game's */
         godot_tower = v;
     if (k >= 0 && k < SEL_N)
@@ -70,6 +74,8 @@ int godot_select_get(int k)
 {
     int who = g_sel[SEL_WHO];
 
+    if (k >= 64)
+        return godot_pause_get(k);
     if (k >= 32)
         return tower_get(k);
     switch (k) {
@@ -501,4 +507,21 @@ void *PortHudEyes(int side, long c1, long c2)
     was[side].pal = pal;
     was[side].t = t;
     return t;
+}
+
+/* What the pause shows of a fighter (godot_pause.h): 1 when his model is an HD
+ * one, his colour, and an added outfit's own picture. A partner who waits is
+ * seen in his first outfit. */
+extern long PLAYER1MODEL, PLAYER2MODEL;   /* GameCode.c */
+int PortPictureOf(int side, long c, int in_play, char *own, int n, int *pal)
+{
+    int mods_skin_is_hd(int id);
+    int skin = fe_hd(in_play ? PortFightSkin(side, PLAYER1MODEL, PLAYER2MODEL) : 0, c), hd;
+
+    *pal = !in_play ? 1 : DbgFightActive ? DbgPalette[side] : PortFightPalette(side, PLAYER1MODEL, PLAYER2MODEL);
+    hd = skin > 0 && mods_skin_is_hd(skin);
+    own[0] = 0;
+    if (skin > 0 && !hd)
+        mods_skin_portrait(skin, own, (size_t)n);
+    return hd;
 }

@@ -598,6 +598,8 @@ static int64_t m_sel(const arg *a)     { return godot_select_get((int)a[0].i); }
 static int64_t m_set_sel(const arg *a) { godot_select_set((int)a[0].i, (int)a[1].i); return 0; }
 int  godot_tower_list(const char *path);     /* runtime/godot_tower.h */
 static int64_t m_tower(const arg *a)   { return godot_tower_list(a[0].s); }
+int  godot_pause_list(const char *path);     /* runtime/godot_pause.h */
+static int64_t m_pause(const arg *a)   { return godot_pause_list(a[0].s); }
 static int64_t m_roster(const arg *a)  { return godot_select_roster(a[0].s); }
 
 /* one that is no .pvr: a mod's, as the game takes it, else the copy's .PNG */
@@ -825,6 +827,7 @@ static const struct method {
     { "set_sel", m_set_sel, 2, 0, 0 },
     { "roster", m_roster, 1, 1, 0 },
     { "tower", m_tower, 1, 1, 0 },
+    { "pause", m_pause, 1, 1, 0 },
     { "him", m_him, 1, 0, 2 },
     { "lend", m_lend, 1, 0, 2 },
     { "picture", m_picture, 2, 2, 0 },

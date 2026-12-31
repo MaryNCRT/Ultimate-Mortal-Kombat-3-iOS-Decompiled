@@ -274,10 +274,10 @@ void hud_player(float edge, float dir, float s, float half, float health, float 
     /* as thin and as long as Mortal Kombat X's (Mary's picture): right up to the clock */
     float x0 = boxed ? 9.0f : 19.0f;
 
-    hud_bar(edge, dir, s, x0, half - 17.0f, 8.0f, 14.0f, health, 0);
-    hud_bar(edge, dir, s, x0, x0 + 96.0f, 15.8f, 19.4f, run, 1);
+    hud_bar(edge, dir, s, x0, half - 17.0f, 8.0f, 17.0f, health, 0);
+    hud_bar(edge, dir, s, x0, x0 + 96.0f, 18.9f, 22.5f, run, 1);
     if (boxed)
-        hud_eyes(edge, dir, s, x0, 21.5f, 43.5f, eyes);
+        hud_eyes(edge, dir, s, x0, 24.6f, 39.6f, eyes);
 }
 
 /* The clock, in the figures of tools/art/hud_art.py, and the coin of a round
