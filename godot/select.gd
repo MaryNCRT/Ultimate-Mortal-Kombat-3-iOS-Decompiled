@@ -5,16 +5,20 @@ extends "res://letters.gd"
 ## stands on the roof, drawn by the game itself (src/runtime/godot_select.h) and
 ## laid over it here. Choosing one opens his outfits: cards with his own model,
 ## his colours under them, and the palettes made for him in a window on top.
+##
+## For VERSUS it is gone through twice, first the player's fighter and then the
+## rival's, and the stage comes after them (stages.gd).
 
 signal left                             # back to the menu
 signal chosen                           # to the tower
 
-enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16}   # godot_select.h
-enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW}
+enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16, SIDE = 20}   # godot_select.h
+enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW, VERSUS}
+const Stages := preload("res://stages.gd")
 const TEXT := {
-	"es": {"title": "Elige tu luchador", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
+	"es": {"title": "Elige tu luchador", "rival": "Elige a tu rival", "next": "Listo", "one": "J1", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
 		"roam": "Moverse", "original": "Original", "colour": "Color %d", "outfit": "Aspecto", "colours": "Paleta de color", "created": "Creadas", "open": "Ver todas", "all": "%d en total", "of": "%d de %d", "none": "Todavía no hay ninguna para este aspecto."},
-	"en": {"title": "Choose your fighter", "outfits": "Choose the look", "made": "Created palettes", "back": "Back", "pick": "Select", "fight": "Fight",
+	"en": {"title": "Choose your fighter", "rival": "Choose your rival", "next": "Ready", "one": "P1", "outfits": "Choose the look", "made": "Created palettes", "back": "Back", "pick": "Select", "fight": "Fight",
 		"roam": "Move", "original": "Original", "colour": "Colour %d", "outfit": "Look", "colours": "Colour palette", "created": "Created", "open": "See all", "all": "%d in all", "of": "%d of %d", "none": "None made for this look yet."},
 }
 const ROWS := [8, 9, 8]
@@ -33,7 +37,12 @@ var dir := ""
 var words: Dictionary = TEXT.en
 var look := 1                           # F4, the menu's
 var people: Array = []                  # the roster, as the game gives it
-var page := "roster"                    # "roster", "looks", "made"
+var page := "roster"                    # "roster", "looks", "made", "stages"
+var versus := false                     # two are chosen, and the stage
+var side := 0                           # whose turn it is: 0 the player, 1 the rival
+var places := [0, 1]                    # where each one's cursor was left
+var one := {}                           # the player's, once chosen
+var stages: Control
 var at := 0                             # the fighter under the cursor
 var line := 0                           # "looks": 0 the outfits, 1 the colours, 2 the ones the player made
 var spot := 0                           # and where in the made ones' row: the third place opens the window when they are more than three
@@ -51,6 +60,7 @@ var opened := 0.0                       # the window of palettes
 var slide := 0.0                        # the cards' place, following the outfit
 var leaving := -1.0
 var over := ""
+var canvas: Control = self              # where the steel is drawn
 var faces := {}                         # portraits, by file
 var said := false
 
@@ -111,6 +121,15 @@ func _ready() -> void:
 	roof.add_child(shade)
 
 
+	stages = Stages.new()
+	stages.game = game
+	stages.dir = dir
+	stages.pictures = pictures
+	stages.glyphs = glyphs
+	stages.frame = frame_on
+	add_child(stages)
+
+
 func rect(code: String, to: Node) -> TextureRect:
 	var r := TextureRect.new()
 	var s := Shader.new()
@@ -158,6 +177,13 @@ func enter(light: int, favourite: String) -> void:
 	wanted = []
 	lens_wait = -1
 	shade.visible = true
+	versus = game.sel(VERSUS) == 1
+	side = 0
+	one = {}
+	stages.rest()
+	game.set_sel(SIDE, 0)
+	if versus:
+		stages.prepare()
 	read_people()
 	if not said:                        # who it opens on: his favourite; then, the last one
 		said = true
@@ -169,6 +195,7 @@ func enter(light: int, favourite: String) -> void:
 
 func rest() -> void:
 	visible = false
+	stages.rest()
 	shade.visible = false
 	him.rest()
 	lens_pic.texture = null
@@ -288,6 +315,37 @@ func dye(n: int) -> void:
 	turn_him()
 
 
+## The other one's turn: he comes in as any other under the cursor
+func turn_to(s: int) -> void:
+	places[side] = at
+	if s == 1:
+		one = {"at": at, "name": who().name, "face": faces.get(who().face)}
+	else:
+		one = {}
+	side = s
+	game.set_sel(SIDE, s)
+	at = clampi(places[s], 0, people.size() - 1)
+	was_at = at
+	read_people()                       # each has his own outfits and colours
+	load_faces()
+	shown_who = int(who().who)
+	rested = 0.0
+	game.set_sel(WHO, shown_who)
+	turn_him()
+
+
+## His look is chosen: to the tower or, in versus, whoever is next
+func done() -> void:
+	if not versus:
+		leaving = 0.0
+	elif side == 0:
+		turn_to(1)
+		page = "roster"
+	else:
+		page = "stages"
+		stages.enter([[one.name, one.face], [who().name, faces.get(who().face)]])
+
+
 ## Something about him changes: what is seen now burns away, and he comes back
 func turn_him() -> void:
 	due = true
@@ -334,12 +392,17 @@ func accept() -> void:
 			if on_all():
 				go_to("made")
 			else:
-				leaving = 0.0
+				done()
 		"made":
 			if int(made()[own].uid) + 10 != palette():
 				dye(int(made()[own].uid) + 10)
 			spot = made_seen().find(own)
 			page = "looks"
+		"stages":
+			var level: int = stages.choose()
+			if level >= 0:
+				stage = level
+				leaving = 0.0
 
 
 func back() -> void:
@@ -347,8 +410,15 @@ func back() -> void:
 		return
 	match page:
 		"roster":
+			if side == 1:
+				turn_to(0)
+				go_to("looks")
+				return
 			game.set_sel(BACK, 1)
 			left.emit()
+		"stages":
+			stages.up = false
+			page = "looks"
 		"looks": page = "roster"
 		"made":
 			if palette() != before:
@@ -406,9 +476,12 @@ func turn_of(what: String) -> void:
 		"accept": accept()
 		"start":
 			if page != "made" and come >= 0.5:
+				if page == "stages":
+					accept()
+					return
 				if page == "roster":
 					game.set_sel(VOICE, 1)
-				leaving = 0.0
+				done()
 		"back": back()
 		"left", "right", "up", "down": step(what)
 
@@ -417,6 +490,8 @@ func step(what: String) -> void:
 	var side := 1 if what == "right" else -1 if what == "left" else 0
 	var fall := 1 if what == "down" else -1 if what == "up" else 0
 	match page:
+		"stages":
+			stages.step(side, fall)
 		"roster":
 			var c := cell_place(at)
 			if side:
@@ -491,16 +566,23 @@ func wheel(way: int) -> void:
 
 
 func where() -> Array:
+	if page == "stages":
+		return [3, stages.at, 0, "play" if leaving >= 0 else ""]
 	var p := who()
-	return [["roster", "looks", "made"].find(page), [at, line, own, spot], [p.get("outfit"), p.get("palette")], "play" if leaving >= 0 else ""]
+	return [["roster", "looks", "made"].find(page) + side * 4, [at, line, own, spot], [p.get("outfit"), p.get("palette")], "play" if leaving >= 0 else ""]
 
 
 func clicked(p: Vector2, press: bool) -> void:
-	over = spot_at(p)
+	over = stages.spot_at(p) if page == "stages" else spot_at(p)
+	stages.over = over
 	if leaving >= 0:
 		return
 	var n := over.get_slice(" ", 1).to_int()
 	match over.get_slice(" ", 0):
+		"stage":
+			stages.at = n
+			if press:
+				accept()
 		"cell":
 			var same := at == n
 			at = n
@@ -685,6 +767,7 @@ func show_him(e: Camera3D) -> void:
 
 
 var was_at := -1
+var stage := -1                         # the level chosen, for the fight
 
 func tick(delta: float) -> void:
 	clock += delta
@@ -703,11 +786,17 @@ func tick(delta: float) -> void:
 		slide = lerpf(slide, outfit(), 1 - exp(-delta * 13))
 	see_him(delta)
 	mind_looks()
+	stages.pad = pad
+	stages.pad_style = pad_style
+	stages.pad_auto = pad_auto
+	stages.spanish = spanish
+	stages.going = maxf(leaving, 0.0) if page == "stages" and leaving < BACK_TO_MENU else 0.0
+	stages.tick(delta)
 	if leaving >= 0:
 		leaving += delta
 		if leaving > 0.55 and not Input.is_anything_pressed() and leaving < 90:
 			leaving = 100.0
-			game.set_sel(CONFIRM, 1)
+			game.set_sel(CONFIRM, stage + 1 if versus else 1)
 			chosen.emit()
 	queue_redraw()
 
@@ -732,6 +821,8 @@ func _draw() -> void:
 	if r > 0:
 		draw_looks(side, a * r * (1 - smoothstep(0.0, 0.7, opened)), u, r)
 	draw_name(a, u)
+	if one.size():
+		draw_one(a, u)
 	if opened > 0:
 		draw_made(side, smoothstep(0.0, 1.0, opened) * a, u)
 	draw_foot(a, u)
@@ -751,13 +842,13 @@ func plane(p: Array, a: Color, b: Color) -> void:   # the first half of its poin
 	var cs := PackedColorArray()
 	for i in p.size():
 		cs.append(a if i < p.size() / 2 else b)
-	draw_polygon(PackedVector2Array(p), cs)
+	canvas.draw_polygon(PackedVector2Array(p), cs)
 
 
 ## The title and, under it, the bar: steel, a blade at each end, the dragon in
 ## its ring at the middle
 func draw_head(mid: float, wide: float, a: float, u: float) -> void:
-	var t: String = words.title if page == "roster" else words.outfits
+	var t: String = (words.rival if side else words.title) if page == "roster" else words.outfits
 	var drop := (1 - smoothstep(0.0, 1.0, come)) * -60 * u
 	say(t, Vector2(mid, 28 * u + drop), 50 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a), 1, 0.14)
 	var y := 154 * u + drop
@@ -793,11 +884,31 @@ func draw_head(mid: float, wide: float, a: float, u: float) -> void:
 
 
 ## A frame of steel, bevelled: lit from above. `lit` 0..1: gold, with a glow
+## The player's fighter, waiting for his rival
+func draw_one(a: float, u: float) -> void:
+	var r := Rect2(74 * u, 44 * u, CELL * u, CELL * TALL * u)
+	var w := r.size.x + 60 * u + maxf(width(one.name, 34 * u), 60 * u)
+	draw_polygon([r.position - Vector2(74, 14) * u, Vector2(r.position.x + w, r.position.y - 14 * u), Vector2(r.position.x + w - 26 * u, r.end.y + 14 * u), Vector2(0, r.end.y + 14 * u)],
+			[Color(0.02, 0.01, 0.012, 0.85 * a), Color(BLOOD, 0.0), Color(BLOOD, 0.0), Color(0.02, 0.01, 0.012, 0.85 * a)])
+	draw_rect(r, Color(0.05, 0.02, 0.02, a))
+	if one.face:
+		fill(one.face, r.grow(-3 * u), Color(1, 1, 1, a))
+	frame(r, 4.5 * u, a)
+	say(one.name, Vector2(r.end.x + 24 * u, r.position.y + 40 * u), 34 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
+	say("VS", Vector2(r.end.x + 24 * u, r.position.y + 92 * u), 44 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a))
+
+
+func frame_on(c: Control, r: Rect2, thick: float, a: float, lit: float) -> void:    # for the stages: the same steel
+	canvas = c
+	frame(r, thick, a, lit)
+	canvas = self
+
+
 func frame(r: Rect2, thick: float, a: float, lit := 0.0) -> void:
 	if lit > 0:
 		for i in 5:
-			draw_rect(r.grow(thick * (0.6 + i * 0.9)), Color(1.0, 0.36, 0.08, 0.20 * lit * a * (1 - i / 5.0)), false, thick * 1.1)
-	draw_rect(r.grow(thick * 0.2), Color(0, 0, 0, 0.8 * a), false, thick * 0.6)
+			canvas.draw_rect(r.grow(thick * (0.6 + i * 0.9)), Color(1.0, 0.36, 0.08, 0.20 * lit * a * (1 - i / 5.0)), false, thick * 1.1)
+	canvas.draw_rect(r.grow(thick * 0.2), Color(0, 0, 0, 0.8 * a), false, thick * 0.6)
 	var i_ := r.grow(-thick)
 	var hi := Color(0.86, 0.84, 0.80).lerp(Color(1.0, 0.86, 0.50), lit)
 	var lo := Color(0.33, 0.31, 0.30).lerp(Color(0.52, 0.25, 0.05), lit)
@@ -813,7 +924,7 @@ func frame(r: Rect2, thick: float, a: float, lit := 0.0) -> void:
 	plane([bl, tl, jl, kl], fade(hi.darkened(0.12), a), fade(hi.darkened(0.35), a))
 	plane([tr, br, kr, jr], fade(lo.lightened(0.18), a), fade(lo, a))
 	plane([br, bl, kl, kr], fade(lo, a), fade(lo.darkened(0.35), a))
-	draw_rect(i_, Color(0, 0, 0, 0.9 * a), false, maxf(1.0, thick * 0.3))
+	canvas.draw_rect(i_, Color(0, 0, 0, 0.9 * a), false, maxf(1.0, thick * 0.3))
 
 
 func fill(t: Texture2D, r: Rect2, c: Color, high := 0.0) -> void:    # the picture's middle, no stretching
@@ -843,6 +954,10 @@ func draw_roster(mid: float, a: float, u: float, r: float) -> void:
 			else:                       # nobody made his portrait: his name, then
 				say(people[i].name.left(6), box_.get_center() - Vector2(0, 9 * u), 18 * u, fade(BONE_LOW, k), fade(BONE_LOW, k), 1)
 			frame(box_, 4.5 * u, k, beat if on else 0.0)
+			if one.size() and i == one.at:     # the player's own
+				var t := Rect2(box_.position + Vector2(4, 4) * u, Vector2(38, 28) * u)
+				draw_rect(t, Color(BLOOD, k))
+				say(words.one, t.get_center() - Vector2(0, 8 * u), 16 * u, fade(EMBER, k), fade(GOLD, k), 1)
 		if on:
 			last = paint.bind(box.grow(9 * u))
 		else:
@@ -1074,7 +1189,7 @@ func draw_foot(a: float, u: float) -> void:
 	for what: String in ["back", "pick"] if page != "looks" else ["back", "pick", "roam"]:
 		var h := 34 * u
 		var fights := page == "looks" and not on_all()
-		var t: String = words.fight if what == "pick" and fights else words.open if what == "pick" and page == "looks" else words[what]
+		var t: String = (words.next if versus else words.fight) if what == "pick" and fights else words.open if what == "pick" and page == "looks" else words[what]
 		var kw := h if pad or what == "roam" else width(cap(what), h * 0.42) + h * 0.55
 		var w := kw + 14 * u + width(t, 26 * u)
 		var p := Vector2(x - w, size.y - 62 * u)

@@ -3258,9 +3258,44 @@ void stage_menu_watch_draw(void)
         stage_menu_draw();
 }
 
+/* Port: Godot's own select (godot_select.h) has asked for the stage already:
+ * the next fight's, this window not opened */
+static int g_st_preset = -1;
+void stage_menu_preset(int level) { g_st_preset = level; }
+
+/* and the stages it offers, for godot/stages.gd */
+int stage_menu_list(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    int i, e;
+
+    if (!f)
+        return 0;
+    st_build();
+    fputs("[", f);
+    for (i = 0; i < g_st_n; i++) {
+        e = st_entry(g_st_ids[i]);
+        fprintf(f, "%s\n{\"level\":%d,\"scene\":\"%s\",\"name\":\"%s\",\"sheet\":\"%s\"}", i ? "," : "", g_st_ids[i],
+                st_scene(g_st_ids[i]), st_name(g_st_ids[i]), e >= 0 && k_stages[e].pic ? k_stages[e].pic : "");
+    }
+    fputs("\n]\n", f);
+    return fclose(f) == 0;
+}
+
 int stage_menu_gate(long *level)
 {
     int i;
+
+    if (g_st_preset >= 0) {
+        i = g_st_preset;
+        g_st_preset = -1;
+        if (eligible()) {
+            printf("stage select (godot): %d %s\n", i, st_name(i));
+            *level = i;
+            st_music(0);
+            return 0;
+        }
+    }
 
     if (g_st_done && g_st_back) {       /* CANCEL: the select screen again */
         g_st_done = g_st_back = 0;

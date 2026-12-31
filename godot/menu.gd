@@ -8,23 +8,27 @@ extends "res://letters.gd"
 ## Its entries grow from here, one at a time: items().
 
 signal back_wanted                      # the versions again: START left, or asked for
-signal arcade_wanted(how: int)          # 1 from the start, 2 go on
+signal arcade_wanted(how: int)          # 1 from the start, 2 go on, 3 training
 
 const Rooftop := preload("res://rooftop.gd")
 const Select := preload("res://select.gd")
 const Street := preload("res://street.gd")
 const Options := preload("res://options.gd")
 const TEXT := {
-	"es": {"arcade": "Arcade", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
+	"es": {"arcade": "Arcade", "versus": "Versus", "training": "Entrenamiento", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
+		"about_versus": "Combates sueltos: eliges a los dos luchadores y la pista.",
+		"about_training": "Practica golpes y kombos sin límite de tiempo contra el rival que elijas.",
 		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
 		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde."},
-	"en": {"arcade": "Arcade", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
+	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
+		"about_versus": "Single fights: you choose both fighters and the stage.",
+		"about_training": "Practise moves and kombos with no time limit against the rival you choose.",
 		"about_options": "Game, display, graphics, sound and controls.",
 		"about_games": "Go back and choose between Reborn and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
@@ -41,7 +45,7 @@ var game: RefCounted
 var res := ""
 var dir := ""                           # the game folder: the player's profile
 var words: Dictionary = TEXT.en
-var page := "start"                     # "start", "menu", "arcade", "options"
+var page := "start"                     # "start", "menu", "arcade", "versus", "options"
 var at := 0
 var kept := {"menu": 0}                 # where each page was left
 var glide := 0.0
@@ -52,7 +56,7 @@ var wide := SLIM
 var tall := 300.0
 var turned := 1.0                       # a page's rows coming in
 var leaving := -1.0
-var going := -1                         # what follows: 0 the versions, 1 a new game, 2 the one kept
+var going := -1                         # what follows: 0 the versions, 2 the game kept
 var flare := 0.0                        # START pressed
 var roof: Node3D
 var ahead := false                      # made while the first screen is up: a bit in each frame
@@ -63,6 +67,7 @@ var cloth: ColorRect
 var cloth_look: ShaderMaterial
 var over := ""
 var player := {}
+var came := "menu"                      # the page the select goes back to
 var picker: Control                     # the character select (select.gd), one more page
 var near := 0.0                         # the camera closer, for it
 var street: Node3D                      # THE STREET (street.gd), and the options over it (options.gd)
@@ -101,8 +106,8 @@ func _ready() -> void:
 	picker.visible = false
 	add_child(picker)
 	picker.left.connect(func():
-		page = "menu"
-		at = kept.get("menu", 0)
+		page = came
+		at = kept.get("menu", 0) if came == "menu" else 0
 		glide = at
 		turned = 0.0)
 	settings = Options.new()
@@ -158,6 +163,7 @@ func enter(where: String) -> void:
 	speak()
 	look = game.option(5)
 	near = 1.0 if where == "select" else 0.0
+	came = "versus" if where == "select" and game.sel(Select.VERSUS) else "menu"
 	picker.rest()
 	settings.rest()
 	moved = false
@@ -230,8 +236,10 @@ func read_player() -> void:
 func items() -> Array:
 	match page:
 		"menu":
-			return [["arcade", words.arcade, words.about_arcade], ["options", words.options, words.about_options],
+			return [["arcade", words.arcade, words.about_arcade], ["versus", words.versus, words.about_versus], ["options", words.options, words.about_options],
 					["games", words.games, words.about_games]]
+		"versus":
+			return [["training", words.training, words.about_training]]
 		"arcade":
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
 	return []
@@ -269,6 +277,8 @@ func choose() -> void:
 				go(1)
 		"go_on": go(2)
 		"new": go(1)
+		"versus": turn("versus")
+		"training": go(3)
 		"options":
 			turn("options")
 			settings.enter()
@@ -276,10 +286,11 @@ func choose() -> void:
 
 
 func go(how: int) -> void:
-	if how == 1:                        # to the character select: here, the camera only comes closer
-		kept.menu = 0
+	if how == 1 or how == 3:            # to the character select: here, the camera only comes closer
+		kept.menu = 0 if how == 1 else 1
+		came = "menu" if how == 1 else "versus"
 		page = "select"
-		arcade_wanted.emit(1)
+		arcade_wanted.emit(how)
 		return
 	going = how
 	leaving = 0.0

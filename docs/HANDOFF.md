@@ -1,5 +1,10 @@
 # Handoff: how to pick up the work
 
+## Newest of all, 2026-12-31 -- VERSUS with TRAINING
+
+PROGRESS, first entry: `godot/stages.gd`, `select.gd` for two, `menu.gd`. Installed, waiting for Mary's test: VERSUS, TRAINING, both fighters, a stage, and
+back to the menu from the fight. DUEL for two people would be the next mode of that page.
+
 ## Newest, 2026-12-31 -- CONTINUE / GAME OVER
 
 `godot/over.gd` + `src/runtime/godot_over.h`: PROGRESS, first entry. Installed, waiting for Mary's test: lose a fight of the arcade, continue, and again with

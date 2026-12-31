@@ -10,7 +10,11 @@
  *
  * It also makes the outfits' pictures: a frame asked for as a "shot" is that
  * fighter in that outfit and colour, standing, by a camera of its own. What the
- * last frame drew is godot_select_get(SEL_DRAWN). */
+ * last frame drew is godot_select_get(SEL_DRAWN).
+ *
+ * VERSUS (training for now, GameMode 6) chooses both here, one after the other
+ * (SEL_SIDE), and its stage (godot/stages.gd), which the fight takes without
+ * opening STAGE SELECT (stage_menu_preset). */
 
 #include <math.h>
 #include "tex_ahead.h"
@@ -23,9 +27,13 @@ enum {                                  /* godot_select_set; godot/select.gd has
     SEL_EYE = 8,                        /* 8..10 the eye, 11..13 what it looks at, from his feet, */
     SEL_FOV = 14,                       /* in Godot's axes, millimetres; its fov in hundredths */
     SEL_SHOT = 16, SEL_SHOT_WHO, SEL_SHOT_OUTFIT, SEL_SHOT_PALETTE,
+    SEL_SIDE,                           /* VERSUS: who chooses, 0 player one, 1 the rival. CONFIRM is then the stage and one */
     SEL_N
 };
-enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X, SEL_WHO_NOW };
+enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X, SEL_WHO_NOW, SEL_VERSUS };
+
+void stage_menu_preset(int level);      /* debug_menu.c */
+int  stage_menu_list(const char *path);
 
 #define SEL_METRE (1.0f / 0.95f)        /* the game's units in one of Godot's metres */
 
@@ -50,9 +58,12 @@ static float g_sel_step;                /* ticks since his last step's frame */
 static int   g_sel_frame;
 static int   g_sel_steps;               /* his walk begins */
 
+static int sel_versus(void) { return GameMode == 6 && PortPractice && !PortTag; }
+static int sel_side(void)   { return sel_versus() && g_sel[SEL_SIDE] == 1; }
+
 int godot_select_here(void)
 {
-    return CurrentTask == 3 && GameMode == 0
+    return CurrentTask == 3 && (GameMode == 0 || sel_versus())
         && ((FE_CurrentTask == 0x1b) || (FE_CurrentTask == 0 && PendingPush == 0x1b));
 }
 
@@ -95,13 +106,14 @@ int godot_select_get(int k)
     case SEL_DRAWN:      return g_sel_drawn;
     case SEL_WALKING:    return g_sel_x != 0.0f;
     case SEL_WHO_NOW:    return g_sel_who;
+    case SEL_VERSUS:     return sel_versus();
     case SEL_X:          return (int)(g_sel_x / SEL_METRE * 1000.0f);
     }
     if (who < 0 || who >= 27)
         return 0;
     if (k == SEL_OUTFIT_NOW)
-        return PortSkinPick[0][who];
-    return k == SEL_PALETTE_NOW ? *pick_of(0, who) : 0;
+        return PortSkinPick[sel_side()][who];
+    return k == SEL_PALETTE_NOW ? *pick_of(sel_side(), who) : 0;
 }
 
 static void sel_text(FILE *f, const char *s)
@@ -130,6 +142,7 @@ int godot_select_roster(const char *path)
     FILE *f = fopen(path, "wb");
     size_t i;
     int k;
+    const int side = sel_side();
 
     if (!f)
         return 0;
@@ -148,7 +161,7 @@ int godot_select_roster(const char *path)
         if (mods_skin_hd(sel_base(ch)) > 0)     /* the model that stands in for his own */
             mods_skin_key(mods_skin_hd(sel_base(ch)), key, sizeof key);
         fprintf(f, ",\"outfit\":%d,\"palette\":%d,\"outfits\":[{\"id\":0,\"name\":\"\",\"key\":",
-                PortSkinPick[0][ch], *pick_of(0, ch));
+                PortSkinPick[side][ch], *pick_of(side, ch));
         sel_text(f, key);
         fprintf(f, ",\"colours\":%d}", pal_count(PlayerDefs[ch].texBase));
         for (k = 0; k < n; k++) {
@@ -363,9 +376,16 @@ static int PortGodotSelect(void)
     static const int face[7] = { 0, 1190, 4500, 0, 1060, 0, 3100 };
     long who = g_sel[SEL_WHO];
     int k, ready;
+    const int vs = sel_versus(), side = sel_side();
 
-    if (!godot_menu || GameMode != 0)
+    if (!godot_menu || (GameMode != 0 && !vs))
         return 0;
+    if (vs && CharacterConfirmed != -1 && FE_FadeAdd == 0.0f && FE_Fade == 0.0f) {
+        LevelSelect = GetNextLevel(LevelSelect);    /* chosen, and dark: FE_Task_Character_Select's way to the fight */
+        CurrentTask = 4;
+        PortVsPending = 1;
+        return 1;
+    }
     g_sel_drawn = -1;
     SetupLockedCharacters();
     if (g_sel[SEL_BACK]) {
@@ -379,22 +399,26 @@ static int PortGodotSelect(void)
     if (who < 0 || who >= 27)
         return 1;
     if (g_sel[SEL_OUTFIT] >= 0) {
-        PortSkinPick[0][who] = g_sel[SEL_OUTFIT];
-        PortSkinTouched[0][who] = 1;
+        PortSkinPick[side][who] = g_sel[SEL_OUTFIT];
+        PortSkinTouched[side][who] = 1;
         g_sel[SEL_OUTFIT] = -1;
     }
     if (g_sel[SEL_PALETTE] >= 0) {
-        *pick_of(0, who) = g_sel[SEL_PALETTE];
+        *pick_of(side, who) = g_sel[SEL_PALETTE];
         g_sel[SEL_PALETTE] = -1;
     }
-    if (CharacterSelected != who || PortSoloPalette != *pick_of(0, who))
-        set_palette(0, 0, who, *pick_of(0, who));
-    CharacterSelected = who;
+    if ((side ? opponentCharacter : CharacterSelected) != who
+        || (vs ? PortPalette[side] : PortSoloPalette) != *pick_of(side, who))
+        set_palette(side, 0, who, *pick_of(side, who));
+    if (side)
+        opponentCharacter = who;
+    else
+        CharacterSelected = who;
     if (g_sel[SEL_VOICE]) {
         g_sel[SEL_VOICE] = 0;
         sel_voice(who);
     }
-    ready = sel_ready(who, PortSkinPick[0][who]);
+    ready = sel_ready(who, PortSkinPick[side][who]);
     if (ready && g_sel[SEL_WALK]) {              /* in from that many millimetres to his left */
         g_sel_x = -g_sel[SEL_WALK] * 0.001f * SEL_METRE;
         g_sel_step = 0.0f;
@@ -429,14 +453,22 @@ static int PortGodotSelect(void)
             sel_draw(0, w, g_sel[SEL_SHOT_OUTFIT], g_sel[SEL_SHOT_PALETTE], 0.0f, face);
         g_sel_drawn = k;
     } else if (ready && g_sel[SEL_FOV] > 0) {
-        sel_draw(1, who, PortSkinPick[0][who], *pick_of(0, who), g_sel_x, &g_sel[SEL_EYE]);
+        sel_draw(1, who, PortSkinPick[side][who], *pick_of(side, who), g_sel_x, &g_sel[SEL_EYE]);
         g_sel_drawn = 0;
         g_sel_who = (int)who;
     }
     if (g_sel_lit)
         port_mkx_stage(0, 0.0f);
 
-    if (g_sel[SEL_CONFIRM] && FE_FadeAdd >= 0.0f && PendingPush == -1) {
+    if (vs && g_sel[SEL_CONFIRM] && FE_FadeAdd >= 0.0f && side && CharacterSelected >= 0) {
+        stage_menu_preset(g_sel[SEL_CONFIRM] - 1);
+        g_sel[SEL_CONFIRM] = 0;
+        CharacterConfirmed = Character1 = CharacterSelected;
+        Character2 = opponentCharacter;
+        FE_FadeAdd = -0.033333335f;
+        printf("select (godot): %s vs %s\n", PlayerDefs[Character1].texBase, PlayerDefs[Character2].texBase);
+    }
+    if (!vs && g_sel[SEL_CONFIRM] && FE_FadeAdd >= 0.0f && PendingPush == -1) {
         g_sel[SEL_CONFIRM] = 0;
         CharacterConfirmed = who;
         Character1 = who;

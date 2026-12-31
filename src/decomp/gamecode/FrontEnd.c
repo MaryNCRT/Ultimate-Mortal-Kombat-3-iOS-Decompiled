@@ -6333,6 +6333,12 @@ static void PortGodotMenu(void)
     PortTag = PortSimul = 0;
     GameMode = 0;                       /* arcade (FE_Task_Play) */
     JustWon = 0;
+    if (go == 3) {                      /* VERSUS, training: FE_Task_Play's TRAINING */
+        PortPractice = 1;
+        GameMode = 6;
+        PushFETaskDeferred(0x1b);
+        return;
+    }
     if (go == 2 && GameStarted) {       /* go on: FE_Task_Single_Player's left half */
         Load_SaveData();
         TowerState = -1;

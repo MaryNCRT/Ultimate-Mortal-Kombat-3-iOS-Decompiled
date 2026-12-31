@@ -10,6 +10,19 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2026-12-31 -- VERSUS in the Godot menu, with TRAINING
+
+**State: installed in Mary's copy (before: `menu/instalado antes 19`), new version only. Seen in Godot by itself with a fake game; not played.**
+
+- `godot/menu.gd`: VERSUS after ARCADE, with TRAINING in it (`game.go(3)`; FrontEnd.c, `PortGodotMenu`: GameMode 6 and `PortPractice`, as the old PLAY menu).
+- `godot/select.gd` goes through twice there, the player's fighter and then the rival's, each with his own outfit and colour (`SEL_SIDE`,
+  `src/runtime/godot_select.h`); the player's waits at the top left and has a mark in the roster. Back undoes one step at a time.
+- `godot/stages.gd`: the stage, as Mortal Kombat X has it (its own scripts and a menu guide): two rows, the random one among them, the stage under the
+  cursor behind it all, its name. The fight takes it without opening the old STAGE SELECT (`stage_menu_preset`, debug_menu.c).
+- MKX also has a vote when two people choose different stages: not made, there is no mode for two people in the new menu yet.
+- **Known**: the pictures are 480x320 (the launcher's) or the game's sheets, so they are soft behind; the VERSUS screen that follows is the old one.
+- **Not checked**: in the game; with a pad; at 21:9 and 4:3; coming back from the fight.
+
 ## 2026-12-31 -- The Godot version's own CONTINUE / GAME OVER
 
 **State: installed in Mary's copy (before: `menu/instalado antes 17`), new version only. Seen in Godot by itself with a fake game; not played.**

@@ -604,6 +604,8 @@ void godot_settings_path(const char *path); /* runtime/godot_settings.h */
 void godot_settings_take(void);
 static int64_t m_settings(const arg *a) { godot_settings_path(a[0].s); return 1; }
 static int64_t m_roster(const arg *a)  { return godot_select_roster(a[0].s); }
+int  stage_menu_list(const char *path);     /* debug_menu.c */
+static int64_t m_stages(const arg *a)  { return stage_menu_list(a[0].s); }
 
 /* one that is no .pvr: a mod's, as the game takes it, else the copy's .PNG */
 static int plain_picture(const char *path, LimeImage *out)
@@ -830,6 +832,7 @@ static const struct method {
     { "sel", m_sel, 1, 0, 0 },
     { "set_sel", m_set_sel, 2, 0, 0 },
     { "roster", m_roster, 1, 1, 0 },
+    { "stages", m_stages, 1, 1, 0 },
     { "tower", m_tower, 1, 1, 0 },
     { "pause", m_pause, 1, 1, 0 },
     { "settings", m_settings, 1, 1, 0 },
