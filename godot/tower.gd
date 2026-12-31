@@ -549,11 +549,12 @@ func face(names: Array, sheet := "") -> ShaderMaterial:
 				break
 	var from := Vector2((1.0 - part.x) * 0.5, 0.0)
 	if t == null and game and sheet:    # the face is in the sheet's corner
-		var raw := OS.get_user_data_dir().path_join("picture.raw")
+		var raw := OS.get_user_data_dir().path_join("picture-%d-%d.raw" % [OS.get_process_id(), OS.get_thread_caller_id()])      # its own: two at once came out white
 		var size_: int = game.picture(res.path_join("Textures/%s.pvr" % sheet), raw)
 		if size_:
 			var im := Image.create_from_data(size_ & 0xffff, size_ >> 16, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(raw))
 			im.generate_mipmaps()
+			DirAccess.remove_absolute(raw)
 			t = ImageTexture.create_from_image(im)
 			part = Vector2(48.0, 59.0) / 64.0
 			from = Vector2.ZERO

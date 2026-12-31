@@ -48,11 +48,12 @@ var images := {}                        # unpacked on another thread (apart())
 
 func unpack(name_: String) -> Image:
 	var im: Image = null
-	var raw := OS.get_user_data_dir().path_join("picture.raw")
+	var raw := OS.get_user_data_dir().path_join("picture-%d-%d.raw" % [OS.get_process_id(), OS.get_thread_caller_id()])      # its own: two at once came out white
 	var size: int = game.picture(res.path_join("Textures/%s.pvr" % name_), raw)
 	if size:
 		im = Image.create_from_data(size & 0xffff, size >> 16, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(raw))
 		im.generate_mipmaps()
+		DirAccess.remove_absolute(raw)
 	return im
 
 

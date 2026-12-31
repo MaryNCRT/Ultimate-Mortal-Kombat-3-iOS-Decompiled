@@ -13,6 +13,7 @@ var glyphs: Dictionary
 var pad := false                        # the last thing touched was a pad
 var spots: Array = []                   # what a click reaches: [Rect2, what]
 var lines := {}                         # each line of letters drawn, as a mesh
+var lines_old := {}                     # the ones before: some are still being drawn when they are let go
 var widths := {}
 
 ## The pad's buttons as the game's option has them (godot_host.c, option 4)
@@ -84,7 +85,8 @@ func say(text: String, p: Vector2, h: float, top: Color, low: Color, align := 0,
 	var id := [text, h, gap, Color(top, 1), Color(low, 1)]
 	if not lines.has(id):
 		if lines.size() > 200:          # a window being resized: every height is a new one
-			lines.clear()
+			lines_old = lines
+			lines = {}
 		lines[id] = line_mesh(text, h, Color(top, 1), Color(low, 1), gap)
 	if lines[id].get_surface_count():
 		draw_mesh(lines[id], pictures.font, Transform2D(0, Vector2(p.x - w * 0.5 * align, p.y)), Color(1, 1, 1, top.a))

@@ -370,11 +370,24 @@ func other_look() -> void:
 		picker.light(look)
 
 
+func pads_down() -> Dictionary:
+	var out := super()
+	if page == "options" and moved:     # the shoulders turn the tabs
+		for d in Input.get_connected_joypads():
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
+				out["prev"] = true
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
+				out["next"] = true
+	return out
+
+
 func touched(e: InputEvent) -> void:
 	if page == "options" and (settings.waiting or settings.quiet > 0):      # the key pressed is the one being assigned
 		settings.touched(e)
 		return
 	var said := key_turn(e)
+	if page == "options" and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
+		said = "prev" if e.physical_keycode == KEY_Q else "next"
 	if said:
 		turn_of(said)
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:

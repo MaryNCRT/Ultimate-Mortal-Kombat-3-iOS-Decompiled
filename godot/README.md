@@ -67,6 +67,9 @@ no file of that name (`godot_base`).
 
 ## The towers
 
+`options.gd` is the menu's options, a screen of its own over THE STREET (`street.gd`): categories as tabs, submenus, every row of the game's
+settings panel. The game writes the rows and does the changes (`src/runtime/godot_settings.h`). `plates.gd` has what it shares with the pause.
+
 `pause.gd` is the pause of a fight and the moves list; the game does what is picked and writes the moves to
 `godot-pause.json` (`src/runtime/godot_pause.h`).
 

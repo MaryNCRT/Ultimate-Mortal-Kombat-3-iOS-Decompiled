@@ -13,6 +13,7 @@ enum { NONE, OPEN, LESS, MORE, PICK, BAR, BIND, CANCEL, CLOSE }
 
 ## The menus, and what each one that sets things holds: names of the game's rows
 ## (godot_settings.h, gs_name); one with a "-" before it is a heading
+const TABS := ["game", "face", "screen", "graphics", "sound", "controls"]     # always at the top
 const MENUS := {"": ["game", "face", "screen", "graphics", "sound", "controls"],
 		"graphics": ["quality", "models", "light", "effects", "dlss"], "controls": ["keys1", "keys2", "pad1", "pad2"]}
 const SETS := {
@@ -41,7 +42,7 @@ const TEXT := {
 			"keys2": "Elige una acción y pulsa la tecla que quieras.", "pad1": "Elige una acción y pulsa el botón que quieras.",
 			"pad2": "Elige una acción y pulsa el botón que quieras."},
 		"yes": "Sí", "no": "No", "back": "Volver", "pick": "Elegir", "change": "Cambiar", "bind": "Asignar", "apply": "Aplicar",
-		"key": "Pulsa una tecla", "button": "Pulsa un botón", "cancel": "Cancelar", "none": "Sin asignar"},
+		"key": "Pulsa una tecla", "button": "Pulsa un botón", "cancel": "Cancelar", "none": "Sin asignar", "textures": "Calidad de texturas"},
 	"en": {"": "Options", "game": "Game", "face": "Interface", "screen": "Display", "graphics": "Graphics", "sound": "Sound", "controls": "Controls",
 		"quality": "Quality", "models": "Models", "light": "Light and shadows", "effects": "Effects", "dlss": "DLSS 5",
 		"keys1": "Keyboard: player 1", "keys2": "Keyboard: player 2", "pad1": "Controller: player 1", "pad2": "Controller: player 2",
@@ -56,7 +57,7 @@ const TEXT := {
 			"keys2": "Choose an action, then press the key you want.", "pad1": "Choose an action, then press the button you want.",
 			"pad2": "Choose an action, then press the button you want."},
 		"yes": "On", "no": "Off", "back": "Back", "pick": "Select", "change": "Change", "bind": "Assign", "apply": "Apply",
-		"key": "Press a key", "button": "Press a button", "cancel": "Cancel", "none": "Not set"}}
+		"key": "Press a key", "button": "Press a button", "cancel": "Cancel", "none": "Not set", "textures": "Texture quality"}}
 
 ## The game's own lines are in capitals without accents: how they are written here
 const WORDS := {"PUNO": "puño", "BOTON": "botón", "RESOLUCION": "resolución", "TAMANO": "tamaño", "MUSICA": "música", "ILUMINACION": "iluminación",
@@ -69,7 +70,7 @@ const WORDS := {"PUNO": "puño", "BOTON": "botón", "RESOLUCION": "resolución",
 		"IPHONE": "iPhone", "IPAD": "iPad", "XBOX": "Xbox", "OPENGL": "OpenGL", "VULKAN": "Vulkan", "DIRECTX": "DirectX", "DIRECT3D": "Direct3D",
 		"MORTAL": "Mortal", "KOMBAT": "Kombat", "X": "X", "TAG": "Tag", "TEAM": "Team", "NAVIDAD": "Navidad", "DECEMBER": "December", "CHRISTMAS": "Christmas",
 		"RESHADE": "ReShade", "PLAYSTATION": "PlayStation", "NINTENDO": "Nintendo", "SEGA": "Sega", "DREAMCAST": "Dreamcast", "XINPUT": "XInput", "UMK3": "umk3",
-		"X2": "x2", "X4": "x4", "X8": "x8", "X16": "x16"}
+		"MENUS": "menús", "3D": "3D", "X2": "x2", "X4": "x4", "X8": "x8", "X16": "x16"}
 const ASKS := ["en que ", "a que ", "con que ", "de que ", "desde que "]     # where "que" asks
 
 var game: RefCounted
@@ -77,7 +78,9 @@ var dir := ""
 var words: Dictionary = TEXT.en
 var data := {}
 var tall := -1                          # what the fights are drawn at, 0 the window's
-var path: Array = []                    # the submenus gone into: ["graphics", "light"]
+var path: Array = ["game"]              # the tab, and the submenu gone into: ["graphics", "light"]
+var bar := true                         # the tabs have the turn, not the rows
+var slid := 0.0                         # where the light on the tabs is
 var kept := {}                          # where each was left
 var at := 0
 var side := 0                           # which column, on the controls
@@ -115,9 +118,11 @@ func player() -> int:
 
 
 func enter() -> void:
-	path = []
+	path = ["game"]
 	kept = {}
 	at = 0
+	bar = true
+	slid = 0
 	glide = 0
 	turned = 1.0
 	waiting = 0
@@ -139,6 +144,7 @@ func tick(delta: float) -> void:
 	quiet = maxf(quiet - delta, 0.0)
 	turned = move_toward(turned, 1.0, delta * 5.5)
 	glide = lerpf(glide, at, 1 - exp(-delta * 22))
+	slid = lerpf(slid, tab(), 1 - exp(-delta * 18))
 	if waiting:
 		waited += delta
 		var now: int = game.sel(WAITS)
@@ -220,6 +226,16 @@ func go(to: Array, way: float) -> void:
 	deep = way
 
 
+func tab() -> int:
+	return TABS.find(path[0])
+
+
+func to_tab(n: int, way: float) -> void:
+	go([TABS[posmod(n, TABS.size())]], way)
+	at = 0
+	glide = 0
+
+
 func column(c: int) -> Array:
 	return range(rows.size()).filter(func(i: int): return rows[i].c == c)
 
@@ -227,11 +243,24 @@ func column(c: int) -> Array:
 func turn_of(what: String) -> void:
 	if waiting or quiet > 0 or rows.is_empty():
 		return
+	if what == "next" or what == "prev":
+		to_tab(tab() + (1 if what == "next" else -1), 1.0 if what == "next" else -1.0)
+		return
+	if bar:
+		match what:
+			"left": to_tab(tab() - 1, -1.0)
+			"right": to_tab(tab() + 1, 1.0)
+			"down", "accept": bar = false
+			"back": left.emit()
+		return
 	var it: Dictionary = rows[at]
 	match what:
 		"up", "down":
 			var way := 1 if what == "down" else -1
 			var list := column(-1) + column(side)       # as they follow one another down this side
+			if way < 0 and list.find(at) == 0:
+				bar = true
+				return
 			at = list[posmod(list.find(at) + way, list.size())]
 		"left", "right":
 			var way := 1 if what == "right" else -1
@@ -259,10 +288,10 @@ func turn_of(what: String) -> void:
 			elif int(it.r.bar) < 0:
 				change(it.r, 1)
 		"back":
-			if path:
+			if path.size() > 1:
 				go(path.slice(0, -1), -1.0)
 			else:
-				left.emit()
+				bar = true
 
 
 func change(r: Dictionary, way: int) -> void:
@@ -282,7 +311,7 @@ func loudness() -> int:
 
 
 func where() -> Array:
-	return [path.size(), at if not waiting else -1, waiting > 0, ""]
+	return [0 if bar else path.size(), tab() * 100 + (at if not waiting else -1), waiting > 0, ""]
 
 
 func touched(e: InputEvent) -> void:
@@ -299,12 +328,21 @@ func touched(e: InputEvent) -> void:
 		if over.begins_with("row") and quiet <= 0:
 			at = over.substr(3).to_int()
 			side = maxi(rows[at].c, 0)
+			bar = false
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over else CURSOR_ARROW
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if not e.pressed:
 			bar_held = -1
 			return
 		var s := spot_at(e.position)
+		if s.begins_with("tab"):
+			var n := s.substr(3).to_int()
+			if n != tab() or path.size() > 1:
+				to_tab(n, 1.0 if n > tab() else -1.0)
+			bar = true
+			return
+		if not s in ["", "back", "accept"]:
+			bar = false
 		if s.begins_with("less") or s.begins_with("more"):
 			at = s.substr(4).to_int()
 			turn_of("right" if s.begins_with("more") else "left")
@@ -336,8 +374,6 @@ func drag(x: float) -> void:
 # -------------------------------------------------------------------- text
 
 func nice(t: String) -> String:
-	if WORDS.has(t) and t != "X":
-		return WORDS[t]
 	if t == "SI":
 		return "Sí"
 	var out := ""
@@ -389,35 +425,16 @@ func _draw() -> void:
 	var u := minf(w.y / 1080.0, w.x / 1440.0)
 	var c := w.x * 0.5
 	var a := smoothstep(0.35, 1.0, shown)
-	# black down the middle, the street at both sides
-	draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 0.30))
-	var half := 700 * u
-	var soft := 330 * u
-	var ink := Color(0.008, 0.005, 0.006, 0.93)
-	draw_rect(Rect2(c - half + soft, 0, (half - soft) * 2, w.y), ink)
-	for s: float in [-1.0, 1.0]:
-		var x0 := c + s * (half - soft)
-		draw_polygon([Vector2(x0, 0), Vector2(x0 + s * soft * 0.5, 0), Vector2(x0 + s * soft * 0.5, w.y), Vector2(x0, w.y)], [ink, Color(ink, 0.80), Color(ink, 0.80), ink])
-		draw_polygon([Vector2(x0 + s * soft * 0.5, 0), Vector2(x0 + s * soft * 1.5, 0), Vector2(x0 + s * soft * 1.5, w.y), Vector2(x0 + s * soft * 0.5, w.y)], [Color(ink, 0.80), Color(ink, 0), Color(ink, 0), Color(ink, 0.80)])
-	var dark := Color(0, 0, 0, 0.88)
-	draw_polygon([Vector2(0, w.y - 190 * u), Vector2(w.x, w.y - 190 * u), w, Vector2(0, w.y)], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), dark, dark])
-	draw_polygon([Vector2.ZERO, Vector2(w.x, 0), Vector2(w.x, 170 * u), Vector2(0, 170 * u)], [Color(0, 0, 0, 0.7), Color(0, 0, 0, 0.7), Color(0, 0, 0, 0), Color(0, 0, 0, 0)])
-
-	say(words[""], Vector2(c, 46 * u), 58 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
-	rule(Vector2(c, 128 * u), 560 * u, a, u)
-	if path:
-		var said: String = words[here()]
-		plate(Rect2(c - 330 * u, 148 * u, 660 * u, 54 * u), a, u)
-		if path.size() > 1:             # where it hangs from
-			var from: String = words[path[0]]
-			var fw := width(from, 21 * u)
-			var tw := width(said, 27 * u)
-			var x := c - (fw + tw + 44 * u) * 0.5
-			say(from, Vector2(x, 165 * u), 21 * u, fade(PALE, a), fade(PALE, a))
-			arrow(Vector2(x + fw + 22 * u, 175 * u), 1.0, fade(GOLD, a), u * 0.7)
-			say(said, Vector2(x + fw + 44 * u, 161.5 * u), 27 * u, fade(EMBER, a), fade(GOLD, a))
-		else:
-			say(said, Vector2(c, 161.5 * u), 27 * u, fade(EMBER, a), fade(GOLD, a), 1)
+	draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 0.22))
+	var dark := Color(0, 0, 0, 0.92)
+	draw_polygon([Vector2(0, w.y - 130 * u), Vector2(w.x, w.y - 130 * u), w, Vector2(0, w.y)], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), dark, dark])
+	draw_polygon([Vector2.ZERO, Vector2(w.x, 0), Vector2(w.x, 130 * u), Vector2(0, 130 * u)], [dark, dark, Color(0, 0, 0, 0), Color(0, 0, 0, 0)])
+	say(words[""], Vector2(c, 26 * u), 54 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
+	draw_panel(Rect2(c - reach(u), 104 * u, reach(u) * 2, 908 * u), a, u)
+	draw_tabs(c, a, u)
+	if path.size() > 1:
+		plate(Rect2(c - 300 * u, 190 * u, 600 * u, 48 * u), a, u)
+		say(words[here()], Vector2(c, 201.5 * u), 25 * u, fade(EMBER, a), fade(GOLD, a), 1)
 	var b := a * smoothstep(0.0, 1.0, turned)
 	var slip := (1.0 - smoothstep(0.0, 1.0, turned)) * 46 * u * deep
 	if rows.is_empty():
@@ -431,6 +448,78 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 1 - smoothstep(0.0, 1.0, shown)))
 
 
+## Half the panel's width: nearly the whole screen
+func reach(u: float) -> float:
+	return minf(890 * u, size.x * 0.5 - 30 * u)
+
+
+func shoulder(s: int) -> String:
+	var side_: String = ["L", "R"][s]
+	match pad_style if pad_style else pad_auto:
+		2: return "ps/T_P5_%s1_Retro" % side_
+		3: return "ns/T_S_%s" % side_
+		4: return "p4/T_P4_%s1_Stylized" % side_
+		5: return ""                    # a Dreamcast's has none by that name
+	return "xb/T_X_%sB_Retro" % side_
+
+
+func cut_box(r: Rect2, k: float) -> PackedVector2Array:
+	return PackedVector2Array([r.position + Vector2(k, 0), Vector2(r.end.x - k, r.position.y), Vector2(r.end.x, r.position.y + k), Vector2(r.end.x, r.end.y - k),
+			Vector2(r.end.x - k, r.end.y), Vector2(r.position.x + k, r.end.y), Vector2(r.position.x, r.end.y - k), Vector2(r.position.x, r.position.y + k)])
+
+
+## The black everything is on: a slab with its corners cut and a thin gold edge
+func draw_panel(r: Rect2, a: float, u: float) -> void:
+	var up := Color(0.022, 0.013, 0.014, 0.95 * a)
+	var low := Color(0.004, 0.003, 0.004, 0.95 * a)
+	draw_polygon(cut_box(r, 26 * u), [up, up, up, low, low, low, low, up])
+	var red := Color(0.40, 0.02, 0.015, 0.20 * a)       # an ember's light under the tabs
+	var none := Color(red, 0)
+	var y := r.position.y + 72 * u
+	draw_polygon([Vector2(r.position.x + 4 * u, y), Vector2(r.end.x - 4 * u, y), Vector2(r.end.x - 4 * u, y + 230 * u), Vector2(r.position.x + 4 * u, y + 230 * u)], [red, red, none, none])
+	for e: Array in [[r, 26.0, Color(0, 0, 0, 0.8), 5.0], [r, 26.0, GOLD.darkened(0.35), 2.0], [r.grow(-9 * u), 22.0, GOLD.darkened(0.72), 1.2]]:
+		var pts := cut_box(e[0], e[1] * u)
+		pts.append(pts[0])
+		draw_polyline(pts, fade(e[2], a), e[3] * u, true)
+
+
+## The categories, all of them always there, and what turns them at both ends
+func draw_tabs(c: float, a: float, u: float) -> void:
+	var top := 116 * u
+	var tall_ := 60 * u
+	var end := reach(u) - 14 * u
+	var in_ := end - 74 * u
+	var each := in_ * 2 / TABS.size()
+	var dim := 0.35 if waiting else 1.0
+	var x := c - in_ + slid * each
+	var q := Rect2(x, top, each, tall_)
+	var hot := Color(0.50, 0.045, 0.035, a * dim) if bar else Color(0.25, 0.03, 0.025, a * dim)
+	draw_polygon([q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)], [Color(hot, hot.a * 0.35), Color(hot, hot.a * 0.35), hot, hot])
+	draw_rect(Rect2(c - end, top + tall_, end * 2, 1.5 * u), fade(GOLD.darkened(0.55), a))
+	draw_rect(Rect2(x, top + tall_ - 2 * u, each, 4.5 * u), fade(EMBER if bar else GOLD, a * dim))
+	var h := 31 * u
+	for t: String in TABS:              # all of one size, that of the longest
+		h = minf(h, fitted(words[t], 31 * u, each - 28 * u))
+	for i in TABS.size():
+		var on := i == tab()
+		var lit := on or over == "tab%d" % i
+		if i:
+			draw_rect(Rect2(c - in_ + i * each, top + 16 * u, 1.2 * u, tall_ - 32 * u), fade(GOLD.darkened(0.65), a))
+		say(words[TABS[i]], Vector2(c - in_ + (i + 0.5) * each, top + (tall_ - h) * 0.5), h, fade(BONE_TOP if lit else PALE, a * dim), fade(EMBER if on else PALE.darkened(0.25), a * dim), 1)
+		spots.append([Rect2(c - in_ + i * each, top - 8 * u, each, tall_ + 8 * u), "tab%d" % i])
+	for s in 2:
+		var m := Vector2(c + (in_ + 37 * u) * (1 if s else -1), top + tall_ * 0.5)
+		var t := small_picture("glyphs/%s.png" % shoulder(s)) if pad else null
+		if t:
+			var z := Vector2(44.0 * t.get_width() / t.get_height(), 44) * u
+			draw_texture_rect(t, Rect2(m - z * 0.5, z), false, Color(1, 1, 1, a * dim))
+		else:
+			var said := "E" if s else "Q"
+			var kw := key_cap(said, Vector2.ZERO, 36 * u, 0)
+			key_cap(said, m - Vector2(kw * 0.5, 18 * u), 36 * u, a * dim)
+		spots.append([Rect2(m - Vector2(36, 34) * u, Vector2(72, 68) * u), "next" if s else "prev"])
+
+
 func band(x0: float, x1: float, y: float, h: float, a: float) -> void:
 	var m := (x0 + x1) * 0.5
 	var g := Color(RED, 0.60 * a)
@@ -440,10 +529,10 @@ func band(x0: float, x1: float, y: float, h: float, a: float) -> void:
 
 func draw_menu(c: float, a: float, u: float) -> void:
 	var gap := 92 * u
-	var top := 560 * u - gap * rows.size() * 0.5
+	var top := 575 * u - gap * rows.size() * 0.5
 	for i in rows.size():
-		var on := i == at
-		var near := clampf(1.0 - absf(glide - i), 0.0, 1.0)
+		var on := i == at and not bar
+		var near := clampf(1.0 - absf(glide - i), 0.0, 1.0) if not bar else 0.0
 		var mid := top + gap * (i + 0.5)
 		var h := 38 * u                 # fixed, and grown by the transform: each size is a mesh (letters.gd)
 		var grown := lerpf(1.0, 1.2, near)
@@ -461,7 +550,7 @@ func draw_menu(c: float, a: float, u: float) -> void:
 
 
 func draw_rows(c: float, a: float, u: float) -> void:
-	var half := 600 * u
+	var half := reach(u) - 90 * u
 	var two: bool = rows[-1].c >= 0
 	var lines := 0.0                    # how tall the longest side is, in rows
 	var heads := 0.0
@@ -475,10 +564,10 @@ func draw_rows(c: float, a: float, u: float) -> void:
 		if n + t * 0.9 > lines + heads * 0.9:
 			lines = n
 			heads = t
-	var gap := minf(62.0 if not two else 48.0, 690.0 / (lines + heads * 0.9)) * u
-	var y := [236 * u, 236 * u]
+	var gap := minf(68.0 if not two else 48.0, 665.0 / (lines + heads * 0.9)) * u
+	var y := [252 * u, 252 * u]
 	if not two:                         # a short page sits in the middle
-		y[0] += maxf(0, (690 * u - gap * (lines + heads * 0.9)) * 0.30)
+		y[0] += maxf(0, (665 * u - gap * (lines + heads * 0.9)) * 0.22)
 	for i in rows.size():
 		var it: Dictionary = rows[i]
 		var k: int = maxi(it.c, 0)
@@ -497,13 +586,13 @@ func draw_rows(c: float, a: float, u: float) -> void:
 
 func draw_row(i: int, it: Dictionary, q: Rect2, a: float, u: float) -> void:
 	var r: Dictionary = it.r
-	var on := i == at
+	var on := i == at and not bar
 	var live := int(r.e) != 0
 	var b := a * (1.0 if live else 0.42)
 	if waiting and not on:
 		b *= 0.35
 	var mid := q.get_center().y
-	var h := minf(28 * u if it.c < 0 else 24 * u, q.size.y * 0.5)
+	var h := minf(32 * u if it.c < 0 else 27 * u, q.size.y * 0.5)
 	if on:
 		band(q.position.x, q.end.x, q.position.y + q.size.y * 0.05, q.size.y * 0.90, a)
 		coin(Vector2(q.position.x + 20 * u, mid), minf(32 * u, q.size.y * 0.72), a)
@@ -513,7 +602,7 @@ func draw_row(i: int, it: Dictionary, q: Rect2, a: float, u: float) -> void:
 	var low := fade(BONE_LOW if on else PALE, b)
 	var bind: bool = r.n in ["KEY", "PADB"]
 	var room := q.size.x * (0.56 if bind else 0.50)
-	var said := clean(nice(r.l))
+	var said := clean(words.textures if r.n == "TEXQ" else nice(r.l))
 	var x := q.position.x + 48 * u
 	h = fitted(said, h, room - 48 * u)
 	if r.n in ["KRESET", "PRESET"]:
@@ -609,19 +698,19 @@ func draw_foot(w: Vector2, c: float, a: float, b: float, u: float) -> void:
 	if rows.is_empty():
 		return
 	var it: Dictionary = rows[at]
-	var help: String = words.about[it.m] if it.has("m") else nice(it.r.h)
+	var help: String = words.about[path[0]] if bar else words.about[it.m] if it.has("m") else nice(it.r.h)
 	var h := 24 * u
-	hair(938 * u, c - 560 * u, c + 560 * u, a, u)
+	hair(930 * u, c - 560 * u, c + 560 * u, a, u)
 	var lines_ := wrapped(clean(help), h, 1120 * u)
 	for i in mini(lines_.size(), 2):
-		say(lines_[i], Vector2(c, (954 + (0 if lines_.size() > 1 else 6) + i * 31) * u), h if lines_.size() < 2 else h * 0.92, fade(BONE_TOP, b), fade(BONE_LOW.lightened(0.2), b), 1, 0.12)
+		say(lines_[i], Vector2(c, (942 + (0 if lines_.size() > 1 else 6) + i * 31) * u), h if lines_.size() < 2 else h * 0.92, fade(BONE_TOP, b), fade(BONE_LOW.lightened(0.2), b), 1, 0.12)
 	var x := w.x - 60 * u
-	var y := 1028 * u
+	var y := 1030 * u
 	if waiting:
 		hint("back", words.cancel, x, y, a, u)
 		return
 	x = hint("back", words.back, x, y, a, u)
-	if it.has("m"):
+	if it.has("m") or bar:
 		hint("pick", words.pick, x, y, a, u)
 	elif it.r.n in ["KEY", "PADB"]:
 		hint("pick", words.bind, x, y, a, u)
