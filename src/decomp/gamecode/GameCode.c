@@ -14259,7 +14259,14 @@ void RenderLevelPlayers(void)
                     if (w[0x14 / 4] != -1) {
                         port_pose[slot] = w[0x14 / 4];
                         port_chr[slot]  = chr;
-                    } else if (chr == 21 && port_pose[slot] != -1
+                    } else if ((chr == 21
+#ifdef UMK3_GODOT
+                                /* the end of Reptile's elbow combo, RPCOMBO10
+                                 * (2637), is no fighter's: he went for a few
+                                 * ticks. Only that one: others are hidden on purpose */
+                                || (chr == 19 && (unsigned short)oi[GOBJ_FRAME / 2] == 2637)
+#endif
+                                ) && port_pose[slot] != -1
                                && port_chr[slot] == chr) {
                         w[0x14 / 4] = port_pose[slot];
                     }

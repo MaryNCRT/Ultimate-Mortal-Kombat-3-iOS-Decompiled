@@ -124,7 +124,9 @@ export function mapBones(f, mdl) {
     const order = [...mdl.bones.keys()].sort((a, b) => depth(a) - depth(b));
     /* a bone the map names has no role by its name; the others may also
      * have the fighter's own */
-    const roles = mdl.bones.map((b, i) => (said[i] ? null
+    /* notSpine: a helper beside the spine (MKX's Spine3Base, the breasts'), not
+     * one of it: taken for the chest, it bent her back forward in the game's poses */
+    const roles = mdl.bones.map((b, i) => (said[i] || (mdl.notSpine && mdl.notSpine.test(b.name)) ? null
         : mdl.boneMap && exact[i] >= 0 && fighterRole(f.names[exact[i]]) ? { role: fighterRole(f.names[exact[i]]), weak: false }
             : humanoidRole(b.name)));
 

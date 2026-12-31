@@ -414,6 +414,10 @@ static int PortGodotSelect(void)
 /* the screen left: the roof's light goes with it */
 void godot_select_rest(void)
 {
+    if (!(CurrentTask == 3 && FE_CurrentTask == 0x1b)) {
+        g_sel_drawn = -1;               /* what it drew last is not him coming in again */
+        g_sel_who = -1;
+    }
     if (g_sel_lit && !(CurrentTask == 3 && FE_CurrentTask == 0x1b))
         sel_light(0);
 }

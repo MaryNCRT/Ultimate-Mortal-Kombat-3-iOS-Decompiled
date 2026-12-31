@@ -89,6 +89,8 @@ export function litPictures(mdl, mats, d, look) {
             }
             sheet[i + 2] = a * 255;
             sheet[i + 3] = Math.max(1, Math.min(1, d.data[i + 3] / 255 + (m.p.AO_Lighten || 0)) * (m.shade[0] + (m.shade[1] - m.shade[0]) * a) * 255);
+            /* look.strands: the hollows between her strands, the hair mask's green (StrandAO_Blend) */
+            if (m.strands) sheet[i + 3] = Math.max(1, sheet[i + 3] * (1 - m.strands.k * (1 - m.strands.mask.data[at(m.strands.mask, w, h, x, y) + 1] / 255)));
         }
     /* the port's own changes of colour: Rain's suit, Jade's */
     const kinds = [...new Set(mats.map(m => m.kind))], pics = new Map(kinds.map(k => [k, cloth({ w, h, data: tinted }, k, { ...look, armour: null, raw: true })]));

@@ -253,7 +253,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
             });
         }
-        if (!once && ((kind !== 1 && kind < 5) || kind === 11)) closed(data, frames, bones.length);
+        if (!once && (kind === 0 || kind === 11)) closed(data, frames, bones.length);
         out.push({ kind, frames, fps: once ? 1 / once.secs : travel || (s.frames - 1) / (s.length || 1) || 60, bones, data });
     };
 

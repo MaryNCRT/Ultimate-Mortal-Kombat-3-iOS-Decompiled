@@ -46,8 +46,6 @@ const MADE = {
             V(-10, 8, 0.8), V(-6, 6, 1), V(2, 4, 1), V(12, 4, 1), V(18, 4, 1), V(20, 4, 1), V(12, 6, 1),
             V(-6, 16, 1), V(-10, 20, 1), V(-10, 20, 0.8), V(-10, 20, 0.7), V(-10, 20, 0.7), V(-10, 20, 0.7), V(-8, 18, 0.8), V(-4, 14, 1),
             V(0, 4, 1), V(-6, -6, 0.9), V(-4, 0, 0.6), V(0, 0, 0.5, 0.5), V(3, 0, 0.5, 0.5)] },
-        { clip: /^..SHOOT$/i, only: true, grip: true },
-        { clip: /^..(AIRSTICK|STICKFLIP|STIKSWEEP)$/i, only: true },
     ],
 };
 export const madeFor = (id, clip) => (MADE[id] || []).some(m => m.clip.source === clip.source);

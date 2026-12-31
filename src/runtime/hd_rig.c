@@ -1125,6 +1125,24 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         }
         mul(&r->restinv[i], &r->world[i], &r->move[i]);
     }
+    /* in the character select every one of them stands on the same spot, his
+     * hips over it: each game has its own in another place, and one after the
+     * other they jumped aside. Never in a fight */
+    if (g_select && r->hips >= 0) {
+        float mid[2] = { part[0] * hip[0], part[0] * hip[2] }, all = part[0];
+        for (k = 0; k < r->nclips; k++) {
+            if (r->clip[k].kind == 1 || part[k + 1] <= 0 || in[k][r->hips] < 0)
+                continue;
+            mid[0] += part[k + 1] * r->clip[k].key[in[k][r->hips]].t[0];
+            mid[1] += part[k + 1] * r->clip[k].key[in[k][r->hips]].t[2];
+            all += part[k + 1];
+        }
+        for (i = 0; all > 0 && i < r->nb; i++) {
+            r->world[i].t[0] -= mid[0] / all;
+            r->world[i].t[2] -= mid[1] / all;
+            mul(&r->restinv[i], &r->world[i], &r->move[i]);
+        }
+    }
     /* and what hangs on him: with no place of his but in a fight */
     if (r->cloth) {
         static const float still[16] = { 1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1 };

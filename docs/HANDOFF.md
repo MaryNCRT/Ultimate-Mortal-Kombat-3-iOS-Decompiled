@@ -10,7 +10,12 @@ changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Newest, 2026-12-26 -- No limit of HD rigs in a session
+## Newest, 2026-12-30 -- HD sizes, Jade and Mileena, faces of Stryker and Motaro, the select
+
+Installed and not played yet: Mary tests. What changed and why is the first entry of PROGRESS.md. The faces, fists and feet of Stryker and Motaro
+are put on the finished `.hdrig` by `tools/hdmodels/stryker_motaro/`: converting them again loses them. Next: the new towers, then pause menu and life bars.
+
+## Before it, 2026-12-26 -- No limit of HD rigs in a session
 
 PROGRESS, "HD fighters with the old skeleton". Installed; Mary tests it. Tell her before changing anything. To decide by her: whether the
 walks the converter changed go back to what they were.

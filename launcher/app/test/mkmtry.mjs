@@ -8,6 +8,7 @@ import { readModel, boneMapStart, buildSkin, bonesText, matsText } from '../ui/s
 import { openPackage } from '../ui/src/lib/mods/mkxpkg.js'; import { readSequence, sample } from '../ui/src/lib/mods/mkxanim.js'; import { hdrigBytes, MOVES } from '../ui/src/lib/mods/hdrig.js';
 import { litPictures, litText, masked, numbers } from '../ui/src/lib/mods/hdlight.js'; import { shadeAll } from '../ui/src/lib/mods/hdshade.js'; import { chain, readPsk } from '../ui/src/lib/mods/psk.js'; import { tgaPixels } from '../ui/src/lib/mods/image.js';
 import { shangBones, shangFace, taken, between, slow } from './shangface.mjs';
+import { madeWalk } from './madewalk.mjs';
 import { propMeshset } from '../ui/src/lib/mods/hdfan.js';
 import { faceView } from './faceview.mjs'; import { MKX_BONES } from '../ui/src/lib/mods/mkxbones.js'; import { mul3, tr3, vmul, matToQuat, rotBetween, framePose } from '../ui/src/lib/mods/rig.js'; import { LOOKS } from '../ui/src/lib/mods/mkxlooks.js';
 const [,, res, exp, psa, mkx, mods, ...ids] = process.argv;
@@ -15,7 +16,7 @@ const A = p => path.join(psa, p + '.psa');
 export const WHO = {
     RAIN: { sheet: 'Rain_KL_A', on: [['Rain_KL_Mask_Sk', 'Rain_KL_Mask', [0, 90, -95], [0, 0, 0], 'Head']], normal: 'Rain_KL_N', stance: 'Rain/Rain_Nav/RAN_Stance_KL', ahead: 'Rain/Rain_Nav/RAN_WalkFwd_Loop', back: 'Rain/Rain_Nav/RAN_WalkBwd_Loop' },
     NOOBSAIBOT: { sheet: 'Noob_KL_A', on: [['NoobSaibot_KL_Mask_Sk', 'Noob_KL_Mask', [0, 90, -90], [-0.2577, 0, -0.7785], 'Head']], normal: 'Noob_KL_N', stance: 'NoobSaibot/NoobSaibot_Nav/NOO_Stance', ahead: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkFwd', back: 'NoobSaibot/NoobSaibot_Nav/NOO_WalkBwd' }, OLDSMOKE: { sheet: 'Smoke_KL_A', normal: 'Klassic_Ninja_Male_N', stance: 'Smoke/Smoke_KL_Nav/SMK_Stance', ahead: 'Smoke/Smoke_KL_Nav/SMK_WalkFwd_Loop', back: 'Smoke/Smoke_KL_Nav/SMK_WalkBwd_Loop' },
-    JADE: { mesh: 'Jade_KL_Sk', sheet: 'Jade_KL_A', normal: 'Jade_KL_N', look: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', ref: /Kitana_M\.psk$/i }, stance: 'Jade/JD_Nav/JD_Stance', ahead: 'Jade/JD_Nav/JD_WalkFwd', back: 'Jade/JD_Nav/JD_WalkBwd' },
+    JADE: { walk: { frames: 41, duty: 0.6, raise: 5, lane: 0.6, yaw: { Left: -6, Right: 14 }, lift: 9, ahead: 130, back: -115 }, notSpine: /^Spine\d?Base$/i, mesh: 'Jade_KL_Sk', sheet: 'Jade_KL_A', normal: 'Jade_KL_N', look: { pkg: 'CHAR_Kitana_M', anim: 'Char_Kitana_M_ScriptAssets', ref: /Kitana_M\.psk$/i }, stance: 'Jade/JD_Nav/JD_Stance', ahead: 'Jade/JD_Nav/JD_WalkFwd', back: 'Jade/JD_Nav/JD_WalkBwd' },
     /* Mortal Kombat 1's, put together light by claude-tests/mk1/arma.py: that game's own bones already, a sheet a material */
     STRYKER: { mk1: true, level: true, mouth: [['Attack1', /^OBSHOOT$/i, [3, 4]], ['Attack2', /^OBSTIKSWEEP$/i, [3, 4]], ['Attack3', /^OB(THROWBOMB|AIRSTICK)$/i, [3, 4]], ['Attack4', /^OBSTICKFLIP$/i, [3, 4]], ['Smirk', /^OBVICTORY$/i, [3, 4]]], mesh: 'STRYKER', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, kinds: { CUERPO: 'Skin', CARA: 'Skin', OJO: 1, PELO: 2, PESTANAS: 2 }, same: { GORRA: 'ROPA' }, cap: 'GORRA', props: [[/^gun 1$/, 'PISTOLA', [0, 1.9033, 0, 0, 0, 1.333, 1.333, 0, 0, -9.252, 0.1143, -1.4236]], [/^gun 002$/, 'PISTOLA', [-0.2879, 1.5488, -0.7193, -0.2727, 0.9567, 1.1197, 1.2727, 0.5554, 0.0772, -4.9053, 1.178, 18.495]], [/^(BATON_HAND|BATTON001)$/, 'PORRA', [0, 0, -0.8474, 0, 0.8474, 0, 0.8474, 0, 0, 0, 0, -16.5709]]], stance: 'Stance_Base', ahead: 'StepWalk_WalkFwd_Loop', back: 'StepWalk_WalkBwd_Loop' },
     NIGHTWOLF: { upright: 'head', mouth: ['Nightwolf/NIT_11_PR_Passive/NIT_Specialmove_Wolf_Spirit', /^IN(ARROW|LIGHTNG|REFLECT|CHARGE)$/i, [11, 17]], mesh: 'Nightwolf_KL_Sk', sheet: 'Nightwolf_KL_A', normal: 'Nightwolf_KL_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'Nightwolf/NIT_11_PR_Nav/NIT_Stance', ahead: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkFwd_Loop', back: 'Nightwolf/NIT_11_PR_Nav/NIT_WalkBwd_Loop' },
@@ -23,13 +24,13 @@ export const WHO = {
         on: [['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [71.6675, -116.7696, 106.4695], [29.8254, 15.9999, -16.3137], 'Spine2'], ['Kabal_KL_HookSword_Sk', 'Kabal_KL_HookSword', [-84.0219, -69.8747, 118.419], [29.511, -15, -18.0841], 'Spine2']],
         stance: 'Kabal/KAB_Nav/KAB_Stance', ahead: 'Kabal/KAB_Nav/KAB_WalkFwd_Loop', back: 'Kabal/KAB_Nav/KAB_WalkBwd_Loop' },
     /* his sheet painted in the sprite's colours (claude-tests/sk/pinta.py) */
-    SHAOKAHN: { places: true, statue: true, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
+    SHAOKAHN: { statue: true, stands: 'moves', floor: 0.055, mesh: 'ShaoKahn_K_Sk', sheet: 'SK_P1_A', normal: 'SK_P1_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' }, on: [], stance: 'ShaoKahn/SK_Nav/SK_Stance', ahead: 'ShaoKahn/SK_Nav/SK_WalkFwd_Loop', back: 'ShaoKahn/SK_Nav/SK_WalkBwd_Loop' },
     SHANGTSUNG: { shapes: true, own: 'ShangTsung/ShangTsung_11_PR_Nav/', nod: 35, wrists: true, mouth: ['ShangTsung/ShangTsung_Supermove/Cinematic/SHT1_Supermove', /^TS(THROWPRO|GROUNDPRO)$/i, [63, 69]], mesh: 'ShangTsung_11_PR_Sk', sheet: 'ShangTsung_11_PR_A', normal: 'ShangTsung_11_PR_N', look: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets' },
         on: [['ShangTsung_11_PR_SoulContainer_Sk', 'ShangTsung_11_PR_SoulContainer', [-16.8295, 93.9761, -178.6549], [10.6756, 22.7135, -5.4417], 'Hips'], ['ShangTsung_11_PR_Scroll_Closed_Sk', 'ShangTsung_11_PR_Scroll', [0, -67.6156, 0], [6.0595, -21.7607, -0.4121], 'Hips']],
         stance: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_Stance', ahead: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkFwd_Loop', back: 'ShangTsung/ShangTsung_11_PR_Nav/SHT_WalkBwd_Loop' },
 };
 /* as tall as the game's own fighter, the whole of him alike: that one's T-pose over this one's (alturas.mjs) */
-const TALL = { SHAOKAHN: 0.967, NIGHTWOLF: 0.932, RAIN: 0.889, NOOBSAIBOT: 0.889, OLDSMOKE: 0.889, JADE: 0.953, KABAL: 0.895, SHANGTSUNG: 0.918, STRYKER: 1.011 };
+const TALL = { SHAOKAHN: 0.967, NIGHTWOLF: 0.932, RAIN: 0.889, NOOBSAIBOT: 0.889, OLDSMOKE: 0.889, JADE: 1.017, KABAL: 0.895, SHANGTSUNG: 0.918, STRYKER: 1.011 };
 const extra = process.env.WHO ? JSON.parse(process.env.WHO) : {}; for (const k in extra) Object.assign(WHO[k], extra[k]);
 const src = { files: fs.readdirSync(res).concat(['Textures','framelists'].flatMap(d=>fs.readdirSync(path.join(res,d)).map(n=>d+'/'+n))), read: async p=>{try{return new Uint8Array(fs.readFileSync(path.join(res,p)))}catch{return null}} };
 const D='E:/SteamLibrary/steamapps/common/MK10/Asset/',all=fs.readdirSync(D);
@@ -100,6 +101,7 @@ for (const id of ids) try {
   const mdl = await readModel({ name: 'mesh.psk', bytes: file((w.mesh || 'Klassic_Ninja_Male_Sk') + '.psk'), beside: { 'skeleton.bones.txt': new TextEncoder().encode(MKX_BONES) } });
   const raw = mdl.bones.map(b => ({ parent: b.parent, q: b.q, t: b.t })), done = turned(raw), rest = chain(done);
   mdl.bones.forEach((b, i) => Object.assign(b, { was: b.name, q0: b.q, t0: b.t, name: !w.mk1 && { Spine1: 'Spine2', Spine2: 'Spine3' }[b.name] || b.name, q: done[i].q, t: done[i].t, rest: rest[i] }));
+  if (w.notSpine) mdl.notSpine = w.notSpine;
   if (w.shapes) shangBones(mdl);
   for (const o of w.on || []) putOn(mdl, chain(raw), ...o);
   for (const m of mdl.meshes) for (const k of ['pos', 'tn', 'nrm']) if (m[k]) for (let i = 0; i + 2 < m[k].length; i += 3) m[k].set(cv(YAW, m[k].slice(i, i + 3)), i);
@@ -123,6 +125,8 @@ for (const id of ids) try {
   fs.writeFileSync(path.join(d, st + '.skin.mats'), matsText(r.parts, mdl, i => put(mdl.materials[i].image))); if (w.cap) fs.appendFileSync(path.join(d, st + '.skin.mats'), r.parts.flatMap((ps, b) => ps.filter(q => mdl.materials[q.mat].name === w.cap).map(q => `# not drawn under the Christmas hat (skin_mats.c)\ncap ${b} ${q.first}\n`)).join('')); fs.writeFileSync(path.join(d, st + '.skin.lit'), litText(r.parts, mdl, put));
   fs.writeFileSync(path.join(d, st + '.skin'), r.bytes); if (r.bones) fs.writeFileSync(path.join(d, st + '.skin.bones'), bonesText(r.bones));
   const own = n => { if (!n) return null; const a = readPsa(new Uint8Array(fs.readFileSync(A(n))), mdl.bones); const s = seqOf(path.basename(n), mdl.bones, a.L, a.secs, b => !w.places || b.name === 'Hips'); console.log('  ', n, s.frames, 'fps', a.fps.toFixed(1), 'caderas', a.L[0][1].t.map(x => x.toFixed(1)).join(), '->', a.L.at(-1)[1].t.map(x => x.toFixed(1)).join()); return s; };
+  /* walk: that game's is a lunge (215 cm a cycle, a third of a second): made by hand from her stance (madewalk.mjs) */
+  const walked = travel => { const a = readPsa(new Uint8Array(fs.readFileSync(A(w.stance))), mdl.bones), Z = t9(UP), W = madeWalk(mdl.bones, chain(a.L[0]).map(m => ({ r: cm(Z, R(m)), t: cv(Z, T(m)) })), { ...w.walk, travel }); console.log('   caminado', travel, 'corto', W.short.join()); return seqOf('walk', mdl.bones, W.map(x => locals(mdl.bones.map(b => b.parent), x.map(m => ({ r: cm(UP, m.r), t: cv(UP, m.t) })))), 1, b => b.name === 'Hips'); };
   /* that game's, on these bones: the turns of what it has between go with them */
   /* MK1's arm and thigh turn whole and helpers take the turn back near the shoulder; its forearm's turn is in helpers */
   const roll = w.mk1 ? n => n.replace(/^(Left|Right)(Arm|UpLeg)$/, '$1$2Roll') : n => n, asOf = n => !w.mk1 ? null : n.replace(/^(Left|Right)(LowForeArm|WristBase)_helper$/, '$1ForeArmRoll').replace(/^(Left|Right)ShoulderRoll_helper$/, '$1Arm').replace(/^(Left|Right)UpThighRoll_helper$/, '$1UpLeg');
@@ -155,7 +159,7 @@ for (const id of ids) try {
     const go = (n, how) => { if (moves[n]) moves[n] = taken(moves[n], stance, how); };
     go('Stance2Duck', p => 1 - slow(p, 0.05, 0.65));
     go('Duck2Stance', p => slow(p, 0.3, 0.95)); for (const n in moves) if (/Duck_BackPunch.*Out/.test(n)) go(n, p => slow(p, 0.15, 0.7)); }
-  fs.writeFileSync(path.join(d, st + '.skin.hdrig'), hdrigBytes(f, mdl, r, { stance, cloth, upright: w.upright, nod: w.nod, wrists: w.wrists, stands: w.stands, ahead: own(w.ahead) || theirs(xa), back: own(w.back) || theirs(xb), run: theirs(xr), moves, face, mouth, faces: made.faces, morphs: made.morphs, shade: shadeAll(mdl, () => false, null) }));
+  fs.writeFileSync(path.join(d, st + '.skin.hdrig'), hdrigBytes(f, mdl, r, { stance, cloth, upright: w.upright, nod: w.nod, wrists: w.wrists, stands: w.stands, ahead: w.walk ? walked(w.walk.ahead) : own(w.ahead) || theirs(xa), back: w.walk ? walked(w.walk.back) : own(w.back) || theirs(xb), run: theirs(xr), moves, face, mouth, faces: made.faces, morphs: made.morphs, shade: shadeAll(mdl, () => false, null) }));
   if (w.props) { const nm = id + '_STANDARD.meshset', m = propMeshset(await src.read(nm), w.props.map(([pieces, n, at]) => ({ pieces, at, mesh: readPsk(file(n + '.psk')), picture: st + '_' + n }))); fs.writeFileSync(path.join(d, nm), m.bytes);
     for (const n of new Set(w.props.map(p => p[1]))) fs.writeFileSync(path.join(d, `${st}_${n}.png`), png(open(n))); console.log(id, 'objetos', m.done.join()); }
   if (w.statue) { const { statueBytes } = await import('../ui/src/lib/mods/hdstatue.js'), { parseMeshset } = await import('../ui/src/lib/mods/formats.js'), rd = n => new Uint8Array(fs.readFileSync(path.join(d, st + n)));
