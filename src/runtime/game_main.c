@@ -106,6 +106,8 @@ int godot_select_here(void);
 int godot_tower_over(void);             /* godot_tower.h */
 int godot_pause_over(void);             /* godot_pause.h */
 void godot_pause_set(int k, int v);
+int godot_pause_esc(void);
+int godot_pause_busy(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1976,7 +1978,7 @@ static void hud_keys(void)
         }
 #if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
         if (godot_pause_over()) {       /* Godot's own screen: said, not touched */
-            if (hit && !set_menu_is_open() && (k == 0 || !east))
+            if (hit && !set_menu_is_open() && !godot_pause_busy() && (k == 0 || !east))
                 godot_pause_set(65, k && GamePaused == 1 ? 3 : 1);
             keep[k] = 0;
             continue;
@@ -4845,6 +4847,10 @@ int main(int argc, char **argv)
                     g_rp_hidden = 0;    /* HIDE: Esc has the player back */
                 else if (esc && !was_esc && photo_on())
                     photo_close();      /* PHOTO MODE: Esc goes back */
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+                else if (esc && !was_esc && godot_pause_esc())
+                    ;                   /* over Godot's pause: its own options */
+#endif
                 else if (esc && !was_esc && !set_menu_is_open()
                     && !dbg_menu_is_open())
                     set_menu_toggle();

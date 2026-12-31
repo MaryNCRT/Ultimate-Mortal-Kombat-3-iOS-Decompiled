@@ -6,7 +6,7 @@
  * has it (1 the menu, 2 the moves) and does what is picked; it only stops
  * drawing its own panel. Its keys in godot_select_get / _set start at 64. */
 
-enum { PAUSE_ON = 64, PAUSE_DO, PAUSE_ROWS, PAUSE_TRAIN_MOVES, PAUSE_TRAIN_INPUTS, PAUSE_LOOK };
+enum { PAUSE_ON = 64, PAUSE_DO, PAUSE_ROWS, PAUSE_TRAIN_MOVES, PAUSE_TRAIN_INPUTS, PAUSE_LOOK, PAUSE_SETS };
 enum { DO_RESUME = 1, DO_EXIT, DO_MOVES, DO_MENU, DO_BUTTONS, DO_AUDIO, DO_VIDEO, DO_TRAIN_MOVES, DO_TRAIN_INPUTS,
        DO_PHOTO, DO_TRAIN_MOVES_BACK };
 
@@ -17,6 +17,7 @@ int port_hd_look(void);                 /* mods.c */
 int PortPictureOf(int side, long c, int in_play, char *own, int n, int *pal);    /* godot_select.h */
 
 static int g_pause_on, g_pause_do;
+static int g_pause_sets, g_pause_ask;   /* its options are open; ESC asked for them */
 
 /* 1: Godot has this pause. A network game's, and the one of the on-screen
  * controls, whose rows are others, stay the game's own. */
@@ -32,6 +33,24 @@ void godot_pause_set(int k, int v)
         g_pause_on = v;
     if (k == PAUSE_DO)
         g_pause_do = v;
+    if (k == PAUSE_SETS)
+        g_pause_sets = v;
+}
+
+/* ESC, or the pad's own button, over this pause: Godot's options and not the
+ * panel. 1 when it was for them (they close themselves). */
+int godot_pause_esc(void)
+{
+    if (!godot_pause_over())
+        return 0;
+    if (!g_pause_sets)
+        g_pause_ask++;
+    return 1;
+}
+
+int godot_pause_busy(void)
+{
+    return g_pause_sets;
 }
 
 int godot_pause_get(int k)
@@ -42,6 +61,7 @@ int godot_pause_get(int k)
     case PAUSE_TRAIN_MOVES:  return PortTrainMoves;
     case PAUSE_TRAIN_INPUTS: return PortTrainInputs;
     case PAUSE_LOOK:         return port_hd_look();
+    case PAUSE_SETS:         return g_pause_ask;
     }
     return 0;
 }

@@ -3,12 +3,15 @@ extends "res://plates.gd"
 ## whole list. It lies on the game's own picture, dark; the game stays paused
 ## under it and does what is picked (src/runtime/godot_pause.h).
 
+const Options := preload("res://options.gd")
+
 const ON := 64                          # godot_pause.h has the same
 const DO := 65
 const ROWS := 66
 const TRAIN_MOVES := 67
 const TRAIN_INPUTS := 68
 const LOOK := 69
+const SETS := 70                        # said: the options are open here; read: how many times ESC asked for them
 enum { NOTHING, RESUME, EXIT, MOVES, MENU, BUTTONS_, AUDIO, VIDEO, MOVES_ON, INPUTS_ON, PHOTO, MOVES_ON_BACK }
 
 const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA",
@@ -44,6 +47,10 @@ var turned := 1.0
 var want := NOTHING                     # picked, and done once the key is let go
 var waited := 0.0
 var over := ""
+var settings: Options                   # the options of the main menu, over the fight
+var inside := false                     # they are what is on the screen
+var asked := 0
+var letting := false                    # closed, and the key that did it still down
 
 
 func _ready() -> void:
@@ -51,6 +58,60 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	game.set_sel(ON, 1)
+	settings = Options.new()
+	settings.over_fight = true
+	settings.game = game
+	settings.dir = dir
+	settings.pictures = pictures
+	settings.glyphs = glyphs
+	settings.changed = read
+	add_child(settings)
+	settings.left.connect(close_settings)
+
+
+func open_settings(first: String) -> void:
+	inside = true
+	letting = false
+	pad_awake = false
+	pad_held = {}
+	game.set_sel(SETS, 1)
+	settings.enter(first)
+	settings.visible = true
+
+
+func close_settings() -> void:
+	inside = false
+	letting = true
+	pad_awake = false
+	pad_held = {}
+	settings.rest()
+	settings.visible = true             # it goes away little by little
+	mouse_default_cursor_shape = CURSOR_ARROW
+	read()
+
+
+func mind_settings(delta: float) -> void:
+	var asks: int = game.sel(SETS)
+	if asks != asked:
+		asked = asks
+		if not inside and state in [1, 2]:
+			open_settings("game")
+	if inside and state != 1 and state != 2:
+		close_settings()
+	if letting and not Input.is_anything_pressed() and pads_down().is_empty():
+		letting = false                 # the game would open them again with it
+		game.set_sel(SETS, 0)
+	settings.shown = move_toward(settings.shown, 1.0 if inside else 0.0, delta * 6.0)
+	if settings.shown <= 0:
+		settings.visible = false
+	else:
+		settings.pad = pad
+		settings.pad_style = clampi(game.option(4), 0, 5)
+		settings.pad_auto = pad_auto
+		settings.tick(delta)
+	self_modulate.a = 1.0 - smoothstep(0.0, 0.7, settings.shown)
+	if inside:
+		mouse_default_cursor_shape = settings.mouse_default_cursor_shape
 
 
 func loudness() -> int:
@@ -58,6 +119,9 @@ func loudness() -> int:
 
 
 func where() -> Array:
+	if inside:
+		var w := settings.where()
+		return [w[0] + 4, w[1], w[2], w[3]]
 	return [state + (1 if sure >= 0 else 0), [at, sure, page], [tab, game.sel(TRAIN_MOVES), game.sel(TRAIN_INPUTS)], ""]
 
 
@@ -88,6 +152,7 @@ func mind(delta: float) -> void:
 	if state and game.sel(LOOK) != look:        # F4 is seen at once
 		read()
 	var there := state == 1 or state == 2
+	mind_settings(delta)
 	shown = move_toward(shown, 1.0 if there else 0.0, delta * (7.0 if there else 9.0))
 	visible = shown > 0
 	if not visible:
@@ -137,7 +202,13 @@ func items() -> Array:
 
 func pads_down() -> Dictionary:
 	var out := super()
-	if state == 2:                      # the shoulders turn the pages
+	if inside:                          # the shoulders turn the tabs
+		for d in Input.get_connected_joypads():
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
+				out["prev"] = true
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
+				out["next"] = true
+	elif state == 2:                    # the shoulders turn the pages
 		for d in Input.get_connected_joypads():
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
 				out["left"] = true
@@ -148,6 +219,23 @@ func pads_down() -> Dictionary:
 
 func _input(e: InputEvent) -> void:
 	if state != 1 and state != 2 or OS.has_environment("UMK3_GODOT_DEAF"):
+		return
+	if inside:
+		var before := where()
+		var said := ""
+		if not settings.waiting and settings.quiet <= 0:
+			said = key_turn(e)
+			if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
+				said = "prev" if e.physical_keycode == KEY_Q else "next"
+			elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_BACKSPACE:
+				said = "back"
+		if said:
+			turn_of(said)
+		else:
+			if e is InputEventMouseButton and e.pressed:
+				pad = false
+			settings.touched(e)
+		heard(before)
 		return
 	if e is InputEventMouseMotion:
 		over = spot_at(e.position)
@@ -198,6 +286,9 @@ func hear(t: String) -> void:
 
 
 func turn_of(what: String) -> void:
+	if inside:
+		settings.turn_of(what)
+		return
 	if want or data.is_empty():
 		return
 	if state == 2:
@@ -246,6 +337,9 @@ func choose() -> void:
 
 
 func pick(what: int) -> void:
+	if what in [BUTTONS_, AUDIO, VIDEO]:
+		open_settings("controls" if what == BUTTONS_ else "sound" if what == AUDIO else "graphics")
+		return
 	want = what
 	waited = 0.0
 	if what == RESUME or (what == EXIT):

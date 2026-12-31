@@ -6,6 +6,8 @@ extends "res://plates.gd"
 
 signal left
 
+const Pads3D := preload("res://pads3d.gd")
+
 const ORDER := 80                       # godot_settings.h has the same
 const SERIAL := 81
 const WAITS := 82
@@ -42,7 +44,14 @@ const TEXT := {
 			"keys2": "Elige una acción y pulsa la tecla que quieras.", "pad1": "Elige una acción y pulsa el botón que quieras.",
 			"pad2": "Elige una acción y pulsa el botón que quieras."},
 		"yes": "Sí", "no": "No", "back": "Volver", "pick": "Elegir", "change": "Cambiar", "bind": "Asignar", "apply": "Aplicar",
-		"key": "Pulsa una tecla", "button": "Pulsa un botón", "cancel": "Cancelar", "none": "Sin asignar", "textures": "Calidad de texturas"},
+		"key": "Pulsa una tecla", "button": "Pulsa un botón", "cancel": "Cancelar", "none": "Sin asignar", "textures": "Calidad de texturas",
+		"spin": "Arrastra el mando o usa el stick derecho para girarlo", "walk": "Cruceta o stick izquierdo: caminar, saltar y agacharse",
+		"does": {0: "Golpe a la cara. Agachado, el gancho.", 1: "Golpe rápido al cuerpo.", 2: "Te cubres mientras lo mantienes pulsado.",
+			3: "Patada a la cabeza. Con atrás, la giratoria.", 4: "Patada al cuerpo. Con atrás, la barrida.", 5: "Corres hacia el rival mientras te quede barra verde.",
+			6: "La tecla S de la lista: con direcciones, saca los movimientos especiales.", 7: "Todos los puñetazos. Agachado, el gancho.",
+			9: "Te cubres mientras lo mantienes pulsado.", 10: "Todas las patadas. Con atrás, la barrida.", 12: "Corres hacia el rival mientras te quede barra verde.",
+			14: "Detiene la pelea y abre el menú de pausa.", 15: "Abre la lista de movimientos en plena pelea.", 16: "Abre estas opciones desde cualquier parte.",
+			17: "Cambia las reglas al elegir luchadores en Versus.", 18: "Entra tu compañero y sale el que pelea.", 19: "Tu compañero entra un momento a atacar."}},
 	"en": {"": "Options", "game": "Game", "face": "Interface", "screen": "Display", "graphics": "Graphics", "sound": "Sound", "controls": "Controls",
 		"quality": "Quality", "models": "Models", "light": "Light and shadows", "effects": "Effects", "dlss": "DLSS 5",
 		"keys1": "Keyboard: player 1", "keys2": "Keyboard: player 2", "pad1": "Controller: player 1", "pad2": "Controller: player 2",
@@ -57,7 +66,14 @@ const TEXT := {
 			"keys2": "Choose an action, then press the key you want.", "pad1": "Choose an action, then press the button you want.",
 			"pad2": "Choose an action, then press the button you want."},
 		"yes": "On", "no": "Off", "back": "Back", "pick": "Select", "change": "Change", "bind": "Assign", "apply": "Apply",
-		"key": "Press a key", "button": "Press a button", "cancel": "Cancel", "none": "Not set", "textures": "Texture quality"}}
+		"key": "Press a key", "button": "Press a button", "cancel": "Cancel", "none": "Not set", "textures": "Texture quality",
+		"spin": "Drag the controller or use the right stick to turn it", "walk": "D-pad or left stick: walk, jump and crouch",
+		"does": {0: "A hit to the face. Crouching, the uppercut.", 1: "A quick hit to the body.", 2: "You block for as long as you hold it.",
+			3: "A kick to the head. With back, the roundhouse.", 4: "A kick to the body. With back, the sweep.", 5: "You run at your rival while there is green bar left.",
+			6: "The S of the move list: with directions, it does the special moves.", 7: "All the punches. Crouching, the uppercut.",
+			9: "You block for as long as you hold it.", 10: "All the kicks. With back, the sweep.", 12: "You run at your rival while there is green bar left.",
+			14: "Stops the fight and opens the pause menu.", 15: "Opens the move list in the middle of a fight.", 16: "Opens these options from anywhere.",
+			17: "Changes the rules while choosing fighters in Versus.", 18: "Your partner comes in and the one fighting goes out.", 19: "Your partner comes in for a moment to attack."}}}
 
 ## The game's own lines are in capitals without accents: how they are written here
 const WORDS := {"PUNO": "puño", "BOTON": "botón", "RESOLUCION": "resolución", "TAMANO": "tamaño", "MUSICA": "música", "ILUMINACION": "iluminación",
@@ -96,6 +112,10 @@ var waited := 0.0
 var quiet := 0.0                        # a key just assigned is not a move
 var over := ""
 var bar_held := -1
+var pads: Pads3D                        # the pad in three dimensions, on its pages
+var hand := Vector2.INF                 # the mouse turning it
+var pad_box := Rect2()
+var over_fight := false                 # opened from the pause (pause.gd): the fight is seen behind
 var changed: Callable                   # the menu's: the language, the size
 
 
@@ -103,6 +123,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	pads = Pads3D.new()
+	add_child(pads)
 
 
 func order(what: int, r := {}, arg := 0) -> void:
@@ -117,12 +139,13 @@ func player() -> int:
 	return DEVICES[here()][1] if DEVICES.has(here()) else 0
 
 
-func enter() -> void:
-	path = ["game"]
+func enter(first := "game") -> void:
+	path = [first]
 	kept = {}
 	at = 0
 	bar = true
-	slid = 0
+	hand = Vector2.INF
+	slid = tab()
 	glide = 0
 	turned = 1.0
 	waiting = 0
@@ -135,6 +158,7 @@ func enter() -> void:
 func rest() -> void:
 	if visible:
 		order(CLOSE)
+	pads.rest()
 	visible = false
 	waiting = 0
 
@@ -154,6 +178,13 @@ func tick(delta: float) -> void:
 			waiting = 0
 			quiet = 0.35
 			sound("change")
+	if on_pad() and pads.kind:
+		for d in Input.get_connected_joypads():
+			var v := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
+			if v.length() > 0.25 and not OS.has_environment("UMK3_GODOT_DEAF"):
+				pads.drag(v * delta * 3.2)
+		pads.light_up(buttons_of(rows[at].r) if not bar and at < rows.size() and rows[at].r.n == "PADB" else [])
+		pads.tick(delta, pad_box.size)
 	var n: int = game.sel(SERIAL)
 	if n != serial:
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("godot-options.json"))) if FileAccess.file_exists(dir.path_join("godot-options.json")) else null
@@ -176,7 +207,75 @@ func take(d: Dictionary) -> void:
 
 # -------------------------------------------------------------------- rows
 
+func on_pad() -> bool:
+	return here().begins_with("pad")
+
+
+## The pictures of a pad's buttons, in the game's order (plat_pad_glyph)
+const BUTTON_ART := {"xb": ["A_Color", "B_Color", "X_Color", "Y_Color", "LB_", "RB_", "LT_", "RT_", "Share", "T_X_X_Retro", "Left_Stick", "Right_Stick"],
+	"ps": ["Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "Share", "Options", "L3", "R3"],
+	"ns": ["S_B", "S_A", "S_Y", "S_X", "S_LB", "S_RB", "S_LT", "S_RT", "Minus", "Plus", "S_L", "S_R", "Home"],
+	"dc": ["n-A", "n-B", "n-X", "n-Y", "n-C", "n-Z", "n-L", "n-R", "?", "Start"]}
+const BUTTON_SAID := {"SOUTH": 0, "EAST": 1, "WEST": 2, "NORTH": 3, "L1": 4, "R1": 5, "L2": 6, "R2": 7, "SELECT": 8, "START": 9, "OPTIONS": 9, "MENU": 9, "L3": 10, "R3": 11, "HOME": 12}
+
+## The buttons a control is on: ["b4", "b6"]
+func buttons_of(r: Dictionary) -> Array:
+	var out := []
+	var parts: PackedStringArray = r.v.split("\u0001")
+	for i in parts.size():
+		if i % 2 == 0:
+			for w in parts[i].replace("+", " ").split(" ", false):
+				if BUTTON_SAID.has(w):
+					out.append("b%d" % BUTTON_SAID[w])
+			continue
+		var set_: Array = BUTTON_ART.get("ps" if parts[i].begins_with("p4/") else parts[i].left(2), [])
+		var best := -1
+		for k in set_.size():           # "S_L" is in "S_LB" too: the longest that fits
+			if parts[i].contains(set_[k]) and (best < 0 or set_[k].length() > set_[best].length()):
+				best = k
+		if best >= 0:
+			out.append("b%d" % best)
+	return out
+
+
+## The actions at both sides of the pad, each on the side of its button and at
+## its height, so that the lines to them do not cross
+func lay_pad(all: Array) -> void:
+	var kind := ""
+	for r: Dictionary in all:
+		if r.n == "PADB" and kind.is_empty() and r.v.contains("/"):
+			kind = r.v.get_slice("\u0001", 1).left(2)
+	pads.show_kind(kind if BUTTON_ART.has(kind) or kind == "p4" else Pads3D.KINDS[pad_style if pad_style else pad_auto])
+	var acts := []
+	var reset := {}
+	for r: Dictionary in all:
+		if r.n == "PADB":
+			var p := Vector2(0, -0.2)
+			for b: String in buttons_of(r):
+				if pads.place(b) != null:
+					p = pads.lies(b)
+					break
+			acts.append([p.x, p.y, {"r": r, "c": 0, "t": ""}])
+		elif r.n == "PRESET":
+			reset = {"r": r, "c": 0, "t": ""}
+	acts.sort_custom(func(a: Array, b: Array): return a[0] < b[0] if a[0] != b[0] else int(a[2].r.a) < int(b[2].r.a))
+	var most := ceili((acts.size() + 1) * 0.5)
+	var on_left := acts.filter(func(a: Array): return a[0] <= 0).size()
+	var reset_left := on_left * 2 < acts.size()
+	var cut := most - 1 if reset_left else acts.size() - most + 1
+	for s in 2:
+		var some := acts.slice(0, cut) if s == 0 else acts.slice(cut)
+		some.sort_custom(func(a: Array, b: Array): return a[1] > b[1] if a[1] != b[1] else int(a[2].r.a) < int(b[2].r.a))
+		for a: Array in some:
+			a[2].c = s
+			rows.append(a[2])
+		if reset and reset_left == (s == 0):
+			reset.c = s
+			rows.append(reset)
+
+
 func lay() -> void:
+	var was: Array = [rows[at].r.n, rows[at].r.a] if on_pad() and at < rows.size() and rows[at].has("r") else []
 	rows = []
 	var on := here()
 	if MENUS.has(on):
@@ -199,6 +298,12 @@ func lay() -> void:
 		for p: Dictionary in data.get("pages", []):
 			if int(p.page) != 5 or [int(p.sub), int(p.player)] != DEVICES[on]:
 				continue
+			if on_pad():
+				for r: Dictionary in p.rows:
+					if r.n in ["LAYOUT", "DEVICE", "PICONS"]:
+						rows.append({"r": r, "c": -1, "t": ""})
+				lay_pad(p.rows)
+				break
 			var menus := []
 			var fight := []
 			var past := false           # the menus' come first, then what resets them, then the fight's
@@ -213,13 +318,20 @@ func lay() -> void:
 				menus[0].t = "-menus"
 			rows += fight + menus
 	at = clampi(at, 0, maxi(rows.size() - 1, 0))
+	if was:                             # a button changed may move its action: the choice goes with it
+		for i in rows.size():
+			if [rows[i].r.n, rows[i].r.a] == was:
+				at = i
+				side = maxi(rows[i].c, 0)
 
 
 func go(to: Array, way: float) -> void:
 	kept[here()] = at
 	path = to
+	rows = []
 	at = kept.get(here(), 0) if way < 0 else 0
 	side = 0
+	hand = Vector2.INF
 	lay()
 	glide = at
 	turned = 0.0
@@ -321,6 +433,10 @@ func touched(e: InputEvent) -> void:
 			waiting = 2
 		return
 	if e is InputEventMouseMotion:
+		if hand != Vector2.INF:
+			pads.drag((e.position - hand) * 5.0 / size.y)
+			hand = e.position
+			return
 		if bar_held >= 0:
 			drag(e.position.x)
 			return
@@ -329,12 +445,16 @@ func touched(e: InputEvent) -> void:
 			at = over.substr(3).to_int()
 			side = maxi(rows[at].c, 0)
 			bar = false
-		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over else CURSOR_ARROW
+		mouse_default_cursor_shape = CURSOR_DRAG if over == "spin" else CURSOR_POINTING_HAND if over else CURSOR_ARROW
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if not e.pressed:
 			bar_held = -1
+			hand = Vector2.INF
 			return
 		var s := spot_at(e.position)
+		if s == "spin":
+			hand = e.position
+			return
 		if s.begins_with("tab"):
 			var n := s.substr(3).to_int()
 			if n != tab() or path.size() > 1:
@@ -419,14 +539,17 @@ func value(r: Dictionary) -> Array:
 func _draw() -> void:
 	spots.clear()
 	if shown <= 0:
-		draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+		if not over_fight:
+			draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
 		return
 	var w := size
 	var u := minf(w.y / 1080.0, w.x / 1440.0)
 	var c := w.x * 0.5
 	var a := smoothstep(0.35, 1.0, shown)
-	draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 0.22))
-	var dark := Color(0, 0, 0, 0.92)
+	if over_fight:
+		a = smoothstep(0.0, 1.0, shown)
+	draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 0.40 * a if over_fight else 0.22))
+	var dark := Color(0, 0, 0, 0.92 * (a if over_fight else 1.0))
 	draw_polygon([Vector2(0, w.y - 130 * u), Vector2(w.x, w.y - 130 * u), w, Vector2(0, w.y)], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), dark, dark])
 	draw_polygon([Vector2.ZERO, Vector2(w.x, 0), Vector2(w.x, 130 * u), Vector2(0, 130 * u)], [dark, dark, Color(0, 0, 0, 0), Color(0, 0, 0, 0)])
 	say(words[""], Vector2(c, 26 * u), 54 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
@@ -441,10 +564,12 @@ func _draw() -> void:
 		pass
 	elif rows[0].has("m"):
 		draw_menu(c + slip, b, u)
+	elif on_pad():
+		draw_pad(c + slip, b, u)
 	else:
 		draw_rows(c + slip, b, u)
 	draw_foot(w, c, a, b, u)
-	if shown < 1:
+	if shown < 1 and not over_fight:
 		draw_rect(Rect2(Vector2.ZERO, w), Color(0, 0, 0, 1 - smoothstep(0.0, 1.0, shown)))
 
 
@@ -470,8 +595,9 @@ func cut_box(r: Rect2, k: float) -> PackedVector2Array:
 
 ## The black everything is on: a slab with its corners cut and a thin gold edge
 func draw_panel(r: Rect2, a: float, u: float) -> void:
-	var up := Color(0.022, 0.013, 0.014, 0.95 * a)
-	var low := Color(0.004, 0.003, 0.004, 0.95 * a)
+	var thick := (0.66 if over_fight else 0.95) * a
+	var up := Color(0.022, 0.013, 0.014, thick)
+	var low := Color(0.004, 0.003, 0.004, thick)
 	draw_polygon(cut_box(r, 26 * u), [up, up, up, low, low, low, low, up])
 	var red := Color(0.40, 0.02, 0.015, 0.20 * a)       # an ember's light under the tabs
 	var none := Color(red, 0)
@@ -584,6 +710,100 @@ func draw_rows(c: float, a: float, u: float) -> void:
 			y[1] = y[k]
 
 
+## A pad's page: what there is to choose about it, and the pad itself with what
+## each of its buttons does at both sides
+func draw_pad(c: float, a: float, u: float) -> void:
+	var half := reach(u) - 38 * u
+	var y := 244 * u
+	var acts := [[], []]
+	for i in rows.size():
+		if rows[i].c < 0:
+			draw_row(i, rows[i], Rect2(c - half + 60 * u, y, half * 2 - 120 * u, 41 * u), a, u)
+			y += 41 * u
+		else:
+			acts[rows[i].c].append(i)
+	y += 10 * u
+	var foot := 922 * u
+	var mid := minf(620 * u, half * 0.78)
+	pad_box = Rect2(c - mid * 0.5, y, mid, foot - y - 62 * u)
+	if pads.there():
+		draw_texture_rect(pads.room.get_texture(), pad_box, false, Color(1, 1, 1, a * (0.45 if waiting else 1.0)))
+		var said := [words.walk, words.spin]
+		for k in 2:
+			var h := fitted(said[k], 19 * u, mid + 20 * u)
+			say(said[k], Vector2(c, foot - (54 - k * 27) * u), h, fade(PALE.lightened(0.1), a), fade(PALE, a), 1)
+	spots.push_front([pad_box, "spin"])
+	var wide := half - mid * 0.5 - 16 * u
+	for s in 2:
+		var gap := (foot - y) / maxi(acts[s].size(), 1)
+		for k: int in acts[s].size():
+			var x := c - half if s == 0 else c + half - wide
+			draw_act(acts[s][k], Rect2(x, y + gap * k, wide, gap), s, a, u)
+
+
+func draw_act(i: int, q: Rect2, s: int, a: float, u: float) -> void:
+	var r: Dictionary = rows[i].r
+	var on := i == at and not bar
+	var b := a * (0.35 if waiting and not on else 1.0)
+	var in_ := q.end.x if s == 0 else q.position.x         # the side the pad is on
+	var out := 1.0 if s == 0 else -1.0
+	if on:
+		var far := Color(RED, 0.05 * a)
+		var near := Color(RED, 0.60 * a)
+		var l := near if s else far
+		var t := far if s else near
+		draw_polygon([q.position + Vector2(0, 2 * u), Vector2(q.end.x, q.position.y + 2 * u), q.end - Vector2(0, 2 * u), Vector2(q.position.x, q.end.y - 2 * u)], [l, t, t, l])
+	hair(q.end.y, q.position.x, q.end.x, a * 0.7, u)
+	spots.push_front([q, "row%d" % i])
+	if r.n == "PRESET":
+		var h := 25 * u
+		var t := clean(nice(r.l))
+		h = fitted(t, h, q.size.x - 40 * u)
+		say(t, Vector2(q.position.x + 14 * u, q.get_center().y - h * 0.5), h, fade(EMBER if on else GOLD.darkened(0.15), b), fade(GOLD if on else GOLD.darkened(0.45), b))
+		return
+	# its buttons, beside the pad, and a line from them to where they are on it
+	var ph := 42 * u
+	var parts := buttons_width(r.v, ph)
+	var mid := q.get_center().y
+	var x := in_ - out * 10 * u
+	var ask := on and waiting
+	if not ask:
+		control(r.v, x if s == 0 else x + parts, mid, ph, b, on)
+	var hue := fade(EMBER, a) if on else fade(GOLD.darkened(0.42), b * 0.75)
+	if not ask and pads.there():
+		for n: String in buttons_of(r):
+			var p: Variant = pads.seen(n)
+			if p == null:
+				continue
+			var to: Vector2 = pad_box.position + p * pad_box.size
+			var from := Vector2(in_ - out * 2 * u, mid)
+			var bend := Vector2(from.x + out * 22 * u, mid)
+			draw_polyline([from, bend, to], Color(0, 0, 0, 0.55 * b), (5.0 if on else 3.6) * u, true)
+			draw_polyline([from, bend, to], hue, (2.6 if on else 1.5) * u, true)
+			draw_circle(to, (6.0 if on else 4.2) * u, Color(0, 0, 0, 0.7 * b), true, -1, true)
+			draw_circle(to, (4.4 if on else 2.8) * u, hue, true, -1, true)
+	# what it is called and what it does
+	var x0 := q.position.x + 14 * u if s == 0 else q.position.x + parts + 26 * u
+	var room_ := q.size.x - parts - 42 * u
+	var said: String = words.button if ask else clean(nice(r.l))
+	var h := fitted(said, 27 * u, room_)
+	var more := wrapped(clean(words.does.get(int(r.a), "")), 17.5 * u, room_)
+	var tall_ := h + 6 * u + more.size() * 21 * u
+	var y := mid - tall_ * 0.5
+	if ask:
+		var beat := 0.55 + 0.45 * sin(clock * 6.0)
+		say(said, Vector2(x0, y), h, fade(EMBER, a * beat), fade(GOLD, a * beat))
+	else:
+		say(said, Vector2(x0, y), h, fade(BONE_TOP if on else PALE.lightened(0.25), b), fade(BONE_LOW if on else PALE, b))
+	for k in more.size():
+		say(more[k], Vector2(x0, y + h + 8 * u + k * 21 * u), 17.5 * u, fade(BONE_LOW.lightened(0.25) if on else PALE, b), fade(BONE_LOW if on else PALE.darkened(0.12), b), 0, 0.12)
+
+
+## How wide `control` draws it
+func buttons_width(v: String, h: float) -> float:
+	return control(v, 0, 0, h, 0, false)
+
+
 func draw_row(i: int, it: Dictionary, q: Rect2, a: float, u: float) -> void:
 	var r: Dictionary = it.r
 	var on := i == at and not bar
@@ -661,12 +881,13 @@ func draw_row(i: int, it: Dictionary, q: Rect2, a: float, u: float) -> void:
 
 
 ## The keys or buttons of an action, ending at `x`: caps and pictures, between \u0001
-func control(v: String, x: float, y: float, h: float, a: float, on: bool) -> void:
+func control(v: String, x: float, y: float, h: float, a: float, on: bool) -> float:
+	var end := x
 	var parts := v.split("\u0001")
 	if v == "-" or v.is_empty():
 		var t: String = words.none
 		say(t, Vector2(x - width(t, h * 0.6), y - h * 0.3), h * 0.6, fade(PALE.darkened(0.2), a), fade(PALE.darkened(0.2), a))
-		return
+		return width(t, h * 0.6)
 	for i in range(parts.size() - 1, -1, -1):
 		var p := parts[i].strip_edges()
 		if p.is_empty():
@@ -692,13 +913,14 @@ func control(v: String, x: float, y: float, h: float, a: float, on: bool) -> voi
 				x -= s.x
 				draw_texture_rect(t, Rect2(Vector2(x, y - s.y * 0.5), s), false, Color(1, 1, 1, a))
 				x -= h * 0.1
+	return end - x
 
 
 func draw_foot(w: Vector2, c: float, a: float, b: float, u: float) -> void:
 	if rows.is_empty():
 		return
 	var it: Dictionary = rows[at]
-	var help: String = words.about[path[0]] if bar else words.about[it.m] if it.has("m") else nice(it.r.h)
+	var help: String = words.about[path[0]] if bar else words.about[it.m] if it.has("m") else words.about.pad1 if it.r.n == "PADB" else nice(it.r.h)
 	var h := 24 * u
 	hair(930 * u, c - 560 * u, c + 560 * u, a, u)
 	var lines_ := wrapped(clean(help), h, 1120 * u)
