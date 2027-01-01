@@ -126,9 +126,9 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (1.0.0)
 
-- STAGE SELECT in GOLD and iOS Legacy shows a card with the name for the stages the game has no picture of. Fixed on `main`, after the release.
 **Not played by a person yet** (checked in scripted runs or on their own): VERSUS for two with two real pads, its rules and CPU difficulty, the photo mode's panel, fatality practice, the new towers, life bars, pause menu and GAME OVER inside a whole game; Rain's and Noob Saibot's specials and finishers, in GOLD and in Legacy; the looks sent online between two PCs.
 
+- STAGE SELECT in GOLD and iOS Legacy shows a card with the name for the stages the game has no picture of. Fixed on `main`, after the release.
 - **GOLD and Legacy:** in the Windows download only (Godot comes with it); GOLD has no RTX, displacement or DLSS 5 (Direct3D 12 only).
 - **MOD HUB:** its repository is private while tests go on, so the launcher's list and downloads, ESSENTIALS included, fail until it is public again.
 - **HD models** are not part of the project: they are made from the player's own games. Sindel's and Reptile's HD fists are seen a little past where the fight has them; MK Mobile's fighters do not blink.
