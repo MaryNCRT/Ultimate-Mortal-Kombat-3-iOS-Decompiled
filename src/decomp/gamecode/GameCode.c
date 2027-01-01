@@ -14344,6 +14344,10 @@ void RenderLevelPlayers(void)
                          * his head (MUGEN's 1700), his SCVICTORY frames */
                         if (chr == 0x17 && port_noob_tele_frame[slot & 1])
                             w[0x14 / 4] = port_noob_tele_frame[slot & 1];
+                        if (chr == 0x1a) {      /* his own win pose */
+                            int port_rain_win_frame(int f);
+                            w[0x14 / 4] = port_rain_win_frame(w[0x14 / 4]);
+                        }
                         {   /* their friendships (port_friend.c) */
                             int port_friend_frame(int side);
                             int f = port_friend_frame((int)slot);

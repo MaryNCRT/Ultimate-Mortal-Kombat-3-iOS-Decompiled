@@ -21,7 +21,7 @@ const TEXT := {
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
 		"about_versus": "Combates sueltos: eliges a los dos luchadores y la pista.",
 		"about_training": "Practica golpes y kombos sin límite de tiempo contra el rival que elijas.",
-		"about_duel": "Dos jugadores en el mismo equipo, cada uno con su mando o con el teclado.",
+		"about_duel": "Dos jugadores en la misma computadora, cada uno con su mando o con el teclado.",
 		"about_finish": "Fatalities, animalities, babalities y friendships, con la distancia y los botones a la vista.",
 		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
 		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
@@ -370,7 +370,7 @@ func loudness() -> int:
 
 func where() -> Array:
 	if page == "hold":
-		return [8] + hold.where()
+		return [9 if hold.sheet.up else 8] + hold.where()
 	if page == "select" and asked():
 		return [99] + asked().where()
 	if page == "select" or page == "options":
@@ -384,7 +384,7 @@ func where() -> Array:
 
 func turn_of(what: String) -> void:
 	if page == "hold":
-		if not pad or what not in ["left", "right", "up", "down"]:      # a pad moves only itself
+		if not pad or what not in ["left", "right"] or hold.sheet.up:       # a pad's own sideways moves it (hold.gd)
 			hold.turn_of(what)
 		return
 	if page == "select" and asked():

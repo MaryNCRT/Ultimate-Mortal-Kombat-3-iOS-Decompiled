@@ -129,7 +129,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **HD uppercuts** (Godot version): they no longer step in further than the original's; Sindel's and Reptile's fists are still
   seen a little past where the fight has them. Which uppercuts land is the same with HD on and off.
 - **New pause menu and moves list** (Godot version, 2026-12-31) were seen on their own, not yet inside a fight.
-- **VERSUS for two players, fatality practice and training's panels** (Godot version, 2027-01-01) were seen in scripted runs; two real pads at once were never tried.
+- **VERSUS for two players or against the CPU, its rules, the photo mode's new panel, fatality practice and training's panels** (Godot version, 2027-01-01) were seen in scripted runs; two real pads at once were never tried.
 - **The new CONTINUE / GAME OVER screen** (Godot version, 2026-12-31) was seen on its own, not yet inside a game.
 - **KAHN'S KAVE's new light, the pad's page in three dimensions and the options opened from the pause** (Godot version, 2026-12-31) were seen on their own, not yet inside a fight.
 - **New life bars, clock and coins, and the select's looks page** (Godot version, 2026-12-31) were checked on their own, not yet inside a fight.

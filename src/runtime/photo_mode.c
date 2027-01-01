@@ -84,6 +84,7 @@ static const char *tx(const char *s_es, const char *s_en) { return es() ? s_es :
 /* ------------------------------------------------------------ the state */
 
 static int   g_on, g_from_menu;
+static int   g_gd_on, g_gd_over;        /* godot_photo.h: Godot draws the panel; the mouse is over it */
 /* a replay (rollback_probe.c): it is held while the mode opens, and LIVE
  * plays it on under this camera (Mary: the free camera in the replays) */
 static int   g_replay, g_rp_was_paused;
@@ -129,7 +130,8 @@ static int g_res, g_shot_ready, g_shot_ss, g_preset, g_loaded;
 /* CHARACTER (phase 3): each fighter moved and turned for the picture, or
  * hidden -- drawn so, his state as it was (GameCode.c
  * RenderLevelPlayers_Pose); all of it put back when the mode leaves */
-static struct { float dx, dy, dz, rot; int hidden; } g_fig[2];
+typedef struct { float dx, dy, dz, rot; int hidden; } FX_FIG;
+static FX_FIG g_fig[2];
 static int g_fig_sel;                   /* the fighter the page is about */
 /* SCENE: the stage, the effects hidden; the fight stepped a frame at a
  * time, the frame it froze on put back on the way out (a save state) */
@@ -160,6 +162,8 @@ static void fx_preset(int k);
 static void prefs_load(void);
 static void prefs_save(void);
 #define ROWS(c) (g_rows_base[c])
+static int  godot_photo_over(void);     /* godot_photo.h */
+static void godot_photo_acts(void);
 
 #define DEG(r) ((r) * (float)(180.0 / M_PI))
 #define RAD(d) ((d) * (float)(M_PI / 180.0))
@@ -951,6 +955,7 @@ void photo_tick(const PLAT_PAD *pad, unsigned pad_mask, int (*key)(int))
             g_pad_last = 1;
     }
 
+    godot_photo_acts();
     /* ---- the panel: categories, rows, values ---- */
     {
         int stick_free = !pad || (fabsf(pad->ax[0]) < 0.3f && fabsf(pad->ax[1]) < 0.3f);
@@ -1037,14 +1042,20 @@ void photo_tick(const PLAT_PAD *pad, unsigned pad_mask, int (*key)(int))
                          && py >= p.y && py < p.y + panel_h(&p);
 
         static float lpx, lpy;
-        int hover_row = -1;
+        int hover_row = -1, gd = godot_photo_over();
 
         plat_mouse(&mx, &my);
+        if (gd) {                       /* the panel is Godot's: what it clicks comes by godot_photo_acts */
+            over_panel = g_gd_over;
+            px = py = -1.0f;
+            if (over_panel)
+                wheel = 0;
+        }
         if (btn || wheel)
             g_pad_last = 0;
         /* the row under the mouse is the chosen one once the mouse moves
          * over it (Mary: comfortable with the mouse) */
-        if (over_panel && py >= p.y + p.tab_h + p.hdr) {
+        if (over_panel && !gd && py >= p.y + p.tab_h + p.hdr) {
             int r = (int)((py - (p.y + p.tab_h + p.hdr)) / p.row_h);
             if (r >= 0 && r < ROWS(g_cat)) {
                 hover_row = r;
@@ -1064,13 +1075,13 @@ void photo_tick(const PLAT_PAD *pad, unsigned pad_mask, int (*key)(int))
         {
             float bx, by, bw, bh;
             hide_btn(&p, &bx, &by, &bw, &bh);
-            if (left && !(mouse_was & 1) && px >= bx && px < bx + bw && py >= by && py < by + bh) {
+            if (!gd && left && !(mouse_was & 1) && px >= bx && px < bx + bw && py >= by && py < by + bh) {
                 g_panel_hidden ^= 1;
                 mouse_was = btn;
                 return;
             }
         }
-        if (left && !(mouse_was & 1) && over_panel) {
+        if (left && !(mouse_was & 1) && over_panel && !gd) {
             if (py < p.y + p.tab_h) {   /* the strip: its left half back, its right half on */
                 g_cat = (g_cat + (px < p.x + p.w * 0.5f ? CAT_N - 1 : 1)) % CAT_N;
                 g_row = 0;
@@ -1510,6 +1521,9 @@ void photo_draw(void)
             limeFillRect(0.0f, H * (float)c / 3.0f, W, 1.0f, 0.93f, 0.90f, 0.85f, 0.28f);
         }
     }
+
+    if (godot_photo_over())             /* the rest is photo.gd */
+        return;
 
     /* the frozen mark, top right */
     {
@@ -2066,3 +2080,5 @@ int photo_studio_shooting(void)
 {
     return g_studio_path[0] != 0;
 }
+
+#include "godot_photo.h"

@@ -73,7 +73,7 @@ settings panel. The game writes the rows and does the changes (`src/runtime/godo
 `pause.gd` is the pause of a fight and the moves list; the game does what is picked and writes the moves to
 `godot-pause.json` (`src/runtime/godot_pause.h`). Its Buttons, Video and Audio open `options.gd` over the fight.
 
-`hold.gd` is whose each pad is before a duel, `finisher.gd` the fatality practice's page, over the select, and `drill.gd` what a practice
+`hold.gd` is whose each pad is before a duel (or the CPU, and how hard), `rules.gd` the duel's rules over it, `photo.gd` the photo mode's panel, `finisher.gd` the fatality practice's page, over the select, and `drill.gd` what a practice
 shows over its fight; the last two read `godot-trainer.json` (`src/runtime/godot_trainer.h`).
 `stages.gd` is where the fight is, in VERSUS: after `select.gd` has been gone through for both fighters.
 

@@ -33,7 +33,8 @@ const TALL := 1.5                       # how high a portrait is by its width
 const CELL := 112.0
 const GAP := 11.0
 const SPOT := Vector3(1.62, 0.0, 0.7)   # where he stands on the roof
-const SPOT2 := Vector3(4.66, 0.0, 0.7)  # and the one across, in VERSUS
+const PAIR := [Vector3(1.28, 0.0, 0.7), Vector3(4.46, 0.0, 0.7)]   # the two of VERSUS, each in the middle of his side
+const PAIR_SIZE := 0.78                 # and smaller: the portraits are between them
 const CLASH := 3.0                      # seconds the two are face to face before the fight
 const BONE_STEEL := [Color(0.86, 0.84, 0.80), Color(0.30, 0.28, 0.27)]
 const BLOOD := Color(0.42, 0.03, 0.03)
@@ -114,6 +115,11 @@ void fragment() {
 }"""
 
 
+## Is player two of the duel the computer? (hold.gd)
+func machine() -> bool:
+	return mode == DUEL and game.sel(100) > 0
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -125,7 +131,7 @@ func _ready() -> void:
 	for i in 2:
 		var f: Node3D = load("res://fighter.gd").new()
 		f.roof = roof
-		f.position = SPOT2 if i else SPOT
+		f.position = PAIR[1] if i else SPOT
 		roof.add_child(f)
 		hims.append(f)
 		var shade := MeshInstance3D.new()
@@ -818,7 +824,11 @@ func take(picture_: Texture2D) -> void:
 func see_him(delta: float) -> void:
 	var e: Camera3D = roof.eye
 	for k in 2:
-		var from := e.global_position - (SPOT2 if k else SPOT)
+		var big := PAIR_SIZE if versus else 1.0
+		hims[k].position = PAIR[k] if versus else SPOT
+		hims[k].scale = Vector3.ONE * big
+		shades[k].scale = Vector3.ONE * big
+		var from: Vector3 = (e.global_position - hims[k].position) / big
 		var to := from - e.global_transform.basis.z * 6.0
 		var v := [from.x, from.y, from.z, to.x, to.y, to.z]
 		for i in 6:
@@ -860,7 +870,7 @@ func show_him(e: Camera3D) -> void:
 		hims[i].see(e, roof.clock)
 		var here := i == side
 		shades[i].visible = here or versus
-		shades[i].position = hims[i].position + Vector3(game.sel(AWAY) / 1000.0 if here else 0.0, 0.02, 0)
+		shades[i].position = hims[i].position + Vector3(game.sel(AWAY) / 1000.0 * hims[i].scale.x if here else 0.0, 0.02, 0)
 		shades[i].material_override.set_shader_parameter("shown", maxf(live, gone) if here else other)
 
 
@@ -994,7 +1004,7 @@ func draw_two(a: float, u: float) -> void:
 		var p: Dictionary = who() if mine else across()
 		var k := a if mine or clash or page == "finisher" else a * (1.0 if one.size() else 0.45)
 		var away := 0.0 if not clash else (1 - e) * 260 * u
-		name_plate(p.name, s == 1, k, u, lerpf(1.0, 1.25, e), away, words.one if s == 0 else words.two, mine and not clash and page != "finisher")
+		name_plate(p.name, s == 1, k, u, lerpf(1.0, 1.25, e), away, words.one if s == 0 else "CPU" if machine() else words.two, mine and not clash and page != "finisher")
 	if not clash:
 		return
 	var c := Vector2(size.x / 2, size.y * 0.46)
@@ -1046,7 +1056,7 @@ func plane(p: Array, a: Color, b: Color) -> void:   # the first half of its poin
 ## The title and, under it, the bar: steel, a blade at each end, the dragon in
 ## its ring at the middle
 func draw_head(mid: float, wide: float, a: float, u: float) -> void:
-	var t: String = words.outfits if page != "roster" else [words.first, words.second][side] if mode == DUEL else words.rival if side else words.title
+	var t: String = words.outfits if page != "roster" else words.rival if side and machine() else [words.first, words.second][side] if mode == DUEL else words.rival if side else words.title
 	var drop := (1 - smoothstep(0.0, 1.0, come)) * -60 * u
 	say(t, Vector2(mid, 28 * u + drop), 50 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a), 1, 0.14)
 	var y := 154 * u + drop

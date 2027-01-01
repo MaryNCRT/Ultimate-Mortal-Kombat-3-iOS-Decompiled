@@ -13,6 +13,7 @@ const Tower := preload("res://tower.gd")
 const Pause := preload("res://pause.gd")
 const Over := preload("res://over.gd")
 const Drill := preload("res://drill.gd")
+const Photo := preload("res://photo.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -31,6 +32,7 @@ var menu_up := false
 var tower: Control                      # the arcade's towers (tower.gd): over the game's own
 var tower_up := false
 var pause: Control                      # a fight's pause (pause.gd): over the game's picture
+var photo: Control                      # the photo mode's panel (photo.gd)
 var drill: Control                      # a practice's panels (drill.gd)
 var over: Control                       # CONTINUE or GAME OVER (over.gd): over the game's picture
 var over_look: Material                 # the game's picture as it is, and added to the towers
@@ -376,8 +378,15 @@ func mind_pause(delta: float) -> void:
 		drill.glyphs = menu.glyphs
 		add_child(drill)
 		move_child(drill, pause.get_index())
+		photo = Photo.new()
+		photo.game = game
+		photo.dir = folder
+		photo.pictures = menu.pictures
+		photo.glyphs = menu.glyphs
+		add_child(photo)
 	if pause:
 		drill.mind(delta)
+		photo.mind(delta)
 		pause.mind(delta)
 		over.mind(delta)
 

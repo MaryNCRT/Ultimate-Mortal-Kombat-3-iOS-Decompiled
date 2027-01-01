@@ -4223,6 +4223,73 @@ void vs_rules_keys(int left, int right, int up, int down, int ok, int back)
         vr_close();
 }
 
+/* ------------------------------ the same rules for Godot's page (godot/rules.gd)
+ * 0 ROUNDS, 1 FIGHTS, 2 TIME, 3 KOMBO SLIDE, 4 the kodes' bits, 5 whether they
+ * are in force (0 put: the game's own again). Each change is kept at once. */
+int vs_rules_get(int k)
+{
+    const online_rules *l = rules_local();
+    online_rules r;
+
+    rules_default(&r);
+    if (l)
+        r = *l;
+    return k == 0 ? r.best_of : k == 1 ? r.series : k == 2 ? r.time : k == 3 ? r.kombo_slide
+         : k == 4 ? (int)r.kodes : k == 5 ? l != NULL : 0;
+}
+
+void vs_rules_put(int k, int v)
+{
+    const online_rules *l = rules_local();
+    char t[ONLINE_RULES_TEXT] = "";
+    online_rules r;
+
+    rules_default(&r);
+    if (l)
+        r = *l;
+    switch (k) {
+    case 0: r.best_of = v; break;
+    case 1: r.series = v; break;
+    case 2: r.time = v; break;
+    case 3: r.kombo_slide = v != 0; break;
+    case 4: r.kodes = (unsigned)v; break;
+    }
+    if (k != 5 || v)
+        rules_encode(&r, t, sizeof t);
+    rules_set_local(t[0] ? &r : NULL);
+    set_menu_put_key("vs_rules", t);
+}
+
+/* the kodes the page offers and the game's own names for them: [number, name] */
+int vs_rules_list(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    int i;
+
+    if (!f)
+        return 0;
+    fputc('[', f);
+    for (i = 0; i < VR_NKODES; i++) {
+        int kode = k_vr_kodes[i];
+        const unsigned short *u = (const unsigned short *)GameTextNoHeader(kode <= 17 ? 148 + kode : 149 + kode);
+
+        fprintf(f, "%s[%d,\"", i ? "," : "", kode);
+        for (; u && *u; u++) {
+            unsigned c = *u;
+            if (c == '"' || c == '\\' || c < 32 || c >= 0x800)
+                continue;
+            if (c >= 0x80) {
+                fputc(0xc0 | (c >> 6), f);
+                fputc(0x80 | (c & 63), f);
+            } else
+                fputc((int)c, f);
+        }
+        fputs("\"]", f);
+    }
+    fputs("]\n", f);
+    return fclose(f) == 0;
+}
+
 /* On the local versus's select screen, a line over player one's COLOR box:
  * SELECT opens the rules, and what they are now (the game's own, or a
  * summary). */

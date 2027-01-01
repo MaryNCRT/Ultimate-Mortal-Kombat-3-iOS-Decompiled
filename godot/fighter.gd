@@ -323,7 +323,7 @@ func swap() -> void:
 
 
 func see(eye: Camera3D, time: float) -> void:
-	var from := (eye.global_position - global_position) / METRE
+	var from := (eye.global_position - global_position) / METRE / scale.x
 	for b: Body in [live, past]:
 		b.node.visible = b.ready and b.shown > 0
 		if not b.node.visible:

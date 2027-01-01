@@ -75,6 +75,8 @@ int  godot_train_get(int k);              /* godot_trainer.h */
 void godot_train_set(int k, int v);
 int  godot_pads_get(int k);               /* game_main.c: VERSUS, whose each pad is */
 void godot_pads_set(int k, int v);
+int  godot_photo_get(int k);              /* godot_photo.h */
+void godot_photo_set(int k, int v);
 static int over_get(int k);               /* godot_over.h */
 static void over_set(int k, int v);
 int  godot_pause_get(int k);              /* godot_pause.h */
@@ -84,7 +86,9 @@ void godot_settings_set(int k, int v);
 
 void godot_select_set(int k, int v)
 {
-    if (k >= 112)
+    if (k >= 200)
+        godot_photo_set(k, v);
+    else if (k >= 112)
         godot_train_set(k, v);
     else if (k >= 96)
         godot_pads_set(k, v);
@@ -104,6 +108,8 @@ int godot_select_get(int k)
 {
     int who = g_sel[SEL_WHO];
 
+    if (k >= 200)
+        return godot_photo_get(k);
     if (k >= 112)
         return godot_train_get(k);
     if (k >= 96)

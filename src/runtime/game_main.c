@@ -3668,12 +3668,30 @@ int PortFTKeyPicture(int k, char *out, int n)
 /* VERSUS (godot/select.gd): which pad each player holds, for the fights to
  * come and not for the settings. 96 and 97 a player's: 0 as the settings have it,
  * 1 the keyboard, 0x10 + n the XInput pad n, else a pad's vendor << 16 | product.
- * 98 both as the settings have them. 99: 1 player two plays with player one's keys. */
+ * 98 both as the settings have them. 99: 1 player two plays with player one's keys.
+ * 100 who player two is: 0 a person, 1..10 the CPU and its level. 101.. the
+ * duel's rules (debug_menu.c vs_rules_put). */
+extern int PortVsCpu, PortVsCpuLevel;   /* GameCode.c */
+int  vs_rules_get(int k);
+void vs_rules_put(int k, int v);
+void set_menu_put_key(const char *k, const char *v);   /* settings_menu.c */
+
 void godot_pads_set(int k, int v)
 {
     char w[32];
     int s;
 
+    if (k == 100) {                     /* kept as the old select keeps it (FrontEnd.c vs_cpu_save) */
+        PortVsCpu = v > 0;
+        if (v > 0 && v <= 10)
+            PortVsCpuLevel = v;
+        snprintf(w, sizeof w, "%d", PortVsCpuLevel);
+        set_menu_put_key("vs_p2", PortVsCpu ? "cpu" : "human");
+        set_menu_put_key("vs_cpu_level", w);
+        printf("versus: player two is %s (level %d)\n", PortVsCpu ? "the CPU" : "a person", PortVsCpuLevel);
+    }
+    if (k > 100)
+        vs_rules_put(k - 101, v);
     if (k == 99)
         g_keys_swapped = v;
     if (k == 98) {
@@ -3701,7 +3719,8 @@ void godot_pads_set(int k, int v)
 
 int godot_pads_get(int k)
 {
-    return k == 99 ? g_keys_swapped : 0;
+    return k == 99 ? g_keys_swapped : k == 100 ? (PortVsCpu ? PortVsCpuLevel : -PortVsCpuLevel)
+         : k > 100 ? vs_rules_get(k - 101) : 0;
 }
 
 const char *PortFTRawLine(int i, int *dirs, int *frames, int *n)
@@ -5012,6 +5031,11 @@ int main(int argc, char **argv)
                           || (g_pad2.connected && g_p2pad_rules
                               && (g_pad2.buttons & g_p2pad_rules) == g_p2pad_rules);
                 extern int FE_CurrentTask;
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+                extern int godot_menu;
+                if (godot_menu)         /* they are godot/rules.gd's there */
+                    sel = 0;
+#endif
 
                 if (sel && !sel_was && !vs_rules_is_open() && !set_menu_is_open()
                     && !dbg_menu_is_open() && CurrentTask == 3
@@ -5225,6 +5249,15 @@ int main(int argc, char **argv)
             }
             else {
                 hud_keys();
+                {   /* tests: UMK3_PHOTO=<tick> opens it then */
+                    static int at = -1;
+                    if (at < 0)
+                        at = getenv("UMK3_PHOTO") ? atoi(getenv("UMK3_PHOTO")) : 0;
+                    if (at > 0 && g_tick >= at && photo_allowed()) {
+                        at = 0;
+                        photo_open(0);
+                    }
+                }
                 photo_tick(&g_pad, g_pad_photo, game_key);  /* PHOTO MODE */
             }
             pad_skip();

@@ -1,6 +1,11 @@
 # Handoff: how to pick up the work
 
-## Newest of all, 2027-01-01 -- VERSUS for two, fatality practice, training's panels
+## Newest of all, 2027-01-01 (later) -- the CPU and the rules in VERSUS, the photo mode's panel, win poses
+
+PROGRESS, first entry: `godot/hold.gd`, `rules.gd`, `photo.gd`, `src/runtime/godot_photo.h`, `rain_win_q` in Players.c, `port_fatal_wait` in Blood.c.
+No pull request yet: Mary wants to try it first.
+
+## 2027-01-01 -- VERSUS for two, fatality practice, training's panels
 
 PROGRESS, first two entries: `godot/hold.gd`, `finisher.gd`, `drill.gd`, `select.gd` for two, `options.gd`'s pad page, `src/runtime/godot_trainer.h`.
 Waiting for Mary's test. Look first at: a duel with two real pads (never tried), and a pad and the keyboard. Test runs from the menu:
