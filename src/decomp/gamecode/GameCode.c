@@ -5287,6 +5287,12 @@ int PortVsCpuLevel = 5;
 void PortTrainReset(void);
 void PortTrainInput(long bits, int dir);
 void PortTrainDraw(void);
+#ifdef UMK3_GODOT
+int godot_train_over(void);             /* port: runtime/godot_trainer.h, Godot's panels are up */
+#define PORT_TRAIN_OVER() godot_train_over()
+#else
+#define PORT_TRAIN_OVER() 0
+#endif
 void PortTrainDrawInputs(void);
 void PortFTDraw(void);
 void PortTrainSave(void);
@@ -10960,7 +10966,7 @@ static void DrawComboCounter(long p)
     if (ComboNumber[p] > 4 && (GameMode == 4 || GameMode == 0))
         achievementsUnlock(6);
 
-    if (GameMode != 3) {
+    if (GameMode != 3 && !PORT_TRAIN_OVER()) {  /* port: a practice's has it in its strip */
         float x1 = (COMBO_SLIDE - ComboSlider1[p]) * s;
         float x2 = (COMBO_SLIDE - ComboSlider2[p]) * s;
 
@@ -13714,7 +13720,7 @@ static void Task_GameMain_frame(void)
     if (GameMode == 1 && rb_watching())
         PortWatchBar();                 /* port: a spectator's bar and its way out */
     }
-    if (GameMode == 6 && PortPractice && GamePaused == 0) {
+    if (GameMode == 6 && PortPractice && GamePaused == 0 && !PORT_TRAIN_OVER()) {
         extern int PortFTSkipping;      /* game_main.c */
         if (PortFT && PortFTSkipping) {
             /* on the way to FINISH HIM, fast and unseen (Mary) */
@@ -15548,4 +15554,5 @@ static void UpdateInGamePauseMenu_(void)
 
 #if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
 #include "../../runtime/godot_pause.h"
+#include "../../runtime/godot_trainer.h"
 #endif

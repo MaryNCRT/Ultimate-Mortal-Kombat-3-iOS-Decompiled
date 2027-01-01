@@ -8,27 +8,32 @@ extends "res://letters.gd"
 ## Its entries grow from here, one at a time: items().
 
 signal back_wanted                      # the versions again: START left, or asked for
-signal arcade_wanted(how: int)          # 1 from the start, 2 go on, 3 training
+signal arcade_wanted(how: int)          # 1 from the start, 2 go on, 3 training, 4 a duel, 5 the finishers
 
 const Rooftop := preload("res://rooftop.gd")
 const Select := preload("res://select.gd")
 const Street := preload("res://street.gd")
 const Options := preload("res://options.gd")
+const Hold := preload("res://hold.gd")
 const TEXT := {
-	"es": {"arcade": "Arcade", "versus": "Versus", "training": "Entrenamiento", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
+	"es": {"arcade": "Arcade", "versus": "Versus", "training": "Entrenamiento", "duel": "Dos jugadores", "finish": "Práctica de fatality", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
 		"about_versus": "Combates sueltos: eliges a los dos luchadores y la pista.",
 		"about_training": "Practica golpes y kombos sin límite de tiempo contra el rival que elijas.",
+		"about_duel": "Dos jugadores en el mismo equipo, cada uno con su mando o con el teclado.",
+		"about_finish": "Fatalities, animalities, babalities y friendships, con la distancia y los botones a la vista.",
 		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
 		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde."},
-	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
+	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "duel": "Two players", "finish": "Fatality practice", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
 		"about_versus": "Single fights: you choose both fighters and the stage.",
 		"about_training": "Practise moves and kombos with no time limit against the rival you choose.",
+		"about_duel": "Two players on the same machine, each with a controller or the keyboard.",
+		"about_finish": "Fatalities, animalities and the rest, with the distance and the buttons in sight.",
 		"about_options": "Game, display, graphics, sound and controls.",
 		"about_games": "Go back and choose between Reborn and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
@@ -72,6 +77,7 @@ var picker: Control                     # the character select (select.gd), one 
 var near := 0.0                         # the camera closer, for it
 var street: Node3D                      # THE STREET (street.gd), and the options over it (options.gd)
 var settings: Control
+var hold: Control                       # whose each pad is, before a duel (hold.gd)
 var moved := false                      # the street is the one seen
 var veil := 0.0                         # the dark between the two
 var look := -1                          # F4: 1 the HD look, 0 the game's own, -1 there is no HD
@@ -110,6 +116,17 @@ func _ready() -> void:
 		at = kept.get("menu", 0) if came == "menu" else 0
 		glide = at
 		turned = 0.0)
+	hold = Hold.new()
+	hold.game = game
+	hold.pictures = pictures
+	hold.glyphs = glyphs
+	add_child(hold)
+	hold.ready_.connect(func():
+		hold.rest()
+		go(4))
+	hold.left.connect(func():
+		hold.rest()
+		turn("versus"))
 	settings = Options.new()
 	settings.game = game
 	settings.dir = dir
@@ -239,7 +256,7 @@ func items() -> Array:
 			return [["arcade", words.arcade, words.about_arcade], ["versus", words.versus, words.about_versus], ["options", words.options, words.about_options],
 					["games", words.games, words.about_games]]
 		"versus":
-			return [["training", words.training, words.about_training]]
+			return [["duel", words.duel, words.about_duel], ["training", words.training, words.about_training], ["finish", words.finish, words.about_finish]]
 		"arcade":
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
 	return []
@@ -279,6 +296,11 @@ func choose() -> void:
 		"new": go(1)
 		"versus": turn("versus")
 		"training": go(3)
+		"finish": go(5)
+		"duel":
+			turn("hold")
+			hold.spanish = spanish
+			hold.enter()
 		"options":
 			turn("options")
 			settings.enter()
@@ -286,9 +308,12 @@ func choose() -> void:
 
 
 func go(how: int) -> void:
-	if how == 1 or how == 3:            # to the character select: here, the camera only comes closer
+	if how != 0 and how != 2:           # to the character select: here, the camera only comes closer
 		kept.menu = 0 if how == 1 else 1
 		came = "menu" if how == 1 else "versus"
+		if how != 4:                    # the pads as the options have them
+			game.set_sel(98, 0)
+		picker.holds = hold.pads() if how == 4 else [-1, -1]
 		page = "select"
 		arcade_wanted.emit(how)
 		return
@@ -319,6 +344,13 @@ func leave() -> void:
 		_: turn("menu")
 
 
+## The options that have the turn: their page, or the ones over the finishers'
+func asked() -> Control:
+	if page == "options":
+		return settings
+	return picker.finisher.settings if page == "select" and picker.finisher.inside else null
+
+
 # ------------------------------------------------------------------ input
 
 func _input(e: InputEvent) -> void:
@@ -337,6 +369,10 @@ func loudness() -> int:
 
 
 func where() -> Array:
+	if page == "hold":
+		return [8] + hold.where()
+	if page == "select" and asked():
+		return [99] + asked().where()
 	if page == "select" or page == "options":
 		var w: Array = picker.where() if page == "select" else settings.where()
 		return [w[0] + (1 if page == "select" else 2), w[1], w[2], w[3]]
@@ -347,6 +383,13 @@ func where() -> Array:
 
 
 func turn_of(what: String) -> void:
+	if page == "hold":
+		if not pad or what not in ["left", "right", "up", "down"]:      # a pad moves only itself
+			hold.turn_of(what)
+		return
+	if page == "select" and asked():
+		asked().turn_of(what)
+		return
 	if page == "select":
 		if picker.visible:
 			picker.turn_of(what)
@@ -382,8 +425,9 @@ func other_look() -> void:
 
 
 func pads_down() -> Dictionary:
+	only = picker.holds[picker.side] if picker and picker.holds[picker.side] >= 0 and page == "select" else ANY
 	var out := super()
-	if page == "options" and moved:     # the shoulders turn the tabs
+	if asked() and (page == "select" or moved):     # the shoulders turn the tabs
 		for d in Input.get_connected_joypads():
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
 				out["prev"] = true
@@ -393,19 +437,29 @@ func pads_down() -> Dictionary:
 
 
 func touched(e: InputEvent) -> void:
-	if page == "options" and (settings.waiting or settings.quiet > 0):      # the key pressed is the one being assigned
-		settings.touched(e)
+	var set_ := asked()
+	if set_ and (set_.waiting or set_.quiet > 0):      # the key pressed is the one being assigned
+		set_.touched(e)
 		return
 	var said := key_turn(e)
-	if page == "options" and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
+	if set_ and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
 		said = "prev" if e.physical_keycode == KEY_Q else "next"
 	if said:
 		turn_of(said)
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F4 and not e.alt_pressed:
 		other_look()
-	elif page == "options":
-		if moved:
-			settings.touched(e)
+	elif set_:
+		if page == "select" or moved:
+			if e is InputEventMouseButton and e.pressed:
+				pad = false
+			set_.touched(e)
+		return
+	elif page == "hold":
+		if e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			if e is InputEventMouseButton:
+				pad = false
+			hold.clicked(e.position, e is InputEventMouseButton)
+			mouse_default_cursor_shape = CURSOR_POINTING_HAND if hold.over else CURSOR_ARROW
 		return
 	elif page == "select":
 		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -453,7 +507,7 @@ func _process(delta: float) -> void:
 		flare = move_toward(flare, 0.0, delta * 0.7)
 	down = move_toward(down, 0.0 if page == "start" else 1.0, delta * (4.0 if page == "start" else 0.42))
 	near = move_toward(near, 1.0 if page == "select" else 0.0, delta * 1.05)
-	hung = move_toward(hung, 1.0 if page != "start" and page != "select" and page != "options" and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" and page != "options" else 3.0))
+	hung = move_toward(hung, 1.0 if page != "start" and page not in ["select", "options", "hold"] and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" and page != "options" else 3.0))
 	turned = move_toward(turned, 1.0, delta * 4.0)
 	glide = lerpf(glide, at, 1 - exp(-delta * 20))
 	var ease_ := 1 - exp(-delta * 10)
@@ -462,6 +516,11 @@ func _process(delta: float) -> void:
 	roof.look(down, near)
 	mind_picker(delta)
 	mind_settings(delta)
+	hold.pad = pad
+	hold.pad_style = pad_style
+	hold.pad_auto = pad_auto
+	hold.spanish = spanish
+	hold.tick(delta)
 	if leaving >= 0:
 		leaving += delta
 		if leaving > 0.5 and going >= 0 and not Input.is_anything_pressed():

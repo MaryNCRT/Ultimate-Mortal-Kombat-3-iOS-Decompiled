@@ -60,7 +60,9 @@ func prepare() -> void:
 	job = WorkerThreadPool.add_task(func():
 		for s: Dictionary in all:
 			var im: Image = null
-			if s.sheet:
+			if s.scene == "SOULCHAMBER" and FileAccess.file_exists(from.path_join("SOULCHAMBER.png")):
+				im = Image.load_from_file(from.path_join("SOULCHAMBER.png"))       # its sheet shows THE PIT III
+			elif s.sheet:
 				var raw := OS.get_user_data_dir().path_join("stage-%d.raw" % OS.get_process_id())
 				var size_: int = game_.picture(res.path_join(s.sheet.get_basename() + ".pvr"), raw)
 				if size_:
@@ -135,6 +137,13 @@ func choose() -> int:
 		var to := randi() % (list.size() - 1)
 		at = to if to < at else to + 1
 	return int(list[at].level)
+
+
+func name_of(level: int) -> String:
+	for s: Dictionary in list:
+		if int(s.level) == level and level >= 0:
+			return s.name
+	return ""
 
 
 ## The stage behind: with the random one, they all go by

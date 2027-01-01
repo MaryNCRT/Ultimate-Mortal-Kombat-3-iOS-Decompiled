@@ -257,8 +257,20 @@ float photo_proj_scale(void)
     return photo_on() || photo_free_on() ? g_zoom : 1.0f;
 }
 
+/* UMK3_STAGE_ALONE=1: a fight with nobody and no bars in it, for a picture
+ * of its stage (godot/stages.gd) */
+static int stage_alone(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("UMK3_STAGE_ALONE") != NULL;
+    return on && CurrentTask == 6;
+}
+
 int photo_hide_hud(void)
 {
+    if (stage_alone())
+        return 1;
     return photo_on() && (!g_show_hud || g_shot);
 }
 
@@ -284,6 +296,8 @@ int photo_fighter_adjust(int slot, float a[4])
 
 int photo_hide_side(long side)
 {
+    if (stage_alone())
+        return side == 0 || side == 1;
     return (side == 0 || side == 1) && (photo_on() || photo_free_on()) && g_fig[side].hidden;
 }
 

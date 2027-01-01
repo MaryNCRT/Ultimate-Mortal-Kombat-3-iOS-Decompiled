@@ -224,9 +224,10 @@ func fresh() -> void:
 
 
 ## What the game drew of him this frame
-func take(game: Object, away_: float) -> void:
+## (`who` 4: the second of the two VERSUS shows)
+func take(game: Object, away_: float, who := 0) -> void:
 	fresh()
-	var h: PackedByteArray = game.him(0)
+	var h: PackedByteArray = game.him(who)
 	if h.size() < (HEAD + LIGHTS * 16) * 4:
 		return
 	var nv := h.decode_s32(0)
@@ -234,7 +235,7 @@ func take(game: Object, away_: float) -> void:
 	if nv == 0 or nd == 0:
 		return
 	var b := live
-	var im := Image.create_from_data(ROW * 3, (nv + ROW - 1) / ROW, false, Image.FORMAT_RGBAF, game.him(1))
+	var im := Image.create_from_data(ROW * 3, (nv + ROW - 1) / ROW, false, Image.FORMAT_RGBAF, game.him(who + 1))
 	if b.data == null or b.data.get_height() != im.get_height():
 		b.data = ImageTexture.create_from_image(im)
 	else:
@@ -247,7 +248,7 @@ func take(game: Object, away_: float) -> void:
 	if b.made != h.decode_s32(12) or draws != b.draws:
 		b.made = h.decode_s32(12)
 		b.draws = draws
-		build(b, nv, (game.him(2) as PackedByteArray).to_int32_array())
+		build(b, nv, (game.him(who + 2) as PackedByteArray).to_int32_array())
 
 	var hd: bool = h.decode_s32(36) != 0 and not roof.own
 	tones = h.decode_s32(32)

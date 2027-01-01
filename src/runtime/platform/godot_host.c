@@ -600,6 +600,8 @@ int  godot_tower_list(const char *path);     /* runtime/godot_tower.h */
 static int64_t m_tower(const arg *a)   { return godot_tower_list(a[0].s); }
 int  godot_pause_list(const char *path);     /* runtime/godot_pause.h */
 static int64_t m_pause(const arg *a)   { return godot_pause_list(a[0].s); }
+int  godot_train_list(const char *path);     /* runtime/godot_trainer.h */
+static int64_t m_trainer(const arg *a) { return godot_train_list(a[0].s); }
 void godot_settings_path(const char *path); /* runtime/godot_settings.h */
 void godot_settings_take(void);
 static int64_t m_settings(const arg *a) { godot_settings_path(a[0].s); return 1; }
@@ -835,6 +837,7 @@ static const struct method {
     { "stages", m_stages, 1, 1, 0 },
     { "tower", m_tower, 1, 1, 0 },
     { "pause", m_pause, 1, 1, 0 },
+    { "trainer", m_trainer, 1, 1, 0 },
     { "settings", m_settings, 1, 1, 0 },
     { "him", m_him, 1, 0, 2 },
     { "lend", m_lend, 1, 0, 2 },

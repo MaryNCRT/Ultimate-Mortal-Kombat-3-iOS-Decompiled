@@ -1,6 +1,7 @@
 extends "res://letters.gd"
 ## What the screens after Mortal Kombat X's are made of: the pause (pause.gd) and
-## the options (options.gd). Plates, gold rules, the dragon's coins, the keys' caps.
+## the options (options.gd), the finishers' (finisher.gd), a practice's panels
+## (drill.gd) and whose pad is whose (hold.gd). Plates, gold rules, the dragon's coins, the keys' caps.
 
 const PLAIN := {"À": "A", "Â": "A", "Ä": "A", "Ã": "A", "Ç": "C", "È": "E", "Ê": "E", "Ë": "E", "Ì": "I", "Î": "I", "Ï": "I", "Ò": "O", "Ô": "O",
 		"Ö": "O", "Ù": "U", "Û": "U", "Ü": "U", "ß": "SS", "Œ": "OE", "’": " ", "&": "-"}
@@ -131,3 +132,70 @@ func hint(what: String, text: String, x: float, y: float, a: float, u: float) ->
 		key(what, Vector2(x, y), h)
 	spots.append([Rect2(x, y - 6 * u, cap_w + 12 * u + label, h + 12 * u), "accept" if what == "pick" else what])
 	return x - 40 * u
+
+
+# ------------------------------------------------------------- a move's inputs
+
+const HEAD := [Vector2(0.50, 0.0), Vector2(0.02, -0.42), Vector2(0.02, -0.16), Vector2(-0.46, -0.16), Vector2(-0.46, 0.16), Vector2(0.02, 0.16), Vector2(0.02, 0.42)]
+const LETTERS_ := {6: "HP", 7: "LP", 8: "HK", 9: "LK", 10: "B", 11: "R", 12: "S", 13: "K", 14: "P"}
+
+## A move's inputs from `p`, `h` high; how wide they are. `a` 0 only measures.
+func inputs(list: Array, p: Vector2, h: float, a: float) -> float:
+	var x := p.x
+	for v: Variant in list:
+		var step := h * 1.12
+		if v is String and v.begins_with("="):
+			var t: String = v.substr(1)
+			if t == "(" or t == ")":
+				step = h * 0.34
+				if a > 0:
+					var s := 1.0 if t == "(" else -1.0
+					draw_arc(Vector2(x + h * (0.17 + s * 0.38), p.y + h * 0.5), h * 0.52, PI - 0.95 if s > 0 else -0.95, PI + 0.95 if s > 0 else 0.95, 14, fade(PALE, a), h * 0.07, true)
+			elif t == "/":
+				step = h * 0.46
+				if a > 0:
+					draw_line(Vector2(x + h * 0.08, p.y + h * 0.88), Vector2(x + h * 0.34, p.y + h * 0.12), fade(PALE, a), h * 0.08, true)
+			else:
+				t = clean(t)
+				step = width(t, h * 0.62) + h * 0.26
+				if a > 0:
+					say(t, Vector2(x, p.y + h * 0.19), h * 0.62, fade(BONE_TOP, a), fade(BONE_LOW, a))
+		elif v is String and "/kb/" in v:
+			var w := key_cap(key_name(v), Vector2(x + h * 0.07, p.y - h * 0.04), h * 1.08, a)
+			step = w + h * 0.21
+		elif v is String:
+			var t := small_picture(v)
+			if t:
+				var w := h * t.get_width() / t.get_height()
+				step = w + h * 0.12
+				if a > 0:
+					draw_texture_rect(t, Rect2(x, p.y - h * 0.04, w * 1.08, h * 1.08), false, Color(1, 1, 1, a))
+		else:
+			var n := int(v)
+			var c := Vector2(x + h * 0.5, p.y + h * 0.5)
+			if n == 15:
+				step = h * 0.62
+				if a > 0:
+					c.x = x + h * 0.25
+					draw_rect(Rect2(c - Vector2(h * 0.17, h * 0.045), Vector2(h * 0.34, h * 0.09)), fade(PALE, a))
+					draw_rect(Rect2(c - Vector2(h * 0.045, h * 0.17), Vector2(h * 0.09, h * 0.34)), fade(PALE, a))
+			elif n < 6:
+				if a > 0:
+					var turn: float = [0.0, PI, -PI * 0.5, PI * 0.5, PI * 0.25, PI * 0.75][maxi(n, 0)]
+					for k in 2:
+						var pts := PackedVector2Array()
+						for q: Vector2 in HEAD:
+							pts.append(c + (q * h * 0.92).rotated(turn) + (Vector2(0, h * 0.05) if k == 0 else Vector2.ZERO))
+						draw_colored_polygon(pts, Color(0, 0, 0, 0.7 * a) if k == 0 else fade(Color(0.86, 0.83, 0.76), a))
+			elif a > 0:
+				say(LETTERS_.get(n, ""), Vector2(c.x, p.y + h * 0.2), h * 0.6, fade(EMBER, a), fade(GOLD, a), 1)
+		x += step
+	return x - p.x
+
+
+## The light behind the row chosen, out towards its ends
+func band(x0: float, x1: float, y: float, h: float, a: float) -> void:
+	var m := (x0 + x1) * 0.5
+	var g := Color(RED, 0.60 * a)
+	draw_polygon([Vector2(x0, y), Vector2(m, y), Vector2(m, y + h), Vector2(x0, y + h)], [Color(g, 0.05 * a), g, g, Color(g, 0.05 * a)])
+	draw_polygon([Vector2(m, y), Vector2(x1, y), Vector2(x1, y + h), Vector2(m, y + h)], [g, Color(g, 0.05 * a), Color(g, 0.05 * a), g])

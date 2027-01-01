@@ -256,6 +256,8 @@ const BUTTONS := {"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN, "left"
 const WAYS := ["up", "down", "left", "right"]
 const HOLD := 0.38                      # held this long, a direction repeats
 const AGAIN := 0.10
+const ANY := -1
+var only := ANY                         # the one pad listened to: VERSUS, the one of whose turn it is
 var pad_held := {}                      # what is down -> seconds left to its next turn
 var pad_awake := false                  # false: what is down now was down before this screen
 var pad_since := 9.0                    # seconds since a pad was touched
@@ -266,6 +268,8 @@ func pads_down() -> Dictionary:
 	var out := {}
 	var lean := Vector2.ZERO
 	for d in Input.get_connected_joypads():
+		if only != ANY and d != only:
+			continue
 		for b: String in BUTTONS:
 			if Input.is_joy_button_pressed(d, BUTTONS[b]):
 				out[b] = true

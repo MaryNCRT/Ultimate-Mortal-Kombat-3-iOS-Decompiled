@@ -1,6 +1,12 @@
 # Handoff: how to pick up the work
 
-## Newest of all, 2026-12-31 -- VERSUS with TRAINING
+## Newest of all, 2027-01-01 -- VERSUS for two, fatality practice, training's panels
+
+PROGRESS, first two entries: `godot/hold.gd`, `finisher.gd`, `drill.gd`, `select.gd` for two, `options.gd`'s pad page, `src/runtime/godot_trainer.h`.
+Waiting for Mary's test. Look first at: a duel with two real pads (never tried), and a pad and the keyboard. Test runs from the menu:
+`UMK3_GODOT_MENU="versus 2!"` picks by itself (0 a duel, 1 training, 2 fatalities); training's panels exist only when it is entered that way.
+
+## 2026-12-31 -- VERSUS with TRAINING
 
 PROGRESS, first entry: `godot/stages.gd`, `select.gd` for two, `menu.gd`. Installed, waiting for Mary's test: VERSUS, TRAINING, both fighters, a stage, and
 back to the menu from the fight. DUEL for two people would be the next mode of that page.

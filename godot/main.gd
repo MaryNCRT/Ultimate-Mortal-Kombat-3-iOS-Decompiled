@@ -12,6 +12,7 @@ const Shaders := preload("res://shaders.gd")
 const Tower := preload("res://tower.gd")
 const Pause := preload("res://pause.gd")
 const Over := preload("res://over.gd")
+const Drill := preload("res://drill.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -30,6 +31,7 @@ var menu_up := false
 var tower: Control                      # the arcade's towers (tower.gd): over the game's own
 var tower_up := false
 var pause: Control                      # a fight's pause (pause.gd): over the game's picture
+var drill: Control                      # a practice's panels (drill.gd)
 var over: Control                       # CONTINUE or GAME OVER (over.gd): over the game's picture
 var over_look: Material                 # the game's picture as it is, and added to the towers
 var added_look: Material
@@ -367,7 +369,15 @@ func mind_pause(delta: float) -> void:
 		over.pictures = menu.pictures
 		over.glyphs = menu.glyphs
 		add_child(over)
+		drill = Drill.new()
+		drill.game = game
+		drill.dir = folder
+		drill.pictures = menu.pictures
+		drill.glyphs = menu.glyphs
+		add_child(drill)
+		move_child(drill, pause.get_index())
 	if pause:
+		drill.mind(delta)
 		pause.mind(delta)
 		over.mind(delta)
 
@@ -427,7 +437,7 @@ func test_shots() -> void:
 	var n := str(shots.pop_front()).trim_suffix(".0")
 	await RenderingServer.frame_post_draw
 	taken[n] = get_viewport().get_texture().get_image()
-	print("shot %s: %d fps, window mode %d" % [n, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
+	print("shot %s: tick %d, %d fps, window mode %d" % [n, game.ticks() if game else 0, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
 	if shots.is_empty():
 		for k in taken:
 			taken[k].save_png((folder if folder else home()).path_join("godot-%s.png" % k))

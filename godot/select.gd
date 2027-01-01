@@ -7,25 +7,34 @@ extends "res://letters.gd"
 ## his colours under them, and the palettes made for him in a window on top.
 ##
 ## For VERSUS it is gone through twice, first the player's fighter and then the
-## rival's, and the stage comes after them (stages.gd).
+## rival's, one at each side of the roof as Mortal Kombat X has them and the
+## roster between them; the stage comes after (stages.gd), and then the two
+## face to face -- or, for the finishers, which one to practise (finisher.gd).
 
 signal left                             # back to the menu
 signal chosen                           # to the tower
 
-enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16, SIDE = 20}   # godot_select.h
-enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW, VERSUS}
+enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16, SIDE = 20, EYE2 = 21, OTHER = 27}   # godot_select.h
+enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW, VERSUS, DRAWN2}
+enum {ARCADE, TRAINING, DUEL, TRAINER}  # what VERSUS says
 const Stages := preload("res://stages.gd")
+const Finisher := preload("res://finisher.gd")
 const TEXT := {
-	"es": {"title": "Elige tu luchador", "rival": "Elige a tu rival", "next": "Listo", "one": "J1", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
+	"es": {"title": "Elige tu luchador", "rival": "Elige a tu rival", "first": "Jugador 1: elige", "second": "Jugador 2: elige", "next": "Listo", "one": "J1", "two": "J2", "outfits": "Elige su aspecto", "made": "Paletas creadas", "back": "Volver", "pick": "Seleccionar", "fight": "Pelear",
 		"roam": "Moverse", "original": "Original", "colour": "Color %d", "outfit": "Aspecto", "colours": "Paleta de color", "created": "Creadas", "open": "Ver todas", "all": "%d en total", "of": "%d de %d", "none": "Todavía no hay ninguna para este aspecto."},
-	"en": {"title": "Choose your fighter", "rival": "Choose your rival", "next": "Ready", "one": "P1", "outfits": "Choose the look", "made": "Created palettes", "back": "Back", "pick": "Select", "fight": "Fight",
+	"en": {"title": "Choose your fighter", "rival": "Choose your rival", "first": "Player 1: choose", "second": "Player 2: choose", "next": "Ready", "one": "P1", "two": "P2", "outfits": "Choose the look", "made": "Created palettes", "back": "Back", "pick": "Select", "fight": "Fight",
 		"roam": "Move", "original": "Original", "colour": "Colour %d", "outfit": "Look", "colours": "Colour palette", "created": "Created", "open": "See all", "all": "%d in all", "of": "%d of %d", "none": "None made for this look yet."},
 }
 const ROWS := [8, 9, 8]
+const ROWS2 := [5, 5, 5, 5, 5]         # VERSUS: as big as they fit between the two, as Mortal Kombat 11's
+const BOX2 := Vector2(146, 146)
+const GAP2 := 8.0
 const TALL := 1.5                       # how high a portrait is by its width
 const CELL := 112.0
 const GAP := 11.0
 const SPOT := Vector3(1.62, 0.0, 0.7)   # where he stands on the roof
+const SPOT2 := Vector3(4.66, 0.0, 0.7)  # and the one across, in VERSUS
+const CLASH := 3.0                      # seconds the two are face to face before the fight
 const BONE_STEEL := [Color(0.86, 0.84, 0.80), Color(0.30, 0.28, 0.27)]
 const BLOOD := Color(0.42, 0.03, 0.03)
 const BACK_TO_MENU := 150.0             # `leaving` from there on: menu.gd has the page back
@@ -37,12 +46,17 @@ var dir := ""
 var words: Dictionary = TEXT.en
 var look := 1                           # F4, the menu's
 var people: Array = []                  # the roster, as the game gives it
-var page := "roster"                    # "roster", "looks", "made", "stages"
+var page := "roster"                    # "roster", "looks", "made", "stages", "finisher", "clash"
+var mode := ARCADE
+var holds := [-1, -1]                   # the pad of each, in a duel; -1 the keyboard (hold.gd)
+var faced := 0.0                        # seconds of "clash"
+var again := 0                          # out of a practised finisher: to its page, the two as they were
 var versus := false                     # two are chosen, and the stage
 var side := 0                           # whose turn it is: 0 the player, 1 the rival
 var places := [0, 1]                    # where each one's cursor was left
 var one := {}                           # the player's, once chosen
 var stages: Control
+var finisher: Control
 var at := 0                             # the fighter under the cursor
 var line := 0                           # "looks": 0 the outfits, 1 the colours, 2 the ones the player made
 var spot := 0                           # and where in the made ones' row: the third place opens the window when they are more than three
@@ -72,7 +86,9 @@ var gone := 0.0                         # how much is left of the one before
 var fresh := 0                          # frames until what the game draws is him
 var due := false                        # the one seen is the one before: he goes when the next is here
 var him: Node3D                         # on the roof with the rest of it (fighter.gd)
-var shade: MeshInstance3D
+var hims: Array = []                    # the two of VERSUS: him, the one whose turn it is, is one of them
+var other := 0.0                        # how much there is of the one across
+var shades: Array = []
 var first := true
 
 # the pictures of the outfits
@@ -104,21 +120,26 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	lens = port_()
 	lens_pic = lens.get_child(0)
-	him = load("res://fighter.gd").new()
-	him.roof = roof
-	roof.add_child(him)
-	shade = MeshInstance3D.new()
-	var q := PlaneMesh.new()
-	q.size = Vector2(1.7, 1.05)
-	shade.mesh = q
 	var s := Shader.new()
 	s.code = SHADE
-	var m := ShaderMaterial.new()
-	m.shader = s
-	m.render_priority = 20
-	shade.material_override = m
-	shade.visible = false
-	roof.add_child(shade)
+	for i in 2:
+		var f: Node3D = load("res://fighter.gd").new()
+		f.roof = roof
+		f.position = SPOT2 if i else SPOT
+		roof.add_child(f)
+		hims.append(f)
+		var shade := MeshInstance3D.new()
+		var q := PlaneMesh.new()
+		q.size = Vector2(1.7, 1.05)
+		shade.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = s
+		m.render_priority = 20
+		shade.material_override = m
+		shade.visible = false
+		roof.add_child(shade)
+		shades.append(shade)
+	him = hims[0]
 
 
 	stages = Stages.new()
@@ -128,6 +149,13 @@ func _ready() -> void:
 	stages.glyphs = glyphs
 	stages.frame = frame_on
 	add_child(stages)
+	finisher = Finisher.new()
+	finisher.game = game
+	finisher.dir = dir
+	finisher.pictures = pictures
+	finisher.glyphs = glyphs
+	finisher.fight.connect(func(): leaving = 0.0)
+	add_child(finisher)
 
 
 func rect(code: String, to: Node) -> TextureRect:
@@ -176,12 +204,18 @@ func enter(light: int, favourite: String) -> void:
 	shot = []
 	wanted = []
 	lens_wait = -1
-	shade.visible = true
-	versus = game.sel(VERSUS) == 1
+	mode = game.sel(VERSUS)
+	versus = mode != ARCADE
+	again = 2 if mode == TRAINER and again else 0
 	side = 0
+	him = hims[0]
 	one = {}
+	other = 0.0
+	faced = 0.0
 	stages.rest()
+	finisher.rest()
 	game.set_sel(SIDE, 0)
+	game.set_sel(OTHER, 0)
 	if versus:
 		stages.prepare()
 	read_people()
@@ -190,14 +224,19 @@ func enter(light: int, favourite: String) -> void:
 		for i in people.size():
 			if people[i].id == favourite:
 				at = i
+	if again:                           # what was being practised
+		at = places[0]
+		page = "finisher"
 	load_faces()
 
 
 func rest() -> void:
 	visible = false
 	stages.rest()
-	shade.visible = false
-	him.rest()
+	finisher.rest()
+	for i in 2:
+		shades[i].visible = false
+		hims[i].rest()
 	lens_pic.texture = null
 
 
@@ -323,6 +362,14 @@ func turn_to(s: int) -> void:
 	else:
 		one = {}
 	side = s
+	him.past.shown = 0.0                # both stay where they are: it is only the turn that changes
+	him = hims[s]
+	var here := live
+	live = other
+	other = here
+	gone = 0.0
+	due = false
+	fresh = 1
 	game.set_sel(SIDE, s)
 	at = clampi(places[s], 0, people.size() - 1)
 	was_at = at
@@ -331,7 +378,11 @@ func turn_to(s: int) -> void:
 	shown_who = int(who().who)
 	rested = 0.0
 	game.set_sel(WHO, shown_who)
-	turn_him()
+
+
+## The one across from whose turn it is
+func across() -> Dictionary:
+	return people[clampi(places[1 - side], 0, people.size() - 1)]
 
 
 ## His look is chosen: to the tower or, in versus, whoever is next
@@ -385,6 +436,10 @@ func accept() -> void:
 	if leaving >= 0 or people.is_empty() or come < 0.5:
 		return
 	match page:
+		"clash":
+			leaving = 0.0
+		"finisher":
+			finisher.accept()
 		"roster":
 			game.set_sel(VOICE, 1)
 			go_to("looks")
@@ -402,13 +457,28 @@ func accept() -> void:
 			var level: int = stages.choose()
 			if level >= 0:
 				stage = level
-				leaving = 0.0
+				stages.up = false
+				if mode == TRAINER:
+					to_finisher()
+				else:
+					page = "clash"
+					faced = 0.0
+
+
+## Which finisher, and how it is practised: the last thing before the fight
+func to_finisher() -> void:
+	page = "finisher"
+	finisher.enter(int(people[places[0] if side else at].who), [people[places[0]].name if side else who().name, who().name], stages.name_of(stage))
 
 
 func back() -> void:
 	if leaving >= 0:
 		return
 	match page:
+		"finisher":
+			if finisher.back():
+				page = "stages"
+				stages.enter([[people[places[0]].name, faces.get(people[places[0]].face)], [who().name, faces.get(who().face)]])
 		"roster":
 			if side == 1:
 				turn_to(0)
@@ -454,10 +524,14 @@ func on_all() -> bool:
 	return line == 2 and made().size() > 3 and spot == 2
 
 
+func rows_() -> Array:
+	return ROWS2 if versus else ROWS
+
+
 func cell_place(i: int) -> Vector2i:    # [column, row]
 	var r := 0
-	while r < ROWS.size() - 1 and i >= ROWS[r]:
-		i -= ROWS[r]
+	while r < rows_().size() - 1 and i >= rows_()[r]:
+		i -= rows_()[r]
 		r += 1
 	return Vector2i(i, r)
 
@@ -465,7 +539,7 @@ func cell_place(i: int) -> Vector2i:    # [column, row]
 func cell_number(c: int, r: int) -> int:
 	var n := c
 	for k in r:
-		n += ROWS[k]
+		n += rows_()[k]
 	return n
 
 
@@ -476,7 +550,10 @@ func turn_of(what: String) -> void:
 		"accept": accept()
 		"start":
 			if page != "made" and come >= 0.5:
-				if page == "stages":
+				if page == "finisher":
+					finisher.start()
+					return
+				if page in ["stages", "clash"]:
 					accept()
 					return
 				if page == "roster":
@@ -490,16 +567,18 @@ func step(what: String) -> void:
 	var side := 1 if what == "right" else -1 if what == "left" else 0
 	var fall := 1 if what == "down" else -1 if what == "up" else 0
 	match page:
+		"finisher":
+			finisher.step(side, fall)
 		"stages":
 			stages.step(side, fall)
 		"roster":
 			var c := cell_place(at)
 			if side:
-				at = cell_number(posmod(c.x + side, ROWS[c.y]), c.y)
+				at = cell_number(posmod(c.x + side, rows_()[c.y]), c.y)
 			else:                       # the frame nearest above or below; past the end, round
-				var r := posmod(c.y + fall, ROWS.size())
-				var x: float = c.x - (ROWS[c.y] - 1) * 0.5
-				at = cell_number(clampi(roundi(x + (ROWS[r] - 1) * 0.5), 0, ROWS[r] - 1), r)
+				var r := posmod(c.y + fall, rows_().size())
+				var x: float = c.x - (rows_()[c.y] - 1) * 0.5
+				at = cell_number(clampi(roundi(x + (rows_()[r] - 1) * 0.5), 0, rows_()[r] - 1), r)
 			at = mini(at, people.size() - 1)
 		"looks":
 			roam(side, fall)
@@ -566,13 +645,22 @@ func wheel(way: int) -> void:
 
 
 func where() -> Array:
-	if page == "stages":
-		return [3, stages.at, 0, "play" if leaving >= 0 else ""]
+	if page == "finisher":
+		return [9] + finisher.where() + ["play" if leaving >= 0 else ""]
+	if page == "stages" or page == "clash":
+		return [3, stages.at, 0, "play" if leaving >= 0 or page == "clash" else ""]
 	var p := who()
 	return [["roster", "looks", "made"].find(page) + side * 4, [at, line, own, spot], [p.get("outfit"), p.get("palette")], "play" if leaving >= 0 else ""]
 
 
 func clicked(p: Vector2, press: bool) -> void:
+	if page == "finisher":
+		if leaving < 0:
+			finisher.clicked(p, press)
+			over = finisher.over
+			if press and over == "back":
+				back()
+		return
 	over = stages.spot_at(p) if page == "stages" else spot_at(p)
 	stages.over = over
 	if leaving >= 0:
@@ -702,6 +790,8 @@ func only_him(im: Image) -> Image:
 ## What the game drew this frame (main.gd): him, or one of the pictures
 func take(picture_: Texture2D) -> void:
 	var what: int = game.sel(DRAWN)
+	if versus and people.size() and game.sel(DRAWN2) == int(across().who):
+		hims[1 - side].take(game, 0, (1 - side) * 4)
 	if what == 0:
 		if game.sel(WHO_NOW) != shown_who:
 			pass                        # still the one before: his pictures are loading
@@ -712,7 +802,7 @@ func take(picture_: Texture2D) -> void:
 			if due:
 				due = false
 				keep_him()
-			him.take(game, game.sel(AWAY))
+			him.take(game, game.sel(AWAY), side * 4)
 	elif what > 0 and shot.size():
 		var h := 900.0
 		lens.size = Vector2i(1440, 900)     # the whole of him, arms out
@@ -727,17 +817,20 @@ func take(picture_: Texture2D) -> void:
 
 func see_him(delta: float) -> void:
 	var e: Camera3D = roof.eye
-	var from := e.global_position - SPOT
-	var to := from - e.global_transform.basis.z * 6.0
-	var v := [from.x, from.y, from.z, to.x, to.y, to.z]
-	for i in 6:
-		game.set_sel(EYE + i, roundi(v[i] * 1000))
+	for k in 2:
+		var from := e.global_position - (SPOT2 if k else SPOT)
+		var to := from - e.global_transform.basis.z * 6.0
+		var v := [from.x, from.y, from.z, to.x, to.y, to.z]
+		for i in 6:
+			game.set_sel((EYE2 if k else EYE) + i, roundi(v[i] * 1000))
 	game.set_sel(FOV, roundi(e.fov * 100))
 	if people.is_empty():
 		return
+	game.set_sel(OTHER, int(across().who) + 1 if versus and not first else 0)
 	if leaving >= BACK_TO_MENU or game.sel(HERE) == 0:      # back to the menu: he burns away as the roof draws off
 		live = move_toward(live, 0.0, delta * 3.0)
 		gone = move_toward(gone, 0.0, delta * 3.0)
+		other = move_toward(other, 0.0, delta * 3.0)
 		show_him(e)
 		return
 	var w := int(who().who)
@@ -754,16 +847,21 @@ func see_him(delta: float) -> void:
 	if fresh == 0 and him.live.ready and shown_who == w and game.sel(DRAWN) >= 0:
 		live = move_toward(live, 1.0, delta * 3.4)
 	gone = move_toward(gone, 0.0, delta * 3.4)
+	if versus and hims[1 - side].live.ready and game.sel(DRAWN2) == int(across().who):
+		other = move_toward(other, 1.0, delta * 2.2)
 	show_him(e)
 
 
 func show_him(e: Camera3D) -> void:
-	him.position = SPOT
 	him.live.shown = live
 	him.past.shown = gone
-	him.see(e, roof.clock)
-	shade.position = SPOT + Vector3(game.sel(AWAY) / 1000.0, 0.02, 0)
-	shade.material_override.set_shader_parameter("shown", maxf(live, gone))
+	hims[1 - side].live.shown = other if versus else 0.0
+	for i in 2:
+		hims[i].see(e, roof.clock)
+		var here := i == side
+		shades[i].visible = here or versus
+		shades[i].position = hims[i].position + Vector3(game.sel(AWAY) / 1000.0 if here else 0.0, 0.02, 0)
+		shades[i].material_override.set_shader_parameter("shown", maxf(live, gone) if here else other)
 
 
 var was_at := -1
@@ -792,13 +890,42 @@ func tick(delta: float) -> void:
 	stages.spanish = spanish
 	stages.going = maxf(leaving, 0.0) if page == "stages" and leaving < BACK_TO_MENU else 0.0
 	stages.tick(delta)
+	finisher.pad = pad
+	finisher.pad_style = pad_style
+	finisher.pad_auto = pad_auto
+	finisher.spanish = spanish
+	finisher.up = page == "finisher" and leaving < BACK_TO_MENU
+	finisher.tick(delta)
+	if again:
+		mind_again()
+	if page == "clash" and leaving < 0:
+		var was := faced
+		faced += delta
+		if was < 0.15 and faced >= 0.15:
+			game.set_sel(VOICE, 2)
+		if was < 0.75 and faced >= 0.75:
+			game.set_sel(VOICE, 3)
+		if faced > CLASH:
+			leaving = 0.0
 	if leaving >= 0:
 		leaving += delta
 		if leaving > 0.55 and not Input.is_anything_pressed() and leaving < 90:
 			leaving = 100.0
+			again = 1 if mode == TRAINER else 0
+			places[side] = at
 			game.set_sel(CONFIRM, stage + 1 if versus else 1)
 			chosen.emit()
 	queue_redraw()
+
+
+## Back from the finisher's fight: the game hears of the two again, one after the other
+func mind_again() -> void:
+	if again == 2 and game.sel(DRAWN) == 0 and game.sel(WHO_NOW) == int(who().who):
+		again = 3
+		turn_to(1)
+		to_finisher()
+	elif again == 3 and live >= 1.0:
+		again = 0
 
 
 # ------------------------------------------------------------------- draw
@@ -810,22 +937,31 @@ func _draw() -> void:
 	spots = []
 	var a := smoothstep(0.15, 0.9, come)
 	var right := size.x - 74 * u
-	var wide: float = (ROWS.max() * (CELL + GAP) - GAP) * u
-	var mid := right - wide / 2
+	var box := BOX2 if versus else Vector2(CELL, CELL * TALL)
+	var gap := GAP2 if versus else GAP
+	var wide: float = (rows_().max() * (box.x + gap) - gap) * u
+	var mid := size.x / 2 if versus else right - wide / 2
 	var r := smoothstep(0.0, 1.0, turned)
-	var side := right - COLUMN / 2 * u  # the looks take half as much: he and the roof stay in sight
-	draw_dark(a * (1 - 0.35 * r), lerpf(mid - wide * 0.62, side - COLUMN * 0.60 * u, r))
-	draw_head(lerpf(mid, side, r), lerpf(wide, COLUMN * u, r), a, u)
-	if r < 1:
-		draw_roster(mid, a * (1 - r), u, r)
-	if r > 0:
-		draw_looks(side, a * r * (1 - smoothstep(0.0, 0.7, opened)), u, r)
-	draw_name(a, u)
-	if one.size():
-		draw_one(a, u)
-	if opened > 0:
-		draw_made(side, smoothstep(0.0, 1.0, opened) * a, u)
-	draw_foot(a, u)
+	var mid2 := size.x / 2 if versus else right - COLUMN / 2 * u    # the looks take half as much: he and the roof stay in sight
+	if page == "clash" or page == "finisher":
+		draw_two(a, u)
+	else:
+		if versus:
+			draw_dark2(a, u, lerpf(wide, COLUMN * u, r))
+		else:
+			draw_dark(a * (1 - 0.35 * r), lerpf(mid - wide * 0.62, mid2 - COLUMN * 0.60 * u, r))
+		draw_head(lerpf(mid, mid2, r), lerpf(wide, COLUMN * u, r), a, u)
+		if r < 1:
+			draw_roster(mid, a * (1 - r), u, r, box, gap)
+		if r > 0:
+			draw_looks(mid2, a * r * (1 - smoothstep(0.0, 0.7, opened)), u, r)
+		if versus:
+			draw_two(a, u)
+		else:
+			draw_name(a, u)
+		if opened > 0:
+			draw_made(mid2, smoothstep(0.0, 1.0, opened) * a, u)
+		draw_foot(a, u)
 	if leaving >= 0 and leaving < BACK_TO_MENU:     # to the tower; back to the menu only the roof draws away
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.1, 0.5, leaving)))
 
@@ -838,6 +974,68 @@ func draw_dark(a: float, x: float) -> void:
 	draw_rect(Rect2(x + size.x * 0.10, 0, size.x, size.y), c)
 
 
+## With two, only behind what is between them, out into the roof at its sides
+func draw_dark2(a: float, u: float, wide: float) -> void:
+	var c := Color(0.02, 0.006, 0.008, 0.60 * a)
+	var x := size.x / 2
+	var h := wide * 0.5 + 26 * u
+	var far := h + 150 * u
+	for s: float in [-1.0, 1.0]:
+		draw_polygon([Vector2(x, 0), Vector2(x + s * h, 0), Vector2(x + s * h, size.y), Vector2(x, size.y)], [c, c, c, c])
+		draw_polygon([Vector2(x + s * h, 0), Vector2(x + s * far, 0), Vector2(x + s * far, size.y), Vector2(x + s * h, size.y)], [c, fade(c, 0), fade(c, 0), c])
+
+
+## The two of VERSUS, each with his name under him; face to face, the VS between
+func draw_two(a: float, u: float) -> void:
+	var clash := page == "clash"
+	var e := smoothstep(0.0, 0.45, faced) if clash else 0.0
+	for s in 2:
+		var mine := s == side
+		var p: Dictionary = who() if mine else across()
+		var k := a if mine or clash or page == "finisher" else a * (1.0 if one.size() else 0.45)
+		var away := 0.0 if not clash else (1 - e) * 260 * u
+		name_plate(p.name, s == 1, k, u, lerpf(1.0, 1.25, e), away, words.one if s == 0 else words.two, mine and not clash and page != "finisher")
+	if not clash:
+		return
+	var c := Vector2(size.x / 2, size.y * 0.46)
+	var hit := smoothstep(0.55, 0.78, faced)
+	if hit <= 0:
+		return
+	var big := lerpf(560.0, 250.0, hit) * u
+	var flash := 1.0 - smoothstep(0.78, 1.25, faced)
+	for i in 6:                         # the blow's light, gone in half a second
+		draw_circle(c, (90 + i * 75) * u, Color(1.0, 0.30, 0.07, 0.10 * flash * a), true, -1, true)
+	say("VS", Vector2(c.x + 6 * u, c.y - big / 2 + 8 * u), big, Color(0, 0, 0, 0.7 * a * hit), Color(0, 0, 0, 0.7 * a * hit), 1, 0.06)
+	say("VS", c - Vector2(0, big / 2), big, fade(Color(1.0, 0.90, 0.62), a * hit), fade(Color(0.66, 0.20, 0.05), a * hit), 1, 0.06)
+	var out := smoothstep(0.78, 1.2, faced)
+	if out <= 0:
+		return
+	for s: float in [-1.0, 1.0]:
+		draw_polygon([c + Vector2(0, big * 0.5 + 44 * u), c + Vector2(s * 420 * u * out, big * 0.5 + 46 * u), c + Vector2(0, big * 0.5 + 48 * u)], [Color(GOLD, a * out), Color(GOLD, 0), Color(GOLD, a * out)])
+	say(stages.name_of(stage), c + Vector2(0, big * 0.5 + 66 * u), 34 * u, fade(BONE_TOP, a * out), fade(BONE_LOW, a * out), 1, 0.12)
+
+
+## A name at the foot of his side, on a strip of blood that goes out towards the middle
+func name_plate(n: String, right: bool, a: float, u: float, k: float, away: float, tag: String, turn: bool) -> void:
+	var h := 54 * u * k
+	h *= minf(1.0, 360 * u * k / width(n, h))
+	var tall := 74 * u * k
+	var y := 906 * u - (tall - 74 * u)
+	var far := (74 + 430 * k) * u
+	var s := -1.0 if right else 1.0
+	var x := (size.x + away) if right else -away
+	var pts := [Vector2(x, y), Vector2(x + s * far, y), Vector2(x + s * (far - 24 * u), y + tall), Vector2(x, y + tall)]
+	draw_polygon(pts, [Color(0.02, 0.01, 0.012, 0.92 * a), Color(BLOOD, 0.0), Color(BLOOD, 0.0), Color(0.02, 0.01, 0.012, 0.92 * a)])
+	var lit := 0.85 if turn else 0.5
+	draw_polygon(pts, [Color(BLOOD, lit * a), Color(BLOOD, 0.0), Color(BLOOD, 0.0), Color(BLOOD.darkened(0.6), lit * a)])
+	for l: float in [0.0, tall]:
+		draw_polygon([Vector2(x, y + l - u), Vector2(x + s * far, y + l), Vector2(x, y + l + u)], [Color(GOLD, 0.9 * a), Color(GOLD, 0), Color(GOLD, 0.9 * a)])
+	say(n, Vector2(x + s * 60 * u, y + (tall - h) / 2), h, fade(BONE_TOP, a), fade(Color(0.80, 0.70, 0.56), a), 2 if right else 0)
+	say(tag, Vector2(x + s * 60 * u, y - 36 * u), 26 * u, fade(EMBER if turn else BONE_LOW, a), fade(GOLD if turn else BONE_LOW, a), 2 if right else 0, 0.12)
+	if turn:                            # what he wears
+		say(worn_name(), Vector2(x + s * 60 * u, y + tall + 14 * u), 24 * u, fade(Color(1.0, 0.90, 0.66), a), fade(EMBER, a), 2 if right else 0, 0.10)
+
+
 func plane(p: Array, a: Color, b: Color) -> void:   # the first half of its points in one tone, the rest in the other
 	var cs := PackedColorArray()
 	for i in p.size():
@@ -848,7 +1046,7 @@ func plane(p: Array, a: Color, b: Color) -> void:   # the first half of its poin
 ## The title and, under it, the bar: steel, a blade at each end, the dragon in
 ## its ring at the middle
 func draw_head(mid: float, wide: float, a: float, u: float) -> void:
-	var t: String = (words.rival if side else words.title) if page == "roster" else words.outfits
+	var t: String = words.outfits if page != "roster" else [words.first, words.second][side] if mode == DUEL else words.rival if side else words.title
 	var drop := (1 - smoothstep(0.0, 1.0, come)) * -60 * u
 	say(t, Vector2(mid, 28 * u + drop), 50 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a), 1, 0.14)
 	var y := 154 * u + drop
@@ -881,21 +1079,6 @@ func draw_head(mid: float, wide: float, a: float, u: float) -> void:
 	draw_arc(c0, 48 * u, 0, TAU, 64, Color(0.24, 0.19, 0.17, a), 7 * u, true)
 	draw_arc(c0, 49.5 * u, PI * 1.02, PI * 1.98, 40, Color(0.93, 0.89, 0.83, a), 3 * u, true)
 	draw_arc(c0, 44.5 * u, 0, TAU, 64, Color(GOLD, 0.8 * a), 1.5 * u, true)
-
-
-## A frame of steel, bevelled: lit from above. `lit` 0..1: gold, with a glow
-## The player's fighter, waiting for his rival
-func draw_one(a: float, u: float) -> void:
-	var r := Rect2(74 * u, 44 * u, CELL * u, CELL * TALL * u)
-	var w := r.size.x + 60 * u + maxf(width(one.name, 34 * u), 60 * u)
-	draw_polygon([r.position - Vector2(74, 14) * u, Vector2(r.position.x + w, r.position.y - 14 * u), Vector2(r.position.x + w - 26 * u, r.end.y + 14 * u), Vector2(0, r.end.y + 14 * u)],
-			[Color(0.02, 0.01, 0.012, 0.85 * a), Color(BLOOD, 0.0), Color(BLOOD, 0.0), Color(0.02, 0.01, 0.012, 0.85 * a)])
-	draw_rect(r, Color(0.05, 0.02, 0.02, a))
-	if one.face:
-		fill(one.face, r.grow(-3 * u), Color(1, 1, 1, a))
-	frame(r, 4.5 * u, a)
-	say(one.name, Vector2(r.end.x + 24 * u, r.position.y + 40 * u), 34 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
-	say("VS", Vector2(r.end.x + 24 * u, r.position.y + 92 * u), 44 * u, fade(Color(1.0, 0.86, 0.52), a), fade(Color(0.72, 0.43, 0.12), a))
 
 
 func frame_on(c: Control, r: Rect2, thick: float, a: float, lit: float) -> void:    # for the stages: the same steel
@@ -934,15 +1117,15 @@ func fill(t: Texture2D, r: Rect2, c: Color, high := 0.0) -> void:    # the pictu
 	draw_texture_rect_region(t, r, Rect2(Vector2((s.x - part.x) / 2, (s.y - part.y) * high), part), c)
 
 
-func draw_roster(mid: float, a: float, u: float, r: float) -> void:
+func draw_roster(mid: float, a: float, u: float, r: float, cell: Vector2, gap: float) -> void:
 	var beat := 0.75 + 0.25 * sin(clock * 5.0)
 	var last := Callable()
 	for i in people.size():
 		var c := cell_place(i)
-		var n: int = ROWS[c.y]
-		var s := Vector2(CELL, CELL * TALL) * u
+		var n: int = rows_()[c.y]
+		var s := cell * u
 		var wait := smoothstep(0.0, 1.0, clampf(come * 2.6 - 0.35 - c.y * 0.22 - absf(c.x - (n - 1) * 0.5) * 0.05, 0, 1))
-		var p := Vector2(mid + ((c.x - (n - 1) * 0.5) * (CELL + GAP)) * u, (214 + CELL * TALL / 2 + 20 + c.y * (CELL * TALL + GAP)) * u - (1 - wait) * 34 * u + r * 26 * u)
+		var p := Vector2(mid + (c.x - (n - 1) * 0.5) * (cell.x + gap) * u, ((226 if versus else 234) + cell.y / 2 + c.y * (cell.y + gap)) * u - (1 - wait) * 34 * u + r * 26 * u)
 		var on := i == at
 		var box := Rect2(p - s / 2, s)
 		var paint := func(box_: Rect2):
@@ -963,7 +1146,7 @@ func draw_roster(mid: float, a: float, u: float, r: float) -> void:
 		else:
 			paint.call(box)
 		if page == "roster" and leaving < 0:
-			spots.append([box.grow(GAP / 2 * u), "cell %d" % i])
+			spots.append([box.grow(gap / 2 * u), "cell %d" % i])
 	if last.is_valid():
 		last.call()
 
@@ -1186,10 +1369,15 @@ func draw_foot(a: float, u: float) -> void:
 	draw_polygon([Vector2(0, size.y - foot * 1.7), Vector2(size.x, size.y - foot * 1.7), Vector2(size.x, size.y), Vector2(0, size.y)],
 			[Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.72 * a), Color(0, 0, 0, 0.72 * a)])
 	var x := size.x - 74 * u
-	for what: String in ["back", "pick"] if page != "looks" else ["back", "pick", "roam"]:
+	var all := ["back", "pick"] if page != "looks" else ["back", "pick", "roam"]
+	if versus:                          # between the two names
+		var w := -40 * u
+		for what: String in all:
+			w += foot_width(what, u) + 40 * u
+		x = size.x / 2 + w / 2
+	for what: String in all:
 		var h := 34 * u
-		var fights := page == "looks" and not on_all()
-		var t: String = (words.next if versus else words.fight) if what == "pick" and fights else words.open if what == "pick" and page == "looks" else words[what]
+		var t := foot_text(what)
 		var kw := h if pad or what == "roam" else width(cap(what), h * 0.42) + h * 0.55
 		var w := kw + 14 * u + width(t, 26 * u)
 		var p := Vector2(x - w, size.y - 62 * u)
@@ -1199,3 +1387,14 @@ func draw_foot(a: float, u: float) -> void:
 		if what != "roam" and leaving < 0:
 			spots.append([Rect2(p - Vector2(8, 10) * u, Vector2(w + 16 * u, h + 20 * u)), what])
 		x -= w + 40 * u
+
+
+func foot_text(what: String) -> String:
+	if what == "pick" and page == "looks":
+		return words.open if on_all() else words.next if versus else words.fight
+	return words[what]
+
+
+func foot_width(what: String, u: float) -> float:
+	var h := 34 * u
+	return (h if pad or what == "roam" else width(cap(what), h * 0.42) + h * 0.55) + 14 * u + width(foot_text(what), 26 * u)

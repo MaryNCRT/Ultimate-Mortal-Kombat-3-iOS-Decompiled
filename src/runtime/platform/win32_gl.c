@@ -1280,7 +1280,7 @@ static DWORD WINAPI pad_search(LPVOID arg)
 
             if (ps->jid >= 0 || strcmp(ps->want, "off") == 0
                 || strcmp(ps->want, "keyboard") == 0
-                || strcmp(ps->want, "xinput") == 0
+                || strncmp(ps->want, "xinput", 6) == 0
                 || (!want && ps->xi >= 0))      /* auto, on an XInput pad */
                 continue;
             for (id = 0; id < 16 && ps->jid < 0; id++) {
@@ -1514,12 +1514,13 @@ static int pad_xinput(PAD_SLOT *ps, PLAT_PAD *out)
     XI_STATE s;
     LONG other = g_slot[ps == g_slot ? 1 : 0].xi;
     unsigned long i;
+    int one = strncmp(ps->want, "xinput", 6) == 0 && ps->want[6] ? ps->want[6] - '0' : -1;    /* "xinput2": that one (VERSUS) */
 
     if (!g_xiget)
         return 0;
     for (i = 0; i < 4; i++) {
         memset(&s, 0, sizeof s);
-        if ((LONG)i != other && g_xiget(i, &s) == 0)
+        if ((one < 0 ? (LONG)i != other : (int)i == one) && g_xiget(i, &s) == 0)
             break;
     }
     if (i == 4) {
@@ -1562,7 +1563,7 @@ static int pad_read(PAD_SLOT *ps, PLAT_PAD *out)
         pad_load();
     if (strcmp(ps->want, "off") == 0 || strcmp(ps->want, "keyboard") == 0)
         return 0;
-    if (strcmp(ps->want, "xinput") == 0)
+    if (strncmp(ps->want, "xinput", 6) == 0)
         return pad_xinput(ps, out);
     if (want_vidpid(ps))
         return pad_winmm(ps, out);

@@ -141,10 +141,11 @@ References, both the player's own copies and neither in this repository:
 | Fatality: the storm | D, D, B, F, HK |
 | Animality: the elephant | F, U, U, HK (after a MERCY) |
 
-Babality, friendship and stage fatality are still Scorpion's, with his
-inputs. The reference has one fatality only, so both of his slots hold the
-storm. The HP of the orb and the lightning is a picture where the game's
-projectile is; that one is not drawn.
+Babality, friendship and stage fatality take Scorpion's inputs. The baby is
+Sub-Zero's in purple, and the friendship is Rain's own, after a MUGEN
+character's. The reference has one fatality only, so both of his slots hold
+the storm. The reference draws its projectile over the HP that throws the orb
+and the lightning; the port does not draw that one.
 
 His files, made by `tools/build/rain_fx.py <Trilogy HD> <web game> <pictures>
 <sounds>` and `tools/build/animals.py <web game> <pictures>`, go in

@@ -6299,6 +6299,7 @@ static void DrawMainMenuLogo(void)
  * and what the menu resets, draws nothing and reads no touches. */
 extern int godot_menu, godot_menu_go;   /* platform/godot_host.c */
 static int godot_tower;                 /* its towers are up (runtime/godot_tower.h) */
+int godot_trainer;                      /* and the FATALITY TRAINER's (runtime/godot_trainer.h) */
 int godot_tower_over(void);
 extern int PortPractice;
 extern long JustWon;                    /* 0x000ff9b0 */
@@ -6333,8 +6334,9 @@ static void PortGodotMenu(void)
     PortTag = PortSimul = 0;
     GameMode = 0;                       /* arcade (FE_Task_Play) */
     JustWon = 0;
-    if (go == 3) {                      /* VERSUS, training: FE_Task_Play's TRAINING */
-        PortPractice = 1;
+    godot_trainer = go == 5;
+    if (go >= 3) {                      /* VERSUS: 3 training (FE_Task_Play's TRAINING), 4 two players, 5 the finishers */
+        PortPractice = go != 4;
         GameMode = 6;
         PushFETaskDeferred(0x1b);
         return;

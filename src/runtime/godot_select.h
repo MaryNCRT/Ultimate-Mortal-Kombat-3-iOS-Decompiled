@@ -28,9 +28,11 @@ enum {                                  /* godot_select_set; godot/select.gd has
     SEL_FOV = 14,                       /* in Godot's axes, millimetres; its fov in hundredths */
     SEL_SHOT = 16, SEL_SHOT_WHO, SEL_SHOT_OUTFIT, SEL_SHOT_PALETTE,
     SEL_SIDE,                           /* VERSUS: who chooses, 0 player one, 1 the rival. CONFIRM is then the stage and one */
+    SEL_EYE2,                           /* 21..26 VERSUS: the same eye from the feet of the one on the right */
+    SEL_OTHER = 27,                     /* VERSUS: who stands across from the one who chooses, and one */
     SEL_N
 };
-enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X, SEL_WHO_NOW, SEL_VERSUS };
+enum { SEL_HERE, SEL_DRAWN, SEL_WALKING, SEL_OUTFIT_NOW, SEL_PALETTE_NOW, SEL_X, SEL_WHO_NOW, SEL_VERSUS, SEL_DRAWN2 };
 
 void stage_menu_preset(int level);      /* debug_menu.c */
 int  stage_menu_list(const char *path);
@@ -51,6 +53,7 @@ extern long port_fe_walk_who, port_fe_walk_fid;
 
 static int   g_sel[SEL_N] = { -1 };
 static int   g_sel_drawn = -1;
+static int   g_sel_drawn2 = -1;         /* VERSUS: who was given away across from him */
 static int   g_sel_who = -1;            /* the fighter given away last */
 static int   g_sel_lit;                 /* the roof's light is on */
 static float g_sel_x;                   /* how far he is from his place, in units; 0 there */
@@ -58,7 +61,7 @@ static float g_sel_step;                /* ticks since his last step's frame */
 static int   g_sel_frame;
 static int   g_sel_steps;               /* his walk begins */
 
-static int sel_versus(void) { return GameMode == 6 && PortPractice && !PortTag; }
+static int sel_versus(void) { return GameMode == 6 && !PortTag; }
 static int sel_side(void)   { return sel_versus() && g_sel[SEL_SIDE] == 1; }
 
 int godot_select_here(void)
@@ -68,6 +71,10 @@ int godot_select_here(void)
 }
 
 static int tower_get(int k);              /* godot_tower.h */
+int  godot_train_get(int k);              /* godot_trainer.h */
+void godot_train_set(int k, int v);
+int  godot_pads_get(int k);               /* game_main.c: VERSUS, whose each pad is */
+void godot_pads_set(int k, int v);
 static int over_get(int k);               /* godot_over.h */
 static void over_set(int k, int v);
 int  godot_pause_get(int k);              /* godot_pause.h */
@@ -77,7 +84,11 @@ void godot_settings_set(int k, int v);
 
 void godot_select_set(int k, int v)
 {
-    if (k >= 80)
+    if (k >= 112)
+        godot_train_set(k, v);
+    else if (k >= 96)
+        godot_pads_set(k, v);
+    else if (k >= 80)
         godot_settings_set(k, v);
     else if (k >= 64)
         godot_pause_set(k, v);
@@ -93,6 +104,10 @@ int godot_select_get(int k)
 {
     int who = g_sel[SEL_WHO];
 
+    if (k >= 112)
+        return godot_train_get(k);
+    if (k >= 96)
+        return godot_pads_get(k);
     if (k >= 80)
         return godot_settings_get(k);
     if (k >= 64)
@@ -106,7 +121,8 @@ int godot_select_get(int k)
     case SEL_DRAWN:      return g_sel_drawn;
     case SEL_WALKING:    return g_sel_x != 0.0f;
     case SEL_WHO_NOW:    return g_sel_who;
-    case SEL_VERSUS:     return sel_versus();
+    case SEL_VERSUS:     return !sel_versus() ? 0 : godot_trainer ? 3 : PortPractice ? 1 : 2;   /* 1 training, 2 two players, 3 the finishers */
+    case SEL_DRAWN2:     return g_sel_drawn2;
     case SEL_X:          return (int)(g_sel_x / SEL_METRE * 1000.0f);
     }
     if (who < 0 || who >= 27)
@@ -293,8 +309,9 @@ static int sel_ready(long who, int outfit)
     return *seen == 2;
 }
 
-/* give: to Godot, which draws him in its own scene, and not here */
-static void sel_draw(int give, long who, int outfit, int palette, float x, const int *cam)
+/* give: to Godot, which draws him in its own scene, and not here; 2 the one on
+ * the right, looking the other way, as the fight mirrors him (RenderPlayer) */
+static void sel_draw(int give, int right, long who, int outfit, int palette, float x, const int *cam, int fov)
 {
     char *ch = TheFECharacters + who * FE_CHARACTER_STRIDE;
     const PLAYERDEF *def = &PlayerDefs[who];
@@ -313,7 +330,7 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     PortProjScale = 1.0f;
     LIMEDS_Set3dMode();
     base = fabsf(limePerspectiveMatrix[0] / limePerspectiveMatrix[11]);   /* its w is 2 z, not z */
-    PortProjScale = base > 0.0f ? 1.0f / tanf(cam[6] / 100.0f * 0.5f * 0.01745329f) / base : 1.0f;
+    PortProjScale = base > 0.0f ? 1.0f / tanf(fov / 100.0f * 0.5f * 0.01745329f) / base : 1.0f;
     LIMEDS_Set3dMode();
     PortProjScale = was;
     SceneGroundOffset = 0.0f;
@@ -330,10 +347,10 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     LIME_PushMatrix();
     glMatrixMode(0x1700);
     glLoadIdentity();
-    glScalef(scale, scale, scale);
+    glScalef(right ? -scale : scale, scale, scale);
     glRotatef(turn, 0.0f, 0.0f, 1.0f);  /* from the side, as he fights, towards who looks */
     glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-    *(long *)(ch + 0x540) = 0;
+    *(long *)(ch + 0x540) = right;
     limeGetCurrentModelMatrix((float *)(ch + 0x548));
     *(long *)(ch + 0x578) = *(const long *)(ch + 0x5c8);
     *(long *)(ch + 0x57c) = *(const long *)(ch + 0x5d0);
@@ -351,12 +368,13 @@ static void sel_draw(int give, long who, int outfit, int palette, float x, const
     *(long *)(ch + 0x52c) = 0;
     *(void *P32 *)(ch + 0x528) = pal_sheet_of(0, palette > 0 ? palette : 1, who, anim[0x14 / 4], anim[0x24 / 4], 0);
     if (give)
-        rgl_catch(1);
+        rgl_catch(1 + right);
     port_hdrig_select(1, g_sel_pace, g_sel_ease);
     RenderPlayer(ch, 1, 0);
     port_hdrig_select(0, 0.0f, 0.0f);
     if (give)
         rgl_catch(0);
+    *(long *)(ch + 0x540) = 0;
     *(void *P32 *)(ch + 4) = own;
 }
 
@@ -368,6 +386,18 @@ static void sel_light(int on)
     rgl_sky_stage("IPAD_ROOFTOP_LEVEL_SCENE", on);  /* THE ROOFTOP's own, as in a fight there */
     if (!on)
         port_mkx_stage(0, 0.0f);
+}
+
+/* The FATALITY TRAINER's FIGHT (FE_Task_FatalTrainer), its two as they are chosen here */
+static void trainer_fight(int one, int two, int level)
+{
+    PortFTP1 = one;
+    PortFTP2 = two;
+    PortFTStage = level;
+    PortFT = PortFTGo = 1;
+    DbgPalette[0] = PortFightPalette(0, one, two);
+    DbgPalette[1] = PortFightPalette(1, one, two);
+    printf("trainer (godot): %s vs %s, stage %d, finisher %d\n", CharacterNames[one], CharacterNames[two], level, PortFTMove);
 }
 
 /* 0: Godot's screen is not over this one, the game's own is drawn */
@@ -382,11 +412,12 @@ static int PortGodotSelect(void)
         return 0;
     if (vs && CharacterConfirmed != -1 && FE_FadeAdd == 0.0f && FE_Fade == 0.0f) {
         LevelSelect = GetNextLevel(LevelSelect);    /* chosen, and dark: FE_Task_Character_Select's way to the fight */
+        vs_quiet();
         CurrentTask = 4;
-        PortVsPending = 1;
+        PortVsPending = 0;              /* Godot has shown both already: VERSUS (select.gd) */
         return 1;
     }
-    g_sel_drawn = -1;
+    g_sel_drawn = g_sel_drawn2 = -1;
     SetupLockedCharacters();
     if (g_sel[SEL_BACK]) {
         g_sel[SEL_BACK] = 0;
@@ -415,8 +446,11 @@ static int PortGodotSelect(void)
     else
         CharacterSelected = who;
     if (g_sel[SEL_VOICE]) {
+        if (g_sel[SEL_VOICE] == 1)
+            sel_voice(who);
+        else                            /* 2 and 3: the two sounds of the VS screen (PortVsGate) */
+            vs_announce(g_sel[SEL_VOICE] == 2 ? -3 : -2);
         g_sel[SEL_VOICE] = 0;
-        sel_voice(who);
     }
     ready = sel_ready(who, PortSkinPick[side][who]);
     if (ready && g_sel[SEL_WALK]) {              /* in from that many millimetres to his left */
@@ -450,16 +484,35 @@ static int PortGodotSelect(void)
         long w = g_sel[SEL_SHOT_WHO];
         g_sel[SEL_SHOT] = 0;
         if (w >= 0 && w < 27)
-            sel_draw(0, w, g_sel[SEL_SHOT_OUTFIT], g_sel[SEL_SHOT_PALETTE], 0.0f, face);
+            sel_draw(0, 0, w, g_sel[SEL_SHOT_OUTFIT], g_sel[SEL_SHOT_PALETTE], 0.0f, face, face[6]);
         g_sel_drawn = k;
     } else if (ready && g_sel[SEL_FOV] > 0) {
-        sel_draw(1, who, PortSkinPick[side][who], *pick_of(side, who), g_sel_x, &g_sel[SEL_EYE]);
+        sel_draw(1, side, who, PortSkinPick[side][who], *pick_of(side, who), g_sel_x, &g_sel[side ? SEL_EYE2 : SEL_EYE], g_sel[SEL_FOV]);
         g_sel_drawn = 0;
         g_sel_who = (int)who;
+    }
+    k = g_sel[SEL_OTHER] - 1;           /* the one across, standing there */
+    if (vs && g_sel_drawn <= 0 && k >= 0 && k < 27 && g_sel[SEL_FOV] > 0 && sel_ready(k, PortSkinPick[!side][k])) {
+        const float pace = g_sel_pace, ease = g_sel_ease;
+        const long fid = port_fe_walk_fid;
+
+        g_sel_pace = -1.0f;             /* he does not walk with the other */
+        g_sel_ease = 0.0f;
+        port_fe_walk_fid = -1;
+        sel_draw(1, !side, k, PortSkinPick[!side][k], *pick_of(!side, k), 0.0f, &g_sel[side ? SEL_EYE : SEL_EYE2], g_sel[SEL_FOV]);
+        g_sel_pace = pace;
+        g_sel_ease = ease;
+        port_fe_walk_fid = fid;
+        g_sel_drawn2 = k;
     }
     if (g_sel_lit)
         port_mkx_stage(0, 0.0f);
 
+    if (vs && godot_trainer && g_sel[SEL_CONFIRM] && side && CharacterSelected >= 0) {
+        trainer_fight((int)CharacterSelected, (int)opponentCharacter, g_sel[SEL_CONFIRM] - 1);
+        g_sel[SEL_CONFIRM] = 0;
+        return 1;
+    }
     if (vs && g_sel[SEL_CONFIRM] && FE_FadeAdd >= 0.0f && side && CharacterSelected >= 0) {
         stage_menu_preset(g_sel[SEL_CONFIRM] - 1);
         g_sel[SEL_CONFIRM] = 0;

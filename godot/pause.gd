@@ -23,9 +23,9 @@ const TEXT := {
 		"typed": "Inputs on screen", "off": "Off", "on": "On", "lists": ["Special moves", "Finishers", "Kombos"], "paused": "Player %d paused",
 		"layout": "Player %d - %d buttons", "back": "Back", "pick": "Select", "see": "See", "none": "No moves of this kind",
 		"switch": "Switch", "call": "Call partner"},
-	"es": {"key": "Movimientos clave", "finish": "Remates", "resume": "Continuar", "moves": "Movimientos", "buttons": "Botones", "audio": "Audio",
+	"es": {"key": "Movimientos clave", "finish": "Fatalities", "resume": "Continuar", "moves": "Movimientos", "buttons": "Botones", "audio": "Audio",
 		"video": "Video", "photo": "Modo foto", "exit": "Salir de la pelea", "cancel": "Cancelar", "confirm": "Salir", "seen": "Movimientos en pantalla",
-		"typed": "Botones en pantalla", "off": "No", "on": "Sí", "lists": ["Especiales", "Remates", "Kombos"], "paused": "Jugador %d en pausa",
+		"typed": "Botones en pantalla", "off": "No", "on": "Sí", "lists": ["Especiales", "Fatalities", "Kombos"], "paused": "Jugador %d en pausa",
 		"layout": "Jugador %d - %d botones", "back": "Volver", "pick": "Elegir", "see": "Ver a", "none": "No tiene movimientos de este tipo",
 		"switch": "Cambiar", "call": "Llamar al compañero"}}
 
@@ -347,63 +347,6 @@ func pick(what: int) -> void:
 
 
 # ------------------------------------------------------------------ pieces
-
-const HEAD := [Vector2(0.50, 0.0), Vector2(0.02, -0.42), Vector2(0.02, -0.16), Vector2(-0.46, -0.16), Vector2(-0.46, 0.16), Vector2(0.02, 0.16), Vector2(0.02, 0.42)]
-const LETTERS_ := {6: "HP", 7: "LP", 8: "HK", 9: "LK", 10: "B", 11: "R", 12: "S", 13: "K", 14: "P"}
-
-## A move's inputs from `p`, `h` high; how wide they are. `a` 0 only measures.
-func inputs(list: Array, p: Vector2, h: float, a: float) -> float:
-	var x := p.x
-	for v: Variant in list:
-		var step := h * 1.12
-		if v is String and v.begins_with("="):
-			var t: String = v.substr(1)
-			if t == "(" or t == ")":
-				step = h * 0.34
-				if a > 0:
-					var s := 1.0 if t == "(" else -1.0
-					draw_arc(Vector2(x + h * (0.17 + s * 0.38), p.y + h * 0.5), h * 0.52, PI - 0.95 if s > 0 else -0.95, PI + 0.95 if s > 0 else 0.95, 14, fade(PALE, a), h * 0.07, true)
-			elif t == "/":
-				step = h * 0.46
-				if a > 0:
-					draw_line(Vector2(x + h * 0.08, p.y + h * 0.88), Vector2(x + h * 0.34, p.y + h * 0.12), fade(PALE, a), h * 0.08, true)
-			else:
-				t = clean(t)
-				step = width(t, h * 0.62) + h * 0.26
-				if a > 0:
-					say(t, Vector2(x, p.y + h * 0.19), h * 0.62, fade(BONE_TOP, a), fade(BONE_LOW, a))
-		elif v is String and "/kb/" in v:
-			var w := key_cap(key_name(v), Vector2(x + h * 0.07, p.y - h * 0.04), h * 1.08, a)
-			step = w + h * 0.21
-		elif v is String:
-			var t := small_picture(v)
-			if t:
-				var w := h * t.get_width() / t.get_height()
-				step = w + h * 0.12
-				if a > 0:
-					draw_texture_rect(t, Rect2(x, p.y - h * 0.04, w * 1.08, h * 1.08), false, Color(1, 1, 1, a))
-		else:
-			var n := int(v)
-			var c := Vector2(x + h * 0.5, p.y + h * 0.5)
-			if n == 15:
-				step = h * 0.62
-				if a > 0:
-					c.x = x + h * 0.25
-					draw_rect(Rect2(c - Vector2(h * 0.17, h * 0.045), Vector2(h * 0.34, h * 0.09)), fade(PALE, a))
-					draw_rect(Rect2(c - Vector2(h * 0.045, h * 0.17), Vector2(h * 0.09, h * 0.34)), fade(PALE, a))
-			elif n < 6:
-				if a > 0:
-					var turn: float = [0.0, PI, -PI * 0.5, PI * 0.5, PI * 0.25, PI * 0.75][maxi(n, 0)]
-					for k in 2:
-						var pts := PackedVector2Array()
-						for q: Vector2 in HEAD:
-							pts.append(c + (q * h * 0.92).rotated(turn) + (Vector2(0, h * 0.05) if k == 0 else Vector2.ZERO))
-						draw_colored_polygon(pts, Color(0, 0, 0, 0.7 * a) if k == 0 else fade(Color(0.86, 0.83, 0.76), a))
-			elif a > 0:
-				say(LETTERS_.get(n, ""), Vector2(c.x, p.y + h * 0.2), h * 0.6, fade(EMBER, a), fade(GOLD, a), 1)
-		x += step
-	return x - p.x
-
 
 func cap(what: String) -> String:       # Esc is the game's options here
 	return ("RETROCESO" if spanish else "BACKSPACE") if what == "back" else ("ARRIBA" if spanish else "UP") if what == "options" else super(what)

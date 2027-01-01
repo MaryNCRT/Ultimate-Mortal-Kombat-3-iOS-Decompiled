@@ -1539,13 +1539,17 @@ static struct {
     float *v;                           /* 12 a corner: p u, n v, colour */
     unsigned *i;
     union { int i; float f; } d[CATCH_DRAWS][CATCH_DRAW];
-} CA;
+} g_caught[2];                              /* VERSUS shows two */
+static int g_caught_at;
+#define CA g_caught[g_caught_at]
 
 int rgl_catching(void) { return CA.on; }
 
+/* on: 1 the first fighter, 2 the second */
 void rgl_catch(int on)
 {
     if (on) {
+        g_caught_at = on - 1;
         CA.nv = CA.ni = CA.nd = 0;
         if (!invert(&g_mv.s[g_mv.top], &CA.inv))
             CA.inv = k_ident;
@@ -4445,7 +4449,7 @@ static void catch_draw(const rgl_pipe *p, const rgl_frag *f, const rgl_samp *sm,
     CA.ni += ni;
 }
 
-/* What was kept, to Godot: 0 the head, the lights and the draws, 1 the corners
+/* What was kept, to Godot (+4 the second fighter's): 0 the head, the lights and the draws, 1 the corners
  * (whole rows of 512, three texels each), 2 the triangles */
 const void *rgl_caught(int k, long long *bytes)
 {
@@ -4454,6 +4458,8 @@ const void *rgl_caught(int k, long long *bytes)
     ff_tex *room = MK.n ? tex(MK.room, 0) : NULL;
     int i, w, h, l, born = 0;
 
+    g_caught_at = k >> 2 & 1;
+    k &= 3;
     if (k == 2) {
         *bytes = (long long)CA.ni * 4;
         return CA.i;

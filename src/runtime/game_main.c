@@ -457,6 +457,26 @@ static unsigned g_p2pad_moves = 1u << PB_SELECT;
 
 int rb_active(void);                    /* rollback.c */
 
+static int g_keys_swapped;              /* godot_pads_set, below */
+
+/* A key of one player's set, or the other's when VERSUS gave player two the
+ * first one (player one plays with a pad) */
+static int vs_key(int c)
+{
+    static const int set[][2] = {
+        { PK_UP, PK_P2_UP }, { PK_DOWN, PK_P2_DOWN }, { PK_LEFT, PK_P2_LEFT }, { PK_RIGHT, PK_P2_RIGHT },
+        { PK_HP, PK_P2_HP }, { PK_LP, PK_P2_LP }, { PK_BL, PK_P2_BL }, { PK_HK, PK_P2_HK }, { PK_LK, PK_P2_LK },
+        { PK_RUN, PK_P2_RUN }, { PK_SPECIAL, PK_P2_SPECIAL }, { PK_5_P, PK_P2_5_P }, { PK_5_B, PK_P2_5_B },
+        { PK_5_K, PK_P2_5_K }, { PK_5_R, PK_P2_5_R }, { PK_TAG, PK_P2_TAG }, { PK_ASSIST, PK_P2_ASSIST },
+    };
+    int i;
+
+    for (i = 0; g_keys_swapped && GameMode == 6 && i < (int)(sizeof set / sizeof set[0]); i++)
+        if (set[i][0] == c || set[i][1] == c)
+            return plat_key(set[i][set[i][0] == c]);
+    return plat_key(c);
+}
+
 static void keyboard_buttons(void)
 {
     static const int keys6[7][2] = {    /* button index 0..6, two keys each */
@@ -492,41 +512,41 @@ static void keyboard_buttons(void)
         ? g_p2pad6 : g_p2pad5;
     PLAT_PAD p2 = g_pad2;
 
-    dx = (plat_key(PK_RIGHT) || (two && (plat_key(PK_P2_RIGHT) || p2.right))
+    dx = (vs_key(PK_RIGHT) || (two && (vs_key(PK_P2_RIGHT) || p2.right))
           || g_pad.right)
-       - (plat_key(PK_LEFT) || (two && (plat_key(PK_P2_LEFT) || p2.left))
+       - (vs_key(PK_LEFT) || (two && (vs_key(PK_P2_LEFT) || p2.left))
           || g_pad.left);
-    dy = (plat_key(PK_DOWN) || (two && (plat_key(PK_P2_DOWN) || p2.down))
+    dy = (vs_key(PK_DOWN) || (two && (vs_key(PK_P2_DOWN) || p2.down))
           || g_pad.down)
-       - (plat_key(PK_UP) || (two && (plat_key(PK_P2_UP) || p2.up))
+       - (vs_key(PK_UP) || (two && (vs_key(PK_P2_UP) || p2.up))
           || g_pad.up);
     PortKeyDial = live ? dial[dy + 1][dx + 1] : 0;
 
     unsigned p1b = g_pad.buttons;
     for (b = 0; b < 7; b++)
         PortKeyButtons[b] = live && keys[b][0] >= 0
-            && (plat_key(keys[b][0])
-                || (two && (plat_key(keys[b][1]) || (p2.buttons & padb2[b])))
+            && (vs_key(keys[b][0])
+                || (two && (vs_key(keys[b][1]) || (p2.buttons & padb2[b])))
                 || (p1b & padb[b]));
 
-    dx = (plat_key(PK_P2_RIGHT) || p2.right) - (plat_key(PK_P2_LEFT) || p2.left);
-    dy = (plat_key(PK_P2_DOWN) || p2.down) - (plat_key(PK_P2_UP) || p2.up);
+    dx = (vs_key(PK_P2_RIGHT) || p2.right) - (vs_key(PK_P2_LEFT) || p2.left);
+    dy = (vs_key(PK_P2_DOWN) || p2.down) - (vs_key(PK_P2_UP) || p2.up);
     PortKeyDialP2 = live && duel ? dial[dy + 1][dx + 1] : 0;
     for (b = 0; b < 7; b++)
         PortKeyButtonsP2[b] = live && duel && keys2[b][1] >= 0
-            && (plat_key(keys2[b][1]) || (p2.buttons & padb2[b]));
+            && (vs_key(keys2[b][1]) || (p2.buttons & padb2[b]));
 
     /* TAG TEAM's two (GameCode.c puts them in the fight's word, and in
      * what an online fight sends): player one's, and in a duel player
      * two's from the second set and pad, as the buttons above */
     {
         extern int PortTagBtn[2], PortAssistBtn[2];
-        PortTagBtn[0] = live && (plat_key(PK_TAG) || (p1b & g_pad_tag)
-                                 || (two && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag))));
-        PortAssistBtn[0] = live && (plat_key(PK_ASSIST) || (p1b & g_pad_assist)
-                                    || (two && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist))));
-        PortTagBtn[1] = live && duel && (plat_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag));
-        PortAssistBtn[1] = live && duel && (plat_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist));
+        PortTagBtn[0] = live && (vs_key(PK_TAG) || (p1b & g_pad_tag)
+                                 || (two && (vs_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag))));
+        PortAssistBtn[0] = live && (vs_key(PK_ASSIST) || (p1b & g_pad_assist)
+                                    || (two && (vs_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist))));
+        PortTagBtn[1] = live && duel && (vs_key(PK_P2_TAG) || (p2.buttons & g_p2pad_tag));
+        PortAssistBtn[1] = live && duel && (vs_key(PK_P2_ASSIST) || (p2.buttons & g_p2pad_assist));
     }
 }
 
@@ -3231,6 +3251,22 @@ static int ft_edge(int down, int *was)
 }
 
 static void ft_raw_input(void);         /* below: DISPLAY INPUT */
+static int g_raw_n;
+
+/* the screen it is set up in: its own, or Godot's select (godot_select.h) */
+static int ft_screen(void)
+{
+#ifdef UMK3_GODOT
+    extern int godot_menu, godot_trainer, PortPractice;
+    if (godot_menu) {
+        godot_trainer = 1;
+        GameMode = 6;
+        PortPractice = 1;
+        return 0x1b;
+    }
+#endif
+    return FT_SCREEN;
+}
 
 /* Out of the trainer's fight onto its own screen, not the main menu first
  * (Mary): the menus under it as EXTRAS put them, MAIN MENU then EXTRAS, so
@@ -3240,11 +3276,13 @@ static void ft_leave(void)
     extern int FE_CurrentTaskStack[];
     extern int FE_TaskStackPointer;
 
-    printf("debug: screen %d FE_Task_FatalTrainer\n", FT_SCREEN);
-    leave_fight(FT_SCREEN);
+    const int to = ft_screen();
+
+    printf("debug: screen %d FE_Task_FatalTrainer\n", to);
+    leave_fight(to);
     FE_CurrentTaskStack[0] = 0;         /* FE_Task_Main_Menu */
     FE_CurrentTaskStack[1] = 6;         /* FE_Task_Extras */
-    FE_TaskStackPointer = 2;
+    FE_TaskStackPointer = to == FT_SCREEN ? 2 : 1;
 }
 
 /* EXTRAS > REPLAYS (FrontEnd.c FE_Task_Replays, port): a replay played
@@ -3290,10 +3328,17 @@ static void ft_frame(void)
     const FT_MOVE *m;
     int pad_l3 = g_pad.connected && (g_pad.buttons & (1u << PB_L3));
 
-    if (!PortFT)
+    if (!PortFT) {
+        extern int PortPractice;
+        if (CurrentTask != 6)
+            g_raw_n = 0;
+        else if (GameMode == 6 && PortPractice && !GamePaused)
+            ft_raw_input();             /* training's, as pressed (godot_trainer.h) */
         return;
+    }
     if (CurrentTask != 6) {
         PortFTSkipping = 0;
+        g_raw_n = 0;
         if (g_ft_fought && CurrentTask == 3 && g_fight_p1 < 0 && !g_dbg_saved.on) {
             /* out of the trainer's fight: its screen again, never another
              * fight by itself */
@@ -3302,8 +3347,8 @@ static void ft_frame(void)
             g_ft_mercy = g_ft_mercy_wait = 0;
             st_trainer_forget();
             PortFT = 0;
-            if (FE_CurrentTask != FT_SCREEN)    /* the pause menu's way out */
-                g_screen_jump = FT_SCREEN;
+            if (FE_CurrentTask != ft_screen())  /* the pause menu's way out */
+                g_screen_jump = ft_screen();
         }
         return;
     }
@@ -3468,9 +3513,10 @@ static void ft_frame(void)
 
 /* The trainer's keys as one line with the buttons' pictures, the pad's when
  * a pad is what is being used, else the keyboard's (PortPagesLine's way) */
+static int g_ft_pad;                    /* what was used last: the pad or the keys */
 void PortFTHintLine(char *out, int n)
 {
-    static int pad_used;                /* what was used last: the pad or the keys */
+    int pad_used = g_ft_pad;
     char r[160], t[160], c[160];
     int es = Language[0] == 'E' && Language[1] == 'S';
     int k;
@@ -3485,6 +3531,7 @@ void PortFTHintLine(char *out, int n)
         pad_used = 0;
     if (!g_pad.connected && !g_pad2.connected)
         pad_used = 0;
+    g_ft_pad = pad_used;
     /* the pad's buttons in the icons the player chose (pad_icons=,
      * BUTTON ICONS), or the keyboard's keys as bound (Mary) */
     if (pad_used) {
@@ -3517,7 +3564,9 @@ static struct {
     int n, frames;
     char file[8][96];                   /* the buttons' pictures */
 } g_raw[FT_RAW];
-static int g_raw_n;
+static unsigned g_raw_now;
+static const int k_raw_keys[] = { PK_HP, PK_LP, PK_BL, PK_HK, PK_LK, PK_RUN, PK_SPECIAL,
+                                  PK_5_P, PK_5_B, PK_5_K, PK_5_R };
 
 static int raw_file(const char *tok, char *out, int n)
 {
@@ -3530,8 +3579,6 @@ static int raw_file(const char *tok, char *out, int n)
 
 static void ft_raw_input(void)
 {
-    static const int keys[] = { PK_HP, PK_LP, PK_BL, PK_HK, PK_LK, PK_RUN, PK_SPECIAL,
-                                PK_5_P, PK_5_B, PK_5_K, PK_5_R };
     static unsigned was;
     unsigned now = 0, fresh;
     int dirs = 0, i, k;
@@ -3543,10 +3590,11 @@ static void ft_raw_input(void)
     }
     dirs |= plat_key(PK_UP) | plat_key(PK_DOWN) << 1 | plat_key(PK_LEFT) << 2
             | plat_key(PK_RIGHT) << 3;
-    for (k = 0; k < (int)(sizeof keys / sizeof keys[0]); k++)
-        if (plat_key(keys[k]))
+    for (k = 0; k < (int)(sizeof k_raw_keys / sizeof k_raw_keys[0]); k++)
+        if (plat_key(k_raw_keys[k]))
             now |= 1u << (20 + k);
     now |= (unsigned)dirs;
+    g_raw_now = now;
     fresh = now & ~was;
     if (fresh) {
         for (i = FT_RAW - 1; i > 0; i--)
@@ -3562,10 +3610,10 @@ static void ft_raw_input(void)
                 if (raw_file(tok, g_raw[0].file[g_raw[0].n], 96))
                     g_raw[0].n++;
             }
-        for (k = 0; k < (int)(sizeof keys / sizeof keys[0]) && g_raw[0].n < 8; k++)
+        for (k = 0; k < (int)(sizeof k_raw_keys / sizeof k_raw_keys[0]) && g_raw[0].n < 8; k++)
             if (now >> (20 + k) & 1) {
                 char tok[160];
-                plat_key_glyph(keys[k], tok, sizeof tok);
+                plat_key_glyph(k_raw_keys[k], tok, sizeof tok);
                 if (raw_file(tok, g_raw[0].file[g_raw[0].n], 96))
                     g_raw[0].n++;
             }
@@ -3577,6 +3625,84 @@ static void ft_raw_input(void)
 }
 
 int PortFTRawLines(void) { return g_raw_n; }
+
+/* the same for Godot: bits 0..3 up down left right, 4.. the pad's buttons, 20..
+ * the keys; i -1 what is held now */
+int PortFTRawHeld(int i, int *frames)
+{
+    if (i < 0)
+        return (int)g_raw_now;
+    if (i >= g_raw_n)
+        return 0;
+    *frames = g_raw[i].frames;
+    return (int)g_raw[i].held;
+}
+
+int PortFTRawPicture(int bit, char *out, int n)
+{
+    char tok[160];
+
+    if (bit >= 4 && bit < 4 + PB_COUNT)
+        plat_pad_glyph(g_pad.connected ? plat_pad_glyph_kind(0, g_pad.kind) : 0, bit - 4, tok, sizeof tok);
+    else if (bit >= 20 && bit < 20 + (int)(sizeof k_raw_keys / sizeof k_raw_keys[0]))
+        plat_key_glyph(k_raw_keys[bit - 20], tok, sizeof tok);
+    else
+        return 0;
+    return raw_file(tok, out, n);
+}
+
+/* the trainer's keys (PortFTHintLine): 0 again, 1 the next finisher, 2 one button */
+int PortFTKeyPicture(int k, char *out, int n)
+{
+    static const int pb[3] = { PB_L3, PB_R3, PB_SELECT }, pk[3] = { PK_RULES, PK_OUTFIT, PK_COLOR };
+    char tok[160];
+
+    if (g_ft_pad) {
+        const PLAT_PAD *p = g_pad.connected ? &g_pad : &g_pad2;
+        plat_pad_glyph(plat_pad_glyph_kind(p == &g_pad2, p->kind), pb[k], tok, sizeof tok);
+    } else
+        plat_key_glyph(pk[k], tok, sizeof tok);
+    return raw_file(tok, out, n);
+}
+
+/* VERSUS (godot/select.gd): which pad each player holds, for the fights to
+ * come and not for the settings. 96 and 97 a player's: 0 as the settings have it,
+ * 1 the keyboard, 0x10 + n the XInput pad n, else a pad's vendor << 16 | product.
+ * 98 both as the settings have them. 99: 1 player two plays with player one's keys. */
+void godot_pads_set(int k, int v)
+{
+    char w[32];
+    int s;
+
+    if (k == 99)
+        g_keys_swapped = v;
+    if (k == 98) {
+        g_keys_swapped = 0;
+        plat_pad_select(g_cfg_pad[0]);
+        plat_pad2_select(g_cfg_pad[1]);
+    }
+    if (k != 96 && k != 97)
+        return;
+    s = k - 96;
+    if (v == 0)
+        snprintf(w, sizeof w, "%s", g_cfg_pad[s]);
+    else if (v == 1)
+        snprintf(w, sizeof w, "keyboard");
+    else if (v >= 0x10 && v < 0x14)
+        snprintf(w, sizeof w, "xinput%d", v - 0x10);
+    else
+        snprintf(w, sizeof w, "%04x:%04x", (unsigned)v >> 16, v & 0xffff);
+    printf("versus: player %d holds %s\n", s + 1, w);
+    if (s)
+        plat_pad2_select(w);
+    else
+        plat_pad_select(w);
+}
+
+int godot_pads_get(int k)
+{
+    return k == 99 ? g_keys_swapped : 0;
+}
 
 const char *PortFTRawLine(int i, int *dirs, int *frames, int *n)
 {
