@@ -63,7 +63,7 @@ func _ready() -> void:
 const LEGACY_EXE := "umk3-game64.exe"
 
 ## LEGACY is another program, built from its own code (the `legacy` branch,
-## frozen at 0.8.6), in its own folder with its own settings, mods and saves.
+## from 0.8.6), in its own folder with its own settings, mods and saves.
 ## Only the .ipa is the same for both. This one closes for it, whole, and is
 ## opened again when it ends or its MORE GAMES asks for the versions.
 func play_legacy() -> void:
@@ -82,14 +82,23 @@ func play_legacy() -> void:
 	var back := "\"%s\"" % OS.get_executable_path().replace("/", "\\")
 	if OS.has_feature("editor"):
 		back += " --path \"%s\"" % home().trim_suffix("/").replace("/", "\\")
-	run.store_string("\r\n".join(["@echo off", "chcp 65001 >nul", "cd /d \"%~dp0\"", "set UMK3_FIRST_SCREEN=first-screen",
+	run.store_string("\r\n".join(["@echo off", "chcp 65001 >nul", "cd /d \"%~dp0\"", "set UMK3_FIRST_SCREEN=first-screen", "set UMK3_OPENED=opened",
 			".\\" + LEGACY_EXE + " > legacy.log 2>&1",        # it looks for res/ where it is run
-			"if exist first-screen del first-screen", "set UMK3_FIRST_SCREEN=", "set UMK3_GODOT_CHOICE=",
+			"if exist first-screen del first-screen", "if exist opened del opened", "set UMK3_FIRST_SCREEN=", "set UMK3_OPENED=", "set UMK3_GODOT_CHOICE=",
 			"start \"\" " + back.replace("%", "%%"), ""]))
 	run.close()
-	if OS.create_process("cmd.exe", ["/c", dir.path_join("play.cmd").replace("/", "\\")]) <= 0:
+	var said := dir.path_join("opened")
+	if FileAccess.file_exists(said):
+		DirAccess.remove_absolute(said)
+	var job := OS.create_process("cmd.exe", ["/c", dir.path_join("play.cmd").replace("/", "\\")])
+	if job <= 0:
 		choice.refused = 1.0
 		return
+	# LEGACY loads with its window not shown yet, and this screen stays: the
+	# one is changed for the other with no loading and no fade between them
+	choice.opening = true
+	while not FileAccess.file_exists(said) and OS.is_process_running(job):
+		await get_tree().create_timer(0.03).timeout
 	choice.quit_wanted.emit()
 
 

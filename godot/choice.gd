@@ -16,7 +16,7 @@ signal ipa_wanted                       # the player's .ipa asked for (main.gd, 
 const TEXT := {
 	"es": {"title": "Elige tu versión", "ultimate": "Lista para jugar", "legacy": "Falta su carpeta «legacy»",
 		"about": [["La versión original con mejoras de calidad de vida, paletas nuevas y creador de paletas.",
-				"Sin personajes nuevos ni cambios en el gameplay."],
+				"Con Rain y Noob Saibot completos: poderes, kombos y remates."],
 			["La nueva versión del juego, con personajes nuevos, modelos HD,", "online y muchos cambios más."]],
 		"open": "Abriendo", "move": "Cambiar", "play": "Jugar", "quit": "Salir", "options": "Opciones", "back": "Volver", "pick": "Seleccionar",
 		"page": "Menú del juego",
@@ -45,7 +45,7 @@ const TEXT := {
 		"shaders_wait": "En espera", "shaders_ready": "Compilar de nuevo"},
 	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Its “legacy” folder is missing",
 		"about": [["The original version with quality of life improvements, new palettes and a palette creator.",
-				"No new characters, no gameplay changes."],
+				"With Rain and Noob Saibot complete: specials, kombos and finishers."],
 			["The new version of the game, with new characters, HD models,", "online play and many more changes."]],
 		"open": "Opening", "move": "Change", "play": "Play", "quit": "Quit", "options": "Options", "back": "Back", "pick": "Select",
 		"page": "Game menu",
@@ -73,7 +73,7 @@ const TEXT := {
 		"about_shaders": "They are prepared by themselves and kept in the game folder. Compile them again if something looks wrong or stutters.",
 		"shaders_wait": "Waiting", "shaders_ready": "Compile again"},
 }
-const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3 Reborn"]
+const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3 Gold"]
 ## LEGACY's own switches: its umk3.ini key, what it is on and off, how it
 ## starts, its name and what it does. The new version has none: there no
 ## fighter nor feature can be taken out. No HD models of other games: it is the original.
@@ -119,7 +119,7 @@ const ULTIMATE := 1
 var words: Dictionary
 var at := ULTIMATE                      # which is under the light
 var air: Environment                    # the room's, and its two cold lights:
-var colds: Array[SpotLight3D] = []      # red while Reborn is under the light
+var colds: Array[SpotLight3D] = []      # gold while Gold is under the light
 var glide := float(ULTIMATE)            # and where the room is on its way there
 var clock := 0.0
 var motion := 0.0                       # how much the room moves, 0..1
@@ -145,6 +145,7 @@ var sources: RefCounted                 # sources.gd: the games the HD models co
 var from_row := 0                       # the first row of the group on screen
 var mods := {}                          # each version's mods.gd (main.gd)
 var wrong := ""                         # what was chosen is not it: said until something else is
+var opening := false                    # LEGACY is loading with its window not shown yet (main.gd)
 var has_legacy := false                 # LEGACY's own game is here (main.gd)
 var has_ipa := true                     # the game folder is whole (main.gd)
 var progress: Control                   # setup.gd at work: its line and its bar are told here
@@ -638,8 +639,8 @@ func build_room() -> void:
 			"bezel": stuff("", Color(0.02, 0.02, 0.022), 0.4), "door": stuff("", Color(0.07, 0.07, 0.075), 0.4, 0.5),
 			"marquee": lit("legacy_marquee", 0.75), "screen": lit("legacy_screen", 1.0),
 			"red": stuff("", Color(0.70, 0.05, 0.04), 0.25), "blue": stuff("", Color(0.08, 0.16, 0.62), 0.25)}),
-		model("box.glb", {"cover": stuff("reborn", Color.WHITE, 0.34), "spine": stuff("reborn_spine", Color.WHITE, 0.4),
-			"edge": stuff("", Color(0.05, 0.012, 0.014), 0.5)}),
+		model("box.glb", {"cover": stuff("gold", Color.WHITE, 0.34), "spine": stuff("gold_spine", Color.WHITE, 0.4),
+			"edge": stuff("", Color(0.045, 0.030, 0.008), 0.5)}),
 	]
 	for o in things:
 		room.add_child(o)
@@ -718,13 +719,13 @@ func place(delta: float) -> void:
 				o.position.y += k * 0.16
 		else:
 			o.rotation.y = lerpf(0.55, -signf(off) * 0.62 if off else 0.55, side) + sway * 0.6
-	var red := smoothstep(0.0, 1.0, clampf(glide, 0, 1))
-	air.background_color = Color(0.004, 0.006, 0.01).lerp(Color(0.011, 0.003, 0.003), red)
-	air.ambient_light_color = Color(0.42, 0.60, 0.80).lerp(Color(0.86, 0.36, 0.30), red)
-	air.fog_light_color = Color(0.03, 0.045, 0.065).lerp(Color(0.075, 0.018, 0.016), red)
+	var gold := smoothstep(0.0, 1.0, clampf(glide, 0, 1))
+	air.background_color = Color(0.004, 0.006, 0.01).lerp(Color(0.011, 0.007, 0.002), gold)
+	air.ambient_light_color = Color(0.42, 0.60, 0.80).lerp(Color(0.88, 0.64, 0.30), gold)
+	air.fog_light_color = Color(0.03, 0.045, 0.065).lerp(Color(0.075, 0.046, 0.010), gold)
 	for c in colds:
-		c.light_color = Color(0.36, 0.60, 0.92).lerp(Color(1.0, 0.17, 0.12), red)
-		c.light_energy = lerpf(3.4, 5.4, red)
+		c.light_color = Color(0.36, 0.60, 0.92).lerp(Color(1.0, 0.62, 0.14), gold)
+		c.light_energy = lerpf(3.4, 5.0, gold)
 	var on := (1.0 if at == ULTIMATE else 0.72) * (1 + maxf(leaving, 0) * 1.5)
 	lamp.light_energy = lerpf(lamp.light_energy, 13.0 * on, 1 - exp(-delta * 7))
 	shaft.set_shader_parameter("power", lamp.light_energy / 13.0)
@@ -745,7 +746,7 @@ func move(way: int) -> void:
 
 
 func accept() -> void:
-	if leaving >= 0:
+	if leaving >= 0 or opening:
 		return
 	if options:
 		if row in [0, 3, 4]:
@@ -757,6 +758,8 @@ func accept() -> void:
 
 
 func leave() -> void:
+	if opening:
+		return
 	if options:
 		show_options(false)
 	elif leaving >= 0:
@@ -1080,12 +1083,14 @@ func draw_page(u: float) -> void:
 
 func about_version(x: float, w: float, a: float, u: float) -> void:
 	var y := 262 * u
-	for line: String in ["Ultimate", "Mortal Kombat 3"] + ["iOS Legacy" if shown == LEGACY else "Reborn"]:
+	for line: String in ["Ultimate", "Mortal Kombat 3"] + ["iOS Legacy" if shown == LEGACY else "Gold"]:
 		say(line, Vector2(x, y), 62 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
 		y += 74 * u
 	var state: String = words.ultimate if shown == ULTIMATE or has_legacy else words.legacy
 	var tint := GOLD if shown == ULTIMATE or has_legacy else GOLD.lerp(Color(1, 0.30, 0.16), minf(refused * 2, 1)) if refused > 0 else Color(0.66, 0.68, 0.68)
-	if (shown == ULTIMATE or has_legacy) and not has_ipa:
+	if opening:
+		state = words.open + "..."
+	elif (shown == ULTIMATE or has_legacy) and not has_ipa:
 		state = words.need
 		tint = Color(1, 0.42, 0.22) if need > 0 else GOLD
 	say(state, Vector2(x + sin(refused * 34) * refused * 13 * u, y + 12 * u), 30 * u, fade(tint, a), fade(tint, a))

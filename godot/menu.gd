@@ -24,7 +24,7 @@ const TEXT := {
 		"about_duel": "Dos jugadores en la misma computadora, cada uno con su mando o con el teclado.",
 		"about_finish": "Fatalities, animalities, babalities y friendships, con la distancia y los botones a la vista.",
 		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
-		"about_games": "Vuelve a elegir entre Reborn y Legacy.",
+		"about_games": "Vuelve a elegir entre Gold y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde."},
 	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "duel": "Two players", "finish": "Fatality practice", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
@@ -35,7 +35,7 @@ const TEXT := {
 		"about_duel": "Two players on the same machine, each with a controller or the keyboard.",
 		"about_finish": "Fatalities, animalities and the rest, with the distance and the buttons in sight.",
 		"about_options": "Game, display, graphics, sound and controls.",
-		"about_games": "Go back and choose between Reborn and Legacy.",
+		"about_games": "Go back and choose between Gold and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
 		"about_new": "Start another tower. The one you have halfway is lost."},
 }
@@ -99,7 +99,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	title = sheet(TITLE)
 	title_look = title.material
-	title_look.set_shader_parameter("bones", pictures.get("start_skulls"))
+	title_look.set_shader_parameter("fire", pictures.get("start_fire"))
 	cloth = sheet(CLOTH)
 	cloth_look = cloth.material
 	cloth_look.set_shader_parameter("weave", pictures.get("wall"))
@@ -592,10 +592,10 @@ func take(picture_: Texture2D) -> void:
 
 # ------------------------------------------------------------------- draw
 
-## START: the skeletons in the dark, coming and going in a red haze, and
-## the light that comes out from behind the 3
+## START: a wall of fire cut in facets, after MORTAL KOMBAT GOLD's cover, that
+## climbs slowly behind the logo, and the light that comes out from behind the 3
 const TITLE := """shader_type canvas_item;
-uniform sampler2D bones : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D fire : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 size = vec2(1920.0, 1080.0);
 uniform vec2 heart = vec2(0.5, 0.42);
 uniform float shown = 1.0;
@@ -611,25 +611,19 @@ void fragment() {
 	float wide = size.x / size.y;
 	vec2 p = (UV - 0.5) * vec2(wide, 1.0);
 	float t = TIME;
-	// two depths of bones, the far one slower and out of focus
-	vec2 push = p * (1.0 - 0.035 * sin(t * 0.07));
-	vec2 warp = vec2(noise(p * 2.2 + t * 0.05), noise(p * 2.2 - t * 0.04 + 9.0)) - 0.5;
-	vec3 near = textureLod(bones, vec2(push.x * 0.33 + 0.25, push.y * 0.46 + 0.30) + warp * 0.006 + vec2(t * 0.0012, 0.0), 0.6).rgb;
-	vec3 far = textureLod(bones, vec2(push.x * 0.56 - 0.05, push.y * 0.78 + 0.66) + warp * 0.016 - vec2(t * 0.0022, 0.0), 2.8).rgb;
-	float ln = dot(near, vec3(0.35, 0.4, 0.25)), lf = dot(far, vec3(0.35, 0.4, 0.25));
-	float haze = fbm(p * vec2(1.5, 2.1) + vec2(t * 0.028, -t * 0.012));
-	float haze2 = fbm(p * vec2(2.6, 3.4) - vec2(t * 0.02, t * 0.016) + 4.0);
-	float seen = smoothstep(0.40, 0.68, haze);
-	float l = mix(pow(lf, 1.15) * 1.0, pow(ln, 1.25) * 3.1, seen);
-	float blood = smoothstep(0.50, 0.70, haze2);
-	vec3 ember = mix(vec3(0.13, 0.008, 0.006), vec3(1.0, 0.36, 0.26), clamp(l * 1.3, 0.0, 1.0));
-	vec3 red = mix(vec3(0.12, 0.0, 0.01), vec3(1.0, 0.13, 0.10), clamp(l * 1.3, 0.0, 1.0));
-	vec3 c = mix(ember, red, blood * 0.72) * l * 1.25;
-	c += mix(vec3(0.15, 0.012, 0.010), vec3(0.28, 0.012, 0.016), blood) * smoothstep(0.36, 0.80, haze2) * 0.75;
-	// black round the edges and in a band behind the letters' foot
+	// the near facets climb, the far ones slower and out of focus
+	vec2 warp = vec2(noise(p * 2.2 + t * 0.10), noise(p * 2.2 - t * 0.08 + 9.0)) - 0.5;
+	vec3 near = textureLod(fire, p * 0.62 + warp * 0.020 + vec2(t * 0.002, t * 0.012), 0.0).rgb;
+	vec3 far = textureLod(fire, p * 0.36 + warp * 0.030 + vec2(0.37 - t * 0.0015, 0.2 + t * 0.006), 4.0).rgb;
+	float heat = fbm(p * vec2(1.7, 1.2) + vec2(t * 0.03, t * 0.11));
+	vec3 c = near * mix(0.80, 1.25, far.g) + vec3(0.10, 0.13, 0.0) * near.g;
+	c *= mix(0.66, 1.20, smoothstep(0.30, 0.68, heat));
+	// dark behind the logo, so its gold is read, at the edges and at the foot
 	vec2 e = p / vec2(wide * 0.5, 0.5);
-	c *= 1.0 - smoothstep(0.45, 1.02, length(e * vec2(0.92, 1.0)));
-	c *= mix(1.0, 0.25, smoothstep(0.52, 0.86, UV.y));
+	vec2 back = (UV - vec2(0.5, 0.42)) * vec2(wide, 1.0) / vec2(0.80, 0.44);
+	c *= mix(0.15, 1.0, smoothstep(0.35, 1.25, length(back)));
+	c *= 1.0 - 0.72 * smoothstep(0.75, 1.45, length(e));
+	c *= mix(1.0, 0.30, smoothstep(0.84, 0.96, UV.y));
 	// the light behind the 3
 	vec2 q = (UV - heart) * vec2(wide, 1.0);
 	float r = length(q), a = atan(q.y, q.x);
@@ -637,11 +631,18 @@ void fragment() {
 			+ beam(a, PI - 0.36, 0.012) + beam(a, PI - 0.55, 0.009) * 0.9 + beam(a, 1.45, 0.008) * 0.6 + beam(a, 1.75, 0.010) * 0.8 + beam(a, 1.88, 0.006) * 0.6
 			+ beam(a, -2.35, 0.010) * 0.8;
 	float live = 0.82 + 0.18 * noise(vec2(a * 9.0, t * 0.7));
-	c += (vec3(1.0, 0.10, 0.07) * 0.9 + vec3(1.0, 0.48, 0.36) * exp(-r * 5.0)) * b * exp(-r * 2.1) * live * 0.85;
-	c += vec3(0.62, 0.05, 0.05) * exp(-r * r * 9.0) * 0.55;
+	c += (vec3(1.0, 0.58, 0.08) * 0.8 + vec3(1.0, 0.85, 0.45) * exp(-r * 5.0)) * b * exp(-r * 2.1) * live * 0.60;
+	c += vec3(0.62, 0.32, 0.03) * exp(-r * r * 9.0) * 0.45;
+	// sparks that go up
+	for (int k = 0; k < 2; k++) {
+		vec2 g = p * (9.0 + float(k) * 6.0) + vec2(sin(t * 0.5 + p.y * 5.0) * 0.25, t * (0.9 + float(k) * 0.5));
+		vec2 cell = floor(g); float h = hash(cell + float(k) * 31.0);
+		vec2 o = fract(g) - vec2(0.2 + 0.6 * h, 0.2 + 0.6 * fract(h * 17.0));
+		c += vec3(1.0, 0.78, 0.30) * step(0.80, h) * smoothstep(0.045, 0.0, length(o)) * (0.5 + 0.5 * sin(t * 6.0 + h * 40.0));
+	}
 	// START pressed: it opens and fills everything
 	float open = smoothstep(0.0, 0.42, flare);
-	c += (vec3(1.0, 0.24, 0.16) * b * 1.2 + vec3(0.80, 0.09, 0.06) * exp(-r * mix(9.0, 0.55, open)) * 1.5) * open;
+	c += (vec3(1.0, 0.70, 0.30) * b * 0.9 + vec3(0.90, 0.48, 0.06) * exp(-r * mix(9.0, 0.55, open)) * 1.5) * open;
 	c += (hash(floor(UV * size) + floor(fract(t) * 91.0) * 37.0) - 0.5) * 0.018;
 	COLOR = vec4(c, shown);
 }"""
@@ -732,7 +733,7 @@ func draw_title(u: float) -> void:
 	var mid := size.x * 0.5
 	title.size = size
 	title_look.set_shader_parameter("size", size)
-	title_look.set_shader_parameter("heart", Vector2(0.5, 0.410))
+	title_look.set_shader_parameter("heart", Vector2(0.5, 0.358))
 	title_look.set_shader_parameter("flare", flare if page == "start" else 0.42)
 	var gone := 1.0 if page == "start" else smoothstep(0.0, 0.42, flare)
 	title_look.set_shader_parameter("shown", gone)
@@ -742,14 +743,14 @@ func draw_title(u: float) -> void:
 	var out := 1 - smoothstep(0.05, 0.38, flare)
 	var grow := 1 + flare * 0.35
 	var breath := 0.85 + 0.15 * sin(clock * 1.3)
-	var w := 1500 * u * lerpf(1.06, 1.0, come) * grow
-	piece("start_reborn", Vector2(mid, 478 * u), w, Color(1.0, 0.10, 0.12, 0.60 * breath), come * out)
+	var w := 1400 * u * lerpf(1.06, 1.0, come) * grow
+	piece("start_gold", Vector2(mid, 466 * u), w, Color(1.0, 0.62, 0.10, 0.42 * breath), come * out)
 	piece("start_midway", Vector2(size.x - 168 * u, 74 * u), 190 * u, Color.WHITE, smoothstep(1.0, 1.6, clock) * out)
 	# the glint on the medallion's rim
 	var turn_ := fposmod(clock, 5.0)
 	var g := sin(clampf((turn_ - 1.6) / 0.9, 0, 1) * PI)
 	if g > 0:
-		var c := Vector2(mid + 64 * u, 318 * u)
+		var c := Vector2(mid + 54 * u, 280 * u)
 		for i in 4:
 			var d := Vector2.RIGHT.rotated(i * PI / 2)
 			draw_polygon([c + d * 118 * u * g, c + d.orthogonal() * 5 * u, c - d.orthogonal() * 5 * u],
