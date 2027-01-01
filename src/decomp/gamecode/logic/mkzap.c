@@ -2101,6 +2101,11 @@ long t_do_zap(MK3THREAD *thread)
         return -3;
 
     obj->field1c = projectile_jumps[obj->field1c];   /* unchecked */
+    if (obj->field08->field24 == 0x1a) {        /* port: Rain's (port_rain.c) */
+        MK3THREADFUNC port_rain_zap(MK3OBJ *obj);
+
+        obj->field1c = (uint32_t)(uintptr_t)port_rain_zap(obj);
+    }
 
     mk3_frame(thread, frame)[1] = obj->field1c;
     *mk3_frame(thread, frame + 1) = 0;

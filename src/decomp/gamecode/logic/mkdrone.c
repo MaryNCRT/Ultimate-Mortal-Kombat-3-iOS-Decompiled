@@ -5224,7 +5224,8 @@ long c_react_flipk(MK3THREAD *thread)
     should_i_promove(obj);
     if (obj->field5c == 0) {
         h = (uint32_t)(uintptr_t)t_return_to_beware;
-    } else if (((MK3OBJ *)(uintptr_t)obj->field00->him)->field24 > 0x17) {
+    } else if (((MK3OBJ *)(uintptr_t)obj->field00->him)->field24 > 0x17
+               && ((MK3OBJ *)(uintptr_t)obj->field00->him)->field24 != 0x1a) {    /* port: Rain is no boss */
         h = (uint32_t)(uintptr_t)t_return_to_beware;
     } else {
         h = tab_react_flipk[obj->field08->field24];

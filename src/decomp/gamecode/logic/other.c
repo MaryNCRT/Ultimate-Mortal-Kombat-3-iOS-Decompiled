@@ -3061,6 +3061,10 @@ void get_char_stk(MK3OBJ *obj)
         uint32_t port_noob_strike_index(uint32_t chr, uint32_t idx);
         uint32_t stk = port_noob_strike_index(chr, obj->field1c);
 
+        uint32_t port_rain_strike_index(uint32_t chr, uint32_t idx);
+
+        if (stk == 0)                   /* and Rain's (port_rain.c) */
+            stk = port_rain_strike_index(chr, obj->field1c);
         if (stk != 0) {
             obj->field1c = stk;
             return;
@@ -3068,8 +3072,9 @@ void get_char_stk(MK3OBJ *obj)
     }
     /* Port: Motaro's row holds 7 strikes and Shao Kahn's 6, against 22 to
      * 27; played from the debug menu they ask for the others, which would
-     * read the next table. None: no strike (strike_check_a0_core). */
-    if (chr >= 24 && obj->field1c >= (chr == 24 ? 7u : 6u)) {
+     * read the next table. None: no strike (strike_check_a0_core). Rain
+     * (26) has a ninja's whole row. */
+    if ((chr == 24 || chr == 25) && obj->field1c >= (chr == 24 ? 7u : 6u)) {
         obj->field1c = 0;
         return;
     }
@@ -4547,7 +4552,11 @@ void react_xfer_him(MK3OBJ *obj)
          * their own (port_noob.c); the striker's character picks them */
         uint32_t port_noob_reaction(uint32_t idx, uint32_t fn, uint32_t chr);
         uint8_t ri = ((const uint8_t *)obj)[0x49];
+        uint32_t port_rain_reaction(uint32_t idx, uint32_t fn, uint32_t chr);
+
         obj->field38 = port_noob_reaction(ri, reaction_table[ri],
+                                          obj->field08->field24);
+        obj->field38 = port_rain_reaction(ri, obj->field38,
                                           obj->field08->field24);
     }
     xfer_otherguy(obj);
@@ -7077,8 +7086,9 @@ void DoSwitchJump(long flag, uint32_t player, uint32_t index)
     /* Port: the rows stop at the roster (24 or 25 words); the game never
      * hands Motaro (24) or Shao Kahn (25) to a player, so a boss's buttons
      * read past a row and Shao Kahn's jumped into the next table (Mary:
-     * crash with a boss picked in the debug menu). No handler for them. */
-    if (c >= 24)
+     * crash with a boss picked in the debug menu). No handler for them.
+     * Rain (26) has his own in every row (port_rain.c). */
+    if (c >= 24 && c != 0x1a)
         return;
 
     fn =(void (*)(SWITCHFRAME *, char *))row[c];

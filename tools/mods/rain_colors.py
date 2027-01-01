@@ -13,6 +13,11 @@ sheet fits Rain as it is. Without the HD pack the game's OLDSUBZERO_DIFFUSE
 RAIN_HD_DIFFUSE*, which the game takes first when a mod has them
 (runtime/mods.c mods_find_texture).
 
+    python tools/mods/rain_colors.py <OLDSUBZEROBABY.png> <out dir> --subzero --baby --stem RAINBABY
+
+is his babality's sheet: classic Sub-Zero's baby, whose UVs every ninja's
+baby shares, in the same purples.
+
 Writes RAIN_DIFFUSE.png (colour 1), RAIN_DIFFUSE2.png (colour 2) and
 RAIN_DIFFUSE3..6.png, each with its _LITE and _LOW copies (the game asks for
 those names on its low and lite paths), and RAIN_DIFFUSE_ICE.png from
@@ -101,8 +106,10 @@ def main(argv):
         img = recolour(base, n, *hue)
         stem = root + ("" if n == 1 else str(n))
         save(img, os.path.join(out, stem + ".png"))
-        for suf in ("_LITE", "_LOW"):
+        for suf in () if "--baby" in argv else ("_LITE", "_LOW"):
             save(img, os.path.join(out, stem + suf + ".png"))
+    if "--baby" in argv:        # a babality's sheet: no smaller copies, no ice
+        return
     ice = (argv[argv.index("--ice") + 1] if "--ice" in argv
            else os.path.join(os.path.dirname(src), "SCORPION_DIFFUSE_ICE.png"))
     if os.path.exists(ice):

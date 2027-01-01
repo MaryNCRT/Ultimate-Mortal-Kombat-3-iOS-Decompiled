@@ -203,17 +203,14 @@ static void pl_page(FILE *f, int side, long c, int in_play, int reader)
             fputc(']', f);
         }
         base += e->section[s].rows;
-        if (c == 0x17) {                /* Noob Saibot's are the port's */
-            n = s ? (long)(sizeof PortNoobFinishers / sizeof PortNoobFinishers[0])
-                  : (long)(sizeof PortNoobSpecials / sizeof PortNoobSpecials[0]);
-            for (r = 0; r < n; r++, first = 0) {
-                const int *seq = s ? (six ? PortNoobFinishers[r].six : PortNoobFinishers[r].five)
-                                   : (six ? PortNoobSpecials[r].six : PortNoobSpecials[r].five);
+        {   /* Noob Saibot's and Rain's are the port's */
+            const PORTMOVE *m = PortMoveRows(c, s, &n);
+
+            for (r = 0; m && r < n; r++, first = 0) {
                 fputs(first ? "[" : ",[", f);
-                pl_ascii(f, s ? PortMvTx(PortNoobFinishers[r].es, PortNoobFinishers[r].en)
-                              : PortMvTx(PortNoobSpecials[r].es, PortNoobSpecials[r].en));
+                pl_ascii(f, PortMvTx(m[r].es, m[r].en));
                 fputs(",\"\",", f);
-                pl_inputs(f, seq, reader);
+                pl_inputs(f, six ? m[r].six : m[r].five, reader);
                 fputc(']', f);
             }
         }

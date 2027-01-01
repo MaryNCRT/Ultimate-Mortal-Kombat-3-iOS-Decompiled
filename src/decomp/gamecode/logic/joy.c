@@ -2423,8 +2423,15 @@ long t_joy_lo_kick(MK3THREAD *thread)
 
     if (token == 0x236) {
         /* The knee check declined. Only now does the stick matter. */
-        if (is_stick_away(obj))
+        if (is_stick_away(obj)) {
+            /* port: with five buttons there is no roundhouse, and Rain's is
+             * one of his special moves (port_rain.c): his takes the sweep's
+             * place there */
+            if (obj->field08->field24 == 0x1a
+                && (int16_t)obj->field00->field7c != 0)
+                return mk3_install(thread, (MK3THREADFUNC)t_joy_roundhouse);
             return mk3_install(thread, (MK3THREADFUNC)t_joy_sweep_kick);
+        }
 
         *mk3_frame(thread, thread->frame + 1) = 0x23d;
         thread->frame = thread->frame + 1;

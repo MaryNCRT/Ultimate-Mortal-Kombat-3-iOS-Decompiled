@@ -1,5 +1,8 @@
 # Rain: the MUGEN character, reviewed in full
 
+**No longer used (2027-01-01).** His moves come from other references:
+[RAIN.md](RAIN.md), section 6.
+
 What the MUGEN Rain character (`mugen/chars/rain`) does, read from its files
 on 2026-12-17. It is a behaviour and visual reference only: none of its files
 go in this repository, and the game's own behaviour still comes from the iOS
