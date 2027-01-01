@@ -241,7 +241,7 @@ func unpack(ipa: String) -> String:
 		return words.e_write % dir
 	var ini := dir.path_join("umk3.ini")
 	if not FileAccess.file_exists(ini):
-		write(ini, "width=1280\nheight=720\nfullscreen=0\naspect=16:9\nlanguage=\n".to_ascii_buffer())
+		write(ini, "width=1280\nheight=720\nfullscreen=0\naspect=16:9\nhide_controls=1\nlanguage=\n".to_ascii_buffer())
 	if not write(dir.path_join(MARK), "1\n".to_ascii_buffer()):
 		return words.e_write % dir
 	return ""

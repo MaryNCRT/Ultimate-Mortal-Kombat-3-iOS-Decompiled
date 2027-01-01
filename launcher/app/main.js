@@ -1136,7 +1136,12 @@ ipcMain.handle('godot:play', async () => {
         return { ok: false, why: 'running' };
     g_godotStarting = true;
     try {
-        const r = await godot.start(g_root, ini.load(path.join(g_root, 'umk3.ini')).ipa);
+        let ipa = ini.load(path.join(g_root, 'umk3.ini')).ipa;
+        if (godot.legacyNeeded(g_root) && !(ipa && fs.existsSync(ipa))) {     /* LEGACY is made from it */
+            const p = await pickFile({ title: 'UMK3 1.2.59 .ipa', properties: ['openFile'], filters: [{ name: 'UMK3 .ipa', extensions: ['ipa'] }] });
+            ipa = p.canceled ? '' : p.filePaths[0];
+        }
+        const r = await godot.start(g_root, ipa, { onLegacy: pct => send('godot:legacy', pct) });
         if (!r.ok)
             return r;
         const child = g_child = r.child;

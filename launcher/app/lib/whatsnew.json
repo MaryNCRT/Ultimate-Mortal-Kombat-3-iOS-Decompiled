@@ -2,6 +2,22 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "1.0.0",
+      "date": "2027-01-01",
+      "ES": [
+        "GOLD: la versión nueva, con su propio inicio, menús, torres, VERSUS con reglas, entrenamiento, práctica de fatalities y modo foto. Se abre con JUGAR GOLD / LEGACY.",
+        "iOS Legacy: el juego original de iOS, desde la misma pantalla, sin pantallas de carga.",
+        "Rain y Noob Saibot con ataques y finales propios.",
+        "La primera vez tarda unos minutos, porque Legacy se prepara desde tu .ipa."
+      ],
+      "EN": [
+        "GOLD: the new version, with its own START, menus, towers, VERSUS with rules, training, fatality practice and photo mode. Open it with PLAY GOLD / LEGACY.",
+        "iOS Legacy: the original iOS game, from the same screen, with no loading screens.",
+        "Rain and Noob Saibot with moves and finishers of their own.",
+        "The first time takes a few minutes, because Legacy is prepared from your .ipa."
+      ]
+    },
+    {
       "version": "0.8.6",
       "date": "2026-12-24",
       "ES": [

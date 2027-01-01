@@ -10,6 +10,21 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2027-01-01 (release) -- 1.0.0's installer
+
+Asked by Mary. **Not yet played by her from the installer.**
+
+- The Windows package was opened as a new player has it (no Essentials, no HD models). Found and fixed: Rain black
+  (his sheets were only in Essentials: now `rain_make_files` in draw_gl.c, both games, from classic Sub-Zero's), the select
+  with no portraits (now the game's own), the arcade machine with no pictures (`godot/cabinet.gd`), touch buttons on screen.
+- `mods.gd add_file`: GOLD > HD MODELS > INSTALL FROM A FILE, .zip and .rar through Windows' tar. Tried with small
+  files, a damaged one and a 4.3 GB .rar (31 mods, 70 s); Kitana from it seen in a fight. The choosing window was not
+  clicked through. A mod with `from=` still needs its game on the PC.
+- Checked: launcher opens, first screen, .ipa taken, menu, select, a Rain fight, Legacy compiled (74 s) and in a fight.
+- Not checked: an update from 0.8.6 by the launcher, the Linux package on a Linux machine.
+
+---
+
 ## 2027-01-01 (last) -- The new mode is GOLD; Legacy gets Rain, Noob Saibot and quick loads
 
 Asked by Mary. **Installed in her build; not yet played by her.**

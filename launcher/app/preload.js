@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('umk3', {
     play: () => ipcRenderer.invoke('play'),
     godotStatus: () => ipcRenderer.invoke('godot:status'),
     godotPlay: () => ipcRenderer.invoke('godot:play'),
+    onGodotLegacy: cb => ipcRenderer.on('godot:legacy', (_e, pct) => cb(pct)),
     patrons: {
         list: () => ipcRenderer.invoke('patrons:list'),
         open: () => ipcRenderer.invoke('patrons:open'),

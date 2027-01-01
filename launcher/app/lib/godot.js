@@ -23,7 +23,8 @@ const FILES = ['umk3.ini', 'profiles.ini', 'photo_mode.ini', 'eos.ini', 'studio_
 /* the rest of `aditional textures` and Essentials are built into that
  * version (godot/base) */
 const FOLDERS = ['res', 'photos', 'replays', 'save', 'data', 'stage edits', 'graphics', 'lighting', 'aditional textures/custom_palettes', 'mods'];
-const BUILT_IN = ['Essentials'];
+/* the mods that version has of its own, which are not copied */
+const builtIn = root => ['Essentials'].filter(n => fs.existsSync(path.join(home(root), 'base', 'mods', n)));
 
 const home = root => path.join(root, 'godot');
 const gameDir = root => path.join(home(root), 'game');
@@ -66,12 +67,12 @@ async function status(root, opts) {
 
 /* A folder of mods can be gigabytes: Windows' own robocopy, several files at
  * a time. Its codes under 8 are successes. */
-function copyFolder(from, to) {
+function copyFolder(from, to, not) {
     if (process.platform !== 'win32')
         return fs.promises.cp(from, to, { recursive: true, dereference: true, preserveTimestamps: true });
     return new Promise((resolve, reject) => {
         execFile('robocopy', [from, to, '/E', '/MT:8', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NP',
-                              '/XD', ...BUILT_IN.map(n => path.join(from, n))],
+                              ...(not.length ? ['/XD', ...not.map(n => path.join(from, n))] : [])],
             { windowsHide: true, maxBuffer: 1 << 26 },
             err => (err && !(err.code < 8) ? reject(new Error('robocopy ' + err.code + ': ' + from)) : resolve()));
     });
@@ -91,9 +92,44 @@ async function prepare(root) {
         }
     for (const n of FOLDERS)
         if (fs.existsSync(path.join(root, n)))
-            await copyFolder(path.join(root, n), path.join(part, n));
+            await copyFolder(path.join(root, n), path.join(part, n), n === 'mods' ? builtIn(root) : []);
     fs.renameSync(part, to);
     return true;
+}
+
+/* LEGACY, the first screen's other version, is a program of its own: its
+ * sources come in godot/legacy-src and are compiled from the player's .ipa
+ * into godot/legacy, in another process (this one's Electron, as Node). Done
+ * again only when the sources are of another build. */
+const legacyExe = root => path.join(home(root), 'legacy', 'umk3-game64.exe');
+function legacyNeeded(root) {
+    const read = f => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
+    const now = read(path.join(home(root), 'legacy-src', 'BUILD'));
+    return !!now && (!fs.existsSync(legacyExe(root)) || read(path.join(home(root), 'legacy', 'built-from.txt')) !== now);
+}
+
+function buildLegacy(root, ipa, onStep = () => {}) {
+    const src = path.join(home(root), 'legacy-src'), to = path.join(home(root), 'legacy');
+    fs.mkdirSync(to, { recursive: true });
+    fs.writeFileSync(path.join(to, '.gdignore'), '');
+    return new Promise(resolve => {
+        const child = spawn(process.execPath, [path.join(src, 'build-legacy.js'), ipa, to],
+            { cwd: src, windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+        let said = '';
+        const hear = d => {
+            said = (said + d).slice(-8000);
+            const m = [...String(d).matchAll(/^(\d+)%/gm)].pop();
+            if (m) onStep(Number(m[1]));
+        };
+        child.stdout.on('data', hear);
+        child.stderr.on('data', hear);
+        child.once('error', e => resolve({ ok: false, error: e.message }));
+        child.once('exit', code => {
+            const ok = code === 0 && fs.existsSync(legacyExe(root));
+            if (ok) fs.copyFileSync(path.join(src, 'BUILD'), path.join(to, 'built-from.txt'));
+            resolve({ ok, error: ok ? '' : said });
+        });
+    });
 }
 
 /* Godot reads a project's library from .godot/, which it makes itself */
@@ -114,6 +150,11 @@ async function start(root, ipa, opts = {}) {
     } catch (err) {
         return { ok: false, why: 'copy', error: err.message };
     }
+    /* LEGACY not compiled never stops the other: the first screen says so */
+    if (ipa && fs.existsSync(ipa) && legacyNeeded(root)) {
+        const r = await buildLegacy(root, ipa, opts.onLegacy);
+        if (!r.ok) console.error('legacy: ' + r.error);
+    }
     await importProject(root, exe);
     const env = { ...process.env, UMK3_GAME_DIR: gameDir(root) };
     if (ipa && fs.existsSync(ipa)) env.UMK3_GODOT_IPA = ipa;    /* the one chosen in COMPILE */
@@ -121,4 +162,4 @@ async function start(root, ipa, opts = {}) {
     return { ok: true, child };
 }
 
-module.exports = { status, start, prepare, findGodot, gameDir };
+module.exports = { status, start, prepare, legacyNeeded, buildLegacy, findGodot, gameDir };

@@ -2113,6 +2113,132 @@ int port_tex_exists(const char *stem)
     return 0;
 }
 
+/* Port: Rain's own sheets, when no mod brings them (docs/research/RAIN.md):
+ * classic Sub-Zero's from the player's copy, his blue turned into Rain's six
+ * purples (tools/mods/rain_colors.py, the same sums). Written once beside the
+ * game's own; a file already there is kept. */
+static float rain_smooth(float a, float b, float x)
+{
+    float t = (x - a) / (b - a);
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static void rain_recolour(uint8_t *px, int count, int n)
+{
+    static const unsigned char ramp[6][3][3] = {
+        { { 71, 12, 40 }, { 116, 47, 79 }, { 152, 81, 115 } },
+        { { 80, 29, 74 }, { 133, 68, 125 }, { 194, 122, 185 } },
+        { { 57, 35, 88 }, { 112, 78, 156 }, { 164, 125, 216 } },
+        { { 70, 31, 57 }, { 94, 54, 94 }, { 113, 77, 100 } },
+        { { 87, 47, 67 }, { 159, 86, 123 }, { 236, 122, 176 } },
+        { { 53, 27, 72 }, { 79, 48, 100 }, { 115, 88, 133 } },
+    };
+    int pass, i, k, seen[256] = { 0 }, total = 0, lo = 0, hi = 255;
+
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < count; i++) {
+            uint8_t *p = px + i * 4;
+            int mx = p[0] > p[1] ? (p[0] > p[2] ? p[0] : p[2]) : (p[1] > p[2] ? p[1] : p[2]);
+            int mn = p[0] < p[1] ? (p[0] < p[2] ? p[0] : p[2]) : (p[1] < p[2] ? p[1] : p[2]);
+            float d = (float)(mx - mn), h, w;
+
+            if (mx == mn)
+                continue;
+            h = mx == p[0] ? (p[1] - p[2]) / d + (p[1] < p[2] ? 6.0f : 0.0f)
+              : mx == p[1] ? (p[2] - p[0]) / d + 2.0f : (p[0] - p[1]) / d + 4.0f;
+            h *= 60.0f;
+            w = rain_smooth(179.0f, 185.0f, h) * (1.0f - rain_smooth(235.0f, 241.0f, h))
+              * rain_smooth(0.17f, 0.29f, d / mx);
+            if (pass == 0) {
+                if (w > 0.5f) {
+                    seen[mx]++;
+                    total++;
+                }
+            } else if (w > 0.0f) {
+                float t = (float)(mx - lo) / (float)(hi > lo ? hi - lo : 1);
+                t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+                for (k = 0; k < 3; k++) {
+                    const unsigned char (*r)[3] = ramp[n - 1];
+                    float c = t < 0.5f ? r[0][k] + (r[1][k] - r[0][k]) * t * 2.0f
+                                       : r[1][k] + (r[2][k] - r[1][k]) * (t * 2.0f - 1.0f);
+                    p[k] = (uint8_t)(p[k] * (1.0f - w) + c * w + 0.5f);
+                }
+            }
+        }
+        if (pass == 0) {
+            int sum = 0;
+            if (!total)
+                return;
+            for (i = 0; i < 256 && sum + seen[i] < total * 8 / 100; i++)
+                sum += seen[i];
+            lo = i;
+            for (sum = 0, i = 255; i > 0 && sum + seen[i] < total * 8 / 100; i--)
+                sum += seen[i];
+            hi = i;
+        }
+    }
+}
+
+static int rain_make_files(const char *root)
+{
+    /* from, to, how many colours, what its smaller copies add */
+    static const struct { const char *from, *to; int colours; const char *more[2]; } list[] = {
+        { "OLDSUBZERO_DIFFUSE.pvr", "RAIN_DIFFUSE", 6, { "_LITE", "_LOW" } },
+        { "OLDSUBZERO_DIFFUSE_ICE.pvr", "RAIN_DIFFUSE_ICE", 0, { NULL, NULL } },
+        { "OLDSUBZEROBABY.pvr", "RAINBABY", 6, { NULL, NULL } },
+        { "SUBZERO_VERSUS.PNG", "RAIN_VERSUS", 6, { "_LOW", NULL } },
+        { "IPADOLDSUBZEROPORTRAIT.PNG", "IPADRAINPORTRAIT", 1, { NULL, NULL } },
+        { "OLDSUBZEROPORTRAIT.PNG", "RAINPORTRAIT", 1, { NULL, NULL } },
+    };
+    int i, n, s, made = 0;
+
+    for (i = 0; i < (int)(sizeof list / sizeof list[0]); i++) {
+        char path[1400];
+        LimeImage img;
+
+        memset(&img, 0, sizeof img);
+        for (n = 1; n <= (list[i].colours ? list[i].colours : 1); n++) {
+            uint8_t *px = NULL;
+            for (s = -1; s < 2; s++) {
+                char num[8] = "";
+                FILE *t;
+
+                if (s >= 0 && !list[i].more[s])
+                    continue;
+                if (n > 1)
+                    snprintf(num, sizeof num, "%d", n);
+                snprintf(path, sizeof path, "%s/Textures/%s%s%s.png", root, list[i].to, num, s < 0 ? "" : list[i].more[s]);
+                if ((t = fopen(path, "rb")) != NULL) {
+                    fclose(t);
+                    continue;
+                }
+                if (!img.rgba) {
+                    char from[1400];
+                    snprintf(from, sizeof from, "%s/Textures/%s", root, list[i].from);
+                    if (!try_one(from, &img))
+                        break;
+                }
+                if (!px) {
+                    size_t sz = (size_t)img.width * img.height * 4;
+                    if ((px = (uint8_t *)malloc(sz)) == NULL)
+                        break;
+                    memcpy(px, img.rgba, sz);
+                    if (list[i].colours)
+                        rain_recolour(px, img.width * img.height, n);
+                }
+                made += pal_png_write(path, px, img.width, img.height) != 0;
+            }
+            free(px);
+#ifdef UMK3_GODOT
+            godot_yield();
+#endif
+        }
+        free(img.rgba);
+    }
+    return made;
+}
+
 /* Port (palettes.c), umk3-game --make-colors after a build: colours 3..6
  * of every palettes.ini fighter written out as PNG beside the sheet each
  * comes from -- the game's res/Textures, and the texture mod that has the
@@ -2128,7 +2254,7 @@ int port_pal_make_files(void)
         "BABY", NULL };
     static const char *const ext[] = { ".pvr", ".PVR", ".png", ".PNG", NULL };
     const char *root = lime_platform_asset_root();
-    int f, made = 0;
+    int f, made = rain_make_files(root);
 
     for (f = 0; f < pal_fighters(); f++) {
         const char *who = pal_fighter(f);

@@ -186,6 +186,85 @@ def copy_sgdb_key(out):
         print("SteamGridDB key from %s" % key)
 
 
+def copy_godot(out):
+    """GOLD and LEGACY (godot/README.md), to godot/: the project, its library
+    (empty tables: nothing of the .ipa), Godot's own executable (MIT, its
+    licence beside it) and LEGACY's sources, which the launcher compiles from
+    the player's .ipa (launcher/app/lib/godot.js).
+
+    godot/base is made here, never copied whole: the project's own copy holds
+    pictures of other games. In: what the repository has, Mary's GOLD pictures
+    and what tools/godot/own_fx.py draws.
+
+    UMK3_GODOT_EXE: Godot 4.8 for Windows. UMK3_LEGACY: the `legacy` branch's
+    worktree. UMK3_NO_GODOT=1 makes a package without them."""
+    import subprocess
+    if os.environ.get("UMK3_NO_GODOT") == "1":
+        return
+    exe, legacy = os.environ.get("UMK3_GODOT_EXE", ""), os.environ.get("UMK3_LEGACY", "")
+    src, dst = os.path.join(ROOT, "godot"), os.path.join(out, "godot")
+    lib = os.path.join(src, "bin", "umk3-godot.dll")
+    for f in (exe, os.path.join(legacy, "build-legacy.js"), lib):
+        if not os.path.isfile(f):
+            raise SystemExit("GOLD: %r is missing (UMK3_GODOT_EXE, UMK3_LEGACY, node godot/build.js), "
+                             "or UMK3_NO_GODOT=1" % f)
+
+    def tracked(root, *paths):
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--"] + list(paths), capture_output=True, check=True)
+        return [p for p in r.stdout.decode("utf-8").split("\0") if p]
+
+    def put(a, b):
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        shutil.copy2(a, b)
+
+    for p in tracked(ROOT, "godot"):
+        if not p.endswith((".js", ".gitignore")):
+            put(os.path.join(ROOT, p), os.path.join(out, p))
+    # the compiler leaves the building folder's path in the library
+    data = open(lib, "rb").read()
+    here = ROOT.replace("\\", "/").encode()
+    os.makedirs(os.path.join(dst, "bin"))
+    with open(os.path.join(dst, "bin", "umk3-godot.dll"), "wb") as f:
+        f.write(data.replace(here, b"umk3".ljust(len(here), b"/")))
+    put(os.path.join(eos_dir(), "SDK", "Bin", "EOSSDK-Win64-Shipping.dll"), os.path.join(dst, "bin", "EOSSDK-Win64-Shipping.dll"))
+    put(find_eos_ini(), os.path.join(dst, "bin", "eos.ini"))
+    put(exe, os.path.join(dst, "godot-4.8.exe"))
+    for n in ("LICENSE.txt", "COPYRIGHT.txt"):
+        put(os.path.join(os.path.dirname(exe), n), os.path.join(dst, "GODOT-" + n))
+
+    tex = os.path.join(dst, "base", "textures")
+    for p in tracked(ROOT, "launcher/aditional textures"):
+        put(os.path.join(ROOT, p), os.path.join(tex, os.path.relpath(p, "launcher/aditional textures")))
+    for n in ("hud_digits.png", "hud_coin.png"):
+        put(os.path.join(src, "base", "textures", "ui", n), os.path.join(tex, "ui", n))
+    for n in ("gold.jpg", "gold_spine.jpg", "start_gold.png", "start_gold_glow.png", "start_fire.jpg"):
+        put(os.path.join(src, "base", "ui", n), os.path.join(dst, "base", "ui", n))
+    subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "godot", "own_fx.py"), tex])
+    # the machine's screen: the picture of a fight the README has
+    from PIL import Image
+    shot = Image.open(os.path.join(ROOT, "docs", "img", "screenshots", "1.0.0-legacy-fight.jpg")).convert("RGB")
+    w = round(shot.height * 4 / 3)
+    shot.crop(((shot.width - w) // 2, 0, (shot.width + w) // 2, shot.height)).resize((1024, 768), Image.LANCZOS).save(
+        os.path.join(dst, "base", "ui", "legacy_screen.jpg"), quality=92)
+    # the port's own models (tools/build/friends.py, animals.py)
+    for n in ("ball.mdl", "ball.png", "pin.mdl", "pin.png", "flower.mdl", "flower0.png", "flower1.png", "flower2.png",
+              "w0.png", "w1.png", "w2.png", "w3.png", "elephant.mdl", "centipede.mdl"):
+        put(os.path.join(src, "base", "textures", "rain_fx", n), os.path.join(tex, "rain_fx", n))
+    open(os.path.join(dst, "base", ".gdignore"), "w").close()
+
+    to = os.path.join(dst, "legacy-src")
+    for p in tracked(legacy, "src", "tools/build", "launcher/app/lib", "launcher/app/package.json", "launcher/aditional textures",
+                     "launcher/lighting", "build-legacy.js", "LICENSE", "CMakeLists.txt"):
+        put(os.path.join(legacy, p), os.path.join(to, p))
+    for d in ("rain_fx", "noob_disabler"):
+        shutil.copytree(os.path.join(tex, d), os.path.join(to, "launcher", "aditional textures", d))
+    head = subprocess.run(["git", "-C", legacy, "rev-parse", "HEAD"], capture_output=True, check=True).stdout.decode().strip()
+    with open(os.path.join(to, "BUILD"), "w") as f:
+        f.write(head + "\n")
+    open(os.path.join(to, ".gdignore"), "w").close()
+    print("GOLD and LEGACY (%s)" % head[:8])
+
+
 def main(argv):
     if len(argv) < 3:
         raise SystemExit(__doc__.strip().splitlines()[2].strip())
@@ -224,6 +303,7 @@ def main(argv):
     build_stub(os.path.join(out, "UMK3-Launcher.exe"))
     copy_eos(out)
     copy_sgdb_key(out)
+    copy_godot(out)
 
     # Every quoted include of every copied source has to resolve in the copy.
     inc_dirs = ["src/runtime", "src/decomp/lime", "src/decomp/gamecode/logic"]

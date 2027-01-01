@@ -18,6 +18,8 @@ var changed := false                    # what is on is not what the game starte
 var getting := ""                       # the id of the one coming down
 var error := false                      # the last one did not come down
 var request: HTTPRequest
+var adding := false                     # mods are being taken out of a file of the player's
+var add_said := ""                      # how that went: "", "bad", or the names of what came
 
 
 ## The hub's own address, or a catalogue on this computer (tests)
@@ -227,6 +229,79 @@ func take(e: Dictionary) -> void:
 	error = not ok
 	changed = changed or ok
 	refresh()
+
+
+# ------------------------------------------------------- a file of the player's
+
+## The mods of a .zip or .rar chosen on this computer: every folder in it that
+## has a mod.ini. Windows' own tar reads both kinds. What a mod needs is still
+## its own matter: one with from= shows nothing without that game (sources.gd).
+func add_file(file: String) -> void:
+	if adding or getting:
+		return
+	adding = true
+	add_said = ""
+	var job := Thread.new()
+	job.start(add_work.bind(file))
+	while job.is_alive():
+		await get_tree().process_frame
+	var came: Array = job.wait_to_finish()
+	adding = false
+	add_said = ", ".join(came) if came else "bad"
+	changed = changed or not came.is_empty()
+	refresh()
+
+
+func add_work(file: String) -> Array:
+	var tar := OS.get_environment("SystemRoot").path_join("System32/tar.exe")
+	var out := []
+	if OS.execute(tar, ["-tf", file], out) != 0 or out.is_empty():
+		return []
+	var inside := []                    # the folders with a mod.ini, "" when it is the file itself
+	for n: String in str(out[0]).replace("\r", "").replace("\\", "/").split("\n", false):
+		if n.get_file().to_lower() == "mod.ini" and not n.begins_with("__MACOSX"):
+			inside.append(n.get_base_dir())
+	inside = inside.filter(func(d: String): return not inside.any(func(o: String): return o != d and (o == "" or d.begins_with(o + "/"))))
+	if inside.is_empty() or not inside.all(func(d: String): return d == "" or Array(d.split("/")).all(func(p: String): return safe(p))):
+		return []
+	var stamp := str(int(Time.get_unix_time_from_system()))
+	var fresh := dir.path_join(".add-" + stamp)
+	DirAccess.make_dir_recursive_absolute(fresh)
+	var args := ["-xf", file, "-C", fresh]
+	if inside != [""]:
+		args.append_array(inside)
+	var came := []
+	if OS.execute(tar, args) == 0:
+		for d: String in inside:
+			var n := d.get_file() if d else file.get_file().get_basename()
+			var place := dir.path_join(n)
+			if not safe(n):
+				continue
+			if DirAccess.dir_exists_absolute(place):        # the one that was there is kept
+				var old := dir.get_base_dir().path_join("mods-old")
+				DirAccess.make_dir_recursive_absolute(old)
+				if DirAccess.rename_absolute(place, old.path_join("%s %s" % [n, stamp])) != OK:
+					continue
+			if DirAccess.rename_absolute(fresh.path_join(d) if d else fresh, place) == OK:
+				came.append(n)
+	clear(fresh)
+	return came
+
+
+## What was left of the folder it was taken out into
+static func clear(d: String) -> void:
+	var at := DirAccess.open(d)
+	if at == null:
+		return
+	at.include_hidden = true
+	for f in at.get_files():
+		at.remove(f)
+	for s in at.get_directories():
+		if at.is_link(s):
+			at.remove(s)
+		else:
+			clear(d.path_join(s))
+	DirAccess.remove_absolute(d)
 
 
 ## Beside its place first, then into it; one that was there is kept in

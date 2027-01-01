@@ -83,10 +83,10 @@
     {/each}
     <p class="help" aria-live="polite">{help.text || tx('helpIdle')}</p>
     <div class="go">
-        <button class="btn hot big" disabled={!app.ready || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
         {#if gd && gd.there}
-            <button class="btn big" disabled={!gd.engine || gdBusy || app.build.on} onpointerenter={hoverBlip} onclick={playGodot}>{tx('gdPlay')}</button>
+            <button class="btn hot big" disabled={!gd.engine || gdBusy || app.build.on} onpointerenter={hoverBlip} onclick={playGodot}>{tx('gdPlay')}</button>
         {/if}
+        <button class="btn big" class:hot={!(gd && gd.there)} disabled={!app.ready || gdBusy || app.build.on} onpointerenter={hoverBlip} onclick={doPlay}>{tx('play')}</button>
     </div>
     {#if gd && gd.there}<p class="note">{gd.engine ? tx('gdNote') : tx('gdEngine')}</p>{/if}
    </div>

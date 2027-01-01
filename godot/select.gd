@@ -17,6 +17,7 @@ signal chosen                           # to the tower
 enum {WHO, OUTFIT, PALETTE, CONFIRM, BACK, WALK, VOICE, EYE = 8, FOV = 14, SHOT = 16, SIDE = 20, EYE2 = 21, OTHER = 27}   # godot_select.h
 enum {HERE, DRAWN, WALKING, OUTFIT_NOW, PALETTE_NOW, AWAY, WHO_NOW, VERSUS, DRAWN2}
 enum {ARCADE, TRAINING, DUEL, TRAINER}  # what VERSUS says
+const Cabinet := preload("res://cabinet.gd")
 const Stages := preload("res://stages.gd")
 const Finisher := preload("res://finisher.gd")
 const TEXT := {
@@ -294,6 +295,13 @@ func load_faces() -> void:
 		p.face = f
 		if not faces.has(f) and FileAccess.file_exists(from.path_join(f)):
 			files.append(f)
+		elif not faces.has(f):          # no portrait made for him: the game's own, small
+			var im := Cabinet.read(game, dir.path_join("res/Textures/IPAD%sPORTRAIT.PNG" % p.id))
+			if im:
+				im = im.get_region(Rect2i(0, 0, mini(96, im.get_width()), mini(118, im.get_height())))
+				im.resize(244, 300, Image.INTERPOLATE_LANCZOS)
+				im.generate_mipmaps()
+				faces[f] = ImageTexture.create_from_image(im)
 	if files.is_empty():
 		return
 	var images := []

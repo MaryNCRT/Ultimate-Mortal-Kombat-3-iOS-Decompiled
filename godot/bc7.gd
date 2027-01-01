@@ -57,7 +57,7 @@ func ready_for(file: String) -> bool:
 func look() -> void:
 	todo.clear()
 	var mods := game_dir.path_join("mods")
-	for d in DirAccess.get_directories_at(mods):
+	for d in (DirAccess.get_directories_at(mods) if DirAccess.dir_exists_absolute(mods) else PackedStringArray()):
 		if not d.begins_with("HD "):
 			continue
 		for f in DirAccess.get_files_at(mods.path_join(d)):

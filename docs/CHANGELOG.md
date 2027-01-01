@@ -15,6 +15,9 @@ Out of beta. Built and checked in scripted runs; Mary has not played all of it y
 - **GOLD**, the new version in Godot: its own START, main menu over The Rooftop, options, pause and moves list, towers, life bars and GAME OVER; VERSUS for two or against the CPU with its difficulty and rules; training and fatality practice; a new photo mode; the pads in 3D.
 - **iOS Legacy** opens from the same first screen with no loading screen or fade, and loads faster.
 - **Rain and Noob Saibot**, in both: specials, fatalities, animalities, babalities, friendships and win poses of their own.
+- **In the Windows download**: PLAY GOLD / LEGACY in the launcher, with nothing else to install. Legacy is compiled from the player's .ipa the first time.
+- **HD models from a file**: GOLD > HD MODELS > INSTALL FROM A FILE takes a .zip or .rar of the player's. None is included or linked, and a model of another game shows only with that game installed.
+- Rain's and Noob Saibot's effects in the download are drawn by the project; Rain's colours and the arcade machine's pictures are made from the player's own copy.
 - The SEGA Dreamcast pad's 3D model is not included.
 
 ## Godot version, 2026-12-25

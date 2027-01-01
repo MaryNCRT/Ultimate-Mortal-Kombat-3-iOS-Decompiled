@@ -44,7 +44,7 @@ it a frame and shows what it drew.
 
 **Not here yet:** RTX, displacement and DLSS 5, which are Direct3D 12 only
 (Godot runs on Vulkan here); Linux; an exported exe (Godot's export templates
-are needed for it, so today it runs with Godot 4.8 installed).
+are needed for it, so the release brings Godot 4.8 beside it).
 
 ## Nothing of the .ipa in the library
 

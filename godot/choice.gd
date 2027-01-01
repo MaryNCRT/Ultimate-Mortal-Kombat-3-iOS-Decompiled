@@ -25,6 +25,8 @@ const TEXT := {
 		"graphics": "Gráficos", "about_graphics": "Mejoras de imagen sobre los modelos originales.",
 		"mods": "Mods", "about_mods": "Los mods que tienes en esta versión. Marca los que quieras usar.",
 		"hub": "Catálogo de mods", "about_hub": "Mods publicados en el Mod Hub, para descargarlos aquí mismo.",
+		"add": "Instalar desde un archivo", "about_add_mod": "Elige un archivo .zip o .rar de tu PC con modelos HD. Los de otro juego se ven si ese juego está en tu PC.",
+		"adding": "Instalando...", "added": "Modelos instalados: ", "bad_add": "No se pudo instalar: ese archivo no trae ningún mod, o está dañado.",
 		"no_mods": "Todavía no hay mods en esta versión.", "asking": "Buscando mods...", "no_hub": "El catálogo no responde. Entra otra vez para reintentar.",
 		"empty_hub": "No hay mods para esta versión.", "get": "Descargar", "update": "Actualizar", "here": "Instalado", "always": "Siempre",
 		"bad_get": "La descarga no se completó. Inténtalo otra vez.", "gives": "Sus luchadores HD:", "restart": "Al jugar, el juego se abre de nuevo con estos modelos.",
@@ -54,6 +56,8 @@ const TEXT := {
 		"graphics": "Graphics", "about_graphics": "Picture improvements over the original models.",
 		"mods": "Mods", "about_mods": "The mods you have in this version. Check the ones to use.",
 		"hub": "Mod catalogue", "about_hub": "Mods published in the Mod Hub, to download right here.",
+		"add": "Install from a file", "about_add_mod": "Choose a .zip or .rar file on your PC with HD models. The ones from another game show when that game is on your PC.",
+		"adding": "Installing...", "added": "Models installed: ", "bad_add": "It could not be installed: that file has no mod in it, or it is damaged.",
 		"no_mods": "There are no mods in this version yet.", "asking": "Looking for mods...", "no_hub": "The catalogue does not answer. Open it again to retry.",
 		"empty_hub": "There are no mods for this version.", "get": "Download", "update": "Update", "here": "Installed", "always": "Always",
 		"bad_get": "The download did not finish. Try again.", "gives": "Its HD fighters:", "restart": "On Play, the game opens again with these models.",
@@ -378,6 +382,8 @@ func items(which: int) -> Array:
 			var there := has(f)
 			files.append(["file", words[f], (words.about_added if there else words.about_add) if f == "ipa" else words["about_" + f] if not there else given_by(f), f,
 					(words.ready if there else words.missing) if f == "ipa" else words.found if there else words.optional, there])
+		if g[0] == "extra" and mods.has(which):     # a file of theirs with the models
+			files.append(["add", words.add, words.about_add_mod, "", words.adding if mods[which].adding else "", false])
 		list.append([g[0], words[g[0]], words["about_" + g[0]], files])
 	return list
 
@@ -475,6 +481,13 @@ func choose_sub(r: Array) -> void:
 		"option":
 			if r[3] in [0, 3]:
 				turn_option(r[3], 1)
+		"add":
+			var m: Node = mods[page]
+			if not m.adding:
+				DisplayServer.file_dialog_show(words.add, "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, ["*.zip,*.rar;Mods"],
+						func(ok: bool, paths: PackedStringArray, _filter: int):
+							if ok and not paths.is_empty():
+								m.add_file(paths[0]))
 		"mod":
 			mods[page].turn(r[3])
 		"hub":
@@ -528,6 +541,31 @@ func lit(picture: String, power: float) -> StandardMaterial3D:
 		m.emission_texture = pictures[picture]
 		m.emission_energy_multiplier = power
 	return m
+
+
+## The machine's pictures, made while this was up (cabinet.gd)
+func dress() -> void:
+	for n: String in ["legacy_side", "legacy_desk", "legacy_marquee", "emblem"]:
+		var im := Image.load_from_file(folder().get_base_dir().path_join("base/ui/%s.%s" % [n, "png" if n == "emblem" else "jpg"]))
+		im.generate_mipmaps()
+		pictures[n] = ImageTexture.create_from_image(im)
+	var at_ := room.get_children().find(things[LEGACY])
+	var was: Node3D = things[LEGACY]
+	things[LEGACY] = machine()
+	things[LEGACY].transform = was.transform
+	room.add_child(things[LEGACY])
+	room.move_child(things[LEGACY], at_)
+	was.queue_free()
+
+
+func machine() -> Node3D:
+	return model("cabinet.glb", {
+		"side": stuff("legacy_side", Color.WHITE, 0.4), "black": stuff("", Color(0.03, 0.03, 0.033), 0.55),
+		"mould": stuff("", Color(0.62, 0.05, 0.035), 0.3), "trim": stuff("", Color(0.10, 0.10, 0.105), 0.35, 0.6),
+		"metal": stuff("", Color(0.6, 0.6, 0.6), 0.25, 1.0), "desk": lit("legacy_desk", 0.22),
+		"bezel": stuff("", Color(0.02, 0.02, 0.022), 0.4), "door": stuff("", Color(0.07, 0.07, 0.075), 0.4, 0.5),
+		"marquee": lit("legacy_marquee", 0.75), "screen": lit("legacy_screen", 1.0),
+		"red": stuff("", Color(0.70, 0.05, 0.04), 0.25), "blue": stuff("", Color(0.08, 0.16, 0.62), 0.25)})
 
 
 func slab(size_of: Vector2, picture: String, tiles: Vector2, where: Transform3D, rough: float) -> void:
@@ -632,13 +670,7 @@ func build_room() -> void:
 	warm.omni_range = 3.5
 
 	things = [
-		model("cabinet.glb", {
-			"side": stuff("legacy_side", Color.WHITE, 0.4), "black": stuff("", Color(0.03, 0.03, 0.033), 0.55),
-			"mould": stuff("", Color(0.62, 0.05, 0.035), 0.3), "trim": stuff("", Color(0.10, 0.10, 0.105), 0.35, 0.6),
-			"metal": stuff("", Color(0.6, 0.6, 0.6), 0.25, 1.0), "desk": lit("legacy_desk", 0.22),
-			"bezel": stuff("", Color(0.02, 0.02, 0.022), 0.4), "door": stuff("", Color(0.07, 0.07, 0.075), 0.4, 0.5),
-			"marquee": lit("legacy_marquee", 0.75), "screen": lit("legacy_screen", 1.0),
-			"red": stuff("", Color(0.70, 0.05, 0.04), 0.25), "blue": stuff("", Color(0.08, 0.16, 0.62), 0.25)}),
+		machine(),
 		model("box.glb", {"cover": stuff("gold", Color.WHITE, 0.34), "spine": stuff("gold_spine", Color.WHITE, 0.4),
 			"edge": stuff("", Color(0.045, 0.030, 0.008), 0.5)}),
 	]
@@ -1141,7 +1173,7 @@ func draw_group(g: Array, x: float, w: float, a: float, u: float) -> void:
 		var low := fade(EMBER if on else BONE_LOW, k)
 		var end := x + w - 18 * u
 		var reach := []
-		say(short(r[1], 32 * u, w - 230 * u if r[0] in ["mod", "hub"] else w), Vector2(x + 6 * u, y + 16 * u), 32 * u, hot, low)
+		say(short(r[1], 32 * u, w - 230 * u if r[0] in ["mod", "hub", "add"] else w), Vector2(x + 6 * u, y + 16 * u), 32 * u, hot, low)
 		match r[0]:
 			"switch", "mod" when r[0] == "switch" or r[4].is_empty():
 				var b := Rect2(end - 32 * u, y + 16 * u, 32 * u, 32 * u)
@@ -1149,7 +1181,7 @@ func draw_group(g: Array, x: float, w: float, a: float, u: float) -> void:
 				draw_rect(b, low, false, 2 * u)
 				if switched(r[3]) if r[0] == "switch" else r[5]:
 					draw_polyline([b.position + Vector2(6, 16) * u, b.position + Vector2(13, 25) * u, b.position + Vector2(27, 6) * u], fade(EMBER, k), 5 * u, true)
-			"file", "hub", "mod":
+			"file", "hub", "mod", "add":
 				var c := fade(EMBER if r[5] else Color(0.70, 0.66, 0.60), k)
 				say(r[4], Vector2(end - width(r[4], 28 * u), y + 18 * u), 28 * u, c, c)
 			"option":
@@ -1195,7 +1227,13 @@ func draw_group(g: Array, x: float, w: float, a: float, u: float) -> void:
 			for line: String in wrapped(note, 26 * u, w - beside):
 				say(line, Vector2(x + beside, y + 12 * u), 26 * u, fade(tint, a), fade(tint, a))
 				y += 36 * u
-	if g[0] == "extra" and sources and game and sources.all() != sources.given:
+	if g[0] == "extra" and mods.has(shown) and mods[shown].add_said:
+		var bad: bool = mods[shown].add_said == "bad"
+		var tint := Color(1, 0.45, 0.30) if bad else EMBER
+		for line: String in wrapped(words.bad_add if bad else words.added + str(mods[shown].add_said.split(", ").size()), 26 * u, w):
+			say(line, Vector2(x, y + 12 * u), 26 * u, fade(tint, a), fade(tint, a))
+			y += 36 * u
+	if g[0] == "extra" and sources and game and (sources.all() != sources.given or (mods.has(shown) and mods[shown].changed)):
 		say(words.restart, Vector2(x, y + 12 * u), 26 * u, fade(EMBER, a), fade(EMBER, a))
 		y += 40 * u
 	if not wrong.is_empty() and g[0] in ["files", "extra"]:

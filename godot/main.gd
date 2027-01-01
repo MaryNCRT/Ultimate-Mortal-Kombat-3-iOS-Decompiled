@@ -5,6 +5,7 @@ extends Control
 ## Each frame it runs here once, draws into an image on Godot's own graphics
 ## device, and that image is the Picture node's texture.
 
+const Cabinet := preload("res://cabinet.gd")
 const Setup := preload("res://setup.gd")
 const Choice := preload("res://choice.gd")
 const Menu := preload("res://menu.gd")
@@ -115,6 +116,8 @@ func add_ipa() -> void:
 		choice.progress = setup
 		setup.ready_to_play.connect(func(chosen: String):
 			choice.has_ipa = true
+			if Cabinet.make(ClassDB.instantiate("UMK3Game"), chosen.path_join("res"), home().path_join("base/ui")):
+				choice.dress()
 			if game == null:
 				play(chosen))
 	if OS.get_environment("UMK3_GODOT_IPA").is_empty():
@@ -189,6 +192,9 @@ func close_setup() -> void:
 
 
 func open_choice() -> void:
+	var own := folder if folder else game_dir()
+	if Setup.is_ready_folder(own):
+		Cabinet.make(ClassDB.instantiate("UMK3Game"), own.path_join("res"), home().path_join("base/ui"))
 	picture.visible = false             # the room is 3D: behind every Control
 	if menu and menu.built:
 		menu.rest()
@@ -224,7 +230,10 @@ func open_choice() -> void:
 			resting = false             # it leaves by itself, and has to run for that
 			game.close())
 	await choice.chosen
-	if game != null and sources.all() != sources.given:
+	var ours: Node = choice.mods[Choice.ULTIMATE]
+	while ours.adding:                  # models being taken out of the player's file
+		await get_tree().process_frame
+	if game != null and (sources.all() != sources.given or ours.changed):
 		# the models are indexed once, when the game starts: it opens again
 		# with the ones of the game just added, and goes straight in
 		OS.set_environment("UMK3_GODOT_CHOICE", "none")

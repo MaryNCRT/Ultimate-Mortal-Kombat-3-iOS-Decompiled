@@ -813,6 +813,7 @@ export async function init() {
     /* pads come and go: asked again every three seconds on the GAMEPAD tab */
     setInterval(scanPads, 3000);
     api.onBuildData(handleBuildData);
+    api.onGodotLegacy?.(pct => setStatus('playing', tx('gdLegacy') + ' ' + pct + '%'));
     api.onUpdateProgress(handleUpdateProgress);
     /* the game closed: the launcher is back where it was */
     api.onGameClosed(async () => {
