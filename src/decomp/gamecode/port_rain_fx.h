@@ -402,8 +402,14 @@ static void port_animals_draw(float step)
         const float *him = pn_fighter[(a->side & 1) ^ 1];
         float grow = 0.5f + 0.5f * pr_ease((t - ELE_CATCH) / 8.0f);
 
-        pr_sprite('o', 6 + (int)(t / 3.0f) % 5, him[0], him[1], him[2] + 42.0f * PR_PX,
-                  250.0f * grow, a->dir < 0, 0.5f);
+        /* see-through: he is in it */
+        floor_[0] = him[0] + (float)a->dir * 38.0f * PR_PX;
+        floor_[1] = him[1] - 50.0f * PR_PX;
+        floor_[2] = him[2] + 64.0f * PR_PX;
+        port_animal_picture(pr_tex('o', 6 + (int)(t / 3.0f) % 5), floor_, 250.0f * grow * PR_PX,
+                            250.0f * grow * PR_PX, 0.0f, 0, 0.5f);
+        limeDisableDepthTest();
+        limeEnableAlphaBlending_Basic();
     }
     for (i = 0; i < 2; i++) {
         float f = t - (float)(i ? back : CHANGE_IN);
