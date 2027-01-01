@@ -3,7 +3,7 @@
 ## 2027-01-01 -- GOLD, and Legacy's Rain, Noob and loads
 
 The new mode is called GOLD (`make_gold.py`, `menu.gd`, `choice.gd`). Legacy has Rain and Noob Saibot whole, reads its
-textures ahead and opens with no loading screen or fade; its code is on the local branch `legacy`, not pushed. Installed,
+textures ahead and opens with no loading screen or fade; its code is on the branch `legacy`, pushed the same day. Installed,
 waiting for Mary to play it. PROGRESS, same day, says what was and was not run.
 
 ## Newest of all, 2027-01-01 (later) -- the CPU and the rules in VERSUS, the photo mode's panel, win poses

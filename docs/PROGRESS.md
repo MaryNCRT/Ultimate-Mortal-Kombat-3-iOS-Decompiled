@@ -16,7 +16,7 @@ Asked by Mary. **Installed in her build; not yet played by her.**
 
 - **GOLD** is the new mode's name (it was Reborn). Her logo (a PSD), its box and START in amber fire:
   `tools/godot_ui/make_gold.py <psd>` writes the pictures to `godot/base/ui` (git-ignored). GAME OVER keeps the red skulls.
-- **Legacy** (branch `legacy`, local): Rain's and Noob's specials, finishers, animalities, babalities,
+- **Legacy** (branch `legacy`): Rain's and Noob's specials, finishers, animalities, babalities,
   friendships and win poses. Their pictures, sounds and texts are the player's own files, copied beside it.
 - **Legacy's loads**: textures read ahead (`tex_ahead.c`), loads run whole, no loading screen drawn. The menus load
   before the logos, with the window made but hidden (`plat_held`, `win32_gl.c`); it is shown with its first whole frame,
