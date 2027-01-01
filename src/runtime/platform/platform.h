@@ -57,6 +57,8 @@ void plat_audio_list(void);
 const char *plat_audio_device_name(void);  /* "" the system's */
 int  plat_audio_names(char (*out)[64], int max);   /* the outputs, for the settings menu */
 void plat_quit(void);
+extern int plat_held;                   /* port: the window is made and not shown yet */
+void plat_show(void);
 
 /* Typed text, for a player's name (settings_menu.c, port): the next
  * character typed as UTF-8 in `out` (n >= 5 bytes), its length, 0 for none;

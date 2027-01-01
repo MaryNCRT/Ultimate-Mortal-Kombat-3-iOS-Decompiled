@@ -51,6 +51,7 @@ void        mods_skin_stem(int id, char *out, size_t n);
 int  mods_skin_colors(int id);
 void        mods_skin_prefix(int id, char *out, size_t n);
 const char *mods_real_name(const char *name);
+int  mods_skin_sheet(int id, int i, char *out, size_t n);   /* the i-th picture of its folder, as the game asks for it; 0 past the last */
 
 /* Online: a skin named to the other machine ("sonya|MKX|540648": fighter,
  * name, model size) and the local skin that answers to such a name, 0 none

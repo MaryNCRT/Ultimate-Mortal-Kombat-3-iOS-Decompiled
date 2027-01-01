@@ -766,6 +766,7 @@ typedef struct PLAYERDEF {
  * the compiler spells the multiply out as `(n*16 - n*4 + n) << 2` and that is
  * how the stride was read off in the first place. The host struct is wider and
  * nothing should use this number to index it. */
+void PortFightAhead(long c1, long c2);  /* port, below */
 extern const PLAYERDEF PlayerDefs[];   /* 0x00170950, 26 entries */
 extern float *PlayerZPosPtr;            /* pointer slot -> 0x00150e88 */
 
@@ -1984,7 +1985,12 @@ void Task_FEInit(void)
              * (lime_port_load_more, draw_gl.c); the device ran one. */
             lime_port_load_more(1);
             for (;;) {
-                if (FEInit_LoadABit(FE_LoadCount)) {
+                double plat_time(void);
+                const double t0 = plat_time();
+                const int all = FEInit_LoadABit(FE_LoadCount) != 0;
+                if (getenv("UMK3_LOG_LOAD"))
+                    printf("load: menus step %d, %.0f ms\n", (int)FE_LoadCount, (plat_time() - t0) * 1000.0);
+                if (all) {
                     FE_LoadCount++;
                     FEInitState = 2;
                     lime_port_load_done("menus");
@@ -2003,6 +2009,13 @@ void Task_FEInit(void)
             CurrentTask = 3;
             FE_Fade    = 0.0f;
             FE_FadeAdd = 0.033333335f;   /* +1/30: this one fades IN */
+            {   /* Port: the boot's load, done before the logos (GameCode.c) */
+                extern int port_booted;
+                if (port_booted == 0) {
+                    port_booted = 1;
+                    CurrentTask = 0;
+                }
+            }
             break;
 
         default:
@@ -12007,6 +12020,7 @@ void FE_Task_VS_Screen(void)
 
     if (VSAssetsLoaded == 0)
         FE_Task_VS_Screen_Init();       /* and carry on into this same frame */
+    PortFightAhead(Character1, Character2);
 
     limeDrawSprite((TEXTURE *)MetalScreenTexture, 0.0f, 0.0f,
                    (float)limeScreenWidth, (float)limeScreenHeight,
@@ -24734,6 +24748,7 @@ void FE_Task_Multiplayer_Versus_Screen(void)
             i = MVS_SKIP_HI;            /* four slots at once -- see the header */
     }
 
+    PortFightAhead(Character1, Character2);
     /* ---- the slide, shared with FE_Task_VS_Screen ---- */
     if (VSWait > MVS_HOLD_FRAMES)
         VSScroll += -MVS_SLIDE_RATE / limeFPSScaleFactor;
@@ -25388,9 +25403,19 @@ static long Tower_Settled(const float *target, double xBias, double zBias)
     return fabs((double)FECamPos[2] - ((double)target[2] + zBias)) < TOWER_SETTLED;
 }
 
+/* Port, not in the binary: the tower is the Arcade's loading screen. Its way
+ * out waits for the fight's textures (runtime/tex_ahead.c); Tower_Wanted is a
+ * way out already asked for. */
+static int Tower_Wanted;
+
 /* The three ways into the fade all write the same three globals. */
 static void Tower_StartFade(void)
 {
+    int tex_ahead_ready(void);
+
+    Tower_Wanted = !tex_ahead_ready();
+    if (Tower_Wanted)
+        return;
     TowerState   = 3;
     FadeMusicOut = 1;
     FE_FadeAdd   = TOWER_FADE_STEP;
@@ -25446,10 +25471,41 @@ static void Tower_DrawTorch(long slot, float x, float y, long text,
                  Tower_X(labelX), labelY * s, 1, s, fontcol);
 }
 
+/* Port, not in the binary: who is about to fight, told to the textures' read
+ * ahead (runtime/tex_ahead.c) -- the menus' last seconds load the fight */
+void PortFightAhead(long c1, long c2)
+{
+    void tex_ahead_fight(int side, int c, int skin, const char *base);
+    int side;
+
+    for (side = 0; side < 2; side++) {
+        const long c = side ? c2 : c1;
+        int skin;
+        if (c < 0 || c >= 26)
+            continue;
+        skin = PortFightSkin(side, c1, c2);
+        tex_ahead_fight(side, (int)c, skin, PlayerDefs[c].texBase);
+    }
+}
+
 void FE_Task_Tower(void)
 {
     float k;
     long  back;
+
+    if (TowerState != 0 && GameMode != 1) {
+        void tex_ahead_stage(int stage);
+        const long who = OpponentTowerList[Destiny * 11 + Stage];
+
+        PortFightAhead(Character1, GameMode == 4 ? -1 : who);
+        /* the stage as state 3 below picks it */
+        tex_ahead_stage(who == 0x18 && GameMode != 4 ? 0 : who == 0x19 && GameMode != 4 ? 3
+                        : GetNextLevel(LevelSelect));
+    }
+    if (TowerState == 3 || TowerState <= 0)
+        Tower_Wanted = 0;
+    else if (Tower_Wanted)
+        Tower_StartFade();
 
     CharacterConfirmed = -1;
     CharacterSelected  = -1;

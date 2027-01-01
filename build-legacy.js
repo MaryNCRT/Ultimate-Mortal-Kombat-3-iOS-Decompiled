@@ -24,4 +24,4 @@ build(root, path.resolve(ipa), 'x64', d => {
     const t = d.phase || d.text || '';
     if (t !== last && !/^Compiling \[|\(\d+%?|res\//.test(t)) console.log(t);
     last = t;
-}, {}).then(r => process.exit(r ? 1 : 0));
+}, {}).then(r => process.exit(r ? 1 : 0), e => { console.error(String(e && e.message || e).slice(0, 4000)); process.exit(1); });

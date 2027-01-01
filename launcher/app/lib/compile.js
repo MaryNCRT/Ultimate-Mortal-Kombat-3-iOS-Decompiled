@@ -270,6 +270,7 @@ async function compileGame({
         path.join(rootDir, 'src/runtime/rollback.c'),
         path.join(rootDir, 'src/runtime/smooth_models.c'),
         path.join(rootDir, 'src/runtime/skin_mats.c'),
+        path.join(rootDir, 'src/runtime/tex_ahead.c'),
         path.join(rootDir, 'src/runtime/port_animals.c'),
         path.join(rootDir, 'src/runtime/palettes.c'),
         path.join(rootDir, 'src/runtime/custom_palettes.c'),

@@ -316,6 +316,29 @@ static void no_power_throttling(void)
         set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &st, sizeof st);
 }
 
+/* Port: the window made but not seen until the game has something to show
+ * (game_main.c). Windows composes it all the same, so nothing else changes. */
+int plat_held;
+
+static int cloak(int on)
+{
+    typedef HRESULT (WINAPI *set_fn)(HWND, DWORD, LPCVOID, DWORD);
+    HMODULE m = LoadLibraryA("dwmapi.dll");
+    set_fn f = m ? (set_fn)GetProcAddress(m, "DwmSetWindowAttribute") : NULL;
+    BOOL b = on;
+
+    return f && SUCCEEDED(f(g_wnd, 13 /* DWMWA_CLOAK */, &b, sizeof b)) ? on : 0;
+}
+
+void plat_show(void)
+{
+    if (!plat_held)
+        return;
+    cloak(0);
+    plat_held = 0;
+    SetForegroundWindow(g_wnd);
+}
+
 bool plat_open(const char *title, int width, int height)
 {
     HINSTANCE inst = GetModuleHandleA(NULL);
@@ -365,6 +388,7 @@ bool plat_open(const char *title, int width, int height)
                               NULL, NULL, inst, NULL);
     }
     if (!g_wnd) return false;
+    plat_held = cloak(1);
 
     g_dc = GetDC(g_wnd);
 

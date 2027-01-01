@@ -3263,6 +3263,8 @@ void Task_LoadingScreen(void);
  * alpha is overwritten. Transcribed once; the duplication does nothing.
  */
 extern float PortFEExtraX;             /* FrontEnd.c, port only */
+int port_booted;                        /* port: 0 nothing loaded, 1 the menus are, 2 the logos are over */
+extern float *FE_FadeAddP;
 
 void Task_LoadSplashScreen(void)
 {
@@ -3270,6 +3272,13 @@ void Task_LoadSplashScreen(void)
     long n;
     void *tex;
 
+    /* Port, not in the binary: everything is loaded first, with the window
+     * not shown yet (game_main.c), and the logos lead straight to the menus */
+    if (port_booted == 0) {
+        CurrentTask = 1;
+        NextTask    = 1;
+        return;
+    }
     colour[0] = colour[1] = colour[2] = colour[3] = 1.0f;   /* C.243 */
 
     SetupFEScale();
@@ -3299,12 +3308,13 @@ void Task_LoadSplashScreen(void)
         } else {
             limeDeleteTexture(SplashTexture1);
             limeDeleteTexture(SplashTexture2);
-            CurrentTask = 1;
-            NextTask    = 1;
-            Task_LoadingScreen();
-            if (LoadingTexture != 0)
-                limeDeleteTexture(LoadingTexture);
+            /* Port: the binary loads the menus here, behind its loading
+             * screen; they are loaded already, and come with no fade (Mary) */
+            port_booted = 2;
             SplashCount++;
+            CurrentTask  = 3;
+            FE_Fade      = 1.0f;
+            *FE_FadeAddP = 0.0f;
             return;
         }
     } else if (n > 120) {
@@ -6521,6 +6531,12 @@ void Task_LoadingScreen_DRAWSCREEN(long a, long percent)
     long i;
 
     SetupFEScale();
+#ifndef PORT_LOADING_SCREENS
+    /* Port: no loading screens (Mary). The loads run whole between the fade
+     * out and the fade in (lime_port_load_more), over black. */
+    (void)a; (void)percent; (void)buf; (void)lines; (void)i;
+    return;
+#endif
     limeSet2DDrawing();
     limeEnableAlphaBlending_Basic();
 
@@ -7005,6 +7021,11 @@ void Task_GameInit(void)
         /* Port: the local versus' VERSUS screen, the stage chosen (Mary) */
         if (PortVsGate())
             return;
+        {   /* Port, not in the binary: the fight's textures, on every core */
+            void PortFightAhead(long c1, long c2), tex_ahead_stage(int stage);
+            PortFightAhead(Character1, Character2);
+            tex_ahead_stage((int)*LevelSelectP);
+        }
         rb_setup();                     /* Port, not in the binary */
         PortTrainReset();               /* Port: training's input column */
         if (GameMode == 1) {            /* Port: rollback netcode */
@@ -7030,10 +7051,17 @@ void Task_GameInit(void)
          * (lime_port_load_more, draw_gl.c); the device ran one. */
         lime_port_load_more(1);
         do {
+            double plat_time(void);
+            const double t0 = plat_time();
             done = GameInit_LoadABit(GI_LoadCount);
+            if (getenv("UMK3_LOG_LOAD"))
+                printf("load: fight step %d, %.0f ms\n", (int)GI_LoadCount, (plat_time() - t0) * 1000.0);
             GI_LoadCount++;
         } while (!done && lime_port_load_more(0));
         if (done) {
+            {   void tex_ahead_loaded(void);
+                tex_ahead_loaded();
+            }
             lime_port_load_done("fight");
             GameInitState = 2;
         }

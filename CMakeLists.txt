@@ -263,6 +263,7 @@ if(UMK3_BINARY)
                 src/runtime/rollback.c
                 src/runtime/smooth_models.c
                 src/runtime/skin_mats.c
+                src/runtime/tex_ahead.c
                  src/runtime/port_animals.c
                 src/runtime/palettes.c
                 src/runtime/custom_palettes.c
