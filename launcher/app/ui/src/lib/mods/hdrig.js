@@ -405,6 +405,8 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             for (const c of his) runs.push([out.length - 1, c.from, c.to]);
         }
 
+    if (clips.calm) calm(out);
+
     /* clips.upright: the fighter's neck lies some other way in the game's own
      * rest than the model's, with no bone for the head, and in every move of
      * the game he looked at the floor (Sub-Zero, 66 degrees). What follows the
@@ -476,4 +478,30 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         for (const m of morphs) { i32(m.bone); fl(m.unit); u(m.on.length); for (const [i, ...q] of m.on) { u(i); fl(...q); } }
     }
     return new Uint8Array(buf);
+}/* clips.calm: a joint that turns all at once, in one frame between quiet ones
+ * (a foot as it leaves the floor, 76 degrees; a collar bone as he winds up),
+ * turns over the frames about it instead. The idle and the walks are left as
+ * their own game has them. */
+const CALM = { turn: 24, over: 1.8, before: 3, after: 4 };
+function calm(out) {
+    for (const c of out) {
+        if (c.kind < 4 || c.kind > 12 || c.frames < 4) continue;
+        const nb = c.bones.length, at = (n, j) => (n * nb + j) * 7, get = (n, j) => Array.from(c.data.subarray(at(n, j), at(n, j) + 4));
+        const step = (j, n) => { const p = get(n, j), q = get(n + 1, j); return 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]))) * 180 / Math.PI; };
+        for (let j = 0; j < nb; j++) {
+            const d = Array.from({ length: c.frames - 1 }, (_, n) => step(j, n));
+            d.forEach((x, n) => {
+                if (x < CALM.turn || x < CALM.over * Math.max(d[n - 1] || 0, d[n + 1] || 0)) return;
+                const a = Math.max(0, n - CALM.before), b = Math.min(c.frames - 1, n + CALM.after), p = get(a, j); let q = get(b, j);
+                let dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]; if (dot < 0) { q = q.map(v => -v); dot = -dot; }
+                const w = Math.acos(Math.min(1, dot)); if (w < 1e-4) return;
+                for (let m = a + 1; m < b; m++) {
+                    const t = (m - a) / (b - a), e = t * t * (3 - 2 * t), u = Math.sin((1 - e) * w) / Math.sin(w), v = Math.sin(e * w) / Math.sin(w);
+                    c.data.set(p.map((y, k) => u * y + v * q[k]), at(m, j));
+                }
+            });
+        }
+    }
 }
+
+

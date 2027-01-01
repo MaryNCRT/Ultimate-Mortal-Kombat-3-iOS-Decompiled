@@ -9,9 +9,9 @@
  * moves a range of hues to another colour, on cloth and not on skin (UMK3's
  * own ninjas are one suit in several colours). set: Triborg's cyborg. */
 export const LOOKS = {
-    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] }, size: 0.955 },  /* as tall as the game's own: at the others' size he was a sixth taller in every move */
-    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true, size: 1.03 },
-    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', size: 0.925 },
+    SCORPION: { pkg: 'CHAR_Scorpion_N', anim: 'Char_Scorpion_N_ScriptAssets', spear: { head: 'SC_A_SpearHead_Sk', chain: 'SC_SpearChain_CINE_Sk', picture: 'SC_A_Spear_Diff', hands: ['RightHand', 'LeftHand'] }, size: 0.98, calm: true, lift: 0.092 },  /* as tall as the game's own: at the others' size he was a sixth taller in every move */
+    SUBZERO: { pkg: 'CHAR_SubZero_A', anim: 'Char_Subzero_A_ScriptAssets', eyes: true, upright: true, size: 1.06, calm: true, lift: 0.05 },
+    OLDSUBZERO: { pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', size: 0.98, calm: true, lift: 0.101 },
     REPTILE: { pkg: 'CHAR_Reptile_N', anim: 'CHAR_Reptile_N_ScriptAssets', size: 1.0 },
     ERMAC: { pkg: 'CHAR_Ermac_N', anim: 'Char_Ermac_N_ScriptAssets', size: 0.925 },
     RAIN: { model: 'SCORPION', pkg: 'CHAR_SubZero_N', anim: 'Char_Subzero_N_ScriptAssets', hue: [170, 265, 276, 1.25, 1] },
@@ -24,7 +24,7 @@ export const LOOKS = {
     LIUKANG: { pkg: 'CHAR_LiuKang_T', anim: 'Char_LiuKang_T_ScriptAssets', size: 1.0 },
     KUNGLAO: { pkg: 'CHAR_KungLao_Y', anim: 'Char_KungLao_Y_ScriptAssets', hat: { mesh: 'KungLao_Hat_sk', picture: 'KungLao_Hat_Diff', socket: { bone: 'Head', at: [-0.127, -8.731, 0], turn: [0, -3.22, -90] } } },
     JAX: { pkg: 'CHAR_Jax_Y', anim: 'Char_Jax_Y_ScriptAssets', size: 0.96 },
-    KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets', metal: 0.42, glow: 'T1', burns: /LASER/i },
+    KANO: { pkg: 'CHAR_Kano_T', anim: 'Char_Kano_T_ScriptAssets', size: 1.05, calm: true, lift: 0.035, upright: 'head', metal: 0.42, glow: 'T1', burns: /LASER/i },
     SINDEL: { pkg: 'Sindel_A', anim: 'SINDEL_A_SCRIPTASSETS', plain: true, flesh: [2.4, 2.1, 1.8] },
     SEKTOR: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T1' },
     CYRAX: { pkg: 'Char_Triborg_A', anim: 'Char_Triborg_A_ScriptAssets', set: 'T2' },
