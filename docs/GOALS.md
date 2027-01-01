@@ -5,7 +5,7 @@ planned features ([Patreon](https://www.patreon.com/cw/MaryNCRTProjects)).
 Everything stays free and open source. Day-to-day state is in
 [PROGRESS.md](PROGRESS.md), every release in [CHANGELOG.md](CHANGELOG.md).
 
-## Done (0.7.6 beta)
+## Done (1.0.0)
 
 - **The whole game**, decompiled (2,572 of 2,572 functions) and playable
   from start to end on Windows and Linux, built from the player's own `.ipa`.
@@ -57,4 +57,4 @@ same seam that took the iOS game to Windows and Linux.
 ## Known problems
 
 The current list is in the README's
-[Known problems](../README.md#known-problems-076-beta) section.
+[Known problems](../README.md#known-problems-100) section.

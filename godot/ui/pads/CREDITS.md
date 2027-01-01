@@ -13,3 +13,5 @@ The names and shapes of the pads are their makers'.
 | `dc.glb` | [Buddies: Dreamcast](https://models.spriters-resource.com/pc_computer/sonicrumble/asset/566736/), from Sonic Rumble Party | SEGA | no free licence: SEGA's |
 | the sign on `dc.glb` | [Sega Dreamcast Sega Sports Edition](https://sketchfab.com/3d-models/sega-dreamcast-sega-sports-edition-149eec707f1343468f742a488ac5549f) (scan) | stevencmutter | CC BY-NC-SA 4.0 |
 | the four buttons on `dc.glb` | Collectibles: Controller Buttons, from Shenmue (The Models Resource) | SEGA | no free licence: SEGA's |
+
+`dc.glb` is not in the repository, for lack of a free licence. Without it the controls page shows that pad without its model.

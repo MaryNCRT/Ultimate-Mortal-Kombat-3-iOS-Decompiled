@@ -1,5 +1,10 @@
 # Handoff: how to pick up the work
 
+## 2027-01-01 (later) -- 1.0.0 on main
+
+main holds 1.0.0 as one commit, made from `claude/hd-fixes`. No installer was published as a GitHub release.
+The HD models and the Dreamcast pad stay on the player's PC, never in the repository.
+
 ## 2027-01-01 -- GOLD, and Legacy's Rain, Noob and loads
 
 The new mode is called GOLD (`make_gold.py`, `menu.gd`, `choice.gd`). Legacy has Rain and Noob Saibot whole, reads its
