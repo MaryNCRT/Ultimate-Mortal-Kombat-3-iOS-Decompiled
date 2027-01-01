@@ -1,6 +1,6 @@
 # Project Status & Progress
 
-**Last updated:** 2026-12-26 (Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons. Before that, the Godot version's START screen and main menu. Before that, release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
+**Last updated:** 2027-01-01 (The new mode is called GOLD; Rain, Noob Saibot, quick loads and no loading screen in Legacy. Before that, the CPU and the rules in VERSUS, the photo mode's new panel, win poses of Rain and Noob Saibot, a fatality's two tunes. Before that, VERSUS for two, fatality practice and training's panels in the Godot version, the pad's page by button. Before that, KAHN'S KAVE's new light, the pad in three dimensions, the pause's options over the fight. Before that, the Godot version's own options screen over THE STREET, with the menu's light there and in the fight. Before that, the Godot version's own pause and moves list, bars at Mortal Kombat X's size. Before that, new life bars, clock and coin; music that no load cuts; the select never stands still. Before that, the new towers. Before that, HD sizes, Jade, Mileena, Stryker, Motaro, the select. Before that, Godot: one Rooftop, HD fighters in the game's own time, Kitana's fans, new buttons. Before that, the Godot version's START screen and main menu. Before that, release 0.8.6 beta: palettes kept by fighter, the pause button, Jade's Desert's bloom. Before that, 0.8.5 beta: TAG TEAM's partner and the time-out that never ended. Before that, 0.8.4 beta: the Christmas hat, LAN MULTIPLAYER, TAG TEAM partners' looks, looks online, portraits. Before that, Noob Saibot's added skins' pieces never part: tools/mods/gold_skin.py seals every joint (both pieces' touching vertices take the same weights from one field, rigid head/hands/feet keep theirs), measured with tools/mods/preview/joint_gaps.py over all 347 frames -- neck 12..16 units down to 0..1.4, shoulders 35 to 1.6; published in ESSENTIALS 1.3.2 on the MOD HUB (the launcher brings it at its next start). Before that, release 0.8.2 beta: the fixes below, compiled from zero on every machine by `CLEAN_EPOCH`; not yet played by Mary. Before that, online logs read from the server: the crash as a watched fight ended -- game_main.c `char_name`; friends' fights now in the PROFILE record, `PM_FRIEND`. Before that, Noob Saibot's strikes missing: the Disabler's curse could land on Noob himself or outlive its round -- Particles.c `port_noob_fx_curse(owner)`, port_noob.c `port_noob_round_reset` from mk3.c `mk3_init`; the launcher's `CLEAN_EPOCH` makes the next update compile from zero. Before that, Noob Saibot's three added skins (MK4, LIGHT BLACK, WHITE HOOD) from Mary's MK Gold rips: tools/mods/gold_skin.py rebuilds the fighter's T-pose on MK Gold's and welds the pieces with the original's weights at the joints, head, hands and feet rigid; FrontEnd.c skins_of offers Noob his own skins (it looked up Kano's); mods.c COLOR 2 for skins made of parts; opt-in `smooth` keyword in a .mats; rig.js tPose keeps head and feet as in the rest pose and lines up the hands; the last version not yet seen in the game; shoulder and hip closed to about 3 units in the most extreme frames, the head fully rigid; docs/mods/MULTI-TEXTURE-SKINS.md. Before that, release 0.7.6 beta: the ONLINE screen redesigned, KING OF THE HILL, PROFILE > MY RECORD; the last online update before a hiatus. After it: the repository documented as open source -- THIRD-PARTY-NOTICES.md, docs/HOW-IT-WAS-MADE.md, docs/ONLINE.md, the roadmap in GOALS.md with Android, macOS and Nintendo Switch; Patreon linked to GitHub) · Release history: [CHANGELOG.md](CHANGELOG.md) · How to pick up the work: [HANDOFF.md](HANDOFF.md) · How it was made: [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) · How the game is built: [HOW-THE-GAME-WORKS.md](HOW-THE-GAME-WORKS.md)
 
 This file has two parts. **Current state** says where everything stands
 today, for someone who knows nothing of the project. **Detailed log** is
@@ -9,6 +9,308 @@ its binary addresses and the checks that were run. A later entry can
 correct an earlier one; the current state is always the summary to trust.
 
 ---
+
+## 2027-01-01 (last) -- The new mode is GOLD; Legacy gets Rain, Noob Saibot and quick loads
+
+Asked by Mary. **Installed in her build; not yet played by her.**
+
+- **GOLD** is the new mode's name (it was Reborn). Her logo (a PSD), its box and START in amber fire:
+  `tools/godot_ui/make_gold.py <psd>` writes the pictures to `godot/base/ui` (git-ignored). GAME OVER keeps the red skulls.
+- **Legacy** (branch `legacy`): Rain's and Noob's specials, finishers, animalities, babalities,
+  friendships and win poses. Their pictures, sounds and texts are the player's own files, copied beside it.
+- **Legacy's loads**: textures read ahead (`tex_ahead.c`), loads run whole, no loading screen drawn. The menus load
+  before the logos, with the window made but hidden (`plat_held`, `win32_gl.c`); it is shown with its first whole frame,
+  and the menus come with no fade. `UMK3_OPENED` names a file written then.
+- **From the first screen**: `play_legacy()` in `main.gd` stays up saying "Opening..." until that file is there.
+- Measured with her settings, two runs each, before -> after: menus 2.69/1.39 s -> 1.37/0.84 s; fight 0.64/0.71 s ->
+  0.47/0.39 s; slow frames 16/10 -> 3/3; work of a frame 10.3/11.3 ms -> 8.6/8.5 ms.
+- Seen in captures: each fighter's fatality (Rain 0, Noob 1), animality, friendship and babality; the hand-over.
+  Not run in Legacy: Noob's fatality 0, the stage fatality, specials by hand, the return by MORE GAMES; sound was muted.
+
+## 2027-01-01 (later) -- The CPU and the rules in VERSUS, the photo mode's panel, win poses, a fatality's two tunes
+
+**State: new version only. Seen in scripted runs (muted); not played by Mary yet.** Port code, none of it in the binary, except where said.
+
+- **The CPU as player two** (`godot/hold.gd`, set_sel key 100): one more device on the page of whose pad is whose, for player two's side only, its
+  difficulty (1 to 10) in his panel. It is the old select's `PortVsCpu` and `PortVsCpuLevel`, kept in umk3.ini as before; player one chooses the rival.
+- **The rules** (`godot/rules.gd`, keys 101 to 106, `vs_rules_put` in debug_menu.c): rounds, fights, time, the push apart in a kombo and nine kodes, from
+  the foot of that page. They are the old panel's, in the same `vs_rules=`. That panel no longer opens under Godot's menu: the game waited behind it.
+- **VERSUS's select**: both fighters smaller and each in the middle of his side (`PAIR`, `PAIR_SIZE`).
+- **The photo mode's panel** (`godot/photo.gd`, `src/runtime/godot_photo.h`, keys 200 to 203): slim, at the left; the mode itself is photo_mode.c's. A
+  replay's free camera and its player's panel stay the game's. Tests: `UMK3_PHOTO=<tick>` opens it, `UMK3_GODOT_PHOTO="2:cat3 4:more2"` clicks.
+- **Win poses**: Noob Saibot held one pose for the first three of his six, which his frame list lacks; they are now the ones fitted for his teleport,
+  the same drawings. Rain won as Scorpion; he has five of his own, posed in Blender after Trilogy HD's 24-4600..4604 (`rain_win_q`, Players.c), in the
+  frames of Scorpion's spear in Rain's copy of them (the jack-in-the-box's show the box).
+- **The friendships' sounds** were never heard: the files are 16 bits and `wav_load_u8` took only 8. It takes both now.
+- **A fatality's music**: compared with the arcade's recordings, `Fatal1.mp3` is the tune of its start (sound 0x36) and `Fatal2.mp3` the one of its end
+  (0x37). iOS plays one of the two at random at the start and ignores 0x37 (Blood.c, event 2/4). The new version plays each in its place; LEGACY does not.
+
+## 2027-01-01 -- VERSUS for two, fatality practice, training's panels, the pad's page by button
+
+**State: new version only, seen in the game by scripted runs (muted); not played by Mary yet.** All of it is port code: none of it is in the binary.
+
+- **VERSUS** (`godot/menu.gd`): two players, training, fatality practice ("fatality" is not translated: Mary).
+- **Whose pad is whose** (`godot/hold.gd`): before a duel, every pad connected and the keyboard's two sets of keys; each pad moves itself with its own
+  stick. The game is told for those fights only (`godot_pads_set`, game_main.c, keys 96 to 99); the options keep what they say.
+- **The select with two** (`godot/select.gd`): both fighters drawn by the game stand on the roof (`rgl_catch` has two buffers, rgl_ff.c; the second one is
+  mirrored), the portraits larger between them (five by five), then the stage, then the two face to face. One chooses after the other, not both at once.
+- **Fatality practice** (`godot/finisher.gd`; `src/runtime/godot_trainer.h`, keys 112 to 175): every finisher the fighter has with its inputs, the old screen's
+  four helps, the controls; a finisher done comes back here. In the fight (`godot/drill.gd`): its name and inputs, how far to stand, restart and next.
+- **Training** (`godot/drill.gd`): the moves at the left with how far into each kombo the player is, what is pressed at the right, hits, damage and the best
+  one below. The game's own panels and its hit count are not drawn meanwhile (`PORT_TRAIN_OVER`).
+- **The pad's page** (`godot/options.gd`, `lay_pad`): a label beside each button at its height, so the lines do not cross; what the chosen one does, at the foot.
+- **SOUL CHAMBER's picture**: its sheet in the game, CS_BG2, shows THE PIT III. `stages.gd` takes `base/textures/stages/SOULCHAMBER.png` when it is there,
+  made with `UMK3_STAGE_ALONE=1` (a fight with nobody and no bars in it, photo_mode.c). It is not in git.
+- **Not checked**: two real pads (there is none on the test runs); online; 21:9 and 4:3. Two people who both press at once in the select: only the one
+  whose turn it is is heard.
+
+## 2026-12-31 -- Rain and Noob Saibot with moves of their own; HD Scorpion, Kano and the two Sub-Zeros
+
+**State: in the same build. Seen in scripted runs.** Code in `src/runtime/port_rain*`, `port_noob.c` and the files named in commits 245bd73b, beca0ccb and 8791f742.
+
+- Timings, speeds, damage and inputs follow a web remake and MUGEN characters Mary owns copies of; the code is ours, and none of their files, pictures or sounds are in git.
+- Babality, animality, friendship and stage fatality use Scorpion's inputs. Rain's baby is Sub-Zero's in purple. Friendships come from MUGEN.
+- Rain has one fatality (the source has no second one); Noob Saibot keeps the ones he had.
+- With five buttons, Rain's back and kick is his super roundhouse, not the sweep. A P up close throws half of the time, as the binary has it.
+- The four HD fighters are as tall as the originals, with their feet on the floor; converted again into Mary's mods, the 23 files before kept in `claude-tests/gigantes`.
+- **Not checked**: the friendships' sounds were never listened to; Rain's story and ending pages were not seen; the added moves with the original models after the last change.
+
+## 2026-12-31 -- VERSUS in the Godot menu, with TRAINING
+
+**State: installed in Mary's copy (before: `menu/instalado antes 19`), new version only. Seen in Godot by itself with a fake game; not played.**
+
+- `godot/menu.gd`: VERSUS after ARCADE, with TRAINING in it (`game.go(3)`; FrontEnd.c, `PortGodotMenu`: GameMode 6 and `PortPractice`, as the old PLAY menu).
+- `godot/select.gd` goes through twice there, the player's fighter and then the rival's, each with his own outfit and colour (`SEL_SIDE`,
+  `src/runtime/godot_select.h`); the player's waits at the top left and has a mark in the roster. Back undoes one step at a time.
+- `godot/stages.gd`: the stage, as Mortal Kombat X has it (its own scripts and a menu guide): two rows, the random one among them, the stage under the
+  cursor behind it all, its name. The fight takes it without opening the old STAGE SELECT (`stage_menu_preset`, debug_menu.c).
+- MKX also has a vote when two people choose different stages: not made, there is no mode for two people in the new menu yet.
+- **Known**: the pictures are 480x320 (the launcher's) or the game's sheets, so they are soft behind; the VERSUS screen that follows is the old one.
+- **Not checked**: in the game; with a pad; at 21:9 and 4:3; coming back from the fight.
+
+## 2026-12-31 -- The Godot version's own CONTINUE / GAME OVER
+
+**State: installed in Mary's copy (before: `menu/instalado antes 17`), new version only. Seen in Godot by itself with a fake game; not played.**
+
+- `godot/over.gd` over `FE_Task_Continue_Screen` (29), with `src/runtime/godot_over.h` (keys 48 to 53): the start screen's bones in red, nearly dark; the
+  fallen fighter's portrait in a gold frame (HD or original, as he is drawn), which loses its colour as the seconds go; the seconds in the clock's gold,
+  red in the last ones; two plates. The countdown, what each answer does and the fade are the game's. Back only moves to GAME OVER, it does not take it.
+- The letters got `?` and `¿` (`tools/godot_ui/make_art.py`); the others are where they were.
+- **A run that was left** (`FE_Task_Single_Player`, 2) has the same screen (before: `menu/instalado antes 18`): no clock, the fight he was at (or a
+  survival's wins), go on or a new one, which is asked again there instead of in a system window, and back. The new main menu has Continue and New game
+  in its own Arcade page and does not come here: it is reached only from the old PLAY menu (`FE_Task_Play`), so for the modes still to be put in the new one.
+- **Not checked**: in the game, after a real defeat; with a pad; at 21:9 and 4:3.
+
+## 2026-12-31 -- KAHN'S KAVE's new light, the pad in three dimensions, the pause opens the new options
+
+**State: installed in Mary's copy (before: `menu/instalado antes 15`), new version only. Nothing was played: Mary tests it.**
+
+- **KAHN'S KAVE** (HD models and ILUMINACION MKX on; off, it is drawn as it was). Kinds 40 to 49 of `godot/rooftop.gdshaderinc` (`cave_look`): the
+  lava flows and lights the dais, the rocks and the stairs from below; the two torches light the throne; rock where the hall had a flat red picture or
+  nothing; the floor's stone goes on past its picture's edges, so no band divides them. The fighters there get their own light (`cave_fighter`; the
+  stage is told by `mkvig[1] = -2`). No model was removed. Seen in Godot with the stage's own meshes from three places, and brightened x3: no lines.
+  The four moving flames (`newfire`) were not in that preview.
+- **Controls, Pad** (`godot/pads3d.gd`, `options.gd`): the model of the pad in use (PS5, PS4, Xbox, Switch, Dreamcast), turned with the mouse or the right
+  stick, each action beside its button with what it does. Models and credits: `godot/ui/pads/CREDITS.md`; made by `tools/godot_ui/pads_free.py`,
+  `pad_dreamcast.py` and `pads_out.py`.
+- **Pause**: Buttons, Video, Audio and the game's settings open the new options over the fight, see-through (`over_fight`). C side: `PAUSE_SETS`,
+  `godot_pause_esc`, `godot_pause_busy`. Checked with a fake game, 1500 random orders included; the C side compiles, not run in a fight.
+- **Fixed after Mary's first look** (before: `menu/instalado antes 16`): the cave still had its old light in the fight. The light needs Mortal Kombat
+  X's red sky, which was read only on THE ROOFTOP; `mkx_fx.c` now reads it on KAHN'S KAVE and THE STREET too. Not seen again in a fight yet.
+- **Not checked**: all three in a real fight; the cave's light against the game's own place of each piece (worked out from Mary's log); a real pad.
+
+## 2026-12-31 -- The Godot version's own options screen, over THE STREET
+
+**State: installed in Mary's copy (before: `menu/instalado antes 14`), new version only. The screen was seen in Godot by itself with the
+game's real rows; nothing was played: Mary tests it.**
+
+- **Screen** (`godot/options.gd`, over `street.gd`; pieces shared with the pause in `plates.gd`), after Mortal Kombat X's: a wide black panel, the
+  six categories as tabs always at the top (Q/E, the pad's shoulders or the mouse), submenus in Graphics and Controls. It replaces the main menu's
+  six options with all of the settings panel's. The pause still opens the old panel.
+- **Bridge** (`src/runtime/godot_settings.h`): the game writes its rows as JSON and does what it is asked (`sel` keys 80 to 82); nothing is decided
+  in Godot. Run against the real DLL without a window: values go up and come back, a key is assigned, a pad's wait starts and is cancelled, keys reset.
+- **THE STREET** under the main menu's light, in the menu and in the fight (HD models and ILUMINACION MKX on). The bank casts no shadow there
+  (Mary: it was in the way); the building itself is whole. The original look is not touched.
+- **Fixed on the way**: two screens unpacking textures at once shared one file, and a texture could come out white; letters were let go while still
+  being drawn when many sizes had been used ("mesh is null").
+- **Not checked**: the street's light in a real fight; a real pad; APPLY with a real window; Tag Team's time rule, which the menu shows disabled.
+
+## 2026-12-31 -- The Godot version's own pause and moves list; smaller bars
+
+**State: installed in Mary's copy (before: `menu/instalado antes 13`), new version only. The pause was seen by itself in Godot with a made-up
+fighter's moves and a fake game; nothing was played: Mary tests it.**
+
+- **Pause** (`godot/pause.gd`), after Mary's three pictures of Mortal Kombat X's: the fight dark behind, the fighter's key moves and two finishers,
+  the menu under them, leaving asked beside its row. **Moves list**: special moves, finishers and kombos in tabs, his portrait (HD or original, as he is
+  drawn), and the rival's (or the four of TAG TEAM). Keys are drawn as the menus' own caps, not with the round pictures; a pad has its buttons' pictures.
+- `src/runtime/godot_pause.h` does what is picked and writes everybody's moves to a file from the game's own tables. The game keeps `GamePaused`; it only
+  stops drawing its panel. A network game and the on-screen controls keep the old menu.
+- **Bars** at the size of Mortal Kombat X's: thinner, a small window for the eyes, the name beside it, the coins under it. The win streak and
+  KING OF THE HILL's crown went under the bars.
+- **Not checked**: the file of moves the game writes, the pause in a fight, with a pad, TAG TEAM, SIMUL and training; the bars in a fight and in TAG TEAM.
+
+## 2026-12-31 -- New life bars, music that no load cuts, the select's looks page
+
+**State: installed in Mary's copy (before: `menu/instalado antes 12`), new version only. Bars, looks page and sound were each checked by
+themselves outside the game; nothing was played: Mary tests it.**
+
+- **The music stopped and the select froze** for the same reason (her log of 00:11): the game's thread waited for each HD fighter's sheets, 0.2
+  to 1 s and 10 s on Liu Kang, and the same thread fed the sound. Now `win32_audio.c` has a thread that refills the buffers (with the
+  game's stuck for 3 s: 33 buffers written, longest wait 109 ms of the 372 they hold). `tex_ahead.c`: a sheet the card already had under
+  another spelling was never taken off the list and held up the rest; it is let go, and `lime_tex_have` knows both spellings.
+  `godot_select.h` `sel_ready`: no waiting; the fighter before stays on the roof until the new one's sheets are there (6 s at most).
+- **"Choose the look"** (`select.gd`): a column of 500 instead of 900, no plate behind, the outfit a name between two arrows (he already stands on
+  the roof), one line when nothing was created. The small pictures saved with the game's dark line across made him a speck: cut
+  off (`only_him`), pictures made again (`LOOKS` v7).
+- **The bars** (`runtime/hud_bars.c`, called by GameCode.c under `PORT_HUD_BARS`), after Mary's pictures of Mortal Kombat Trilogy's: drawn from
+  shapes, muted blue a little see-through, muted red hardly so, the green one longer than the window under it, his eyes with a moving
+  fire behind. HD and classic have eyes of their own, by colour (`PortHudEyes`). TAG TEAM keeps its portraits and has the bars without the window.
+- **Clock and coin** in the same gold: `tools/art/hud_art.py`, with the MK3 font. Eyes: `tools/art/hud_eyes.py`, cut from the portraits. Both write
+  to `godot/base/textures/` (`ui/`, `portraits/eyes/`), git-ignored as the portraits are: a release needs them made there first.
+- **Not checked**: all of it inside a fight, TAG TEAM, SIMUL, 4:3, endurance, an outfit from a mod (it takes the original's eyes).
+
+## 2026-12-31 -- The Godot version's own towers; Shao Kahn nearer
+
+**State: installed in Mary's copy (before: `menu/instalado antes 9`), new version only. The scene was seen by itself in Godot with made-up
+opponents, in both lights; not played inside the game: Mary tests it.**
+
+- **The towers** (`godot/tower.gd`), after Mary's two pictures of the arcade's: dark stone blocks with the opponents sunk in them, the player on
+  a plaque that climbs, a red vortex with a dark hole, the moon, rock at their feet, older towers fallen far away.
+- **The game goes on under them** (`runtime/godot_tower.h`): opponents, times, what is touched, the camera's way and the fade are
+  FE_Task_Tower's. In that build it draws black there and Godot adds its picture, so messages and the options still show.
+- **Two lights**: HD look, lamps, shadows and Mortal Kombat X's red clouds (`MKX_FX.fx`, when the player has it) in the vortex; the game's own
+  (F4), light painted on the stone, no shadows, and the portraits of the original models.
+- Farthest, Godot's camera is 27 units back and not 22.4, to show ground and sky; `Tower_X` follows it, so mouse and pad reach the towers where they are.
+- Models: `tools/art/towers.py` (Blender). Stone: `tools/art/towers_painter.py` (Substance 3D Painter 12.2, driven by its remote scripting; baked from
+  the detailed models; its project is `claude-tests/torres/torres.spp`). Without colour management Painter's scripts can not set a plain
+  colour: it goes in as a small picture.
+- **After Mary's first look in the game** (before: `menu/instalado antes 10`): endurance windows were white, their picture is a .PNG and Godot
+  only asked for .pvr (`plain_picture`, `godot_host.c`; a mod's own first, as the game). The select's music goes on until a tower is
+  picked. Stone nearly black, crimson sky with a burning ring, far ridges, low smoke, rays, red light from behind: the START screen's
+  look. 1.7 ms of the card a frame at 1080p with the HD look, 0.6 with the game's own (RTX 5070).
+- **Then, also as she asked** (before: `menu/instalado antes 11`): torn rock at the towers' feet, another at each of the four
+  (`tools/art/tower_crags.py`, Blender alone, its colour laid on from the spikes' Painter pictures); the moon smaller, whole, without a
+  line round it; the sky with heaped cloud, combed threads and a few stars. 2.1 ms with the HD look, 0.8 with the game's own.
+- **Not checked**: inside the game, a real pad, going on with a tower halfway, survival, an endurance cell, 4:3.
+- **Shao Kahn** stood 16.6 units deeper than his original in the stance (`nearer` in `mkmtry.mjs`): every clip of his own comes that much towards who looks.
+  Along the fight he was already in place (1.4 units).
+
+## 2026-12-30 -- HD fighters: sizes, Jade's back and walk, Mileena's hair, faces of Stryker and Motaro; the select
+
+**State: installed in Mary's copy (before: `menu/instalado antes 7`), new version only. Checked in Blender and by numbers, not played: Mary tests it.**
+
+- **Sizes** (`mkxlooks.js size`, `mkmtry.mjs TALL`), stance beside the original in Blender: Ermac 1.1 to 0.925, Reptile and Liu Kang
+  1.1 to 1.0, Jade 0.953 to 1.017. Ermac stays a little over the original: his stance is upright, off the floor. Every clip of the first three
+  is the one they had, only its size changes.
+- **Jade's and Mileena's back.** A helper beside the spine (`Spine2Base`, `Spine3Base`, the breasts') was taken for the chest, and in every pose
+  that is the game's own the back bent: 97 degrees off on Jade, 24 on Mileena; 8 and 5 now (`notSpine`). Kitana and
+  others with that skeleton have the same helper and were left as they are: nobody has complained of them.
+- **Jade's walk by hand** (`launcher/app/test/madewalk.mjs`): that game's is a lunge of 21 frames. From her own stance, feet still on the floor.
+  She also has the moves the other HD fighters had and she lacked (blocks, sweeps). Her model has a jaw and no lids: no expressions to give her.
+- **Mileena's hair**: not inverted normals. Her material's strand shade (`StrandAO_Blend`) was not used, and a relief her material turns
+  off (`Normal_Blend` 0) was (`strands`). Its look in the game's light is still to be seen.
+- **Stryker's face** at rest is MK1's `IdleAnim`, which blinks; **Motaro's** blink is MK1's `Blink`, every four seconds. The full face is
+  moved by that game's animation and what each point travels goes in the `.hdrig` as morphs.
+- **Stryker's fingers** in the game's own poses are his own fist, held to the hand; his feet in the victory look ahead as the original's.
+- These four are made by `tools/hdmodels/stryker_motaro/` on the finished `.hdrig` (paths of Mary's computer), **not by the converter yet**.
+- **Reptile gone for a few ticks**: frame 2637 (the end of his elbow combo) is in no fighter's list, his included. The Godot build holds
+  his last pose for that one only; other missing frames are hidden on purpose.
+- **Select**: coming back to it no longer shows the fighter before (the last draw was taken as new), and every HD fighter stands with his hips
+  over the same spot, in the select only.
+- Sheeva's MK11 faces (11: rest, blink, attacks, pains, smirk) were already in. The seven of MK Mobile have no lids: no blink, as Mary asked.
+- The converter again matches what is installed (loops closed only in stance and duck; Sonya, Stryker and Shao Kahn as given back), but for Ermac's whole eyes.
+- Installed on 12-26 and not written then: the speed fix, the walks given back, Ermac's eyes. Shao Kahn's hips stretch as he walks is back with his own walk.
+- Seen, not looked into: a crash in the select inside the video driver (`crash-20261226-163937.log`, Sonya and Stryker).
+
+## 2026-12-26 -- HD fighters with the old skeleton after going through the select
+
+**State: installed in Mary's copy (before: `menu/instalado antes 5`), new version only; Mary tests it. Not seen past 12 fighters in one session yet.**
+
+- Mary saw almost every HD fighter in the old game's stance. Her log: 12 `.hdrig` loaded, then `left out (too many)` for
+  Stryker, Kano, Sindel, both Sub-Zeros, Ermac, Mileena, Jade and Scorpion. `hd_rig.c` had room for 12 (`RIGS`), and the new
+  character select loads each fighter the cursor passes. Without a rig a model moves on the game's own skeleton.
+- The table is a list now, as long as it has to be. No pose, model or file of a mod was touched.
+- Checked: it builds, 8 fighters gone through in the select and a fight, each with its own rig. A run through all 25 was not completed.
+- **Mary's rule:** every HD fighter keeps the stance, walk and rig of its own game, and nothing is changed without telling her first.
+- Open, for her to decide: the converter's work of today did change the walk of Kabal, Old Smoke, Sonya, Stryker and Shao Kahn and
+  the run of Ermac, Old Smoke and Old Sub-Zero (closed loops, feet held or levelled). The files from before are in `menu/instalado antes 3`.
+
+## 2026-12-26 -- The HD fighters' pictures compressed (BC7)
+
+**State: installed in Mary's copy (`Test\godot`, before: `menu/instalado antes 4`), new version only; seen in captures.**
+
+- `godot/bc7.gd` makes them with Godot's own `Image.compress` (editor builds only, which is what the game runs on), in a thread
+  behind the first screen and the menus, never in a fight, into `<game>/bc7`. The mods' files are not touched. Each is
+  known by its folder and name, and made again if the picture's size or date changes.
+- Each is unpacked and compared: under 42 dB, or a 4x4 patch 12/255 off as a whole, and it stays whole. Of 269 pictures of 512
+  or more, 233 compressed, 36 whole. The worst accepted ones were looked at enlarged four times: no difference seen.
+- `draw_gl.c bc7_read` takes them where the picture only goes to the card (recolours get the picture itself); `rgl_ff.c
+  rgl_tex_bc7`, `rgl_vk.c` (levels under 0), `fighter.gd` for the select.
+- Stryker against Shang Tsung: 264 MB of fighters' pictures to 124; each compressed one takes a quarter. 536 MB of disk.
+
+## 2026-12-26 -- Reborn, and the plan's fighters put right
+
+**State: installed in Mary's copy (`Test\godot`), new version only; seen in captures of the game, not yet played by her.**
+What was there before: `WORK\claude-tests\menu\instalado antes 3` (62 files; `menu/instala.sh` put the new ones).
+
+- **Reborn** is the modern version's name. Its logo at START over skulls in the sky's red, its own box and spine on the first
+  screen (`tools/godot_ui/make_reborn.py`; the older pictures are kept), and the room there turns red while it is the one
+  under the light, blue again on Legacy (`choice.gd place()`). Legacy's line says it is ready; it only complains if its
+  folder is missing.
+- **Shang Tsung**: head and hands, faces (made with the points themselves, `test/shangface.mjs`), his own guard and getting
+  up, the game's own victory pose with the green flame. **Jax, Sub-Zero, Old Sub-Zero**: 1.001, 1.007 and 1.000 times the
+  original's height (sizes 0.96, 1.03, 0.925).
+- **Stryker**: the original's victory by hand (`hdmade.js`): draws, fires up, blows, crosses his arms, at the original's
+  ticks, with a face. Mortal Kombat 1's pistol and nightstick on the HD model only; with F4 the original's come back. His soles
+  leaned 43 degrees in the original's poses: flat now. **Kabal's** the same (37).
+- **Converter, for all** (`hdrig.js`): loops closed over their last frames; `plant` holds the foot on the floor (Sonya's
+  slide ahead 16% to 2%, back 14% to 1%); a point with no bone takes its neighbour's. **Shao Kahn** takes only the hips'
+  place from his clips.
+- **Kung Lao's portraits**: Mortal Kombat X's PC art.
+- **Seen in the game**: blows, duck, uppercut, jump and special of the eleven fighters made again (Shao Kahn: stance and
+  taunt only); both victories; F4 on Stryker's; START, the select, the first screen on both versions.
+- **Not done**: the launcher Mary has open has the old converter (converting there undoes all this); Noob's eyes and glow
+  were put right in her files, not in the converter; screens other than 16:9; F4 and the mouse in the select; a real pad.
+- **Left as they are**: Sonya's HD uppercut is Mortal Kombat X's one-hand handstand (about a second upside down); Kano's left
+  foot leans 24 degrees by the numbers, not looked at.
+
+## 2026-12-26 -- Rigging, animation and textures: skills, guides, checkers, a diagnosis
+
+**State: study only. No fighter, texture or game file was changed; the plan waits for Mary's yes.**
+
+- Skills added to `.claude/skills`: `keyframe-coach`, `blender-animation-rigging`, `substance-3d-texturing` (MIT, read before
+  copying). Which others were read and why they were left out: [art/README.md](art/README.md).
+- Guides: [art/RIGGING-ANIMATION.md](art/RIGGING-ANIMATION.md), [art/TEXTURING.md](art/TEXTURING.md).
+- Tools in `tools/hdmodels`: `rig_check.py`, `texture_check.py` (read only, run on the 27 installed HD fighters);
+  `painter_to_game.py` (tested on made pictures; its material opens in Godot 4.8); `painter_export.py`
+  (**not run inside Painter yet**).
+- Found: [art/DIAGNOSIS-2026-12-26.md](art/DIAGNOSIS-2026-12-26.md). The sheets of `<skin>.lit` are DirectX (green down);
+  Godot's own materials want OpenGL.
+- In the converter and **not installed**: Shang Tsung's head and hands (`clips.nod`, `clips.wrists`), sizes of Jax and both Sub-Zeros.
+
+## 2026-12-26 -- Godot: a character select of its own, Kitana's uppercut by hand, uppercuts that looked as if they hit
+
+**State: installed in Mary's copy (`Test\godot`), new version only; seen in captures, not yet played by her.** What was
+there before: `WORK\claude-tests\menu\instalado antes 2` (scripts, DLL, the 24 `.hdrig`).
+
+- **Character select** (`godot/select.gd`, `godot/fighter.gd`, `fighter.gdshaderinc`, `src/runtime/godot_select.h`): in the
+  Rooftop of the menu, the camera goes in and the first fighter walks in; browsing dissolves one into the next. He is a mesh in
+  the scene, posed by the game each frame (`rgl_catch` in `rgl_ff.c`, `him`/`lend` in `godot_host.c`), under the stage's light
+  and with his shadow on the floor. Three rows; then his page: outfit, colours and created palettes apart, the last with a
+  window of their own. The pictures are made from the models in use (`game/looks`). Original graphics: original models and the
+  portraits made from them, never mixed with HD. CharacterSelect.mp3 comes by itself. The old select is still in the code.
+- **Options**: language (at once, the select too) and resolution. Going back to START is covered by START.
+- **HD Kitana's uppercut** (`launcher/app/ui/src/lib/mods/hdmade.js`, kind 15 in `hd_rig.c`): the original's five frames,
+  246-250, by hand in Blender (`WORK\claude-tests\gancho`), and the same worked out by the converter (0.03 units apart). It
+  follows the game's frame: in at tick 714 and out at 782, as the original.
+- **Uppercuts that miss**: with the same keys, 11 uppercuts at 11 distances gave the same frames on the same ticks with HD on
+  and off; one missed in both. What was wrong was the picture: Mortal Kombat X steps in with its uppercut, so the fist was seen
+  up to 63 units past the fight's (Cyrax, Sektor, Smoke; Liu Kang 50). Every HD fighter's hips now go where the original's
+  are. Left over: 20 or less for most, Sindel 34, Reptile 46 (`alcance.py`). Cyrax and Liu Kang seen in the game.
+- **Sheeva's skirt** (`hd_cloth.c`, only hers): rising, it was put where she stands while her thighs still came from the duck
+  and threw it up for four ticks; they go there with it now. Seen by tick. **Not installed yet**: the game was open.
+- **Not done**: the launcher Mary has open still has the old converter, so converting the models again there
+  brings the old uppercuts back; screens other than 16:9; F4 and the mouse in the select; a real pad.
 
 ## 2026-12-26 -- Godot: Sheeva HD from Mortal Kombat 11, every HD fighter on time, portraits
 

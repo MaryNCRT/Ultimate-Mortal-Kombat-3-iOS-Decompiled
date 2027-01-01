@@ -174,7 +174,9 @@ static void *load_file(const char *path)
 #ifdef UMK3_GODOT
     {
         void tex_ahead_file(const char *path, long size);
+        int godot_breathe(void);
         tex_ahead_file(path, n);
+        godot_breathe();
     }
 #endif
     /* **One byte more than the file, zeroed.**

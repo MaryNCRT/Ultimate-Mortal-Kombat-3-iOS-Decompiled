@@ -48,6 +48,7 @@ export async function reader(look, files) {
     };
 
     async function dress(mdl, image) {
+        if (look.notSpine) mdl.notSpine = look.notSpine;
         const names = mdl.materials.map(m => (UNSEEN.test(m.name) ? null : material(m.name, look)));
         for (const m of mdl.meshes) without(m, k => !names[k]);
         const made = new Map(), sheets = new Map(), lit = new Map();
@@ -75,7 +76,8 @@ export async function reader(look, files) {
             const detail = await Promise.all(['PRIMARY', 'ALTERNATE'].map(z => (p[z + '_DetailAO_Blend'] ? picture(p[z + '_DetailNormalMap']) : null)));
             const group = isHair || isEyes ? n : matDiffuse(mat);
             if (!lit.has(group)) lit.set(group, { d, own: isHair || isEyes ? m.image : null, mats: [] });
-            lit.get(group).mats.push({ i, kind, p: isHair || isEyes ? {} : p, mask: isHair || isEyes ? null : mask, eyes: isEyes ? mask : null, normal, detail,
+            lit.get(group).mats.push({ i, kind, p: isHair || isEyes ? {} : p, mask: isHair || isEyes ? null : mask, eyes: isEyes ? mask : null, normal: isHair && look.strands && p.Normal_Blend === 0 ? null : normal, detail,
+                strands: isHair && look.strands && mask && p.StrandAO_Blend ? { mask, k: Math.min(1, p.StrandAO_Blend) } : null,
                 numbers: numbers(p, isEyes ? 1 : isHair ? 2 : 0, (/Parent = .*\.(\w+)'/.exec(props) || [])[1]) });
             if (/glow/i.test(n) && mask) {
                 /* Kano's comes in four colours: look.glow says which */

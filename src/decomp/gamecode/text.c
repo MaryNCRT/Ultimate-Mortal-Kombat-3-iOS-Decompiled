@@ -128,9 +128,9 @@ extern char **LanguageTextPtrs;         /* 0x003857d8, one pointer per string */
 #include <stdlib.h>
 
 #define PORT_TEXT_BASE  0x7000
-#define PORT_TEXT_COUNT 2
+#define PORT_TEXT_COUNT 4
 static const char *const port_text_names[PORT_TEXT_COUNT] = {
-    "noob_bio", "noob_ending",
+    "noob_bio", "noob_ending", "rain_bio", "rain_ending",
 };
 extern char Language[10];
 void lime_platform_resolve(const char *rel, char *out, size_t n);
@@ -224,7 +224,7 @@ const char *GameText(long index)
     if (index == -1)
         return "";                      /* 0x00177f8c, an empty string */
     if (index >= PORT_TEXT_BASE && index < PORT_TEXT_BASE + PORT_TEXT_COUNT)
-        return port_game_text(index);   /* port: Noob Saibot's bio, ending */
+        return port_game_text(index);   /* port: Noob Saibot's and Rain's bio, ending */
     return LanguageTextPtrs[index];
 }
 

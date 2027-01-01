@@ -43,13 +43,12 @@ extern umk3_long DoIntro;
 extern int port_hdcloth_calm;           /* hd_cloth.c */
 
 #define EASE 0.12f                      /* seconds into and out of the idle */
-#define RIGS 12
 #define MANE 12                         /* bones of the hair that hangs from the head */
 #define BONES 1024
 #define CLIPS 64
 /* clips' kinds past the walks', as in hdrig.js: 5 a move once, 6 and 7 on a
  * spear, then */
-enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL };
+enum { THROWN = 8, DOWN, UP, HELD, LYING, FACE, LEVEL, MADE };
 #define MOOD 0.08f                      /* into and out of such a face */
 #define QUICK 0.05f                     /* the same, into a move played once */
 /* the game's own time (Rig.timed): into a blow at once, for it to
@@ -78,7 +77,7 @@ typedef struct { uint32_t clip, first, last; } Run;
 typedef struct { uint32_t v; float d[3]; } Moved;
 typedef struct { int32_t bone; float unit; uint32_t n; const Moved *at; } Morph;
 #define MORPHS 32
-typedef struct {
+typedef struct Rig {
     const SKININFO *skin[2];
     int start[2], n[2];
     void *file;
@@ -107,8 +106,11 @@ typedef struct {
     int nmorphs;
     float *face;                        /* the points at rest with their faces on, or NULL */
     int calm;                           /* what hangs on him is not thrown up (hd_cloth.c) */
+    struct Rig *next;
 } Rig;
-static Rig g_rig[RIGS];
+/* as many as are loaded: a character select goes through all of them. One let
+ * go keeps its place here for the next, so no Rig ever moves */
+static Rig *g_rigs;
 long port_hdrig_tick;
 static long g_speared = -100, g_pulled = -100;
 /* each player's own, for two of the same fighter */
@@ -130,7 +132,8 @@ static struct {
     long left, left_at, held_at;        /* the frame before `was`, when it went, and the last tick it was not let back */
     float pose[150][12];                /* the game's own pose, as it was last taken */
     float whip[MANE][3], whipped;       /* his hair thrown: its line from the head, and how much */
-} g_walk[4];
+} g_walk[5];
+#define SELECT 4                        /* the last: the character select's own, never a fight's */
 
 static void mat_of(const float *q, float *m)
 {
@@ -206,15 +209,17 @@ static void mix(const Loc *a, const Loc *b, float t, Loc *o)
 
 static Rig *find(const void *skin)
 {
-    for (int i = 0; skin && i < RIGS; i++)
-        if (g_rig[i].skin[0] == skin || g_rig[i].skin[1] == skin)
-            return &g_rig[i];
+    for (Rig *r = g_rigs; skin && r; r = r->next)
+        if (r->skin[0] == skin || r->skin[1] == skin)
+            return r;
     return NULL;
 }
 int port_hdrig_has(const void *skin) { return find(skin) != NULL; }
 
 static void drop(Rig *r)
 {
+    Rig *next = r->next;
+
     port_hdcloth_free(r->cloth);
     free(r->file);
     free(r->local);
@@ -224,6 +229,7 @@ static void drop(Rig *r)
     free(r->out);
     free(r->face);
     memset(r, 0, sizeof *r);
+    r->next = next;
 }
 void port_hdrig_forget(const void *skin)
 {
@@ -359,18 +365,21 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
     fclose(f);
     r.file = b;
     r.timed = !getenv("UMK3_HD_UNTIMED");
-    r.calm = strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION") || strstr(skinfile, "SHEEVA");
+    r.calm = strstr(skinfile, "KITANA") || strstr(skinfile, "SCORPION") ? 1 : strstr(skinfile, "SHEEVA") ? 2 : 0;
     r.skin[0] = skin;
     r.skin[1] = skin->next;
     r.n[0] = skin->numMatrices;
     r.start[1] = r.n[0];
     r.n[1] = skin->next ? skin->next->numMatrices : 0;
-    for (i = 0; i < RIGS && !to; i++)
-        if (!g_rig[i].skin[0])
-            to = &g_rig[i];
+    for (to = g_rigs; to && to->skin[0]; to = to->next)
+        ;
+    if (!to && (to = calloc(1, sizeof *to)) != NULL) {
+        to->next = g_rigs;
+        g_rigs = to;
+    }
     /* an empty second block has a vertex of its own that is not in the file */
     if (!have || !to || !lay(&r, b, (size_t)size) || r.nv < r.n[0]) {
-        printf("hd_rig: %s left out (%s)\n", rel, !to ? "too many" : "not as expected");
+        printf("hd_rig: %s left out (%s)\n", rel, !to ? "no memory" : "not as expected");
         drop(&r);
         return 0;
     }
@@ -398,6 +407,7 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
         r.world[i] = w;
     }
     r.cloth = port_hdcloth_load(skinfile, (const float *)r.world, r.nb, skin_at, &r);
+    r.next = to->next;
     *to = r;
     printf("hd_rig: %s, %d bones, %d vertices, %d animations\n", rel, r.nb, r.nv, r.nclips);
     return 1;
@@ -483,10 +493,26 @@ void port_hdrig_ground(const void *p, const void *skin, const float *m)
     r->walk = k;
 }
 
+/* a fighter with no place of his in a fight, who walks all the same (the
+ * character select, godot_select.h): how fast, in his model's units a second,
+ * -1 he does not; ease: seconds from his walk into his stance, 0 as in a fight */
+static float g_pace = -1, g_pace_ease;
+static int g_select;
+
+/* the select is a place apart: its slow walk is only while it draws its own
+ * fighter (on 1, then 0), and what he does there is kept apart too. A fight
+ * never sees any of it: its moves begin and end in the game's own time */
+void port_hdrig_select(int on, float units, float ease)
+{
+    g_select = on;
+    g_pace = on ? units : -1;
+    g_pace_ease = on ? ease : 0;
+}
+
 /* the walk he is in, of the clip his frame asks for, moved on by dt */
 static const Clip *walk(Rig *r, const Clip *c, float dt)
 {
-    float way = r->going, *turn = &g_walk[r->walk].turn;
+    float way = g_pace >= 0 ? g_pace : r->going, *turn = &g_walk[r->walk].turn;
     int i;
 
     if (c->kind == 2 && way < 0)
@@ -495,7 +521,7 @@ static const Clip *walk(Rig *r, const Clip *c, float dt)
                 c = &r->clip[i];
     /* against a wall or the other fighter he goes on walking, slowly */
     way /= c->fps;
-    if (way < 0.35f)
+    if (way < 0.35f && g_pace < 0)
         way = 0.35f;
     *turn = fmodf(*turn + way * dt, 1.0f);
     r->turn = *turn;
@@ -855,6 +881,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     static Mat base[BONES];
     static short in[CLIPS][BONES];
     const Clip *body = NULL, *face = NULL, *level = NULL;
+    const Run *made = NULL;
     float part[CLIPS + 1], hip[3] = { 0, 0, 0 }, reach[3], *weight;
     float stands = 0;
     int reaches;
@@ -864,6 +891,10 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
 
     if (!r)
         return;
+    if (g_select)
+        r->walk = SELECT;
+    else if (r->walk == SELECT)
+        r->walk = 0;
     own_ = r->walk;
     reaches = getenv("UMK3_LOG_RIG") && own_reach(skin, pal_p, reach);
     now = plat_time();
@@ -940,6 +971,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         } else if (c->kind == UP && !g_walk[own_].up)
             continue;
         body = c;
+        made = c->kind == MADE ? u : NULL;
     }
     g_walk[own_].was = frame;
     if (mood == g_walk[own_].mood && mood >= 0)
@@ -948,7 +980,25 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         g_walk[own_].moody = 0;
         g_walk[own_].mood = mood;
     }
-    if (body && body->kind >= 5 && body->kind != HELD) {
+    if (made) {
+        /* made by hand (hdmade.js): the pose of the frame the game shows, so it
+         * lasts what the game's does, and after the last of them one a tick */
+        double n = body->frames > 1 ? body->frames - 1 : 1, x, to_ = (double)(frame - (long)made->first);
+        long gone;
+        k = (int)(body - r->clip);
+        gone = port_hdrig_tick - g_walk[own_].seen[k];
+        x = g_walk[own_].once[k] * n;
+        if (!g_walk[own_].seen[k] || gone > 12 || (frame != (long)made->last && x > to_ + 1.5))
+            x = to_;                    /* another one, or from its start again */
+        else if (!GamePaused)
+            for (; gone > 0; gone--)
+                if (x < to_ - 0.05)
+                    x += (to_ - x) * 0.7 * body->fps / 60;      /* slower where hdmade.js says so */
+                else if (frame == (long)made->last)
+                    x = x < to_ - 0.001 ? to_ : x + 1;
+        g_walk[own_].once[k] = (float)(x < n ? x / n : 1);
+        g_walk[own_].seen[k] = port_hdrig_tick;
+    } else if (body && body->kind >= 5 && body->kind != HELD) {
         /* from its start, unless he was in it a moment ago: the game goes
          * back and forth between two frames */
         k = (int)(body - r->clip);
@@ -961,6 +1011,12 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
             r->caught = port_hdrig_tick;
     } else if (body && body->kind >= 2 && body->kind != HELD)
         body = walk(r, body, dt);
+    else if (g_pace > 0)                /* his last steps, slower and slower as he comes to stand */
+        for (i = 0; i < r->nclips; i++)
+            if (r->clip[i].kind == 2) {
+                walk(r, &r->clip[i], dt);
+                break;
+            }
     for (i = 0; i < r->nclips; i++)
         if (r->clip[i].kind == 1)
             face = &r->clip[i];
@@ -975,7 +1031,7 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
         memset(weight, 0, sizeof g_walk[own_].weight);
         weight[to] = 1;
     } else if (weight[to] < 1) {
-        float was = weight[to], is = was + dt / (!r->timed ? body && body->kind >= 5 ? QUICK : EASE : body && body->kind < 5 ? SETTLE : STRIKE);
+        float was = weight[to], is = was + dt / (g_pace_ease > 0 ? g_pace_ease : !r->timed ? body && body->kind >= 5 ? QUICK : EASE : body && body->kind < 5 ? SETTLE : STRIKE);
         is = is > 1 ? 1 : is;
         for (i = 0; i <= r->nclips; i++)
             weight[i] = i == to ? is : weight[i] * (1 - is) / (1 - was);
@@ -1068,6 +1124,24 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
             memcpy(r->world[i].t, was.t, sizeof was.t);
         }
         mul(&r->restinv[i], &r->world[i], &r->move[i]);
+    }
+    /* in the character select every one of them stands on the same spot, his
+     * hips over it: each game has its own in another place, and one after the
+     * other they jumped aside. Never in a fight */
+    if (g_select && r->hips >= 0) {
+        float mid[2] = { part[0] * hip[0], part[0] * hip[2] }, all = part[0];
+        for (k = 0; k < r->nclips; k++) {
+            if (r->clip[k].kind == 1 || part[k + 1] <= 0 || in[k][r->hips] < 0)
+                continue;
+            mid[0] += part[k + 1] * r->clip[k].key[in[k][r->hips]].t[0];
+            mid[1] += part[k + 1] * r->clip[k].key[in[k][r->hips]].t[2];
+            all += part[k + 1];
+        }
+        for (i = 0; all > 0 && i < r->nb; i++) {
+            r->world[i].t[0] -= mid[0] / all;
+            r->world[i].t[2] -= mid[1] / all;
+            mul(&r->restinv[i], &r->world[i], &r->move[i]);
+        }
     }
     /* and what hangs on him: with no place of his but in a fight */
     if (r->cloth) {

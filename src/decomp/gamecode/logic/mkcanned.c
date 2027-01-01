@@ -518,6 +518,7 @@ void find_ani_part2(MK3OBJ *obj);
 void find_last_frame(MK3OBJ *obj);
 void multi_adjust_xy(MK3OBJ *obj);
 void shake_n_sound(MK3OBJ *obj);
+uint32_t port_rain_as(uint32_t chr);            /* port: port_rain.c */
 extern uint32_t ochar_dead_adjusts[];           /* 0x00174dbc */
 
 long t_collapse_on_ground(MK3THREAD *thread)
@@ -557,7 +558,7 @@ long t_collapse_on_ground(MK3THREAD *thread)
     do_next_a9_frame(obj);
 
     obj->field20 = 0;
-    obj->field1c = ochar_dead_adjusts[obj->field08->field24];
+    obj->field1c = ochar_dead_adjusts[port_rain_as(obj->field08->field24)];
     multi_adjust_xy(obj);
     shake_n_sound(obj);
 

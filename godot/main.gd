@@ -8,6 +8,12 @@ extends Control
 const Setup := preload("res://setup.gd")
 const Choice := preload("res://choice.gd")
 const Menu := preload("res://menu.gd")
+const Shaders := preload("res://shaders.gd")
+const Tower := preload("res://tower.gd")
+const Pause := preload("res://pause.gd")
+const Over := preload("res://over.gd")
+const Drill := preload("res://drill.gd")
+const Photo := preload("res://photo.gd")
 
 @onready var picture: TextureRect = $Picture
 
@@ -18,9 +24,19 @@ var serial := -1
 var folder := ""
 var setup: Control
 var choice: Control                     # the first screen, while it is up
+var shaders := Shaders.new()
+var bc7 := preload("res://bc7.gd").new()     # the HD pictures, compressed
 var menu: Control                       # the main menu (menu.gd): over the game while it is at its own
 var menu_at := "start"                  # where it opens next
 var menu_up := false
+var tower: Control                      # the arcade's towers (tower.gd): over the game's own
+var tower_up := false
+var pause: Control                      # a fight's pause (pause.gd): over the game's picture
+var photo: Control                      # the photo mode's panel (photo.gd)
+var drill: Control                      # a practice's panels (drill.gd)
+var over: Control                       # CONTINUE or GAME OVER (over.gd): over the game's picture
+var over_look: Material                 # the game's picture as it is, and added to the towers
+var added_look: Material
 var own_menu := OS.get_environment("UMK3_GODOT_MENU") != "none" and OS.get_environment("UMK3_FIGHT").is_empty()
 var game_held := false
 var resting := false                    # the first screen again, from MORE GAMES: the game waits
@@ -47,7 +63,7 @@ func _ready() -> void:
 const LEGACY_EXE := "umk3-game64.exe"
 
 ## LEGACY is another program, built from its own code (the `legacy` branch,
-## frozen at 0.8.6), in its own folder with its own settings, mods and saves.
+## from 0.8.6), in its own folder with its own settings, mods and saves.
 ## Only the .ipa is the same for both. This one closes for it, whole, and is
 ## opened again when it ends or its MORE GAMES asks for the versions.
 func play_legacy() -> void:
@@ -66,14 +82,23 @@ func play_legacy() -> void:
 	var back := "\"%s\"" % OS.get_executable_path().replace("/", "\\")
 	if OS.has_feature("editor"):
 		back += " --path \"%s\"" % home().trim_suffix("/").replace("/", "\\")
-	run.store_string("\r\n".join(["@echo off", "chcp 65001 >nul", "cd /d \"%~dp0\"", "set UMK3_FIRST_SCREEN=first-screen",
+	run.store_string("\r\n".join(["@echo off", "chcp 65001 >nul", "cd /d \"%~dp0\"", "set UMK3_FIRST_SCREEN=first-screen", "set UMK3_OPENED=opened",
 			".\\" + LEGACY_EXE + " > legacy.log 2>&1",        # it looks for res/ where it is run
-			"if exist first-screen del first-screen", "set UMK3_FIRST_SCREEN=", "set UMK3_GODOT_CHOICE=",
+			"if exist first-screen del first-screen", "if exist opened del opened", "set UMK3_FIRST_SCREEN=", "set UMK3_OPENED=", "set UMK3_GODOT_CHOICE=",
 			"start \"\" " + back.replace("%", "%%"), ""]))
 	run.close()
-	if OS.create_process("cmd.exe", ["/c", dir.path_join("play.cmd").replace("/", "\\")]) <= 0:
+	var said := dir.path_join("opened")
+	if FileAccess.file_exists(said):
+		DirAccess.remove_absolute(said)
+	var job := OS.create_process("cmd.exe", ["/c", dir.path_join("play.cmd").replace("/", "\\")])
+	if job <= 0:
 		choice.refused = 1.0
 		return
+	# LEGACY loads with its window not shown yet, and this screen stays: the
+	# one is changed for the other with no loading and no fade between them
+	choice.opening = true
+	while not FileAccess.file_exists(said) and OS.is_process_running(job):
+		await get_tree().create_timer(0.03).timeout
 	choice.quit_wanted.emit()
 
 
@@ -114,6 +139,10 @@ func first_time(dir: String) -> void:
 ## Making the fighters' colours, once, takes longer and is said (setup.gd).
 func play(dir: String) -> void:
 	folder = dir
+	shaders.game_dir = dir
+	if shaders.get_parent() == null:
+		add_child(shaders)
+		shaders.give()
 	var colours := not FileAccess.file_exists(dir.path_join("res/.colours"))
 	if colours and setup == null:
 		setup = load("res://setup.tscn").instantiate()
@@ -161,7 +190,7 @@ func close_setup() -> void:
 
 func open_choice() -> void:
 	picture.visible = false             # the room is 3D: behind every Control
-	if menu:
+	if menu and menu.built:
 		menu.rest()
 		menu_up = false
 	get_viewport().disable_3d = false
@@ -171,6 +200,10 @@ func open_choice() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	choice.game = game
 	choice.sources = sources
+	choice.shaders = shaders
+	choice.shaders_wanted.connect(func():
+		if menu and menu.built:
+			shaders.make(menu, true))
 	for v in [Choice.LEGACY, Choice.ULTIMATE]:      # each version has its own mods
 		var n := Choice.Mods.new()
 		n.dir = home().path_join("legacy/mods") if v == Choice.LEGACY else (folder if folder else game_dir()).path_join("mods")
@@ -239,6 +272,9 @@ func game_dir() -> String:
 	return dir if not dir.is_empty() else home().path_join("game")
 
 
+var hitches := OS.has_environment("UMK3_LOG_HITCH")     # tests: every frame that took over 25 ms
+var last_frame := 0
+
 func _process(delta: float) -> void:
 	if game == null:
 		test_shots()
@@ -249,6 +285,11 @@ func _process(delta: float) -> void:
 	var size_now := DisplayServer.window_get_size()
 	var t0 := Time.get_ticks_usec()
 	var on: bool = game.tick(size_now.x, size_now.y)
+	if hitches:
+		var now := Time.get_ticks_usec()
+		if now - last_frame > 25000:
+			print("hitch at %.2f: %.0f ms, the game %.0f" % [now / 1e6, (now - last_frame) / 1000.0, (now - t0) / 1000.0])
+		last_frame = now
 	if choice and OS.has_environment("UMK3_LOG_PACE"):
 		print("choice: frame %.1f ms, game %.1f, script %.1f, gpu %.1f" % [delta * 1000, (Time.get_ticks_usec() - t0) / 1000.0,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
@@ -263,8 +304,15 @@ func _process(delta: float) -> void:
 	if game.image() != 0:
 		take_image()
 	picture.visible = past_logos() and not menu_up and choice == null
+	if menu_up:
+		menu.take(picture.texture)
 	if own_menu:
+		if tower_up and not game.sel(Tower.HERE):
+			show_tower(false)
 		mind_menu()
+		if tower and tower.built and not tower_up and not menu_up and choice == null and game.sel(Tower.HERE):
+			show_tower(true)
+		mind_pause(delta)
 	window_request(game.window_request())
 	if game.choose() and choice == null:    # MORE GAMES, in the main menu
 		resting = true
@@ -274,26 +322,106 @@ func _process(delta: float) -> void:
 
 ## The main menu is Godot's (menu.gd): up while the game is at its own, which
 ## then draws nothing and leaves the keys alone (FrontEnd.c, PortGodotMenu).
+func make_menu() -> void:
+	menu = Menu.new()
+	menu.ahead = choice != null
+	menu.game = game
+	menu.dir = folder
+	menu.res = folder.path_join("res")
+	add_child(menu)
+	tower = Tower.new()
+	tower.ahead = true
+	tower.game = game
+	tower.dir = folder
+	tower.res = menu.res
+	tower.pictures = menu.pictures
+	add_child(tower)
+	move_child(tower, 0)                # under the game's picture
+	menu.arcade_wanted.connect(func(how: int): game.go(how))
+	menu.back_wanted.connect(func():
+		resting = true
+		menu_at = "start"
+		open_choice())
+
+
+## The towers are Godot's while the game is at its own, which then paints
+## itself black: its picture is added to them, for what it says over them.
+func show_tower(on: bool) -> void:
+	if added_look == null:
+		over_look = picture.material
+		var s := Shader.new()
+		s.code = "shader_type canvas_item;\nrender_mode blend_add, unshaded;\nvoid fragment() { COLOR = vec4(texture(TEXTURE, UV).rgb, 1.0); }"
+		added_look = ShaderMaterial.new()
+		added_look.shader = s
+	tower_up = on
+	game.set_sel(Tower.HERE, int(on))
+	picture.material = added_look if on else over_look
+	if on:
+		if menu:
+			menu.fit()
+			tower.glyphs = menu.glyphs
+		tower.enter(menu.roof.red if menu else null)
+	else:
+		tower.rest()
+
+
+## Made with the menu's letters once they are there, and it looks after itself
+func mind_pause(delta: float) -> void:
+	if pause == null and menu and menu.built:
+		pause = Pause.new()
+		pause.game = game
+		pause.dir = folder
+		pause.pictures = menu.pictures
+		pause.glyphs = menu.glyphs
+		add_child(pause)
+		over = Over.new()
+		over.game = game
+		over.dir = folder
+		over.pictures = menu.pictures
+		over.glyphs = menu.glyphs
+		add_child(over)
+		drill = Drill.new()
+		drill.game = game
+		drill.dir = folder
+		drill.pictures = menu.pictures
+		drill.glyphs = menu.glyphs
+		add_child(drill)
+		move_child(drill, pause.get_index())
+		photo = Photo.new()
+		photo.game = game
+		photo.dir = folder
+		photo.pictures = menu.pictures
+		photo.glyphs = menu.glyphs
+		add_child(photo)
+	if pause:
+		drill.mind(delta)
+		photo.mind(delta)
+		pause.mind(delta)
+		over.mind(delta)
+
+
 func mind_menu() -> void:
+	if menu and menu.built and choice and shaders.total == 0 and not shaders.busy:
+		shaders.make(menu)
+	bc7.hold = not choice and not menu_up   # a fight has the machine to itself
+	if shaders.total and not shaders.busy and bc7.thread == null:
+		bc7.game_dir = folder
+		bc7.start()
+	if menu == null and choice and game.booted():       # made meanwhile, so it is there at once
+		make_menu()
 	var here: int = game.menu(2 if menu_up else 1)
-	if choice or here == int(menu_up):
+	if choice or (here != 0) == menu_up:
 		return
 	if here:
 		if menu == null:
-			menu = Menu.new()
-			menu.game = game
-			menu.dir = folder
-			menu.res = folder.path_join("res")
-			add_child(menu)
-			menu.arcade_wanted.connect(func(how: int): game.go(how))
-			menu.back_wanted.connect(func():
-				resting = true
-				menu_at = "start"
-				open_choice())
+			make_menu()
+		if not menu.built:
+			picture.visible = false
+			return
 		game.menu(2)
 		var test := OS.get_environment("UMK3_GODOT_MENU")   # tests: the page it opens at
 		var on := test.trim_suffix("!").get_slice(" ", 0)    # "options", "menu 2!": that page, on that row
-		menu.enter(on if on in ["start", "menu", "arcade", "options"] else menu_at)
+		menu.enter("select" if here == 2 else on if on in ["start", "menu", "arcade", "versus", "options"] else menu_at)
 		menu.at = test.get_slice(" ", 1).to_int() if test.contains(" ") else menu.at
 		if test.ends_with("!"):         # and picks what is under the cursor, every 3 s until a game opens
 			OS.set_environment("UMK3_GODOT_MENU", "")
@@ -327,7 +455,7 @@ func test_shots() -> void:
 	var n := str(shots.pop_front()).trim_suffix(".0")
 	await RenderingServer.frame_post_draw
 	taken[n] = get_viewport().get_texture().get_image()
-	print("shot %s: %d fps, window mode %d" % [n, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
+	print("shot %s: tick %d, %d fps, window mode %d" % [n, game.ticks() if game else 0, Engine.get_frames_per_second(), DisplayServer.window_get_mode()])
 	if shots.is_empty():
 		for k in taken:
 			taken[k].save_png((folder if folder else home()).path_join("godot-%s.png" % k))
@@ -362,6 +490,7 @@ func free_textures(list: Array) -> void:
 
 
 func _exit_tree() -> void:
+	bc7.finish()
 	picture.texture = null
 	free_textures(textures.values())
 

@@ -6,3 +6,4 @@ base/
 game/
 godot-*.png
 *.import
+ui/pads/dc.glb

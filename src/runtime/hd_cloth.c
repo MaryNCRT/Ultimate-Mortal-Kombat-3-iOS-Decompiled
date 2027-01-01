@@ -632,7 +632,7 @@ static void carried(const HdCloth *c, HdHang *h, const float (*now)[6], int step
  * out of a duck in three ticks, and his hair stood on end after */
 #define TUG 4.0f                        /* a tick: more than any walk or jump */
 #define RISE 1.2f                       /* a tick, past where he goes himself */
-int port_hdcloth_calm;                  /* hd_rig.c: this one's is kept so */
+int port_hdcloth_calm;                  /* hd_rig.c: this one's is kept so; 2: his legs too */
 static void calm(const HdCloth *c, HdHang *h, const float *up, float own)
 {
     int i, k;
@@ -712,6 +712,16 @@ void port_hdcloth_move(const HdCloth *c, HdHang *h, float *world, const float *m
                 h->was[i][k] += (h->p[i][k] - h->was[i][k]) * with + (side[i][k] - h->p[i][k]) * with;
                 h->p[i][k] += (side[i][k] - h->p[i][k]) * with;
             }
+        /* and what it strikes goes there with it: her thighs, coming down from
+         * a duck, threw Sheeva's skirt up from where it already hung */
+        if (port_hdcloth_calm > 1 && with > 0) {
+            for (i = 0; i < c->np; i++)
+                for (k = 0; k < 3 && c->point[i].fixed; k++)
+                    h->p[i][k] += (side[i][k] - h->p[i][k]) * with;
+            for (j = 0; j < c->ncap; j++)
+                for (k = 0; k < 6; k++)
+                    h->cap[j][k] += (now[j][k] - h->cap[j][k]) * with;
+        }
     }
     for (i = 0; i < c->np; i++)
         memcpy(from[i], h->p[i], sizeof from[i]);

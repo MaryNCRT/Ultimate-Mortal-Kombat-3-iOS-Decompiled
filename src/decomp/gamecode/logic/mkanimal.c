@@ -1001,6 +1001,8 @@ long t_animate_till_a11_stop(MK3THREAD *thread)
  * one install -- except those two return early on a zero entry and this one does not
  * check, so every character must have an entry.
  */
+uint32_t port_rain_as(uint32_t chr);             /* port: port_rain.c */
+uint32_t port_animality(uint32_t chr, uint32_t h);   /* port: port_animal.c */
 extern uint32_t ochar_animalities[];             /* 0x0017758c */
 void init_special(MK3OBJ *obj);
 long t_animality_start_pause(MK3THREAD *thread);
@@ -1025,7 +1027,8 @@ long t_do_animality(MK3THREAD *thread)
 
     init_special(obj);
 
-    h = ochar_animalities[obj->field08->field24];
+    h = port_animality(obj->field08->field24,
+                       ochar_animalities[port_rain_as(obj->field08->field24)]);
     obj->field1c = h;
 
     mk3_frame(thread, thread->frame)[1] = h;

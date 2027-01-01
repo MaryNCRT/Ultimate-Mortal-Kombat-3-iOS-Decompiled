@@ -5287,6 +5287,12 @@ int PortVsCpuLevel = 5;
 void PortTrainReset(void);
 void PortTrainInput(long bits, int dir);
 void PortTrainDraw(void);
+#ifdef UMK3_GODOT
+int godot_train_over(void);             /* port: runtime/godot_trainer.h, Godot's panels are up */
+#define PORT_TRAIN_OVER() godot_train_over()
+#else
+#define PORT_TRAIN_OVER() 0
+#endif
 void PortTrainDrawInputs(void);
 void PortFTDraw(void);
 void PortTrainSave(void);
@@ -9348,6 +9354,14 @@ TEXTURE *PortFighterPortrait(long character)
 
 void PortMvPreloadPortraits(void)
 {
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    {   void hud_bars_ready(void);      /* the bars' fire and eyes, before the fight */
+        void *PortHudEyes(int side, long c1, long c2);
+        hud_bars_ready();
+        (void)PortHudEyes(0, PLAYER1MODEL, PLAYER2MODEL);
+        (void)PortHudEyes(1, PLAYER1MODEL, PLAYER2MODEL);
+    }
+#endif
     (void)PortMvPortraitTexture(PLAYER1MODEL);
     (void)PortMvPortraitTexture(PLAYER2MODEL);
 }
@@ -9471,7 +9485,7 @@ static long PortKombosRead(long character, int six)
     int ok = 1;
 
     PortKomboCount = 0;
-    if (character < 0 || character >= 24)
+    if (character < 0 || (character >= 24 && character != 0x1a))    /* Rain too */
         return 0;
     seq[0] = PortKomboButton(0, six);   /* the high punch that landed */
     if (ochar_elbow_combos[character])
@@ -9486,26 +9500,57 @@ static long PortKombosRead(long character, int six)
     return PortKomboCount;
 }
 
-/* Port, not in the binary: Noob Saibot (23) has no row of his own in
- * MovesListTab -- the binary's table stops at Human Smoke -- and his special
- * moves are the port's (logic/port_noob.c), typed as in the arcade. Their
- * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 6 HP, 7 LP,
- * 14 P. */
-static const struct {
+/* Port, not in the binary: Noob Saibot (23) and Rain (26) have no rows of
+ * their own in MovesListTab -- the binary's table stops at Human Smoke -- and
+ * their moves are the port's (logic/port_noob.c, port_rain.c, port_animal.c),
+ * typed as in the arcade. Their notation in the atlas's alphabet: 0 forward,
+ * 1 back, 2 up, 3 down, 6 HP, 7 LP, 8 HK, 9 LK, 11 RUN, 13 K, 14 P, 15 a
+ * plus; 16..19 as the game's own MERCY has them. Rain's last four are
+ * Scorpion's, which he keeps. */
+typedef struct {
     const char *es, *en;
-    int six[6], five[6];
-} PortNoobSpecials[] = {
-    { "INHABILITADOR", "DISABLER", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
-    { "LANZAMIENTO SOMBRA", "SHADOW THROW", { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
-    { "TELETRANSPORTE", "TELEPORT SLAM", { 3, 2, -1 }, { 3, 2, -1 } },
+    int kind;                           /* a finisher's, for the trainer */
+    int six[10], five[10];
+} PORTMOVE;
+static const PORTMOVE PortNoobSpecials[] = {
+    { "INHABILITADOR", "DISABLER", -1, { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
+    { "LANZAMIENTO SOMBRA", "SHADOW THROW", -1, { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
+    { "TELETRANSPORTE", "TELEPORT SLAM", -1, { 3, 2, -1 }, { 3, 2, -1 } },
 };
-static const struct {
-    const char *es, *en;
-    int six[6], five[6];
-} PortNoobFinishers[] = {
-    { "FATALITY 1", "FATALITY 1", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
-    { "FATALITY 2", "FATALITY 2", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+static const PORTMOVE PortNoobFinishers[] = {
+    { "FATALITY 1", "FATALITY 1", FT_FATALITY1, { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
+    { "FATALITY 2", "FATALITY 2", FT_FATALITY2, { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+    { "ANIMALITY", "ANIMALITY", FT_ANIMALITY, { 0, 2, 2, 8, -1 }, { 0, 2, 2, 13, -1 } },
+    { "FRIENDSHIP", "FRIENDSHIP", FT_FRIENDSHIP, { 1, 0, 0, 1, 9, -1 }, { 1, 0, 0, 1, 13, -1 } },
+    { "BABALITY", "BABALITY", FT_BABALITY, { 3, 1, 1, 0, 6, -1 }, { 3, 1, 1, 0, 14, -1 } },
+    { "MERCY", "MERCY", FT_MERCY, { 17, 11, 18, 3, 3, 19, 16, 11, -1 }, { 17, 11, 18, 3, 3, 19, 16, 11, -1 } },
 };
+static const PORTMOVE PortRainSpecials[] = {
+    { "RAYO", "LIGHTNING", -1, { 1, 1, 6, -1 }, { 1, 1, 14, -1 } },
+    { "ORBE DE AGUA", "WATER ORB", -1, { 3, 0, 6, -1 }, { 3, 0, 14, -1 } },
+    { "SUPER PATADA CIRCULAR", "SUPER ROUNDHOUSE", -1, { 1, 15, 8, -1 }, { 1, 15, 13, -1 } },
+};
+static const PORTMOVE PortRainFinishers[] = {
+    { "FATALITY", "FATALITY", FT_FATALITY1, { 3, 3, 1, 0, 8, -1 }, { 3, 3, 1, 0, 13, -1 } },
+    { "ANIMALITY", "ANIMALITY", FT_ANIMALITY, { 0, 2, 2, 8, -1 }, { 0, 2, 2, 13, -1 } },
+    { "FRIENDSHIP", "FRIENDSHIP", FT_FRIENDSHIP, { 1, 0, 0, 1, 9, -1 }, { 1, 0, 0, 1, 13, -1 } },
+    { "BABALITY", "BABALITY", FT_BABALITY, { 3, 1, 1, 0, 6, -1 }, { 3, 1, 1, 0, 14, -1 } },
+    { "FATALITY DE ESCENARIO", "STAGE FATALITY", FT_STAGE, { 0, 0, 2, 2, 7, -1 }, { 0, 0, 2, 2, 14, -1 } },
+    { "MERCY", "MERCY", FT_MERCY, { 17, 11, 18, 3, 3, 19, 16, 11, -1 }, { 17, 11, 18, 3, 3, 19, 16, 11, -1 } },
+};
+
+/* their rows, NULL and none for everyone else */
+static const PORTMOVE *PortMoveRows(long ch, int finishers, long *n)
+{
+#define ROWS(t) (*n = (long)(sizeof t / sizeof t[0]), t)
+    *n = 0;
+    if (ch == 0x17)
+        return finishers ? ROWS(PortNoobFinishers) : ROWS(PortNoobSpecials);
+    if (ch == 0x1a)
+        return finishers ? ROWS(PortRainFinishers) : ROWS(PortRainSpecials);
+    return NULL;
+#undef ROWS
+}
 
 static void PortMvAllPage(long character, int p2)
 {
@@ -9544,34 +9589,21 @@ static void PortMvAllPage(long character, int p2)
         }
         base += e->section[s].rows;
     }
-    if (character == 0x17) {            /* port: Noob Saibot, see above */
+    for (s = 0; s < 2; s++) {           /* port: Noob's and Rain's, see above */
         int six = (p2 ? Player2NumButtons : Player1NumButtons) != 5;
-        long n = (long)(sizeof PortNoobSpecials / sizeof PortNoobSpecials[0]);
+        long n;
+        const PORTMOVE *m = PortMoveRows(character, s, &n);
 
+        if (!m)
+            break;
         vs = PortMvSpacing(n, 0);
         y = 52.0f * FE_HeightScale;
         for (r = 0; r < n; r++) {
             char ucs[96];               /* the game's text is UCS-2 */
-            asciiToUnicode(PortMvTx(PortNoobSpecials[r].es,
-                                    PortNoobSpecials[r].en), ucs, sizeof ucs);
+            asciiToUnicode(PortMvTx(m[r].es, m[r].en), ucs, sizeof ucs);
             usprintf(name, UC("%s"), ucs);
-            y = PortMvEntry(w * 0.5f, y, limeUC(name),
-                            six ? PortNoobSpecials[r].six
-                                : PortNoobSpecials[r].five, 0, vs);
-        }
-        /* his finishers (port_noob.c), as he types them: D, D, U, RUN
-         * (11, the run button in both layouts) */
-        n = (long)(sizeof PortNoobFinishers / sizeof PortNoobFinishers[0]);
-        vs = PortMvSpacing(n, 0);
-        y = 52.0f * FE_HeightScale;
-        for (r = 0; r < n; r++) {
-            char ucs[96];
-            asciiToUnicode(PortMvTx(PortNoobFinishers[r].es,
-                                    PortNoobFinishers[r].en), ucs, sizeof ucs);
-            usprintf(name, UC("%s"), ucs);
-            y = PortMvEntry(w * 1.5f, y, limeUC(name),
-                            six ? PortNoobFinishers[r].six
-                                : PortNoobFinishers[r].five, 0, vs);
+            y = PortMvEntry(w * ((float)s + 0.5f), y, limeUC(name),
+                            six ? m[r].six : m[r].five, 0, vs);
         }
     }
     vs = PortMvSpacing(e->rows3, 0);
@@ -9962,19 +9994,17 @@ static void train_moves_panel(float px, float py, float pw, float ph)
             cp[n] = GameTextNoHeader(e->section[si].captionId + r);
             seq[n] = (const int *)((const char *)table + (base + r) * 0x40);
         }
-        if (sec == 1 && ch == 0x17) {   /* port: Noob Saibot's own specials */
+        {   /* port: Noob Saibot's and Rain's own */
             const int es = Language[0] == 'E' && Language[1] == 'S';
-            for (r = 0; r < (long)(sizeof PortNoobSpecials
-                                   / sizeof PortNoobSpecials[0]) && n < 24;
-                 r++, n++) {
-                static char ucs[8][96];  /* the game's text is UCS-2 */
-                asciiToUnicode(es ? PortNoobSpecials[r].es
-                                  : PortNoobSpecials[r].en, ucs[r & 7],
-                               sizeof ucs[0]);
+            static char ucs[8][96];     /* the game's text is UCS-2 */
+            long rows;
+            const PORTMOVE *m = PortMoveRows(ch, si, &rows);
+
+            for (r = 0; m && r < rows && n < 24; r++, n++) {
+                asciiToUnicode(es ? m[r].es : m[r].en, ucs[r & 7], sizeof ucs[0]);
                 nm[n] = ucs[r & 7];
                 cp[n] = NULL;
-                seq[n] = six ? PortNoobSpecials[r].six
-                             : PortNoobSpecials[r].five;
+                seq[n] = six ? m[r].six : m[r].five;
             }
         }
     } else if (e->rows3) {
@@ -10223,16 +10253,19 @@ static int ft_row(long ch, int kind, const char **name, const int **seq)
 
     if (ch < 0 || ch >= 27)
         return 0;
-    /* port: Noob Saibot's finishers are the port's (PortNoobFinishers), not
-     * in the moves table; no name text -- the caller says the kind */
-    if (ch == 23) {
-        int r2 = kind == FT_FATALITY1 ? 0 : kind == FT_FATALITY2 ? 1 : -1;
+    {   /* port: Noob Saibot's and Rain's are the port's (PortMoveRows), not
+         * in the moves table; no name text -- the caller says the kind */
+        long rows;
+        const PORTMOVE *m = PortMoveRows(ch, 1, &rows);
 
-        if (r2 < 0)
+        for (r = 0; m && r < rows; r++)
+            if (m[r].kind == kind) {
+                *name = NULL;
+                *seq = six ? m[r].six : m[r].five;
+                return 1;
+            }
+        if (m)
             return 0;
-        *name = NULL;
-        *seq = six ? PortNoobFinishers[r2].six : PortNoobFinishers[r2].five;
-        return 1;
     }
     e = &MovesListTab[ch];
     table = six ? e->section[0].moves6 : e->section[0].moves5;
@@ -10706,6 +10739,30 @@ static void tag_fill(float edge, float dir, float x0, float x1, float y, float h
 TEXTURE *PortFighterPortrait(long character);
 extern int PortSimul;                   /* logic/port_simul.h */
 
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+#define PORT_HUD_BARS 1                 /* the Godot version's own bars (runtime/hud_bars.c) */
+void hud_player(float edge, float dir, float s, float half, float health, float run, int boxed, void *eyes);
+void hud_bar(float edge, float dir, float s, float x0, float x1, float y0, float y1, float left, int kind);
+void *PortHudEyes(int side, long c1, long c2);  /* FrontEnd.c */
+int  hud_clock(float cx, float s, int value);
+int  hud_coin(float x, float y, float size);
+#define COINS_IN (PortTag && (GameMode == 6 || GameMode == 1) ? 0.0f : -9.0f)   /* under the eyes */
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 60.0f : 41.8f)
+#define PARTNER_Y 37.0f
+#define STREAK_X 9.0f
+#define STREAK_Y UNDER_BARS
+#define KING_X 9.0f
+#define KING_Y UNDER_BARS
+#define UNDER_BARS (PortTag && (GameMode == 6 || GameMode == 1) ? 76.0f : 55.0f)   /* streaks and the king's crown */
+#else
+#define STREAK_X 34.0f
+#define STREAK_Y 6.0f
+#define KING_X 30.0f
+#define KING_Y 6.0f
+#define COINS_IN 0.0f
+#define COINS_Y  (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f)
+#endif
+
 static void tag_portrait(long c, float edge, float dir, float y, float s, float lit)
 {
     TEXTURE *t = PortFighterPortrait(c);
@@ -10744,12 +10801,16 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
     float hp = (float)tag_health((int)p, m) / TAG_FULL;
     float red = (float)tag_red((int)p, m) / TAG_FULL;
     static const float grey[4] = { 0.62f, 0.62f, 0.66f, 1.0f };
-    const float y = 54.0f * s;
+#ifdef PORT_HUD_BARS
+    const float y = PARTNER_Y * s, top = 7.0f * s;
+#else
+    const float y = 54.0f * s, top = 24.0f * s;
+#endif
 
     if (c < 0 || c > 26)
         return;
 
-    tag_portrait(in, edge, dir, 24.0f * s, s, 1.0f);
+    tag_portrait(in, edge, dir, top, s, 1.0f);
     if (PortSimul) {
         /* SIMUL: the partner fights too, so a full bar of his own the
          * plate's width under it (no team meter: nobody tags) -- the
@@ -10759,16 +10820,22 @@ static void DrawTagPartner(long p, float edge, float dir, float s)
         tag_fill(edge, dir, 18.0f * s, 209.0f * s, y, 20.0f * s, 0.0f, 0.0f, 0.0f, 0.75f);
         /* the main bar's own colours (DrawPlayerPlate): the plate's bar,
          * then the atlas's depleted column from the inner end (Mary) */
+#ifdef PORT_HUD_BARS
+        hud_bar(edge, dir, s, 19.0f, 209.0f, PARTNER_Y + 12.0f, PARTNER_Y + 18.0f, hp, 0);
+        if (0)
+#endif
         limeDrawSprite(HUDTPage, edge + dir * 19.0f * s, y + 11.0f * s,
                        dir * 190.0f * s, 8.0f * s,
                        1.0f / HUD_ATLAS, 0.0f,
                        190.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+#ifndef PORT_HUD_BARS
         if (hp < 1.0f)
             limeDrawSprite(HUDTPage, edge + dir * 209.0f * s, y + 11.0f * s,
                            dir * -190.0f * (1.0f - (hp > 0.0f ? hp : 0.0f)) * s,
                            8.0f * s,
                            1.0f / HUD_ATLAS, 0.125f,
                            1.0f / HUD_ATLAS, 20.0f / HUD_ATLAS, col);
+#endif
         limeDrawFONT(&NameFont, CharacterNames[c], edge + dir * 22.0f * s, y + 1.0f * s,
                      p ? 2 : 0, s * 0.6f, hp > 0.0f ? fontcol : grey);
         return;
@@ -10798,6 +10865,14 @@ static void DrawPlayerPlate(long p)
     float dir  = p ? -1.0f : 1.0f;
     long  model = p ? PLAYER2MODEL : PLAYER1MODEL;
 
+#ifdef PORT_HUD_BARS
+    {
+        const int boxed = !(PortTag && (GameMode == 6 || GameMode == 1));
+        hud_player(edge, dir, s, (float)limeScreenWidth * 0.5f / s, (float)Health[p] / 100.0f,
+                   (float)RunBar[p] / 100.0f, boxed,
+                   boxed ? PortHudEyes((int)p, PLAYER1MODEL, PLAYER2MODEL) : NULL);
+    }
+#else
     limeDrawSprite(HUDTPage, edge + dir * 18.0f * s, 24.0f * s,
                    dir * HUD_PLATE_W * s, HUD_PLATE_H * s,
                    0.0f, 0.0f,
@@ -10816,10 +10891,17 @@ static void DrawPlayerPlate(long p)
                    7.0f * s,
                    0.125f, 0.125f,
                    1.0f / HUD_ATLAS, 7.0f / HUD_ATLAS, col);
+#endif
 
+#ifdef PORT_HUD_BARS                    /* under the bar, too thin now to hold it: beside his eyes */
+    limeDrawFONT(&NameFont, CharacterNames[model],
+                 edge + dir * (PortTag && (GameMode == 6 || GameMode == 1) ? 20.0f : 58.0f) * s, (PortTag && (GameMode == 6 || GameMode == 1) ? 24.6f : 27.0f) * s,
+                 p ? 2 : 0, s * 0.68f, fontcol);
+#else
     limeDrawFONT(&NameFont, CharacterNames[model],
                  edge + dir * 24.0f * s, 27.0f * s,
                  p ? 2 : 0, s, fontcol);
+#endif
 
     if (PortTag && (GameMode == 6 || GameMode == 1))
         DrawTagPartner(p, edge, dir, s);    /* port: TAG TEAM */
@@ -10838,13 +10920,26 @@ static void DrawRoundWinCoins(long p)
     if (PortOneRound && !(GameMode == 1 && *theKode == 0x13))
         wins--;                         /* port: ROUNDS 1's round given at the start */
 
+#ifdef PORT_HUD_BARS
+    {   /* its own coin, under his picture */
+        const int tag = PortTag && (GameMode == 6 || GameMode == 1);
+        long k;
+        for (k = 0; k < wins && k < 5; k++) {
+            float in = (tag ? 19.0f : 9.0f) + 12.0f * (float)k;
+            if (!hud_coin(edge + dir * in * s - (p ? 10.0f * s : 0.0f), COINS_Y * s, 10.0f * s))
+                break;
+        }
+        if (k > 0 || wins <= 0)
+            return;
+    }
+#endif
     if (wins > 0)
-        limeDrawSprite(CoinTPage, edge + dir * (p ? 50.0f : 18.0f) * s,
-                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+        limeDrawSprite(CoinTPage, edge + dir * (COINS_IN + (p ? 50.0f : 18.0f)) * s,
+                       COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     if (wins > 1)
-        limeDrawSprite(CoinTPage, edge + dir * (p ? 82.0f : 50.0f) * s,
-                       (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+        limeDrawSprite(CoinTPage, edge + dir * (COINS_IN + (p ? 82.0f : 50.0f)) * s,
+                       COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                        0.0f, 0.0f, 1.0f, 1.0f, col);
     /* Port, not in the binary: a Best of 5 (runtime/online_rules.h) wins
      * more than two rounds -- the third coin and on, 32 apart as the first
@@ -10853,8 +10948,8 @@ static void DrawRoundWinCoins(long p)
         long k;
         for (k = 2; k < wins && k < 5; k++)
             limeDrawSprite(CoinTPage,
-                           edge + dir * ((p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
-                           (PortTag && (GameMode == 6 || GameMode == 1) ? 80.0f : 54.0f) * s, HUD_COIN * s, HUD_COIN * s,
+                           edge + dir * (COINS_IN + (p ? 50.0f : 18.0f) + 32.0f * (float)k) * s,
+                           COINS_Y * s, HUD_COIN * s, HUD_COIN * s,
                            0.0f, 0.0f, 1.0f, 1.0f, col);
     }
 }
@@ -10871,7 +10966,7 @@ static void DrawComboCounter(long p)
     if (ComboNumber[p] > 4 && (GameMode == 4 || GameMode == 0))
         achievementsUnlock(6);
 
-    if (GameMode != 3) {
+    if (GameMode != 3 && !PORT_TRAIN_OVER()) {  /* port: a practice's has it in its strip */
         float x1 = (COMBO_SLIDE - ComboSlider1[p]) * s;
         float x2 = (COMBO_SLIDE - ComboSlider2[p]) * s;
 
@@ -11214,11 +11309,11 @@ void DrawHUD(void)
 
     if (GameMode == 0 && winStreak > 1) {
         usprintf(strBuf, UC("%s: %d"), GameTextNoHeader(0xb4), winStreak);
-        limeDrawFONT(&GameFont, limeUC(strBuf), s * 34.0f, s * 6.0f,
+        limeDrawFONT(&GameFont, limeUC(strBuf), s * STREAK_X, s * STREAK_Y,
                      0, s, fontcol);
     } else if (GameMode == 4 && survivalWinStreak > 1) {
         usprintf(strBuf, UC("%s: %d"), GameTextNoHeader(0xb4), survivalWinStreak);
-        limeDrawFONT(&GameFont, limeUC(strBuf), s * 34.0f, s * 6.0f,
+        limeDrawFONT(&GameFont, limeUC(strBuf), s * STREAK_X, s * STREAK_Y,
                      0, s, fontcol);
     }
 
@@ -11274,7 +11369,7 @@ void DrawHUD(void)
             char line[96];
             if (ks == 0 || ks == 1) {
                 float edge = ks ? (float)limeScreenWidth : 0.0f, dir = ks ? -1.0f : 1.0f;
-                float cx0 = edge + dir * 30.0f * s, cy = 6.0f * s, cw = 22.0f * s;
+                float cx0 = edge + dir * KING_X * s, cy = KING_Y * s, cw = 22.0f * s;
                 float x0 = ks ? cx0 - cw : cx0;
                 /* the crown: a band and three points, gold */
                 limeFillRect(x0, cy + 10.0f * s, cw, 6.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
@@ -11282,7 +11377,7 @@ void DrawHUD(void)
                 limeFillRect(x0 + cw * 0.5f - 2.0f * s, cy, 4.0f * s, 10.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
                 limeFillRect(x0 + cw - 4.0f * s, cy + 2.0f * s, 4.0f * s, 8.0f * s, 1.0f, 0.78f, 0.15f, 1.0f);
                 snprintf(line, sizeof line, es ? "REY  RACHA %d" : "KING  STREAK %d", st);
-                limeDrawFONT(&GameFont, line, edge + dir * (56.0f + 0.0f) * s, 10.0f * s, ks ? 2 : 0,
+                limeDrawFONT(&GameFont, line, edge + dir * (KING_X + 26.0f) * s, cy + 4.0f * s, ks ? 2 : 0,
                              s * 0.55f, fontcol);
             }
             if (PortKothBanner > 0) {
@@ -11393,6 +11488,9 @@ void DrawHUD(void)
 
     if (!PortFT) {                      /* port: the FATALITY TRAINER has no clock (Mary) */
         sprintf(strBuf, "%d", (int)GameTime);
+#ifdef PORT_HUD_BARS
+        if (!hud_clock((float)(limeScreenWidth / 2), s, (int)GameTime))
+#endif
         limeDrawFONT(&CountDownFont, strBuf, (float)(limeScreenWidth / 2),
                      s * 20.0f, 1, s, fontcol);
     }
@@ -13622,7 +13720,7 @@ static void Task_GameMain_frame(void)
     if (GameMode == 1 && rb_watching())
         PortWatchBar();                 /* port: a spectator's bar and its way out */
     }
-    if (GameMode == 6 && PortPractice && GamePaused == 0) {
+    if (GameMode == 6 && PortPractice && GamePaused == 0 && !PORT_TRAIN_OVER()) {
         extern int PortFTSkipping;      /* game_main.c */
         if (PortFT && PortFTSkipping) {
             /* on the way to FINISH HIM, fast and unseen (Mary) */
@@ -14246,6 +14344,37 @@ void RenderLevelPlayers(void)
                          * his head (MUGEN's 1700), his SCVICTORY frames */
                         if (chr == 0x17 && port_noob_tele_frame[slot & 1])
                             w[0x14 / 4] = port_noob_tele_frame[slot & 1];
+                        if (chr == 0x1a) {      /* his own win pose */
+                            int port_rain_win_frame(int f);
+                            w[0x14 / 4] = port_rain_win_frame(w[0x14 / 4]);
+                        }
+                        {   /* their friendships (port_friend.c) */
+                            int port_friend_frame(int side);
+                            int f = port_friend_frame((int)slot);
+                            if (f)
+                                w[0x14 / 4] = f;
+                        }
+                        /* Rain's raised hand and the orb's throw */
+                        if (chr == 0x1a) {
+                            int port_rain_frame(int side);
+                            int f = port_rain_frame((int)slot);
+                            if (f)
+                                w[0x14 / 4] = f;
+                        }
+                    } else if (chr == 0x1a) {
+                        /* his orb and his lightning are pictures
+                         * (port_rain_fx.h), not his body */
+                        int  port_rain_proj_hidden(int side);
+                        int  port_rain_orb_out(int side);
+                        void port_rain_fx_orb(const float pos[3], int mirror, int side);
+
+                        if (port_rain_proj_hidden((int)side)) {
+                            if (port_rain_orb_out((int)side))
+                                port_rain_fx_orb(&pf[0x5c8 / 4],
+                                                 (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
+                                                 (int)side);
+                            w[0x14 / 4] = -1;
+                        }
                     }
                 }
 
@@ -14259,7 +14388,14 @@ void RenderLevelPlayers(void)
                     if (w[0x14 / 4] != -1) {
                         port_pose[slot] = w[0x14 / 4];
                         port_chr[slot]  = chr;
-                    } else if (chr == 21 && port_pose[slot] != -1
+                    } else if ((chr == 21
+#ifdef UMK3_GODOT
+                                /* the end of Reptile's elbow combo, RPCOMBO10
+                                 * (2637), is no fighter's: he went for a few
+                                 * ticks. Only that one: others are hidden on purpose */
+                                || (chr == 19 && (unsigned short)oi[GOBJ_FRAME / 2] == 2637)
+#endif
+                                ) && port_pose[slot] != -1
                                && port_chr[slot] == chr) {
                         w[0x14 / 4] = port_pose[slot];
                     }
@@ -14870,6 +15006,9 @@ static void PauseClick(void)
  * the front end's pages do, not half way out. */
 void PortFERightEdgeSet(int on);
 static void UpdateInGamePauseMenu_(void);
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+static int godot_pause_tick(void);      /* port: runtime/godot_pause.h */
+#endif
 
 extern float PortOptionHitBelow;        /* port: FrontEnd.c DrawOptionAsButton */
 
@@ -14877,6 +15016,10 @@ void UpdateInGamePauseMenu(void)
 {
     if (GamePaused == 3)                /* port: PHOTO MODE has the screen */
         return;
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+    if (godot_pause_tick())             /* port: Godot's own screen */
+        return;
+#endif
     PortFERightEdgeSet(1);
     PortOptionHitBelow = 20.0f;         /* port: the rows ~33 apart, one a press */
     UpdateInGamePauseMenu_();
@@ -15412,3 +15555,8 @@ static void UpdateInGamePauseMenu_(void)
         return;
     }
 }
+
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+#include "../../runtime/godot_pause.h"
+#include "../../runtime/godot_trainer.h"
+#endif

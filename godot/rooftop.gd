@@ -39,14 +39,22 @@ static func at(b: PackedByteArray, o: int, n: int) -> String:
 func texture(name_: String) -> ImageTexture:
 	if textures.has(name_):
 		return textures[name_]
+	var im: Image = images[name_] if images.has(name_) else unpack(name_)
+	textures[name_] = ImageTexture.create_from_image(im) if im else null
+	return textures[name_]
+
+
+var images := {}                        # unpacked on another thread (apart())
+
+func unpack(name_: String) -> Image:
 	var im: Image = null
-	var raw := OS.get_user_data_dir().path_join("picture.raw")
+	var raw := OS.get_user_data_dir().path_join("picture-%d-%d.raw" % [OS.get_process_id(), OS.get_thread_caller_id()])      # its own: two at once came out white
 	var size: int = game.picture(res.path_join("Textures/%s.pvr" % name_), raw)
 	if size:
 		im = Image.create_from_data(size & 0xffff, size >> 16, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(raw))
 		im.generate_mipmaps()
-	textures[name_] = ImageTexture.create_from_image(im) if im else null
-	return textures[name_]
+		DirAccess.remove_absolute(raw)
+	return im
 
 
 ## The relief the picture suggests: its lights stand out, its lines sink
@@ -156,6 +164,8 @@ func events(file: String) -> Array:
 ## Read as text and not by #include, so that a change in it is seen at once
 ## with the game open (fresh).
 const LIGHT := "res://rooftop.gdshaderinc"
+const HOLE_AT := "vec3(1.937, 4.137, -11.225)"
+var hole_at := HOLE_AT
 const NAMES := """
 #define float2 vec2
 #define float3 vec3
@@ -171,7 +181,7 @@ uniform sampler2D red_sky_ : filter_linear, repeat_enable;
 uniform float now_ = 0.0;
 """
 ## What each piece is to it, as rgl_ff.c's roof_kind has them
-const KIND := {"Plane006": 6, "Rectangle001": 7, "ATST_buildingsFrontLayer": 8, "ATST_buildings2ndLayer": 9,
+var kinds := {"Plane006": 6, "Rectangle001": 7, "ATST_buildingsFrontLayer": 8, "ATST_buildings2ndLayer": 9,
 		"ATST_buildings3rdLayer": 10, "Plane002": 11, "ALPHA_cloud1": 12, "Circle001": 13, "Gargoyle_New": 14, "Box004": 15, "Box45": 16}
 # the light's file gives colours as the screen shows them
 const PIECE := """
@@ -225,17 +235,17 @@ func shader(code: String) -> ShaderMaterial:
 
 ## One of the stage's pieces under that light
 func piece(name_: String, picture: String) -> ShaderMaterial:
-	var kind: int = KIND.get(name_, 13)
+	var kind: int = kinds.get(name_, 13)
 	var head := "shader_type spatial;\n"
 	var tail := PIECE
-	if kind >= 13 or kind == 11:
+	if (kind >= 13 and kind < 20) or kind == 11 or (kind >= 25 and kind < 30):
 		head += "render_mode ambient_light_disabled, specular_disabled, fog_disabled, cull_disabled;\n"
 		tail += STONE
 	else:
-		head += "render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled%s;\n" % (", depth_draw_never" if kind in [7, 12] else "")
+		head += "render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled%s;\n" % (", depth_draw_never" if kind in [7, 12] else ", depth_draw_never, blend_add" if kind == 30 else "")
 		if kind == 12:
 			head += "uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;\n"
-		tail += AIR + (HOLE if kind == 7 else SMOKE if kind == 12 else FAR)
+		tail += AIR + (HOLE if kind == 7 else SMOKE if kind == 12 else "}" if kind == 30 else FAR)
 	var m := lit_by(head + NAMES, tail)
 	m.set_shader_parameter("tex", texture(picture))
 	m.set_shader_parameter("kind", float(kind))
@@ -246,8 +256,8 @@ func sky_shader() -> ShaderMaterial:
 	return lit_by("shader_type sky;\n" + NAMES, """
 void sky() {
 	vec3 eye = POSITION;
-	COLOR = pow(roof_shown(roof_heavens(EYEDIR, normalize(vec3(1.937, 4.137, -11.225) - eye), now_)), vec3(2.2));
-}""")
+	COLOR = pow(roof_shown(roof_heavens(EYEDIR, normalize(HOLE - eye), now_)), vec3(2.2));
+}""".replace("HOLE", hole_at))
 
 
 func lit_by(head: String, tail: String) -> ShaderMaterial:
@@ -343,7 +353,8 @@ func own_light(on: bool) -> void:
 		o.visible = l[2 if on else 1] != null
 		o.material_override = l[2 if on else 1]
 	world.environment = plain if on else here
-	sparks.visible = not on
+	if sparks:
+		sparks.visible = not on
 
 
 # ------------------------------------------------------------------ build
@@ -365,15 +376,16 @@ func build() -> void:
 	stage.name = "Stage"
 	stage.scale = Vector3.ONE * S
 	add_child(stage)
-	var set_ := meshes("ROOFTOP_LEVEL_SCENE.meshset")
+	var set_: Dictionary = await apart("ROOFTOP_LEVEL_SCENE.meshset")
 	var sc := scene("ROOFTOP_LEVEL_SCENE.scene")
 	for o: Array in sc.objects:
+		await breathe()
 		if o[0].begins_with("EVENT") or not set_.has(o[0]):
 			continue
 		var mesh: ArrayMesh = set_[o[0]][0]
 		var picture: String = set_[o[0]][1]
 		var where: Transform3D = sc.places[o[1][0]]
-		var shade: bool = KIND.get(o[0], 0) in [11, 13, 14, 15, 16]
+		var shade: bool = kinds.get(o[0], 0) in [11, 13, 14, 15, 16]
 		var look: Material = null if o[0] == "Plane006" else piece(o[0], picture)      # the sky is all round
 		var node := put(mesh, look, where, shade)
 		node.visible = look != null
@@ -388,9 +400,10 @@ func build() -> void:
 		if OS.has_environment("UMK3_LOG_ROOFTOP"):
 			print(o[0], " ", stage.transform * node.transform * mesh.get_aabb())
 	for e: Array in events("ROOFTOP_LEVEL_SCENE.events"):
-		var its := meshes(e[0] + ".meshset")
+		var its: Dictionary = await apart(e[0] + ".meshset")
 		var sc2 := scene(e[0] + ".scene")
 		for o: Array in sc2.objects:
+			await breathe()
 			if not its.has(o[0]):
 				continue
 			if e[0] == "ROOFTOP_CLOUDS":
@@ -408,7 +421,9 @@ func build() -> void:
 				var g := put(q, glow_look(Color(1.0, 0.07, 0.03)), Transform3D(Basis.IDENTITY, spot.origin), false)
 				glows.append(g)
 				looks.append([g, g.material_override, null])
+	await breathe()
 	light()
+	await breathe()
 	embers()
 
 
@@ -482,21 +497,56 @@ func embers() -> void:
 ## The eye: from the vortex (0) down to the roof (1), then a slow sway
 const HIGH := [Vector3(2.6, 2.7, 4.6), Vector3(2.0, 9.5, -14.0), 52.0]
 const ROOF := [Vector3(3.2, 1.62, 5.7), Vector3(2.85, 1.78, -8.0), 36.0]
+const NEAR := [Vector3(3.05, 1.25, 4.75), Vector3(2.85, 0.17, -8.0), 36.0]      # choosing a fighter (select.gd)
+
+var built := false
+var ahead := false                      # built while something else is seen, a bit in each frame
+var turn := 0
+
+func breathe() -> void:
+	if ahead and Time.get_ticks_usec() - turn > 3000:
+		await get_tree().process_frame
+		turn = Time.get_ticks_usec()
+
+
+## meshes(), on another thread when the frames go on meanwhile
+func apart(file: String) -> Dictionary:
+	if not ahead:
+		return meshes(file)
+	var got := [{}]
+	var job := WorkerThreadPool.add_task(func():
+		var all := meshes(file)
+		for o: Array in all.values():
+			if not images.has(o[1]):
+				images[o[1]] = unpack(o[1])
+		got[0] = all)
+	while not WorkerThreadPool.is_task_completed(job):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(job)
+	turn = Time.get_ticks_usec()
+	return got[0]
+
 
 func _ready() -> void:
-	build()
+	set_process(false)
+	await build()
+	built = true
+	set_process(visible)
 	add_child(eye)
 	eye.far = 400
 	eye.near = 0.1
 	look(0.0)
 
 
-func look(down: float) -> void:
+func look(down: float, near := 0.0) -> void:
 	var from: Array = ROOF
 	var test := OS.get_environment("UMK3_ROOFTOP_EYE").split_floats(" ", false)
 	if test.size() == 7:
 		from = [Vector3(test[0], test[1], test[2]), Vector3(test[3], test[4], test[5]), test[6]]
 	var k := smoothstep(0.0, 1.0, down)
+	if near > 0:
+		var n := smoothstep(0.0, 1.0, near)
+		from = [from[0].lerp(NEAR[0], n), from[1].lerp(NEAR[1], n), lerpf(from[2], NEAR[2], n)]
 	var sway := Vector3(sin(clock * 0.13) * 0.16, sin(clock * 0.19 + 1.0) * 0.04, 0)
 	eye.fov = lerpf(HIGH[2], from[2], k)
 	eye.look_at_from_position(HIGH[0].lerp(from[0], k) + sway, HIGH[1].lerp(from[1], k) + sway * 0.35)

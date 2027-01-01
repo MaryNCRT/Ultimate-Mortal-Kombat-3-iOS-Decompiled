@@ -64,6 +64,16 @@ int wav_load_u8(const char *path, unsigned char **pcm, int *frames, int *rate)
         pos += 8 + clen + (clen & 1);
     }
 
+    if (data_len >= 2 && fmt_ch == 1 && fmt_bits == 16) {
+        /* port: a sound of the port's own in 16 bits, as most tools write
+         * them (the friendships' were, and were not heard) */
+        long i, n = data_len / 2;
+
+        for (i = 0; i < n; i++)
+            d[data_off + i] = (unsigned char)(d[data_off + 2 * i + 1] + 128);
+        data_len = n;
+        fmt_bits = 8;
+    }
     if (!data_len || fmt_ch != 1 || fmt_bits != 8) {
         fprintf(stderr, "audio: %s is %d ch %d bit -- expected mono 8\n",
                 path, fmt_ch, fmt_bits);

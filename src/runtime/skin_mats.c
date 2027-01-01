@@ -203,7 +203,8 @@ int port_skin_custom(const void *skin)
  * Each spot is drawn again over the model, added to what is there, in its
  * colour between min and max as Mortal Kombat X beats it. An additive draw is
  * a light to DYNAMIC LIGHTS (render/rgl_ff.c), so each is one where it is;
- * `eyes` shine in their own shape and light only what is right by them, and
+ * `eyes` shine in their own shape and light only what is right by them, `whole`
+ * (Ermac's) so too, and nothing of the eye under them is seen; and
  * `skin` (Ermac's hands, Sindel's veins) nothing. */
 #define GLOWS 128
 typedef struct {
@@ -251,7 +252,7 @@ static void glow_load(const void *skin, const char *filename)
 
         if (sscanf(line, "sheet %95s %f %f %f %f %f %f", tex, &sheet.col[0], &sheet.col[1], &sheet.col[2],
                    &sheet.min, &sheet.max, &sheet.speed) == 7) {
-            sheet.eyes = strstr(line, " eyes") ? 1 : strstr(line, " skin") ? 2 : 0;
+            sheet.eyes = strstr(line, " whole") ? 3 : strstr(line, " eyes") ? 1 : strstr(line, " skin") ? 2 : 0;
             snprintf(sheet.name, sizeof sheet.name, "%.*s%s",
                      (int)(mods_real_name(filename) - filename), filename, tex);
         } else if (strncmp(line, "tris ", 5) == 0 && sheet.name[0]) {
@@ -347,7 +348,7 @@ static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
             /* its own strength e: the hue covers 1 - exp(-1.5 e) of what is
              * there -- 15 hides the eye, 0.35 only tints it -- and at its own
              * depth, so that the lids cut it to the eye's shape */
-            float top = fmaxf(g->col[0], fmaxf(g->col[1], g->col[2])) * b, a = 1 - expf(-1.5f * top);
+            float top = fmaxf(g->col[0], fmaxf(g->col[1], g->col[2])) * b, a = g->eyes == 3 ? 1 : 1 - expf(-1.5f * top);
             if (!(top > 0))
                 continue;
             glPushMatrix();
@@ -359,7 +360,7 @@ static void glow_draw(const void *skin, const unsigned short *tris, long nfaces)
             glBlendFunc(GL_SRC_ALPHA, GL_ONE);
             /* and a little of it on the lids and the mask round them */
             rgl_emit_reach = 0.16f;
-            rgl_emit_power = g->eyes == 1 ? 0.016f * top / (top + 2) : 0.0f;
+            rgl_emit_power = g->eyes != 2 ? 0.016f * top / (top + 2) : 0.0f;
             glColor4f(powf(g->col[0] * b / top, 1 / 2.2f), powf(g->col[1] * b / top, 1 / 2.2f), powf(g->col[2] * b / top, 1 / 2.2f), a);
             glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx);
             glPopMatrix();

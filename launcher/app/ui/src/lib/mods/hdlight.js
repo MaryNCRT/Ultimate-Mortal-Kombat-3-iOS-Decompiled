@@ -89,6 +89,8 @@ export function litPictures(mdl, mats, d, look) {
             }
             sheet[i + 2] = a * 255;
             sheet[i + 3] = Math.max(1, Math.min(1, d.data[i + 3] / 255 + (m.p.AO_Lighten || 0)) * (m.shade[0] + (m.shade[1] - m.shade[0]) * a) * 255);
+            /* look.strands: the hollows between her strands, the hair mask's green (StrandAO_Blend) */
+            if (m.strands) sheet[i + 3] = Math.max(1, sheet[i + 3] * (1 - m.strands.k * (1 - m.strands.mask.data[at(m.strands.mask, w, h, x, y) + 1] / 255)));
         }
     /* the port's own changes of colour: Rain's suit, Jade's */
     const kinds = [...new Set(mats.map(m => m.kind))], pics = new Map(kinds.map(k => [k, cloth({ w, h, data: tinted }, k, { ...look, armour: null, raw: true })]));
@@ -119,6 +121,22 @@ export function numbers(p, kind, parent = '') {
     }
     const base = BASE[(/Skin|Metal/.exec(parent) || ['Costume'])[0]];
     return [...['Roughness', 'Specularity', 'Metallic', 'Subsurface'].flatMap((n, i) => [p['PRIMARY_' + n] ?? base[i * 2], p['ALTERNATE_' + n] ?? base[i * 2 + 1]]), 0];
+}
+
+/* Mortal Kombat Mobile's _P sheet (roughness, metal, shade) and Mortal Kombat
+ * 1's _ART (shade, roughness) on a sheet of ours: that light says how rough
+ * and how metal by its first number, 2 (godot/fighter.gdshaderinc). The blue
+ * holds both: up to half what is not metal, its roughness doubled; past it
+ * metal, the other way round, so that between the two all is dull.
+ * -> the material's numbers */
+export function masked(sheet, m, mk1 = false) {
+    for (let y = 0; y < sheet.h; y++)
+        for (let x = 0; x < sheet.w; x++) {
+            const i = (y * sheet.w + x) * 4, j = at(m, sheet.w, sheet.h, x, y), rough = m.data[j + (mk1 ? 1 : 0)], metal = !mk1 && m.data[j + 1] > 127;
+            sheet.data[i + 2] = metal ? Math.max(130, 255 - rough / 2) : Math.min(125, rough / 2);
+            sheet.data[i + 3] = Math.max(1, m.data[j + (mk1 ? 0 : 2)]);
+        }
+    return [2, 2, 0.6, 0.6, 0, 0, mk1 ? 1 : 0.25, mk1 ? 1 : 0.25, 0];
 }
 
 /* the eye's own part of a picture with the mouth in it: the iris, by the

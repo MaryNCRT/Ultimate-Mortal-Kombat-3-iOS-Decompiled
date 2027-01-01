@@ -830,6 +830,35 @@ void ff_glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h
         free(lv[i]);
 }
 
+/* a picture compressed already, all its levels one after another (godot/bc7.gd) */
+int rgl_tex_bc7(int w, int h, int n, const unsigned char *px, float bump, const float avg[3])
+{
+    ff_tex *x = tex(S.bound, 1);
+    const unsigned char *lv[MAX_LEVELS];
+    int i, lw = w, lh = h;
+
+    if (!x || !B || n < 1 || n > MAX_LEVELS)
+        return 0;
+    for (i = 0; i < n; i++) {
+        lv[i] = px;
+        px += (size_t)((lw + 3) / 4) * ((lh + 3) / 4) * 16;
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    held_flush(x);
+    if (!x->handle)
+        x->handle = B->tex_new();
+    B->tex_image(x->handle, w, h, -n, lv);
+    x->w = w;
+    x->h = h;
+    x->levels = n;
+    x->bump = bump;
+    for (i = 0; i < 3; i++)
+        x->avg[i] = avg[i];
+    x->subbed = 0;
+    return 1;
+}
+
 void ff_glTexSubImage2D(GLenum t, GLint level, GLint x0, GLint y0, GLsizei w, GLsizei h,
                         GLenum f, GLenum type, const GLvoid *p)
 {
@@ -1497,6 +1526,37 @@ static struct {
     mat4 inv, last;                     /* the world from the eye, ENHANCED LIGHTING or not */
 } MK;
 
+/* THE FIGHTER GIVEN AWAY: between rgl_catch(1) and rgl_catch(0) what is drawn
+ * is kept in place of drawn -- its corners in the world, its triangles, its
+ * pictures and its material -- for Godot to draw in a scene of its own
+ * (godot/fighter.gd: the character select's, on the Rooftop). */
+#define CATCH_DRAWS 60
+#define CATCH_HEAD 16
+#define CATCH_DRAW 20
+static struct {
+    int on, nv, ni, nd, cv, ci, covered;
+    mat4 inv;
+    float *v;                           /* 12 a corner: p u, n v, colour */
+    unsigned *i;
+    union { int i; float f; } d[CATCH_DRAWS][CATCH_DRAW];
+} g_caught[2];                              /* VERSUS shows two */
+static int g_caught_at;
+#define CA g_caught[g_caught_at]
+
+int rgl_catching(void) { return CA.on; }
+
+/* on: 1 the first fighter, 2 the second */
+void rgl_catch(int on)
+{
+    if (on) {
+        g_caught_at = on - 1;
+        CA.nv = CA.ni = CA.nd = 0;
+        if (!invert(&g_mv.s[g_mv.top], &CA.inv))
+            CA.inv = k_ident;
+    }
+    CA.on = on;
+}
+
 void rgl_shadow_camera(int on)
 {
     mat4 inv;
@@ -1549,6 +1609,10 @@ static void shadow_prep(int tris)
     mat4 w;
 
     g_sh_on = 0;
+    if (CA.on) {
+        g_shm = mul(&CA.inv, &g_mv.s[g_mv.top]);
+        return;
+    }
     if ((MK.on || MK.stage) && !SH.scene) {           /* where he is, all the same */
         if (!g_scene_cam)
             MK.inv = k_ident;
@@ -2704,8 +2768,8 @@ static void lights_send(rgl_light_block *b)
                 b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
             b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
         }
-        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && strstr(rgl_stage_now, "ROOFTOP")) {
-            b->mkvig[1] = -1.0f;                /* THE ROOFTOP: the menu's light (mkx_roof) */
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET") || strstr(rgl_stage_now, "CAVE_LEVEL"))) {
+            b->mkvig[1] = strstr(rgl_stage_now, "CAVE_LEVEL") ? -2.0f : -1.0f;  /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof); KAHN'S KAVE */
             b->mkfog2[2] = rgl_mkx_floor;
             b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
         }
@@ -2773,7 +2837,8 @@ static int mesh_sky(void)
 
 /* THE ROOFTOP is lit by the file that lights it under the main menu
  * (godot/rooftop.gdshaderinc): what each of its pieces is there; 0 for the
- * rest, lit as on any stage. rooftop.gd's KIND is the same list */
+ * rest, lit as on any stage. rooftop.gd's kinds are the same list, and
+ * street.gd's THE STREET's, which is behind the options */
 static unsigned g_roof_sky;             /* Mortal Kombat X's red sky (mkx_fx.c) */
 void rgl_roof_sky(unsigned gl) { g_roof_sky = gl; }
 static float roof_kind(void)
@@ -2783,9 +2848,35 @@ static float roof_kind(void)
         { "ATST_buildings2ndLayer", 9 }, { "ATST_buildings3rdLayer", 10 }, { "Plane002", 11 },
         { "ALPHA_cloud1", 12 }, { "Circle001", 13 }, { "Gargoyle_New", 14 }, { "Box004", 15 }, { "Box45", 16 },
     };
+    static const struct { const char *mesh; float kind; } s[] = {
+        { "Plane005", 20 }, { "ALPHA_background", 22 }, { "ALPHA_background001", 21 }, { "ALPHA_background002", 21 },
+        { "ALPHA_2", 23 }, { "ALPHA_3", 24 }, { "road", 25 }, { "backroad001", 26 }, { "Object027", 27 }, { "Plane030", 28 },
+    };
+    static const struct { const char *mesh; float kind; } c[] = {       /* KAHN'S KAVE */
+        { "Plane007", 40 }, { "Object03", 40 }, { "Plane01", 41 }, { "Plane006", 42 }, { "Plane008", 42 }, { "Plane009", 42 },
+        { "Dias", 43 }, { "teeth", 43 }, { "teeth01", 43 }, { "SITTING_KHAN", 44 }, { "ATST_Object02", 45 }, { "Plane002", 46 },
+        { "Object015", 47 }, { "Plane001", 48 },
+    };
     int i;
 
-    if (!g_roof_sky || !g_mesh_now || !strstr(rgl_stage_now, "ROOFTOP"))
+    if (!g_roof_sky || !g_mesh_now)
+        return 0.0f;
+    if ((MK.stage || MK.lit) && !MK.on && strstr(rgl_stage_now, "CAVE_LEVEL")) {
+        for (i = 0; i < (int)(sizeof c / sizeof c[0]); i++)
+            if (strcmp(g_mesh_now, c[i].mesh) == 0)
+                return MK.stage || c[i].kind == 48.0f ? c[i].kind : 0.0f;
+        return strncmp(g_mesh_now, "newfire", 7) == 0 ? 49.0f : 0.0f;
+    }
+    if (MK.stage && strstr(rgl_stage_now, "STREET")) {
+        for (i = 0; i < (int)(sizeof s / sizeof s[0]); i++)
+            if (strcmp(g_mesh_now, s[i].mesh) == 0)
+                return s[i].kind;
+        if (strncmp(g_mesh_now, "ADDITIVE_Plane", 14) == 0)
+            return 30.0f;
+        i = strncmp(g_mesh_now, "Plane0", 6) == 0 ? atoi(g_mesh_now + 6) : 0;
+        return i >= 7 && i <= 29 ? 29.0f : 0.0f;        /* the papers */
+    }
+    if (!strstr(rgl_stage_now, "ROOFTOP"))
         return 0.0f;
     for (i = 0; i < (int)(sizeof k / sizeof k[0]); i++)
         if (strcmp(g_mesh_now, k[i].mesh) == 0)
@@ -4215,7 +4306,7 @@ static void put(rgl_vtx *o, const float p[4], const float c[4], float s, float t
     o->rgba[0] = ub(c[0]); o->rgba[1] = ub(c[1]); o->rgba[2] = ub(c[2]); o->rgba[3] = ub(c[3]);
     o->u = x[0] * s + x[4] * t + x[12];
     o->v = x[1] * s + x[5] * t + x[13];
-    if (g_sh_on || MK.on || MK.stage) {
+    if (g_sh_on || MK.on || MK.stage || CA.on) {
         const float *h = g_shm.m;
         o->s[0] = h[0] * p[0] + h[4] * p[1] + h[8] * p[2] + h[12] * p[3];
         o->s[1] = h[1] * p[0] + h[5] * p[1] + h[9] * p[2] + h[13] * p[3];
@@ -4291,6 +4382,123 @@ static unsigned char bf(GLenum f)
     }
     return RGL_BF_ONE;
 }
+
+#ifdef UMK3_GODOT
+unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born);
+static void catch_draw(const rgl_pipe *p, const rgl_frag *f, const rgl_samp *sm, int handle, const rgl_vtx *v, int n)
+{
+    int ni = g_sub_idx ? g_sub_ni : n, i, turn = p->cull == RGL_CULL_BACK, w, h, l, born = 0, glows;
+    float *o;
+
+    if (CA.nd >= CATCH_DRAWS)
+        return;
+    /* what glows (skin_mats.c glow_draw). An eye is two draws, one that covers
+     * what is there and one that adds its light, by the same measure: here one
+     * alone, laid over it. Without the second the first left Sindel's and
+     * Ermac's eyes a dark round no model of theirs has. */
+    if (p->blend && p->src == RGL_BF_ZERO) {
+        CA.covered = 1;
+        return;
+    }
+    glows = p->blend && p->dst == RGL_BF_ONE ? CA.covered ? 32 : 32 | 64 : 0;
+    CA.covered = 0;
+    if (CA.nv + n > CA.cv) {
+        float *q = (float *)realloc(CA.v, (size_t)(CA.nv + n) * 2 * 12 * sizeof *q);
+        if (!q)
+            return;
+        CA.v = q;
+        CA.cv = (CA.nv + n) * 2;
+    }
+    if (CA.ni + ni > CA.ci) {
+        unsigned *q = (unsigned *)realloc(CA.i, (size_t)(CA.ni + ni) * 2 * sizeof *q);
+        if (!q)
+            return;
+        CA.i = q;
+        CA.ci = (CA.ni + ni) * 2;
+    }
+    o = CA.v + CA.nv * 12;
+    for (i = 0; i < n; i++, o += 12) {
+        int k;
+        memcpy(o, v[i].p, 3 * sizeof *o);
+        o[3] = v[i].u;
+        memcpy(o + 4, v[i].n, 3 * sizeof *o);
+        o[7] = v[i].v;
+        for (k = 0; k < 4; k++)
+            o[8 + k] = v[i].rgba[k] / 255.0f;
+    }
+    for (i = 0; i < ni; i++) {          /* Godot's front winds the other way */
+        int at = turn && i % 3 ? i + (i % 3 == 1 ? 1 : -1) : i;
+        CA.i[CA.ni + i] = (unsigned)CA.nv + (g_sub_idx ? g_sub_idx[at] : (unsigned)at);
+    }
+    memset(CA.d[CA.nd], 0, sizeof CA.d[0]);
+    CA.d[CA.nd][0].i = CA.ni;
+    CA.d[CA.nd][1].i = ni;
+    CA.d[CA.nd][2].i = f->tex_mode == RGL_TEX_NONE ? 0 : handle;
+    CA.d[CA.nd][3].i = f->mkx;
+    if (rgl_vk_lend(CA.d[CA.nd][2].i, &w, &h, &l, &born))
+        CA.d[CA.nd][4].i = born;
+    if (rgl_vk_lend(f->mkx, &w, &h, &l, &born))
+        CA.d[CA.nd][5].i = born;
+    CA.d[CA.nd][6].i = p->blend | (p->cull != RGL_CULL_NONE) << 1 | (sm->wrap_s_clamp || sm->wrap_t_clamp) << 2
+                     | (f->tex_mode == RGL_TEX_REPLACE) << 3 | (f->alpha_func != 0) << 4 | glows;
+    CA.d[CA.nd][7].f = f->alpha_ref;
+    for (i = 0; i < 9; i++)
+        CA.d[CA.nd][8 + i].f = f->mk[i];
+    CA.nd++;
+    CA.nv += n;
+    CA.ni += ni;
+}
+
+/* What was kept, to Godot (+4 the second fighter's): 0 the head, the lights and the draws, 1 the corners
+ * (whole rows of 512, three texels each), 2 the triangles */
+const void *rgl_caught(int k, long long *bytes)
+{
+    static union { int i; float f; } head[CATCH_HEAD + RGL_MAX_LIGHTS * 16 + CATCH_DRAWS * CATCH_DRAW];
+    unsigned hash = 2166136261u;
+    ff_tex *room = MK.n ? tex(MK.room, 0) : NULL;
+    int i, w, h, l, born = 0;
+
+    g_caught_at = k >> 2 & 1;
+    k &= 3;
+    if (k == 2) {
+        *bytes = (long long)CA.ni * 4;
+        return CA.i;
+    }
+    if (k == 1) {
+        int rows = (CA.nv + 511) / 512;
+        if (rows * 512 > CA.cv) {
+            float *q = (float *)realloc(CA.v, (size_t)rows * 512 * 12 * sizeof *q);
+            if (!q)
+                return NULL;
+            CA.v = q;
+            CA.cv = rows * 512;
+        }
+        *bytes = (long long)rows * 512 * 48;
+        return CA.v;
+    }
+    memset(head, 0, sizeof head);
+    for (i = 0; i < CA.ni; i++)
+        hash = (hash ^ CA.i[i]) * 16777619u;
+    for (i = 0; i < CA.nd; i++)
+        hash = (hash ^ (unsigned)CA.d[i][0].i) * 16777619u;
+    head[0].i = CA.nv;
+    head[1].i = CA.ni;
+    head[2].i = CA.nd;
+    head[3].i = (int)(hash & 0x7fffffff);
+    if (room && rgl_vk_lend(room->handle, &w, &h, &l, &born)) {
+        head[4].i = room->handle;
+        head[5].i = born;
+    }
+    head[6].i = MK.n;
+    head[7].f = MK.boost;
+    head[8].i = MK.tones;
+    head[9].i = MK.lit || g_sky_stage;
+    memcpy(&head[CATCH_HEAD], MK.l, (size_t)MK.n * sizeof MK.l[0]);
+    memcpy(&head[CATCH_HEAD + RGL_MAX_LIGHTS * 16], CA.d, (size_t)CA.nd * sizeof CA.d[0]);
+    *bytes = (long long)(CATCH_HEAD + RGL_MAX_LIGHTS * 16 + CA.nd * CATCH_DRAW) * 4;
+    return head;
+}
+#endif
 
 /* the assembled primitives to the backend */
 /* The Waterfront's water (meshes water000..031): a row of quads, each the
@@ -4403,7 +4611,8 @@ static void submit(int topo, rgl_vtx *v, int n)
         f.layer = (p.blend ? 1.0f : 3.0f) + v;
         p.mask |= 0x10;                 /* the backend's layered blend */
     }
-    if (g_sh_on == 2 && topo == RGL_TRIS) {
+    if (g_sh_on == 2 && topo == RGL_TRIS
+        && !(MK.stage && !SH.caster && roof_kind() == 27.0f)) {  /* THE STREET's bank would black the whole street out (Mary) */
         if (rgl_rt_on())                /* RTX: the same casters, traced */
             rt_add(v, n, g_sub_idx, g_sub_ni, SH.caster);
         if (g_sub_idx)
@@ -4510,7 +4719,7 @@ static void submit(int topo, rgl_vtx *v, int n)
         mkx_draw(&f, &sm, t);
         if (rgl_strands && sm.mip)
             sm.sharp = 4;                 /* one level: at three it is grain */
-    } else if ((MK.stage || (MK.lit && roof_kind() == 12.0f))   /* the smoke is a scene of its own, drawn after the stage's */
+    } else if ((MK.stage || (MK.lit && (roof_kind() == 12.0f || roof_kind() == 48.0f)))   /* the smoke is a scene of its own, drawn after the stage's */
              && !SH.caster && topo == RGL_TRIS && n > 0 && (!(p.blend && p.dst == RGL_BF_ONE) || mesh_sky() || roof_kind() > 0.0f)
              && g_pr.s[g_pr.top].m[11] != 0.0f) {
         float c[3] = { 0, 0, 0 }, d2 = 0.0f;
@@ -4535,6 +4744,13 @@ static void submit(int topo, rgl_vtx *v, int n)
             printf("mkx: verts %.2f..%.2f %.2f..%.2f %.2f..%.2f n %.2f %.2f %.2f\n", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], v[0].n[0], v[0].n[1], v[0].n[2]);
         }
     }
+#ifdef UMK3_GODOT
+    if (CA.on) {
+        if (topo == RGL_TRIS)
+            catch_draw(&p, &f, &sm, handle, v, n);
+        return;
+    }
+#endif
     /* RTX DISPLACEMENT: the stage's solid lit draws as patches (rgl.h) --
      * not the fighters, the far backdrop, what is blended, or the lines */
     if (rgl_tess && rgl_rt_on() && topo == RGL_TRIS && f.lit == 1 && !SH.caster && !backdrop
@@ -4727,7 +4943,7 @@ static int tris_indexed(int count, GLenum t, const void *idx)
      * world). The game's front faces wind counter-clockwise; a mirrored
      * fighter (yaw 0 and a mirror) winds the other way, which the matrix's
      * determinant tells */
-    if (g_sh_on && rgl_shadows && !(g_na.on && g_na.p) && count <= SMOOTH_NORMALS_MAX * 3) {
+    if (((g_sh_on && rgl_shadows) || CA.on) && !(g_na.on && g_na.p) && count <= SMOOTH_NORMALS_MAX * 3) {
         const float *h = g_shm.m;
         float det = h[0] * (h[5] * h[10] - h[6] * h[9]) - h[4] * (h[1] * h[10] - h[2] * h[9])
                   + h[8] * (h[1] * h[6] - h[2] * h[5]);
@@ -4766,7 +4982,7 @@ static int tris_indexed(int count, GLenum t, const void *idx)
      * the copying (a smoothed body is ~180,000 indices over ~32,000
      * vertices). The stage and the glows keep the expanded path: their
      * lights and notes read each corner */
-    if (B && B->draw_indexed && !no_indexed() && n >= 3 && ((g_sh_on && SH.caster && SH.scene) || (MK.on && !SH.scene))
+    if (B && B->draw_indexed && !no_indexed() && n >= 3 && ((g_sh_on && SH.caster && SH.scene) || (MK.on && !SH.scene) || CA.on)
         && !(S.blend && bf(S.dst) == RGL_BF_ONE)
         && !(S.cull && S.cull_mode == E_FRONT_AND_BACK)) {
         static unsigned *local, *oidx;

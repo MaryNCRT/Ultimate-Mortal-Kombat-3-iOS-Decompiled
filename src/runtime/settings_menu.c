@@ -3111,3 +3111,7 @@ void set_menu_page(int page)
         build();
     }
 }
+
+#if defined(UMK3_GODOT) && !defined(UMK3_LEGACY)
+#include "godot_settings.h"            /* the Godot version's own options screen */
+#endif

@@ -95,6 +95,8 @@ int ft_kind_of(uint32_t h)
  * generated map: port_noob.c says which table each reaches */
 void port_noob_install(void);
 const uint32_t *port_noob_ft_table(uint32_t fn);
+void port_rain_install(void);            /* and Rain's, port_rain.c */
+const uint32_t *port_rain_ft_table(uint32_t fn);
 
 static const uint32_t *map_table(uint32_t fn, int k)
 {
@@ -103,7 +105,9 @@ static const uint32_t *map_table(uint32_t fn, int k)
     for (i = 0; i < sizeof ft_map / sizeof ft_map[0]; i++)
         if ((uint32_t)(uintptr_t)ft_map[i].fn == fn)
             return k < FT_MAP_TABLES ? ft_map[i].tab[k] : NULL;
-    return k == 0 ? port_noob_ft_table(fn) : NULL;
+    if (k != 0)
+        return NULL;
+    return port_noob_ft_table(fn) ? port_noob_ft_table(fn) : port_rain_ft_table(fn);
 }
 
 static FT_MOVE g_mercy[27];             /* each fighter's MERCY entry */
@@ -126,11 +130,13 @@ int ft_scan(int ch, FT_MOVE *out, int max)
 
     if (ch < 0 || ch >= 27)
         return 0;
+    port_rain_install();
     port_noob_install();                /* his tables, before a fight's */
     for (b = 0; b < (int)(sizeof ft_buttons / sizeof ft_buttons[0]); b++) {
         uint32_t fn;
 
-        if (ch >= ft_buttons[b].n || !(fn = ft_buttons[b].t[ch]))
+        /* Rain's slot is past the binary's own, in every table */
+        if ((ch >= ft_buttons[b].n && ch != 26) || !(fn = ft_buttons[b].t[ch]))
             continue;
         for (k = 0; k < FT_MAP_TABLES; k++) {
             const uint32_t *t = map_table(fn, k), *e;

@@ -1,0 +1,555 @@
+extends "res://plates.gd"
+## The pause of a fight: the menu, with the fighter's moves over it, and the
+## whole list. It lies on the game's own picture, dark; the game stays paused
+## under it and does what is picked (src/runtime/godot_pause.h).
+
+const Options := preload("res://options.gd")
+
+const ON := 64                          # godot_pause.h has the same
+const DO := 65
+const ROWS := 66
+const TRAIN_MOVES := 67
+const TRAIN_INPUTS := 68
+const LOOK := 69
+const SETS := 70                        # said: the options are open here; read: how many times ESC asked for them
+enum { NOTHING, RESUME, EXIT, MOVES, MENU, BUTTONS_, AUDIO, VIDEO, MOVES_ON, INPUTS_ON, PHOTO, MOVES_ON_BACK }
+
+const FACES := ["KANO", "SONYA", "JAX", "NIGHTWOLF", "SUBZERO", "STRYKER", "SINDEL", "SEKTOR", "CYRAX", "KUNGLAO", "KABAL", "SHEEVA",
+		"SHANGTSUNG", "LIUKANG", "SMOKE", "KITANA", "JADE", "MILEENA", "SCORPION", "REPTILE", "ERMAC", "OLDSUBZERO", "OLDSMOKE",
+		"NOOBSAIBOT", "MOTARO", "SHAOKAHN", "RAIN"]
+const TEXT := {
+	"en": {"key": "Key moves", "finish": "Finishers", "resume": "Resume", "moves": "Move list", "buttons": "Button setup", "audio": "Audio",
+		"video": "Video", "photo": "Photo mode", "exit": "Quit fight", "cancel": "Cancel", "confirm": "Quit", "seen": "Moves on screen",
+		"typed": "Inputs on screen", "off": "Off", "on": "On", "lists": ["Special moves", "Finishers", "Kombos"], "paused": "Player %d paused",
+		"layout": "Player %d - %d buttons", "back": "Back", "pick": "Select", "see": "See", "none": "No moves of this kind",
+		"switch": "Switch", "call": "Call partner"},
+	"es": {"key": "Movimientos clave", "finish": "Fatalities", "resume": "Continuar", "moves": "Movimientos", "buttons": "Botones", "audio": "Audio",
+		"video": "Video", "photo": "Modo foto", "exit": "Salir de la pelea", "cancel": "Cancelar", "confirm": "Salir", "seen": "Movimientos en pantalla",
+		"typed": "Botones en pantalla", "off": "No", "on": "Sí", "lists": ["Especiales", "Fatalities", "Kombos"], "paused": "Jugador %d en pausa",
+		"layout": "Jugador %d - %d botones", "back": "Volver", "pick": "Elegir", "see": "Ver a", "none": "No tiene movimientos de este tipo",
+		"switch": "Cambiar", "call": "Llamar al compañero"}}
+
+var game: RefCounted
+var dir := ""
+var words: Dictionary = TEXT.en
+var state := 0                          # the game's: 0, 1 the menu, 2 the moves, 3 its options over it
+var at := 0
+var sure := -1                          # leaving: 0 cancel, 1 yes
+var from_menu := false                  # the list was opened from the menu
+var tab := 0
+var page := 0
+var data := {}
+var look := -1
+var shown := 0.0
+var glide := 0.0
+var aside := 0.0                        # the menu steps aside for the question
+var turned := 1.0
+var want := NOTHING                     # picked, and done once the key is let go
+var waited := 0.0
+var over := ""
+var settings: Options                   # the options of the main menu, over the fight
+var inside := false                     # they are what is on the screen
+var asked := 0
+var letting := false                    # closed, and the key that did it still down
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = false
+	game.set_sel(ON, 1)
+	settings = Options.new()
+	settings.over_fight = true
+	settings.game = game
+	settings.dir = dir
+	settings.pictures = pictures
+	settings.glyphs = glyphs
+	settings.changed = read
+	add_child(settings)
+	settings.left.connect(close_settings)
+
+
+func open_settings(first: String) -> void:
+	inside = true
+	letting = false
+	pad_awake = false
+	pad_held = {}
+	game.set_sel(SETS, 1)
+	settings.enter(first)
+	settings.visible = true
+
+
+func close_settings() -> void:
+	inside = false
+	letting = true
+	pad_awake = false
+	pad_held = {}
+	settings.rest()
+	settings.visible = true             # it goes away little by little
+	mouse_default_cursor_shape = CURSOR_ARROW
+	read()
+
+
+func mind_settings(delta: float) -> void:
+	var asks: int = game.sel(SETS)
+	if asks != asked:
+		asked = asks
+		if not inside and state in [1, 2]:
+			open_settings("game")
+	if inside and state != 1 and state != 2:
+		close_settings()
+	if letting and not Input.is_anything_pressed() and pads_down().is_empty():
+		letting = false                 # the game would open them again with it
+		game.set_sel(SETS, 0)
+	settings.shown = move_toward(settings.shown, 1.0 if inside else 0.0, delta * 6.0)
+	if settings.shown <= 0:
+		settings.visible = false
+	else:
+		settings.pad = pad
+		settings.pad_style = clampi(game.option(4), 0, 5)
+		settings.pad_auto = pad_auto
+		settings.tick(delta)
+	self_modulate.a = 1.0 - smoothstep(0.0, 0.7, settings.shown)
+	if inside:
+		mouse_default_cursor_shape = settings.mouse_default_cursor_shape
+
+
+func loudness() -> int:
+	return clampi(game.option(2), 0, 100)
+
+
+func where() -> Array:
+	if inside:
+		var w := settings.where()
+		return [w[0] + 4, w[1], w[2], w[3]]
+	return [state + (1 if sure >= 0 else 0), [at, sure, page], [tab, game.sel(TRAIN_MOVES), game.sel(TRAIN_INPUTS)], ""]
+
+
+## The game's pause as it is now; called in every frame
+func mind(delta: float) -> void:
+	var now: int = game.sel(ON)
+	if now != state:
+		var was := state
+		state = now
+		if now == 1 or now == 2:
+			pad_awake = false           # what is down now opened it
+			pad_held = {}
+			want = NOTHING
+			sure = -1
+			if was == 0:
+				at = 0
+				glide = 0
+				tab = 0
+				page = 0
+				from_menu = false
+				pad_style = clampi(game.option(4), 0, 5)
+				pad = Input.get_connected_joypads().any(func(d: int): return Input.is_joy_button_pressed(d, JOY_BUTTON_START) or Input.is_joy_button_pressed(d, JOY_BUTTON_BACK))
+			if now == 2:
+				turned = 0.0
+			read()
+		elif now == 0:
+			mouse_default_cursor_shape = CURSOR_ARROW
+	if state and game.sel(LOOK) != look:        # F4 is seen at once
+		read()
+	var there := state == 1 or state == 2
+	mind_settings(delta)
+	shown = move_toward(shown, 1.0 if there else 0.0, delta * (7.0 if there else 9.0))
+	visible = shown > 0
+	if not visible:
+		return
+	if there:
+		for t: String in pad_turns(delta):
+			hear(t)
+	glide = lerpf(glide, at, 1 - exp(-delta * 22))
+	aside = move_toward(aside, 1.0 if sure >= 0 else 0.0, delta * 6.0)
+	turned = move_toward(turned, 1.0, delta * 6.0)
+	if want:                            # the key is let go first: the fight would read it too
+		waited += delta
+		if waited > 0.6 or not (Input.is_anything_pressed() or not pads_down().is_empty()):
+			game.set_sel(DO, want)
+			want = NOTHING
+	queue_redraw()
+
+
+func read() -> void:
+	look = game.sel(LOOK)
+	var file := dir.path_join("godot-pause.json")
+	if not game.pause(file):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if d is Dictionary and d.has("pages"):
+		take(d)
+
+
+func take(d: Dictionary) -> void:
+	data = d
+	spanish = int(d.es) != 0
+	words = TEXT.es if spanish else TEXT.en
+	page = clampi(page, 0, data.pages.size() - 1)
+
+
+func items() -> Array:
+	var out := [["resume", RESUME], ["moves", MOVES]]
+	var more: int = game.sel(ROWS)
+	if more & 1:
+		out += [["seen", MOVES_ON], ["typed", INPUTS_ON]]
+	if more & 2:
+		out.append(["photo", PHOTO])
+	return out + [["buttons", BUTTONS_], ["audio", AUDIO], ["video", VIDEO], ["exit", EXIT]]
+
+
+# ------------------------------------------------------------------- input
+
+func pads_down() -> Dictionary:
+	var out := super()
+	if inside:                          # the shoulders turn the tabs
+		for d in Input.get_connected_joypads():
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
+				out["prev"] = true
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
+				out["next"] = true
+	elif state == 2:                    # the shoulders turn the pages
+		for d in Input.get_connected_joypads():
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
+				out["left"] = true
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
+				out["right"] = true
+	return out
+
+
+func _input(e: InputEvent) -> void:
+	if state != 1 and state != 2 or OS.has_environment("UMK3_GODOT_DEAF"):
+		return
+	if inside:
+		var before := where()
+		var said := ""
+		if not settings.waiting and settings.quiet <= 0:
+			said = key_turn(e)
+			if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
+				said = "prev" if e.physical_keycode == KEY_Q else "next"
+			elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_BACKSPACE:
+				said = "back"
+		if said:
+			turn_of(said)
+		else:
+			if e is InputEventMouseButton and e.pressed:
+				pad = false
+			settings.touched(e)
+		heard(before)
+		return
+	if e is InputEventMouseMotion:
+		over = spot_at(e.position)
+		if over.begins_with("row") and sure < 0:
+			at = over.substr(3).to_int()
+		elif over.begins_with("sure"):
+			sure = over.substr(4).to_int()
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over else CURSOR_ARROW
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		pad = false
+		var s := spot_at(e.position)
+		if s.is_empty():
+			return
+		var was := where()
+		if s.begins_with("row"):
+			sure = -1
+			at = s.substr(3).to_int()
+			choose()
+		elif s.begins_with("sure"):
+			sure = s.substr(4).to_int()
+			choose()
+		elif s.begins_with("tab"):
+			tab = s.substr(3).to_int()
+			turned = 0.0
+		else:
+			turn_of(s)
+		heard(was)
+	elif e is InputEventKey and e.pressed:
+		var t := ""
+		if e.keycode == KEY_BACKSPACE:
+			t = "" if e.echo else "back"
+		elif e.keycode == KEY_ESCAPE:   # the game's options, over the pause
+			return
+		else:
+			t = key_turn(e)
+			if t.is_empty():
+				t = {KEY_W: "up", KEY_S: "down", KEY_A: "left", KEY_D: "right", KEY_Q: "left", KEY_E: "right"}.get(e.physical_keycode, "")
+		if t.is_empty() or t == "none":
+			return
+		pad = false
+		hear(t)
+
+
+func hear(t: String) -> void:
+	var was := where()
+	turn_of(t)
+	heard(was)
+
+
+func turn_of(what: String) -> void:
+	if inside:
+		settings.turn_of(what)
+		return
+	if want or data.is_empty():
+		return
+	if state == 2:
+		match what:
+			"left", "right":
+				tab = posmod(tab + (1 if what == "right" else -1), 3)
+				turned = 0.0
+			"options", "up", "down":
+				page = posmod(page + (-1 if what == "up" else 1), data.pages.size())
+				turned = 0.0
+			"back": pick(MENU if from_menu else RESUME)
+		return
+	if sure >= 0:
+		match what:
+			"left", "right": sure = 1 - sure
+			"accept": choose()
+			"back": sure = -1
+		return
+	var rows := items()
+	at = clampi(at, 0, rows.size() - 1)
+	match what:
+		"up", "down": at = posmod(at + (1 if what == "down" else -1), rows.size())
+		"accept": choose()
+		"back": pick(RESUME)
+		"left", "right":
+			if rows[at][1] == INPUTS_ON or rows[at][1] == MOVES_ON:
+				game.set_sel(DO, INPUTS_ON if rows[at][1] == INPUTS_ON else MOVES_ON if what == "right" else MOVES_ON_BACK)
+
+
+func choose() -> void:
+	if want:
+		return
+	if sure == 0:
+		sure = -1
+	elif sure == 1:
+		pick(EXIT)
+	else:
+		var what: int = items()[at][1]
+		if what == EXIT:
+			sure = 0
+		elif what == INPUTS_ON or what == MOVES_ON:
+			game.set_sel(DO, what)
+		else:
+			from_menu = what == MOVES
+			pick(what)
+
+
+func pick(what: int) -> void:
+	if what in [BUTTONS_, AUDIO, VIDEO]:
+		open_settings("controls" if what == BUTTONS_ else "sound" if what == AUDIO else "graphics")
+		return
+	want = what
+	waited = 0.0
+	if what == RESUME or (what == EXIT):
+		sound("back" if what == RESUME else "accept")
+
+
+# ------------------------------------------------------------------ pieces
+
+func cap(what: String) -> String:       # Esc is the game's options here
+	return ("RETROCESO" if spanish else "BACKSPACE") if what == "back" else ("ARRIBA" if spanish else "UP") if what == "options" else super(what)
+
+
+func portrait(p: Dictionary) -> Texture2D:
+	var id: String = FACES[clampi(int(p.who), 0, FACES.size() - 1)]
+	var names := []
+	if p.picture:
+		names += [p.picture.get_basename() + "_C%d.png" % int(p.palette), p.picture]
+	var base := "portraits/%s.png" if int(p.hd) else "portraits/original/%s.png"
+	for b: String in [base, "portraits/%s.png"]:
+		if int(p.palette) >= 2 and int(p.palette) <= 6:
+			names.append(b.replace(".png", "_C%d.png" % int(p.palette)) % id)
+		names.append(b % id)
+	for n: String in names:
+		var t := small_picture(n)
+		if t:
+			return t
+	return null
+
+
+# -------------------------------------------------------------------- drawn
+
+func _draw() -> void:
+	spots.clear()
+	if data.is_empty() or shown <= 0:
+		return
+	var w := size
+	var u := minf(w.y / 1080.0, w.x / 1440.0)
+	var a := smoothstep(0.0, 1.0, shown)
+	# the fight behind, dark, and darker at its top and foot
+	draw_rect(Rect2(Vector2.ZERO, w), Color(0.012, 0.004, 0.004, (0.86 if state == 2 else 0.74) * a))
+	var ends := Color(0, 0, 0, 0.85 * a)
+	var clear := Color(0, 0, 0, 0)
+	draw_polygon([Vector2.ZERO, Vector2(w.x, 0), Vector2(w.x, w.y * 0.22), Vector2(0, w.y * 0.22)], [ends, ends, clear, clear])
+	draw_polygon([Vector2(0, w.y * 0.70), Vector2(w.x, w.y * 0.70), w, Vector2(0, w.y)], [clear, clear, ends, ends])
+	if state == 2 or (state != 1 and tab_drawn):
+		draw_list(w, u, a)
+	else:
+		draw_menu(w, u, a)
+	tab_drawn = state == 2 if state in [1, 2] else tab_drawn
+
+var tab_drawn := false                  # what is going away is what was there
+
+
+func draw_menu(w: Vector2, u: float, a: float) -> void:
+	var me: Dictionary = data.pages[0]
+	var c := w.x * 0.5
+	var quiet := 1.0 - 0.75 * aside
+	# his moves, at a glance
+	var b := a * quiet
+	say(words.key, Vector2(c, 54 * u), 46 * u, fade(BONE_TOP, b), fade(BONE_LOW, b), 1)
+	rule(Vector2(c, 122 * u), 430 * u, b, u)
+	plate(Rect2(c - 300 * u, 142 * u, 600 * u, 50 * u), b, u)
+	say(clean(me.name), Vector2(c, 154 * u), 26 * u, fade(EMBER, b), fade(GOLD, b), 1)
+	var y := 206 * u
+	for part in 2:
+		var list: Array = me.lists[part]
+		if list.is_empty():
+			continue
+		if part == 1:
+			say(words.finish, Vector2(c, y + 12 * u), 23 * u, fade(Color(0.86, 0.20, 0.14), b), fade(RED, b), 1)
+			y += 48 * u
+		for r: Array in list.slice(0, 5 if part == 0 else 2):
+			short_row(r, y, c, b, u, part == 1)
+			y += 42 * u
+	# the menu
+	var rows := items()
+	at = clampi(at, 0, rows.size() - 1)
+	var gap := minf(56.0, 404.0 / rows.size()) * u
+	var first := 994 * u - gap * rows.size()
+	var x := c - 220 * u * smoothstep(0.0, 1.0, aside)
+	hair(first - 16 * u, c - 420 * u, c + 420 * u, a, u)
+	for i in rows.size():
+		var on := i == at
+		var near := clampf(1.0 - absf(glide - i), 0.0, 1.0)
+		var h := 27.0 * u                # its size and colours are two, not every one between: each is a mesh (letters.gd)
+		var grown := lerpf(1.0, 1.22, near)
+		var lit := a * (1.0 if on else lerpf(1.0, 0.35, aside))
+		var said: String = words[rows[i][0]]
+		if rows[i][1] == MOVES_ON:
+			said += ": " + ([words.off] + words.lists)[clampi(game.sel(TRAIN_MOVES), 0, 3)]
+		elif rows[i][1] == INPUTS_ON:
+			said += ": " + (words.on if game.sel(TRAIN_INPUTS) else words.off)
+		var mid := first + gap * (i + 0.5)
+		var wide := width(said, h) * grown
+		if near > 0.01:
+			var g := Color(RED, 0.55 * near * lit)
+			draw_polygon([Vector2(x - 380 * u, mid - gap * 0.46), Vector2(x, mid - gap * 0.46), Vector2(x, mid + gap * 0.46), Vector2(x - 380 * u, mid + gap * 0.46)], [Color(g, 0), g, g, Color(g, 0)])
+			draw_polygon([Vector2(x, mid - gap * 0.46), Vector2(x + 380 * u, mid - gap * 0.46), Vector2(x + 380 * u, mid + gap * 0.46), Vector2(x, mid + gap * 0.46)], [g, Color(g, 0), Color(g, 0), g])
+			for s: float in [-1.0, 1.0]:
+				coin(Vector2(x + s * (wide * 0.5 + 34 * u), mid), 34 * u, near * lit)
+		draw_set_transform(Vector2(x, mid), 0, Vector2(grown, grown))
+		say(said, Vector2(0, -h * 0.5), h, fade(BONE_TOP if on else PALE, lit), fade(EMBER if on else PALE.darkened(0.3), lit), 1)
+		draw_set_transform(Vector2.ZERO)
+		if sure < 0:
+			spots.append([Rect2(x - 380 * u, mid - gap * 0.5, 760 * u, gap), "row%d" % i])
+		if on and aside > 0.01:
+			var q := x + maxf(wide * 0.5 + 90 * u, 250 * u)
+			for k in 2:
+				var t: String = [words.cancel, words.confirm][k]
+				var here := sure == k
+				var tw := width(t, 28 * u)
+				say(t, Vector2(q, mid - 14 * u), 28 * u, fade(BONE_TOP if here else PALE, aside * a), fade((EMBER if k == 0 else Color(0.95, 0.25, 0.16)) if here else PALE.darkened(0.3), aside * a))
+				if here:
+					draw_rect(Rect2(q, mid + 21 * u, tw, 3 * u), fade(EMBER if k == 0 else Color(0.90, 0.16, 0.10), aside * a))
+				spots.append([Rect2(q - 24 * u, mid - gap * 0.5, tw + 48 * u, gap), "sure%d" % k])
+				q += tw + 62 * u
+	foot(w, u, a)
+	hint("back", words.back if sure >= 0 else words.resume, hint("pick", words.pick, w.x - 60 * u, 1018 * u, a, u), 1018 * u, a, u)
+
+
+func foot(w: Vector2, u: float, a: float) -> void:
+	say(words.paused % (int(data.pages[0].side) + 1), Vector2(60 * u, 1024 * u), 25 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
+	if data.mode:
+		say(data.mode, Vector2(60 * u, 990 * u), 20 * u, fade(EMBER, a), fade(GOLD, a))
+
+
+func short_row(r: Array, y: float, c: float, a: float, u: float, blood: bool) -> void:
+	hair(y - 3 * u, c - 330 * u, c + 330 * u, a, u)
+	var said := clean(r[0])
+	var iw := inputs(r[2], Vector2.ZERO, 30 * u, 0)
+	var k := minf(1.0, 290 * u / maxf(iw, 1.0))
+	var h := fitted(said, 23 * u, 300 * u)
+	draw_colored_polygon([Vector2(c - 318 * u, y + 18 * u), Vector2(c - 310 * u, y + 10 * u), Vector2(c - 302 * u, y + 18 * u), Vector2(c - 310 * u, y + 26 * u)],
+			fade(Color(0.80, 0.12, 0.08) if blood else GOLD, a))
+	say(said, Vector2(c - 286 * u, y + 18 * u - h * 0.5), h, fade(BONE_TOP, a), fade(BONE_LOW, a))
+	inputs(r[2], Vector2(c + 40 * u, y + 18 * u - 15 * u * k), 30 * u * k, a)
+
+
+func draw_list(w: Vector2, u: float, a: float) -> void:
+	var p: Dictionary = data.pages[page]
+	var c := w.x * 0.5
+	var half := minf(w.x * 0.5 - 60 * u, 860 * u)
+	var x0 := c - half
+	var in_ := smoothstep(0.0, 1.0, turned)
+	say(words.moves + ": " + clean(p.name), Vector2(c, 48 * u), fitted(words.moves + ": " + clean(p.name), 52 * u, half * 1.8), fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
+	rule(Vector2(c, 122 * u), half, a, u)
+	for i in 3:
+		var x := c + (i - 1) * half * 0.62
+		var on := i == tab
+		var tw := width(words.lists[i], 30 * u)
+		say(words.lists[i], Vector2(x, 146 * u), 30 * u, fade(BONE_TOP if on else PALE, a), fade(EMBER if on else PALE.darkened(0.35), a), 1)
+		if on:
+			draw_rect(Rect2(x - tw * 0.5, 186 * u, tw, 3 * u), fade(Color(0.86, 0.14, 0.08), a))
+		spots.append([Rect2(x - half * 0.3, 134 * u, half * 0.6, 64 * u), "tab%d" % i])
+	for s: float in [-1.0, 1.0]:
+		arrow(Vector2(c + s * half * 0.985, 162 * u), s, fade(EMBER, a), u)
+		spots.append([Rect2(c + s * half * 0.985 - 30 * u, 132 * u, 60 * u, 60 * u), "left" if s < 0 else "right"])
+
+	# who he is
+	var side := Rect2(c + half - 400 * u, 236 * u, 400 * u, 500 * u)
+	var t := portrait(p)
+	if t:
+		var part := Vector2(t.get_width(), t.get_height())
+		var box := side.size.x / side.size.y
+		var cut := Rect2((part.x - part.y * box) * 0.5, 0, part.y * box, part.y) if part.x / part.y > box else Rect2(0, 0, part.x, part.x / box)
+		draw_rect(side, Color(0.05, 0.01, 0.01, a))
+		draw_texture_rect_region(t, side, cut, Color(0.92, 0.90, 0.88, a * in_))
+	var low := Rect2(side.position + Vector2(0, side.size.y * 0.72), Vector2(side.size.x, side.size.y * 0.28))
+	draw_polygon([low.position, Vector2(low.end.x, low.position.y), low.end, Vector2(low.position.x, low.end.y)], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.85 * a), Color(0, 0, 0, 0.85 * a)])
+	draw_rect(side.grow(2 * u), Color(0, 0, 0, 0.7 * a), false, 5 * u)
+	draw_rect(side, fade(GOLD, a), false, 2.2 * u)
+	plate(Rect2(side.position + Vector2(-14 * u, side.size.y - 28 * u), Vector2(side.size.x + 28 * u, 56 * u)), a, u)
+	var named := clean(p.name)
+	var h := fitted(named, 28 * u, 330 * u)
+	say(named, Vector2(side.get_center().x, side.end.y - h * 0.5), h, fade(EMBER, a), fade(GOLD, a), 1)
+	say(words.layout % [int(p.side) + 1, int(p.buttons)], Vector2(side.get_center().x, side.end.y + 46 * u), 21 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
+
+	# his moves
+	var rows: Array = p.lists[tab]
+	var end := side.position.x - 60 * u
+	var gap := minf(62.0, 740.0 / maxi(rows.size(), 1)) * u
+	var y := 236 * u
+	var slip := (1.0 - in_) * 26 * u
+	var b := a * in_
+	if rows.is_empty():
+		say(words.none, Vector2(x0, y + 10 * u), 27 * u, fade(PALE, b), fade(PALE, b))
+	var col := x0 + (end - x0) * (0.27 if tab == 2 else 0.54)
+	for r: Array in rows:
+		var name_ := clean(r[0])
+		var note := clean(r[1])
+		var nh := fitted(name_, minf(27 * u, gap * 0.5), col - x0 - 40 * u)
+		var up := nh * 0.46 if note else 0.0
+		say(name_, Vector2(x0 + 12 * u + slip, y + gap * 0.5 - nh * 0.5 - up), nh, fade(BONE_TOP, b), fade(BONE_LOW, b))
+		if note:
+			var kh := fitted(note, minf(18 * u, gap * 0.32), col - x0 - 40 * u)
+			say(note, Vector2(x0 + 12 * u + slip, y + gap * 0.5 + nh * 0.5 - up + 8 * u), kh, fade(GOLD, b), fade(GOLD, b))
+		var ih := minf(38 * u, gap * 0.70)
+		var iw := inputs(r[2], Vector2.ZERO, ih, 0)
+		ih *= minf(1.0, (end - col) / maxf(iw, 1.0))
+		inputs(r[2], Vector2(col + slip, y + (gap - ih) * 0.5), ih, b)
+		y += gap
+		hair(y, x0, end, b, u)
+	if data.has("tag"):                 # the mode's own buttons
+		var x := x0
+		for k in 2:
+			var said: String = [words["switch"], words.call][k]
+			say(said, Vector2(x, 984 * u), 22 * u, fade(PALE, a), fade(PALE, a))
+			x += width(said, 22 * u) + 16 * u
+			x += inputs(data.tag[k], Vector2(x, 980 * u), 30 * u, a) + 40 * u
+	else:
+		foot(w, u, a)
+	var next: Dictionary = data.pages[(page + 1) % data.pages.size()]
+	hint("options", words.see + " " + clean(next.name), hint("back", words.back, w.x - 60 * u, 1018 * u, a, u), 1018 * u, a, u)

@@ -898,6 +898,10 @@ void LIME_LoadMeshSetTextures(MESHSETINFO *meshset, const char *suffix)
         sprintf(diff, "%s_DIFF", suffix);
         sprintf(baby, "%sBABY", suffix);
         sprintf(bability, "%sBABILITY", suffix);
+        /* port: Rain's baby is classic Sub-Zero's (Events.c), in his own
+         * sheet (Players.c, RAINBABY) */
+        if (strcmp(suffix, "RAIN") == 0)
+            strcpy(baby, "OLDSUBZEROBABY");
     }
 
     for (i = 0; i < meshset->numMeshes; i++) {

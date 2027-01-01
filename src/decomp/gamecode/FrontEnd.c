@@ -6080,6 +6080,11 @@ const char *getStageName(long tier, long index);
 void EASDK_LogEventEnumEnumString(long id, long a, const char *s1,
                                   long b, const char *s2);
 
+#ifdef UMK3_GODOT
+static int godot_over, godot_over_do;   /* port: Godot's own screen is up, and its answer (runtime/godot_over.h) */
+int godot_over_over(void);
+#endif
+
 void FE_Task_Continue_Screen(void)
 {
     long yes, no, action;
@@ -6093,6 +6098,9 @@ void FE_Task_Continue_Screen(void)
                  (float)limeScreenWidth, (float)limeScreenHeight,
                  0.0f, 0.0f, 0.0f, 1.0f);
 
+#ifdef UMK3_GODOT
+    if (!godot_over_over()) {           /* port */
+#endif
     PortDrawGameOverTop(col);
     PortDrawGameOverBottom((float)FE_Y(143.0f), col);
 
@@ -6102,6 +6110,9 @@ void FE_Task_Continue_Screen(void)
                  (float)FE_Y(224.0f) + dy, 1, FE_WidthScale, fontcol);
     limeDrawFONT(&GameFont, GameText(0x5b), (float)FE_X(PC_TR(360.0f)),
                  (float)FE_Y(224.0f) + dy, 1, FE_WidthScale, fontcol);
+#ifdef UMK3_GODOT
+    }
+#endif
 
     KontinueTime = (float)((double)KontinueTime
                            + -0.016666666666666666 / (double)limeFPSScaleFactor);
@@ -6110,6 +6121,15 @@ void FE_Task_Continue_Screen(void)
 
     action = 0;
 
+#ifdef UMK3_GODOT
+    if (godot_over_over()) {            /* port: answered there, or the clock ran out */
+        if (FE_FadeAdd == 0.0f) {
+            action = godot_over_do == 1 ? 1 : godot_over_do == 2 || KontinueTime == 0.0f ? 2 : 0;
+            godot_over_do = 0;
+        }
+        goto answered;
+    }
+#endif
     yes = TouchAreaWH(PC_LX(0x10), PC_Y(0xb8), PC_LW(0xd0), PC_H(bh));
     if (yes == 2) {
         DrawRedHighlight(PC_LX(0x10), PC_Y(0xb8), PC_LW(0xd0), PC_H(bh), 0xb);
@@ -6138,6 +6158,9 @@ void FE_Task_Continue_Screen(void)
                      (float)FE_Y(240.0f) + dy, 1, FE_WidthScale, fontcol);
     }
 
+#ifdef UMK3_GODOT
+answered:
+#endif
     if (action == 1) {
         PushFETaskDeferred(0x1b);
         EASDK_LogEventEnumEnumString(0x754a, 15, DestinyNames[Destiny],
@@ -6275,14 +6298,22 @@ static void DrawMainMenuLogo(void)
  * It is drawn over this task, which stays under it for the music, the fades
  * and what the menu resets, draws nothing and reads no touches. */
 extern int godot_menu, godot_menu_go;   /* platform/godot_host.c */
+static int godot_tower;                 /* its towers are up (runtime/godot_tower.h) */
+int godot_trainer;                      /* and the FATALITY TRAINER's (runtime/godot_trainer.h) */
+int godot_tower_over(void);
 extern int PortPractice;
 extern long JustWon;                    /* 0x000ff9b0 */
 extern long newGameFlag;                /* 0x000ff850 */
 void Load_SaveData(void);
 
+int godot_select_here(void);            /* runtime/godot_select.h */
+void godot_select_rest(void);
+
+/* 1 at the main menu, 2 at the character select (or on the way to it) */
 int godot_menu_here(void)
 {
-    return CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
+    godot_select_rest();
+    return godot_select_here() ? 2 : CurrentTask == 3 && FE_CurrentTask == 0 && PendingPush == -1;
 }
 
 /* What ARCADE has to go on with: 0 nothing, else the tower's stage and one */
@@ -6303,6 +6334,13 @@ static void PortGodotMenu(void)
     PortTag = PortSimul = 0;
     GameMode = 0;                       /* arcade (FE_Task_Play) */
     JustWon = 0;
+    godot_trainer = go == 5;
+    if (go >= 3) {                      /* VERSUS: 3 training (FE_Task_Play's TRAINING), 4 two players, 5 the finishers */
+        PortPractice = go != 4;
+        GameMode = 6;
+        PushFETaskDeferred(0x1b);
+        return;
+    }
     if (go == 2 && GameStarted) {       /* go on: FE_Task_Single_Player's left half */
         Load_SaveData();
         TowerState = -1;
@@ -7686,9 +7724,18 @@ static void start_glyph(void)
               (float)FE_Y((float)(0x130 - BUTTON_PLAY.h / 2)) + (h - g) * 0.5f, g);
 }
 
+#ifdef UMK3_GODOT
+static int PortGodotSelect(void);       /* runtime/godot_select.h */
+#endif
+
 void FE_Task_Character_Select(void)
 {
     long back = 0;
+
+#ifdef UMK3_GODOT
+    if (PortGodotSelect())
+        return;
+#endif
 
     limeEnableAlphaBlending_Basic();
     limeSet2DDrawing();
@@ -8156,6 +8203,11 @@ void Task_FEMain(void)
 
     /* ---- the tune, latched on FETuneSelection ---- */
     task = FE_CurrentTask;
+#ifdef UMK3_GODOT
+    /* port: the select's tune until a tower is picked (Mary) */
+    if (godot_menu && task == FEMAIN_TASK_TOWER && TowerState <= 0 && GameStarted == 0)
+        task = FEMAIN_TASK_CHARSELECT_A;
+#endif
     if (task == FEMAIN_TASK_CHARSELECT_A || task == FEMAIN_TASK_CHARSELECT_B) {
         if (FETuneSelection != FEMAIN_TUNE_CHARSELECT) {
             FETuneSelection = FEMAIN_TUNE_CHARSELECT;
@@ -8191,6 +8243,16 @@ void Task_FEMain(void)
 #endif
     if (fn == FE_Task_Main_Menu)        /* port: the player's banner, top right */
         PortMainBanner();
+
+#ifdef UMK3_GODOT
+    if (godot_tower_over()) {    /* its words and buttons are Godot's too */
+        limeSet2DDrawing();
+        limeDisableDepthTest();
+        limeEnableAlphaBlending_Basic();
+        limeFillRect(0.0f, 0.0f, (float)limeScreenWidth, (float)limeScreenHeight,
+                     0.0f, 0.0f, 0.0f, 1.0f);
+    }
+#endif
 
     /* ---- the fade, and the transitions that ride the bottom of it ---- */
     if (FE_FadeAdd != 0.0f) {
@@ -8709,6 +8771,24 @@ void FE_Task_Single_Player(void)
                  (float)limeScreenWidth, (float)limeScreenHeight,
                  0.0f, 0.0f, 0.0f, 1.0f);
 
+#ifdef UMK3_GODOT
+    if (godot_over_over()) {            /* port: 1 go on, 2 a new one (asked there), 3 back */
+        int what = FE_FadeAdd == 0.0f ? godot_over_do : 0;
+
+        back = what == 3;
+        if (what) {
+            JustWon = 0;
+            godot_over_do = 0;
+        }
+        if (what == 1)
+            sel = 1;
+        if (what == 2) {
+            Single_Player_NextTask = 1;
+            FE_FadeAdd = -FESP_FADE_STEP;
+        }
+        goto answered;
+    }
+#endif
     PortDrawGameOverTop(col);
     PortDrawGameOverBottom(FE_Y(143.0f), col);
 
@@ -8756,6 +8836,9 @@ void FE_Task_Single_Player(void)
         }
     }
 
+#ifdef UMK3_GODOT
+answered:
+#endif
     /* ---- the left half's action ---- */
     if (sel == 1) {
         if (GameMode == FESP_MODE_SURVIVAL) {
@@ -11146,6 +11229,10 @@ void DrawTower3D(void)
 {
     long colm, row, idx;
 
+#ifdef UMK3_GODOT
+    if (godot_tower_over())             /* port: Godot draws its own */
+        return;
+#endif
     limeSet2DDrawing();
     limeFillRect(0.0f, 0.0f,
                  (float)limeScreenWidth, (float)limeScreenHeight,
@@ -25551,6 +25638,10 @@ static float Tower_X(float v)
 {
     float k = PortIPadTall ? TowerPulledPos[1] / TOWER_PULLED_Y : 1.0f;
 
+#ifdef UMK3_GODOT
+    if (godot_tower_over())             /* Godot's camera is 27 of its units back (godot/tower.gd) */
+        k = -TowerPulledPos[1] * 10.0f / 27.0f;
+#endif
     return (float)(limeScreenWidth / 2) + (v - 240.0f) * Tower_S() * k;
 }
 
@@ -28083,3 +28174,9 @@ void FE_Task_Replays(void)
            x + w * 0.5f, 252.0f, 1, 0.36f, w, OnDim, 1.0f);
     xp_back();
 }
+
+#ifdef UMK3_GODOT
+#include "../../runtime/godot_select.h"
+#include "../../runtime/godot_tower.h"
+#include "../../runtime/godot_over.h"
+#endif

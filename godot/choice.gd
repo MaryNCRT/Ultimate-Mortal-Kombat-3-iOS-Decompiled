@@ -8,17 +8,18 @@ extends "res://letters.gd"
 ## player's copy into base/ui (make_covers.py) and never part of the project.
 
 signal chosen
+signal shaders_wanted
 signal quit_wanted
 signal legacy_wanted                    # LEGACY's own game, another program (main.gd)
 signal ipa_wanted                       # the player's .ipa asked for (main.gd, setup.gd)
 
 const TEXT := {
-	"es": {"title": "Elige tu versión", "ultimate": "Lista para jugar", "legacy": "Aún no disponible",
+	"es": {"title": "Elige tu versión", "ultimate": "Lista para jugar", "legacy": "Falta su carpeta «legacy»",
 		"about": [["La versión original con mejoras de calidad de vida, paletas nuevas y creador de paletas.",
-				"Sin personajes nuevos ni cambios en el gameplay."],
+				"Con Rain y Noob Saibot completos: poderes, kombos y remates."],
 			["La nueva versión del juego, con personajes nuevos, modelos HD,", "online y muchos cambios más."]],
 		"open": "Abriendo", "move": "Cambiar", "play": "Jugar", "quit": "Salir", "options": "Opciones", "back": "Volver", "pick": "Seleccionar",
-		"page": "Menú del juego", "sound": "Idioma y volumen",
+		"page": "Menú del juego",
 		"screen": "Pantalla", "about_screen": "Cómo se ve el juego y qué muestra encima de la pelea.",
 		"game": "Juego", "about_game": "Cómo empieza y cómo se comporta.",
 		"graphics": "Gráficos", "about_graphics": "Mejoras de imagen sobre los modelos originales.",
@@ -35,17 +36,19 @@ const TEXT := {
 		"about_mk1": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_mk11": "Opcional: sin él se juega igual, pero sin sus modelos HD. Se busca solo en Steam. Si está en otro lugar, elige su carpeta.",
 		"about_apk": "Opcional: sin él se juega igual, pero sin los modelos HD de MK Mobile. Elige tu archivo .apk o .xapk.",
-		"about_sound": "El idioma de los textos, el volumen y los botones que se ven, solo de esta versión.",
 		"about_add": "Elige tu archivo .ipa de Ultimate Mortal Kombat 3, versión 1.2.59. Hace falta una sola vez para las dos versiones. También puedes soltarlo sobre esta ventana.",
 		"about_added": "El juego ya está preparado. Elige otro .ipa si quieres prepararlo de nuevo.",
 		"need": "Falta tu archivo .ipa: elígelo para jugar.",
-		"rows": ["Idioma", "Volumen de la música", "Volumen de los efectos", "Botones del mando"], "language": "Español"},
-	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Not available yet",
+		"rows": ["Idioma", "Volumen de la música", "Volumen de los efectos", "Botones del mando", "Shaders"], "language": "Español",
+		"for_both": "Lo que se elige aquí vale para esta pantalla y para los dos juegos.",
+		"about_shaders": "Se preparan solos y se guardan en la carpeta del juego. Vuelve a compilarlos si algo se ve mal o hay tirones.",
+		"shaders_wait": "En espera", "shaders_ready": "Compilar de nuevo"},
+	"en": {"title": "Choose your version", "ultimate": "Ready to play", "legacy": "Its “legacy” folder is missing",
 		"about": [["The original version with quality of life improvements, new palettes and a palette creator.",
-				"No new characters, no gameplay changes."],
+				"With Rain and Noob Saibot complete: specials, kombos and finishers."],
 			["The new version of the game, with new characters, HD models,", "online play and many more changes."]],
 		"open": "Opening", "move": "Change", "play": "Play", "quit": "Quit", "options": "Options", "back": "Back", "pick": "Select",
-		"page": "Game menu", "sound": "Language and volume",
+		"page": "Game menu",
 		"screen": "Screen", "about_screen": "How the game looks and what it shows over a fight.",
 		"game": "Game", "about_game": "How it starts and how it behaves.",
 		"graphics": "Graphics", "about_graphics": "Picture improvements over the original models.",
@@ -62,13 +65,15 @@ const TEXT := {
 		"about_mk1": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_mk11": "Optional: the game plays without it, but not with its HD models. Steam is searched for it. If it is somewhere else, choose its folder.",
 		"about_apk": "Optional: the game plays without it, but not with the HD models of MK Mobile. Choose your .apk or .xapk file.",
-		"about_sound": "The language of the text, the volume and the buttons shown, of this version only.",
 		"about_add": "Choose your Ultimate Mortal Kombat 3 .ipa file, version 1.2.59. It is needed only once, for both versions. You can also drop it on this window.",
 		"about_added": "The game is ready. Choose another .ipa to prepare it again.",
 		"need": "Your .ipa file is missing: choose it to play.",
-		"rows": ["Language", "Music volume", "Effects volume", "Controller buttons"], "language": "English"},
+		"rows": ["Language", "Music volume", "Effects volume", "Controller buttons", "Shaders"], "language": "English",
+		"for_both": "What is chosen here is for this screen and for both games.",
+		"about_shaders": "They are prepared by themselves and kept in the game folder. Compile them again if something looks wrong or stutters.",
+		"shaders_wait": "Waiting", "shaders_ready": "Compile again"},
 }
-const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3"]
+const NAMES := ["Ultimate Mortal Kombat 3 iOS Legacy", "Ultimate Mortal Kombat 3 Gold"]
 ## LEGACY's own switches: its umk3.ini key, what it is on and off, how it
 ## starts, its name and what it does. The new version has none: there no
 ## fighter nor feature can be taken out. No HD models of other games: it is the original.
@@ -113,6 +118,8 @@ const ULTIMATE := 1
 
 var words: Dictionary
 var at := ULTIMATE                      # which is under the light
+var air: Environment                    # the room's, and its two cold lights:
+var colds: Array[SpotLight3D] = []      # gold while Gold is under the light
 var glide := float(ULTIMATE)            # and where the room is on its way there
 var clock := 0.0
 var motion := 0.0                       # how much the room moves, 0..1
@@ -138,13 +145,16 @@ var sources: RefCounted                 # sources.gd: the games the HD models co
 var from_row := 0                       # the first row of the group on screen
 var mods := {}                          # each version's mods.gd (main.gd)
 var wrong := ""                         # what was chosen is not it: said until something else is
+var opening := false                    # LEGACY is loading with its window not shown yet (main.gd)
 var has_legacy := false                 # LEGACY's own game is here (main.gd)
 var has_ipa := true                     # the game folder is whole (main.gd)
 var progress: Control                   # setup.gd at work: its line and its bar are told here
 var legacy_ini := ""                    # LEGACY's own settings (main.gd)
 var legacy := {}
 var own_ini := ""                       # this screen's language (main.gd)
-var own_language := -1
+var shaders: Node                       # shaders.gd (main.gd)
+var common := {}                        # OPTION_KEYS as last agreed by the three: this screen and both games
+var agreed := false
 var later := {}                         # options chosen with no game to take them yet
 var need := 0.0                         # PLAY without the .ipa: said for a while
 var options := false                    # the options are open
@@ -199,60 +209,84 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- options
 
-## This screen's own language (choice.ini); at first the game's, else the computer's
+## The language of the three; before anything was chosen, the computer's
 func speak() -> void:
-	var kept := own_language
-	if kept < 0 and FileAccess.file_exists(own_ini):
-		kept = 1 if FileAccess.get_file_as_string(own_ini).strip_edges() == "language=ES" else 0
-	if kept < 0 and game:
-		kept = game.option(0)
-	words = TEXT.es if (kept == 1 if kept >= 0 else OS.get_locale_language() == "es") else TEXT.en
-	spanish = words == TEXT.es
+	if common.is_empty() and FileAccess.file_exists(own_ini):
+		for line in FileAccess.get_file_as_string(own_ini).split("
+"):
+			var k := OPTION_KEYS.find(line.get_slice("=", 0).strip_edges())
+			if k >= 0:
+				common[k] = from_ini(k, line.get_slice("=", 1).strip_edges())
+	spanish = common[0] == 1 if common.has(0) else OS.get_locale_language() == "es"
+	words = TEXT.es if spanish else TEXT.en
 
 
 const OPTION_KEYS := ["language", "music_volume", "sfx_volume", "pad_icons"]
 const OPTION_AT := [0, 1, 2, 4]          # their numbers in the game (godot_host.c)
 
+func from_ini(k: int, v: String) -> int:
+	return int(v == "ES") if k == 0 else maxi(PAD_INI.find(v), 0) if k == 3 else v.to_int()
+
+
+func to_ini(k: int, v: int) -> String:
+	return ("ES" if v else "EN") if k == 0 else PAD_INI[v] if k == 3 else str(v)
+
+
 ## Row `k` of the options: 0 the language (1 Spanish), 1 and 2 the volumes,
-## 3 the pad's buttons (letters.gd, PADS).
-## Each version keeps its own; opened from this screen they are for both.
+## 3 the pad's buttons (letters.gd, PADS). They are one for this screen and
+## the two games: set in any of the three, the other two have it too.
 func option(k: int) -> int:
-	if page < 0 and k == 0:
-		return int(words == TEXT.es)
-	if page == LEGACY:
-		var v: String = legacy.get(OPTION_KEYS[k], "")
-		if k == 3:
-			return maxi(PAD_INI.find(v), 0)
-		return int(words == TEXT.es) if v.is_empty() and k == 0 else 100 if v.is_empty() else int(v == "ES") if k == 0 else v.to_int()
-	var now: int = later.get(k, game.option(OPTION_AT[k]) if game else -1)
-	return now if now >= 0 else int(words == TEXT.es) if k == 0 else 0 if k == 3 else 100
+	return common.get(k, int(spanish) if k == 0 else 0 if k == 3 else 100)
 
 
 func set_option(k: int, v: int) -> void:
-	if page != ULTIMATE:
-		legacy[OPTION_KEYS[k]] = ("ES" if v else "EN") if k == 0 else PAD_INI[v] if k == 3 else str(v)
-		keep_legacy()
-	if page != LEGACY:
-		if game:
-			game.set_option(OPTION_AT[k], v)
-		else:
-			later[k] = v                # the game is not there yet (no .ipa)
-	if page < 0 and k == 0:
-		own_language = v
-		var f := FileAccess.open(own_ini, FileAccess.WRITE)
+	common[k] = v
+	if game and game.booted() > 0:
+		game.set_option(OPTION_AT[k], v)
+	else:
+		later[k] = v                    # the game is not there yet
+	keep_common()
+	speak()
+
+
+func keep_common() -> void:
+	var f := FileAccess.open(own_ini, FileAccess.WRITE)
+	for k in 4:
 		if f:
-			f.store_line("language=ES" if v else "language=EN")
-		speak()
+			f.store_line("%s=%s" % [OPTION_KEYS[k], to_ini(k, option(k))])
+		legacy[OPTION_KEYS[k]] = to_ini(k, option(k))
+	if has_legacy or FileAccess.file_exists(legacy_ini):
+		keep_legacy()
+
+
+## Each game can change them in its own menus: the one that is not as was last
+## agreed is the newest, and the others follow it
+func agree() -> void:
+	agreed = true
+	var was := common.duplicate()
+	for k in 4:
+		var now: int = game.option(OPTION_AT[k])
+		var old: String = legacy.get(OPTION_KEYS[k], "")
+		if later.has(k):
+			common[k] = later[k]
+		elif now >= 0 and now != was.get(k, -1):
+			common[k] = now
+		elif was.has(k) and not old.is_empty() and from_ini(k, old) != was[k]:
+			common[k] = from_ini(k, old)
+		if common.has(k) and common[k] != now:
+			game.set_option(OPTION_AT[k], common[k])
+	later.clear()
+	keep_common()
+	speak()
 
 
 ## main.gd: the game is there; what was chosen before it was
 func take_game(g: RefCounted) -> void:
-	if game == g or g == null:
+	if g == null:
 		return
 	game = g
-	for k in later:
-		game.set_option(OPTION_AT[k], later[k])
-	later.clear()
+	if not agreed and game.booted() > 0:
+		agree()
 
 
 func volume(i: int) -> int:
@@ -265,12 +299,18 @@ func change(way: int) -> void:
 
 
 func turn_option(k: int, way: int) -> void:
+	if k == 4:
+		if shaders and shaders.total and not shaders.busy:
+			shaders_wanted.emit()
+		return
 	pad_style = option(3)
 	set_option(k, 1 - option(0) if k == 0 else next_style(way) if k == 3 else clampi(roundi(volume(k) / 10.0) * 10 + way * 10, 0, 100))
 
 
 ## What row `k` says, when it is not a volume
 func said(k: int) -> String:
+	if k == 4:
+		return words.shaders_wait if shaders == null or shaders.total == 0 else "%d%%" % (shaders.share() * 100) if shaders.busy else words.shaders_ready
 	return PADS[option(3)] if k == 3 else TEXT.es.language if option(0) else TEXT.en.language
 
 
@@ -285,8 +325,8 @@ func settle_legacy() -> void:
 	for s: Array in SWITCHES:
 		if not legacy.has(s[0]):
 			legacy[s[0]] = s[1] if s[3] else s[2]
-	for k in 3:
-		legacy[OPTION_KEYS[k]] = legacy.get(OPTION_KEYS[k], ("ES" if words == TEXT.es else "EN") if k == 0 else "100")
+	for k in 4:
+		legacy[OPTION_KEYS[k]] = to_ini(k, option(k))
 	for d in [["width", "1440"], ["height", "960"]]:
 		legacy[d[0]] = legacy.get(d[0], d[1])
 	keep_legacy()
@@ -320,10 +360,6 @@ func items(which: int) -> Array:
 					var t: Array = s[4] if words == TEXT.es else s[5]
 					rows.append(["switch", t[0], t[1], s])
 			list.append([g[0], words[g[0]], words["about_" + g[0]], rows])
-	var heard_ := []
-	for k in 4:
-		heard_.append(["option", words.rows[k], words.about_sound, k])
-	list.append(["sound", words.sound, words.about_sound, heard_])
 	if which == LEGACY and mods.has(which):     # in the new one they are kept for later
 		var m: Node = mods[which]
 		var mine := []
@@ -538,6 +574,7 @@ func build_room() -> void:
 	add_child(room)
 
 	var env := Environment.new()
+	air = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.004, 0.006, 0.01)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -585,6 +622,7 @@ func build_room() -> void:
 	for x: float in [-3.6, 3.6]:
 		var cold := SpotLight3D.new()
 		light(cold, Color(0.36, 0.60, 0.92), 3.4, Vector3(x, 4.6, 2.4), Vector3(x * 0.85, 0.7, -2.2))
+		colds.append(cold)
 		cold.spot_range = 9
 		cold.spot_angle = 38
 		cold.spot_angle_attenuation = 0.7
@@ -601,8 +639,8 @@ func build_room() -> void:
 			"bezel": stuff("", Color(0.02, 0.02, 0.022), 0.4), "door": stuff("", Color(0.07, 0.07, 0.075), 0.4, 0.5),
 			"marquee": lit("legacy_marquee", 0.75), "screen": lit("legacy_screen", 1.0),
 			"red": stuff("", Color(0.70, 0.05, 0.04), 0.25), "blue": stuff("", Color(0.08, 0.16, 0.62), 0.25)}),
-		model("box.glb", {"cover": stuff("ultimate", Color.WHITE, 0.34), "spine": stuff("ultimate_spine", Color.WHITE, 0.4),
-			"edge": stuff("", Color(0.05, 0.012, 0.014), 0.5)}),
+		model("box.glb", {"cover": stuff("gold", Color.WHITE, 0.34), "spine": stuff("gold_spine", Color.WHITE, 0.4),
+			"edge": stuff("", Color(0.045, 0.030, 0.008), 0.5)}),
 	]
 	for o in things:
 		room.add_child(o)
@@ -681,6 +719,13 @@ func place(delta: float) -> void:
 				o.position.y += k * 0.16
 		else:
 			o.rotation.y = lerpf(0.55, -signf(off) * 0.62 if off else 0.55, side) + sway * 0.6
+	var gold := smoothstep(0.0, 1.0, clampf(glide, 0, 1))
+	air.background_color = Color(0.004, 0.006, 0.01).lerp(Color(0.011, 0.007, 0.002), gold)
+	air.ambient_light_color = Color(0.42, 0.60, 0.80).lerp(Color(0.88, 0.64, 0.30), gold)
+	air.fog_light_color = Color(0.03, 0.045, 0.065).lerp(Color(0.075, 0.046, 0.010), gold)
+	for c in colds:
+		c.light_color = Color(0.36, 0.60, 0.92).lerp(Color(1.0, 0.62, 0.14), gold)
+		c.light_energy = lerpf(3.4, 5.0, gold)
 	var on := (1.0 if at == ULTIMATE else 0.72) * (1 + maxf(leaving, 0) * 1.5)
 	lamp.light_energy = lerpf(lamp.light_energy, 13.0 * on, 1 - exp(-delta * 7))
 	shaft.set_shader_parameter("power", lamp.light_energy / 13.0)
@@ -701,10 +746,10 @@ func move(way: int) -> void:
 
 
 func accept() -> void:
-	if leaving >= 0:
+	if leaving >= 0 or opening:
 		return
 	if options:
-		if row in [0, 3]:
+		if row in [0, 3, 4]:
 			change(1)
 	elif page >= 0:
 		choose_item()
@@ -713,6 +758,8 @@ func accept() -> void:
 
 
 func leave() -> void:
+	if opening:
+		return
 	if options:
 		show_options(false)
 	elif leaving >= 0:
@@ -761,7 +808,7 @@ func turn_of(what: String) -> void:
 		"up", "down":
 			var way := 1 if what == "down" else -1
 			if options:
-				row = posmod(row + way, 4)
+				row = posmod(row + way, 5)
 			elif page >= 0 and leaving < 0:
 				step(way)
 
@@ -790,7 +837,7 @@ func touched(e: InputEvent) -> void:
 			var part := spot.substr(4)
 			if part.is_valid_int():
 				set_option(row, part.to_int() * 10)
-			elif part == "<" or part == ">" or row in [0, 3]:
+			elif part == "<" or part == ">" or row in [0, 3, 4]:
 				change(-1 if part == "<" else 1)
 		elif spot.begins_with("item") and leaving < 0:
 			item = spot.substr(4).to_int()
@@ -944,7 +991,7 @@ func draw_options(u: float) -> void:
 	draw_polygon([Vector2(left, here), Vector2(left + w - 24 * u, here), Vector2(left + w - 24 * u, here + 84 * u), Vector2(left, here + 84 * u)],
 			[Color(GOLD, 0.34), Color(GOLD, 0.03), Color(GOLD, 0.03), Color(GOLD, 0.34)])
 	draw_rect(Rect2(left, here, 6 * u, 84 * u), EMBER)
-	for i in 4:
+	for i in 5:
 		var y := first + i * step
 		var on := i == row
 		var hot := BONE_TOP if on else Color(0.78, 0.74, 0.66)
@@ -953,7 +1000,11 @@ func draw_options(u: float) -> void:
 		say(words.rows[i], Vector2(left + 48 * u, y + 25 * u), 34 * u, hot, cold)
 		var end := left + w - 64 * u
 		var spots_ := []
-		if i in [0, 3]:
+		if i == 4:
+			say(said(4), Vector2(end - width(said(4), 32 * u), y + 26 * u), 32 * u, hot, cold)
+			if shaders and shaders.busy:
+				draw_rect(Rect2(left + 48 * u, y + 70 * u, (w - 112 * u) * shaders.share(), 4 * u), EMBER)
+		elif i in [0, 3]:
 			var mid := end - 150 * u
 			say(said(i), Vector2(mid, y + 26 * u), 32 * u, hot, cold, 1)
 			for s: float in [-1.0, 1.0]:
@@ -978,8 +1029,12 @@ func draw_options(u: float) -> void:
 		if options:
 			spots.append_array(spots_)
 			spots.append([r, "row%d" % i])
-		if i < 3:
+		if i < 4:
 			draw_rect(Rect2(left + 48 * u, y + 101 * u, w - 112 * u, 1.5 * u), Color(GOLD, 0.16))
+	var y_ := first + 5 * step + 4 * u
+	for line: String in wrapped(words.about_shaders if row == 4 else words.for_both, 25 * u, w - 112 * u):
+		say(line, Vector2(left + 48 * u, y_), 25 * u, BONE_TOP, BONE_LOW.lightened(0.25), 0, 0.12)
+		y_ += 34 * u
 
 
 ## A version's own menu: a few groups on the left, the version itself beside
@@ -1028,12 +1083,14 @@ func draw_page(u: float) -> void:
 
 func about_version(x: float, w: float, a: float, u: float) -> void:
 	var y := 262 * u
-	for line: String in ["Ultimate", "Mortal Kombat 3"] + (["iOS Legacy"] if shown == LEGACY else []):
+	for line: String in ["Ultimate", "Mortal Kombat 3"] + ["iOS Legacy" if shown == LEGACY else "Gold"]:
 		say(line, Vector2(x, y), 62 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
 		y += 74 * u
 	var state: String = words.ultimate if shown == ULTIMATE or has_legacy else words.legacy
 	var tint := GOLD if shown == ULTIMATE or has_legacy else GOLD.lerp(Color(1, 0.30, 0.16), minf(refused * 2, 1)) if refused > 0 else Color(0.66, 0.68, 0.68)
-	if (shown == ULTIMATE or has_legacy) and not has_ipa:
+	if opening:
+		state = words.open + "..."
+	elif (shown == ULTIMATE or has_legacy) and not has_ipa:
 		state = words.need
 		tint = Color(1, 0.42, 0.22) if need > 0 else GOLD
 	say(state, Vector2(x + sin(refused * 34) * refused * 13 * u, y + 12 * u), 30 * u, fade(tint, a), fade(tint, a))

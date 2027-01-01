@@ -20,7 +20,8 @@
  *             by it, 8 thrown through the air: his hips where the game has
  *             them, 9 ducking, 10 rising, 11 crouched, a loop, 12 lying:
  *             his hips over where the game has them, 13 a face for the
- *             moves in its runs), 14 his neck and head level),
+ *             moves in its runs), 14 his neck and head level, 15 made by hand (hdmade.js): a
+ *             frame for each of the game's, then one a tick while it holds the last),
  *             frames, bones; f32 frames a second, from 2 on how far ahead a
  *             whole turn of it goes, from 5 on how many a second;
  *             then u32 its bones, and per frame and bone f32 x 7, turn and place
@@ -33,11 +34,13 @@
  *             how far from its place that bone is when it is all there, u32 its
  *             points, and a point u32 which, f32 x 3 how far it goes (Mortal
  *             Kombat 11's faces: clips.morphs, [{ bone, unit, move: Map(the
- *             file's point -> its way) }], all in the file's measures)
+ *             file's point -> its way) }], all in the file's measures; or
+ *             shape(place from the head's joint, 'mesh:point') -> its way, in the game's)
  * Turns are x y z w and everything is in the game's row vectors (rig.js). */
-import { mul3, tr3, vmul, matToQuat, framePose, skinPositions } from './rig.js';
+import { mul3, tr3, vmul, matToQuat, quatToMat, framePose, skinPositions } from './rig.js';
 import { chain } from './psk.js';
 import { sample } from './mkxanim.js';
+import { madeBy, madeFor, madeMoves } from './hdmade.js';
 
 /* moves that are the same in both games, taken whole: that game's sequence
  * (`from` its package), the frames of it in the order played, in the ticks this
@@ -50,6 +53,29 @@ import { sample } from './mkxanim.js';
 const range = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
 /* his face, of the poses that game has for it (his own package): in which of
  * this game's moves is this port's choice, that game's is in its code */
+const quatMix = (a, b, k) => {
+    const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = [0, 1, 2, 3].map(i => a[i] * (1 - k) + b[i] * s * k), l = Math.hypot(...q);
+    return q.map(x => x / l);
+};
+const smooth = x => x * x * (3 - 2 * x);
+
+/* what goes round and round ends as it begins: how far it was from it is
+ * undone over its last frames (data: frames x bones x 7, turn and place) */
+export function closed(data, frames, bones) {
+    const over = Math.min(8, frames >> 2);
+    if (over < 2) return;
+    for (let j = 0; j < bones; j++) {
+        const at = n => (n * bones + j) * 7, q = o => Array.from(data.subarray(o, o + 4)), a = q(at(0)), z = q(at(frames - 1));
+        const inv = [-z[0], -z[1], -z[2], z[3]], mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+        const off = mul(a, inv), gap = [4, 5, 6].map(k => data[at(0) + k] - data[at(frames - 1) + k]);
+        for (let n = frames - over; n < frames; n++) {
+            const k = smooth((n - frames + over + 1) / over), o = at(n);
+            data.set(mul(quatMix([0, 0, 0, 1], off, k), q(o)), o);
+            for (let i = 0; i < 3; i++) data[o + 4 + i] += gap[i] * k;
+        }
+    }
+}
+
 /* his face at rest: Idle's eyes, brows and blinks. Idle also breathes through
  * the mouth, out of breath; the shut one is Blink's */
 const MOUTH = /jaw|lip|mouth|chin|tongue|teeth|cheek|laugh|smile|nasolabial/i;
@@ -181,15 +207,44 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             return w.map((x, i) => (under(i, top) ? { R: mul3(x.R, turn), T: add(vmul(sub(x.T, p), turn), p) } : x));
         }, w);
     };
+    /* clips.plant: a foot that creeps ahead while he stands on it is held where
+     * it is, the leg reaching for it: how far each foot is moved in each frame
+     * of a walk, eased from one step to the next */
+    const planted = (seqs, frames, travel) => ['left', 'right'].map(side => {
+        const [thigh, shin, foot, toe] = ['upleg', 'leg', 'foot', 'toebase'].map(n => at.get(side + n)), n = frames - 1;
+        const at_ = Array.from({ length: n }, (_, k) => pose(seqs, k)[toe].T), low = Math.min(...at_.map(t => t[1]));
+        const step = k => (k === n - 1 ? at_[0][0] + travel : at_[k + 1][0]) - at_[k][0];
+        const on = at_.map((t, k) => t[1] < low + 2.5 && Math.abs(step(k)) < Math.abs(travel / n) * 0.6), first = on.findIndex((x, k) => x && !on[(k + n - 1) % n]);
+        const runs_ = [], off = Array(n).fill(null), x = k => at_[k % n][0] + (k >= n ? travel : 0);
+        for (let k = 0; first >= 0 && k < n;) {
+            let m = k; while (m < n && on[(first + m) % n]) m++;
+            if (m - k > 4) { const mid = x(first + ((k + m) >> 1)); for (let q = k; q < m; q++) off[(first + q) % n] = mid - x(first + q); runs_.push([first + k, first + m - 1]); }
+            k = Math.max(m, k + 1);
+        }
+        runs_.forEach(([, a], i) => { const b = i + 1 < runs_.length ? runs_[i + 1][0] : runs_[0][0] + n, u = off[a % n], v = off[b % n]; for (let k = a + 1; k < b; k++) { const p = smooth((k - a) / (b - a)); off[k % n] = u * (1 - p) + v * p; } });
+        return { thigh, shin, foot, off: k => off[k % n] || 0 };
+    });
+    const reached = (w, { thigh, shin, foot, off }, k) => {
+        const d = off(k), out = w.slice(), len = v => Math.hypot(...v), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        if (Math.abs(d) < 0.02) return w;
+        const turn = (top, M) => { const p = out[top].T; for (let i = 0; i < out.length; i++) if (under(i, top)) out[i] = { R: mul3(out[i].R, M), T: add(vmul(sub(out[i].T, p), M), p) }; };
+        const A = w[thigh].T, B = w[shin].T, C = w[foot].T, la = len(sub(B, A)), lb = len(sub(C, B)), to = sub(add(C, [d, 0, 0]), A), L = Math.min(len(to), (la + lb) * 0.998), u = unit3(to);
+        let q = sub(B, A); q = unit3(sub(q, u.map(x => x * dot(q, u))));
+        const x = (la * la - lb * lb + L * L) / (2 * L), y = Math.sqrt(Math.max(0, la * la - x * x)), knee = u.map((e, i) => e * x + q[i] * y);
+        turn(thigh, turnTo(unit3(sub(B, A)), unit3(knee)));
+        turn(shin, turnTo(unit3(sub(out[foot].T, out[shin].T)), unit3(sub(add(A, u.map(e => e * L)), out[shin].T))));
+        const keep = mul3(tr3(out[foot].R), w[foot].R); turn(foot, keep);
+        return out;
+    };
     const bake = (kind, seqs, which, place, travel = 0, once = null) => {
         const up = clips.eyes && kind === 0 ? looks(pose(seqs, 0)) : w => w;
         const s = seqs[seqs.length - 1], named = new Set(seqs.flatMap(x => [...x.tracks.keys()].map(n => n.toLowerCase())));
         const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && which(i, named.has(mdl.bones[i].name.toLowerCase())));
         const frames = once ? once.of.length : s.frames;
-        const data = new Float32Array(frames * bones.length * 7);
+        const data = new Float32Array(frames * bones.length * 7), legs = travel && !once && clips.plant ? planted(seqs, frames, travel) : [];
         for (let n = 0; n < frames; n++) {
             /* what he covers is the game's to move */
-            const w = up(pose(seqs, once ? once.of[n] : n)).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
+            const w = up(legs.reduce((w, leg) => reached(w, leg, n), pose(seqs, once ? once.of[n] : n))).map((x, i) => (travel && !over.has(i) ? { R: x.R, T: [x.T[0] - travel * n / (s.frames - 1), x.T[1], x.T[2]] } : x));
             if (once && once.way) for (let i = 0, x = w[hips].T[0] - once.way(w[hips].T[0], n / (frames - 1)); i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2]] };
             if (once && once.still) for (let i = 0, x = w[hips].T[0] - once.still[0], z = w[hips].T[2] - once.still[2]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0] - x, w[i].T[1], w[i].T[2] - z] };
             if (once && once.up === false) for (let i = 0, y = w[hips].T[1]; i < w.length; i++) w[i] = { R: w[i].R, T: [w[i].T[0], w[i].T[1] - y, w[i].T[2]] };
@@ -198,6 +253,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                 data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
             });
         }
+        if (!once && (kind === 0 || kind === 11)) closed(data, frames, bones.length);
         out.push({ kind, frames, fps: once ? 1 / once.secs : travel || (s.frames - 1) / (s.length || 1) || 60, bones, data });
     };
 
@@ -249,7 +305,7 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
 
             for (const m of MOVES) {
                 const names = [].concat(m.seq), seq = clips.moves && names.map(n => clips.moves[n]).find(x => x), all = f.clips.filter(c => m.clip.test(c.name)), own = all[0];
-                if (!seq || !own || (m.who && m.who !== f.ch.id) || (clips.stands && m.kind >= 9 && m.kind <= 11)) continue;
+                if (!seq || !own || (m.who && m.who !== f.ch.id) || (clips.stands && m.kind >= 9 && m.kind <= 11) || madeFor(f.ch.id, m.clip)) continue;
                 const s = m.who || !m.from ? seq : { ...seq, hips: mdl.bones[hips].rest[13] / m.hips };
                 /* where the fighter's own hips are, when the game moves him */
                 const l = [...(clips.cloth ? [clips.cloth] : []), s];
@@ -281,7 +337,17 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
                             const top = high.indexOf(Math.max(...high));
                             of = range(0, m.ticks, m.ticks + 1).map(t => (t <= m.hit ? top * t / m.hit : top + 4 * (t - m.hit) / (m.ticks - m.hit)));
                         }
-                        bake(m.kind, l, body, place, 0, { of, secs: m.ticks / 60 });
+                        /* that game steps in with its uppercut, up to 50 of these units: the
+                         * fist was seen on who it did not reach. His hips go where the
+                         * fighter's own are, and back to his stance from the last of them */
+                        let way;
+                        if (/UPPERCUT/.test(m.clip.source)) {
+                            const g = range(0, own.to - own.from, own.to - own.from + 1).map(k => framePose(f.rig, own.from + k)[f.names.indexOf('hips')].T[0] - move[0]);
+                            const past = pose(l, of[0])[hips].T[0] - g[g.length - 1];
+                            way = m.hit ? (_, p) => { const x = Math.min(p * m.ticks / m.hit, 1) * (g.length - 1), k = Math.min(Math.floor(x), g.length - 2); return g[k] + (g[k + 1] - g[k]) * (x - k); }
+                                : (x, p) => x - past * (1 - p);
+                        }
+                        bake(m.kind, l, body, place, 0, { of, secs: m.ticks / 60, way });
                     }
                     runs.push([out.length - 1, back(m.first), back(m.last)]);
                     continue;
@@ -292,6 +358,38 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             }
         }
     }
+    /* the one made by hand. Its hands are shut as they are in the frame of all
+     * her own animations where the fingers are nearest the palm, the thumb over them */
+    if (runs.length && madeBy(f.ch.id)) {
+        const fist = new Map(), J = n => { const x = joint.get(f.names.indexOf(n)); return x ? x.i : -1; };
+        for (const s of ['left', 'right']) {
+            const bone = n => at.get(s + 'hand' + n), hand = bone(''), tips = ['index3', 'middle3', 'ring3', 'pinky3'].map(bone);
+            const fingers = mdl.bones.map((_, i) => i).filter(i => i !== hand && used[i] && under(i, hand));
+            let best = Infinity;
+            for (const c of out) {
+                if (c.kind === 1 || c.kind === 13 || c.kind === 14) continue;
+                const index = new Map(c.bones.map((b, j) => [b, j]));
+                if (!fingers.every(i => index.has(i))) continue;
+                for (let n = 0; n < c.frames; n += 4) {
+                    const l = new Map(fingers.map(i => { const o = (n * c.bones.length + index.get(i)) * 7, q = c.data.subarray(o, o + 7); return [i, { R: quatToMat(q[0], q[1], q[2], q[3]), T: [q[4], q[5], q[6]] }]; }));
+                    const place = i => { let p = [0, 0, 0]; for (; i !== hand; i = parent[i]) p = add(vmul(p, l.get(i).R), l.get(i).T); return p; };
+                    const d = tips.reduce((a, i) => a + Math.hypot(...place(i)), 0) + 2 * Math.hypot(...sub(place(bone('thumb3')), place(bone('middle2'))));
+                    if (d < best) { best = d; for (const [i, x] of l) fist.set(i, x.R); }
+                }
+            }
+        }
+        for (const made of madeMoves(f, { parent, of, rest, fist, joint: J, points: r.points, rootY: r.bones ? r.bones.rootY : 1, rel: rest.map((w, i) => (used[i] ? from(w, r.rest[of[i]]) : w)) })) {
+            const bones = mdl.bones.map((_, i) => i).filter(i => used[i] && !inHead(i) && !/^c_/i.test(mdl.bones[i].name));
+            const data = new Float32Array(made.frames.length * bones.length * 7);
+            made.frames.forEach((w, n) => bones.forEach((i, j) => {
+                const l = parent[i] < 0 ? w[i] : from(w[i], w[parent[i]]);
+                data.set([...matToQuat(l.R), ...l.T], (n * bones.length + j) * 7);
+            }));
+            out.push({ kind: 15, frames: made.frames.length, fps: Math.round(made.pace / 0.7 * 60), bones, data });
+            runs.push([out.length - 1, made.from, made.to]);
+        }
+    }
+
     /* the face, and the hair and clothes hanging as they do when he stands:
      * that game leaves them to its physics */
     const always = [clips.cloth, clips.face].filter(x => x);
@@ -306,6 +404,8 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
             bake(13, [s], (i, named) => named && inHead(i), x => x);
             for (const c of his) runs.push([out.length - 1, c.from, c.to]);
         }
+
+    if (clips.calm) calm(out);
 
     /* clips.upright: the fighter's neck lies some other way in the game's own
      * rest than the model's, with no bone for the head, and in every move of
@@ -322,9 +422,26 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         }
     }
 
+    /* clips.nod: how far down (degrees) the game's own head looks in its rest and
+     * the model's does not (Shang Tsung, 35, measured on the two heads side by
+     * side): without it his was thrown back in every move. clips.wrists: his
+     * hands laid along the game's own, wrist to knuckles */
+    const lie = new Map();
+    if (clips.nod && head >= 0) { const q = clips.nod * Math.PI / 180, c = Math.cos(q), n = Math.sin(q); lie.set(of[head], [1, 0, 0, 0, c, n, 0, -n, c]); }
+    if (clips.wrists)
+        for (const side of ['L', 'R']) {
+            const g = f.names.indexOf('hand.' + side), on = ['finger1_1.', 'finger2_1.'].map(x => f.names.indexOf(x + side)).filter(x => x >= 0 && joint.has(x));
+            if (g < 0 || !on.length || !joint.has(g)) continue;
+            const way = (at0, T) => { const v = [0, 0, 0]; for (const x of on) { const d = sub(T(x), at0), l = Math.hypot(...d); d.forEach((y, i) => { v[i] += y / l; }); } const l = Math.hypot(...v); return v.map(y => y / l); };
+            const his = framePose(f.rig, f.clips[0].from), x = way(rest[joint.get(g).i].T, k => rest[joint.get(k).i].T),
+                y = vmul(vmul(way(his[g].T, k => his[k].T), tr3(his[g].R)), r.rest[g].R);
+            const ax = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], c = x[0] * y[0] + x[1] * y[1] + x[2] * y[2], h = 1 / (1 + c), [u, v, w] = ax;
+            lie.set(g, [c + u * u * h, u * v * h + w, u * w * h - v, u * v * h - w, c + v * v * h, v * w * h + u, u * w * h + v, v * w * h - u, c + w * w * h]);
+        }
+
     const nb = mdl.bones.length, nv = r.points.length;
     const morphs = (clips.morphs || []).map(m => ({ bone: at.get(m.bone.toLowerCase()), unit: m.unit * k * size,
-        on: r.points.flatMap((x, i) => { const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
+        on: r.points.flatMap((x, i) => { if (m.shape) { const d = m.shape(sub(x.p, rest[head].T), x.src); return d ? [[i, ...d]] : []; } const d = m.move.get(+x.src.split(':')[1]); return d ? [[i, ...vmul(d.map(y => y * k * size), turnM)]] : []; }) }));
     const buf = new ArrayBuffer(24 + nb * 68 + nv * 36 + out.reduce((a, c) => a + 16 + c.bones.length * 4 + c.data.length * 4, 0) + runs.length * 12 + 8 + (clips.shade ? nv : 0) + (morphs.length ? 11 + morphs.reduce((a, m) => a + 12 + m.on.length * 16, 0) : 0)), d = new DataView(buf);
     let o = 0;
     const u = x => { d.setUint32(o, x, true); o += 4; }, i32 = x => { d.setInt32(o, x, true); o += 4; }, fl = (...l) => { for (const x of l) { d.setFloat32(o, x, true); o += 4; } };
@@ -333,9 +450,16 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
     rest.forEach((w, i) => {
         const rel = used[i] ? from(w, r.rest[of[i]]) : w;
         if (used[i] && upright.has(of[i])) rel.R = mul3(w.R, upright.get(of[i]));
+        if (used[i] && lie.has(of[i])) rel.R = mul3(mul3(w.R, lie.get(of[i])), tr3(r.rest[of[i]].R));
         i32(parent[i]); i32(of[i]); i32(used[i] && joint.get(of[i]).i === i ? 1 : 0);
         fl(...matToQuat(w.R), ...w.T, ...matToQuat(rel.R), ...rel.T);
     });
+    /* a point the model leaves on no bone goes with the nearest that has one */
+    for (const x of r.points) if (!x.inf.length) {
+        let near = null, far = Infinity;
+        for (const y of r.points) if (y.inf.length) { const d = Math.hypot(...sub(x.p, y.p)); if (d < far) { far = d; near = y; } }
+        if (near) x.inf = near.inf;
+    }
     for (const x of r.points) {
         fl(...x.p);
         const l = x.inf.slice().sort((a, b) => b[1] - a[1]).slice(0, 4), s = l.reduce((a, y) => a + y[1], 0) || 1;
@@ -354,4 +478,30 @@ export function hdrigBytes(f, mdl, r, clips = {}) {
         for (const m of morphs) { i32(m.bone); fl(m.unit); u(m.on.length); for (const [i, ...q] of m.on) { u(i); fl(...q); } }
     }
     return new Uint8Array(buf);
+}/* clips.calm: a joint that turns all at once, in one frame between quiet ones
+ * (a foot as it leaves the floor, 76 degrees; a collar bone as he winds up),
+ * turns over the frames about it instead. The idle and the walks are left as
+ * their own game has them. */
+const CALM = { turn: 24, over: 1.8, before: 3, after: 4 };
+function calm(out) {
+    for (const c of out) {
+        if (c.kind < 4 || c.kind > 12 || c.frames < 4) continue;
+        const nb = c.bones.length, at = (n, j) => (n * nb + j) * 7, get = (n, j) => Array.from(c.data.subarray(at(n, j), at(n, j) + 4));
+        const step = (j, n) => { const p = get(n, j), q = get(n + 1, j); return 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]))) * 180 / Math.PI; };
+        for (let j = 0; j < nb; j++) {
+            const d = Array.from({ length: c.frames - 1 }, (_, n) => step(j, n));
+            d.forEach((x, n) => {
+                if (x < CALM.turn || x < CALM.over * Math.max(d[n - 1] || 0, d[n + 1] || 0)) return;
+                const a = Math.max(0, n - CALM.before), b = Math.min(c.frames - 1, n + CALM.after), p = get(a, j); let q = get(b, j);
+                let dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]; if (dot < 0) { q = q.map(v => -v); dot = -dot; }
+                const w = Math.acos(Math.min(1, dot)); if (w < 1e-4) return;
+                for (let m = a + 1; m < b; m++) {
+                    const t = (m - a) / (b - a), e = t * t * (3 - 2 * t), u = Math.sin((1 - e) * w) / Math.sin(w), v = Math.sin(e * w) / Math.sin(w);
+                    c.data.set(p.map((y, k) => u * y + v * q[k]), at(m, j));
+                }
+            });
+        }
+    }
 }
+
+

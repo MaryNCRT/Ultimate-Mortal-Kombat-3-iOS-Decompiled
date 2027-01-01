@@ -47,6 +47,8 @@
 #include "godot_host.h"
 #include "godot_tables.h"
 #include "../lime/pvr.h"
+#include "../lime/png.h"
+int mods_find_texture(const char *stem, char *out, size_t n);       /* mods.c */
 #include "platform.h"
 #include "../settings_menu.h"
 
@@ -153,7 +155,7 @@ void co_first(void);
 
 #define CO_STACK (16u << 20)            /* what the exe's main thread has */
 
-static void *g_co_game, *g_co_godot;
+static void *g_co_game, *g_co_godot, *g_co_low;
 static void stay_loaded(void);
 static int   g_started, g_ended, g_inside;
 
@@ -187,6 +189,7 @@ static int co_make(void)
     *--sp = (uint64_t)(uintptr_t)low;
     *--sp = (uint64_t)(uintptr_t)low;
     g_co_game = sp;
+    g_co_low = low;
     return 1;
 }
 
@@ -203,6 +206,25 @@ void godot_yield(void)
     QueryPerformanceCounter(&b);
     QueryPerformanceFrequency(&f);
     godot_away_ms += 1000.0 * (double)(b.QuadPart - a.QuadPart) / (double)f.QuadPart;
+}
+
+static LARGE_INTEGER g_in;              /* when Godot last gave the game its turn */
+#define TURN 0.010                      /* seconds of a load in one frame of Godot's */
+
+int godot_breathe(void)
+{
+    LARGE_INTEGER now, f;
+    int rgl_catching(void);
+    char here;
+
+    if (!g_inside || rgl_catching() || (void *)&here < g_co_low || (void *)&here >= (void *)((char *)g_co_low + CO_STACK))
+        return 0;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&f);
+    if ((double)(now.QuadPart - g_in.QuadPart) / (double)f.QuadPart < TURN)
+        return 0;
+    godot_yield();
+    return 1;
 }
 
 /* ------------------------------------------------- what the game tells us */
@@ -538,6 +560,7 @@ static int64_t m_tick(const arg *a)
         godot_h = (int)a[1].i;
     }
     g_inside = 1;
+    QueryPerformanceCounter(&g_in);
     co_swap(&g_co_godot, g_co_game);
     g_inside = 0;
     return !g_ended;
@@ -562,12 +585,62 @@ int godot_menu_arcade(void);
 static int64_t m_menu(const arg *a)
 {
     godot_menu = (int)a[0].i;
-    return godot_booted == 2 && godot_menu_here();
+    return godot_booted == 2 ? godot_menu_here() : 0;
 }
 static int64_t m_go(const arg *a)     { godot_menu_go = (int)a[0].i; return 0; }
 static int64_t m_arcade(const arg *a) { (void)a; return godot_booted ? godot_menu_arcade() : 0; }
 
-/* A .pvr of the player's copy, for Godot's own stages (godot/rooftop.gd) */
+/* Godot's own character select (runtime/godot_select.h) */
+int  godot_select_get(int k);
+void godot_select_set(int k, int v);
+int  godot_select_roster(const char *path);
+static int64_t m_sel(const arg *a)     { return godot_select_get((int)a[0].i); }
+static int64_t m_set_sel(const arg *a) { godot_select_set((int)a[0].i, (int)a[1].i); return 0; }
+int  godot_tower_list(const char *path);     /* runtime/godot_tower.h */
+static int64_t m_tower(const arg *a)   { return godot_tower_list(a[0].s); }
+int  godot_pause_list(const char *path);     /* runtime/godot_pause.h */
+static int64_t m_pause(const arg *a)   { return godot_pause_list(a[0].s); }
+int  godot_train_list(const char *path);     /* runtime/godot_trainer.h */
+static int64_t m_trainer(const arg *a) { return godot_train_list(a[0].s); }
+int  godot_photo_list(const char *path);     /* runtime/godot_photo.h */
+static int64_t m_photo(const arg *a)   { return godot_photo_list(a[0].s); }
+int  vs_rules_list(const char *path);        /* debug_menu.c */
+static int64_t m_rules(const arg *a)   { return vs_rules_list(a[0].s); }
+void godot_settings_path(const char *path); /* runtime/godot_settings.h */
+void godot_settings_take(void);
+static int64_t m_settings(const arg *a) { godot_settings_path(a[0].s); return 1; }
+static int64_t m_roster(const arg *a)  { return godot_select_roster(a[0].s); }
+int  stage_menu_list(const char *path);     /* debug_menu.c */
+static int64_t m_stages(const arg *a)  { return stage_menu_list(a[0].s); }
+
+/* one that is no .pvr: a mod's, as the game takes it, else the copy's .PNG */
+static int plain_picture(const char *path, LimeImage *out)
+{
+    char file[1200], stem[128];
+    const char *name = path, *p;
+    uint8_t *px = NULL;
+    int w = 0, h = 0;
+
+    for (p = path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            name = p + 1;
+    p = strrchr(name, '.');
+    if (!p)
+        return 0;
+    snprintf(stem, sizeof stem, "%.*s", (int)(p - name), name);
+    if (!mods_find_texture(stem, file, sizeof file) || !lime_png_load(file, &px, &w, &h)) {
+        snprintf(file, sizeof file, "%.*s.PNG", (int)(p - path), path);
+        if (!lime_png_load(file, &px, &w, &h))
+            return 0;
+    }
+    memset(out, 0, sizeof *out);
+    out->rgba = px;
+    out->width = w;
+    out->height = h;
+    return 1;
+}
+
+/* A picture of the player's copy, for Godot's own screens (godot/rooftop.gd, tower.gd) */
 static int64_t m_picture(const arg *a)
 {
     LimeImage im;
@@ -575,7 +648,7 @@ static int64_t m_picture(const arg *a)
     size_t n;
     int ok;
 
-    if (!lime_pvr_load(a[0].s, &im))
+    if (!lime_pvr_load(a[0].s, &im) && !plain_picture(a[0].s, &im))
         return 0;
     n = (size_t)im.width * im.height * 4;
     f = fopen(a[1].s, "wb");
@@ -602,8 +675,12 @@ void port_hd_look_set(int on);
 /* 0 language, 1 music, 2 effects, 3 whole screen, 4 the pad's buttons (0 auto,
  * 1 xbox, 2 ps5, 3 nintendo, 4 ps4, 5 dreamcast), 5 the look, F4's: 1 HD, 0
  * the game's own (-1, no HD models; not kept) */
-#define OPTIONS 6
-static int g_option[OPTIONS] = { -1, -1, -1, -1, -1, -1 };
+#define OPTIONS 7
+static int g_option[OPTIONS] = { -1, -1, -1, -1, -1, -1, -1 };
+/* 6, the resolution: 0 the screen's own, else one of these: what the fights are
+ * drawn at, and the window's size when it is one */
+static const int k_sizes[][2] = { { 0, 0 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } };
+#define NSIZES (int)(sizeof k_sizes / sizeof k_sizes[0])
 static int64_t m_option(const arg *a)
 {
     const char *l = port_language();
@@ -617,6 +694,15 @@ static int64_t m_option(const arg *a)
         struct port_gfx g;
         port_gfx_get(&g);
         return g.mode != 0;
+    }
+    if (k == 6) {
+        struct port_gfx g;
+        int i;
+        port_gfx_get(&g);
+        for (i = 0; i < NSIZES; i++)
+            if (k_sizes[i][1] == g.rh)
+                return i;
+        return 0;
     }
     if (k == 4)
         return plat_pad_glyph_style(0, -1);
@@ -637,6 +723,7 @@ void godot_options_take(void)
 
     if (!godot_booted)                  /* its texts are still being read */
         return;
+    godot_settings_take();
     for (k = 0; k < OPTIONS; k++) {
         if (g_option[k] < 0)
             continue;
@@ -652,6 +739,17 @@ void godot_options_take(void)
             port_hd_look_set(g_option[5]);
             g_option[5] = -1;
             continue;
+        } else if (k == 6) {
+            struct port_gfx g;
+            int i = g_option[6] < NSIZES ? g_option[6] : 0;
+            port_gfx_get(&g);
+            g.rw = k_sizes[i][0];
+            g.rh = k_sizes[i][1];
+            if (i) {
+                g.w = g.rw;
+                g.h = g.rh;
+            }
+            port_gfx_set(&g, i && g.mode == 0);
         } else {
             struct port_gfx g;
             port_gfx_get(&g);
@@ -683,11 +781,41 @@ static int64_t m_want(const arg *a)
     return w;
 }
 
+/* What gives back bytes leaves them here (run, on_call). him: the fighter of the
+ * character select as it was drawn (rgl_caught); lend: a texture of his, as
+ * its image, width, height and levels, eight bytes each */
+static const void *g_bytes;
+static long long g_nbytes;
+
+const void *rgl_caught(int k, long long *bytes);
+unsigned long long rgl_vk_lend(int i, int *w, int *h, int *levels, int *born);
+
+static int64_t m_him(const arg *a)
+{
+    g_nbytes = 0;
+    g_bytes = rgl_caught((int)a[0].i, &g_nbytes);
+    return 0;
+}
+
+static int64_t m_lend(const arg *a)
+{
+    static int64_t out[4];
+    int w = 0, h = 0, l = 0, born;
+
+    out[0] = (int64_t)rgl_vk_lend((int)a[0].i, &w, &h, &l, &born);
+    out[1] = w;
+    out[2] = h;
+    out[3] = l;
+    g_bytes = out;
+    g_nbytes = sizeof out;
+    return 0;
+}
+
 #define MAXARG 9
 static const struct method {
     const char *name;
     int64_t (*fn)(const arg *);
-    int nargs, str, ret_bool;           /* str: how many first ones are Strings */
+    int nargs, str, ret_bool;           /* str: how many first ones are Strings; ret_bool 2: bytes */
 } k_methods[] = {
     { "check", m_check, 1, 1, 0 },
     { "unzip", m_unzip, 6, 3, 0 },
@@ -707,6 +835,18 @@ static const struct method {
     { "menu", m_menu, 1, 0, 0 },
     { "go", m_go, 1, 0, 0 },
     { "arcade", m_arcade, 0, 0, 0 },
+    { "sel", m_sel, 1, 0, 0 },
+    { "set_sel", m_set_sel, 2, 0, 0 },
+    { "roster", m_roster, 1, 1, 0 },
+    { "stages", m_stages, 1, 1, 0 },
+    { "tower", m_tower, 1, 1, 0 },
+    { "pause", m_pause, 1, 1, 0 },
+    { "trainer", m_trainer, 1, 1, 0 },
+    { "photo", m_photo, 1, 1, 0 },
+    { "rules", m_rules, 1, 1, 0 },
+    { "settings", m_settings, 1, 1, 0 },
+    { "him", m_him, 1, 0, 2 },
+    { "lend", m_lend, 1, 0, 2 },
     { "picture", m_picture, 2, 2, 0 },
     { "option", m_option, 1, 0, 0 },
     { "set_option", m_set_option, 2, 0, 0 },
@@ -727,6 +867,12 @@ static GDExtensionInterfaceClassdbUnregisterExtensionClass gd_unregister;
 static GDExtensionPtrDestructor gd_free_string;
 static GDExtensionTypeFromVariantConstructorFunc gd_to_int, gd_to_string;
 static GDExtensionVariantFromTypeConstructorFunc gd_from_int, gd_from_bool;
+static GDExtensionPtrConstructor gd_new_bytes;
+static GDExtensionPtrDestructor gd_free_bytes;
+static GDExtensionInterfaceVariantGetPtrBuiltinMethod gd_find;
+static GDExtensionPtrBuiltInMethod gd_resize;
+static GDExtensionInterfacePackedByteArrayOperatorIndex gd_byte;
+static GDExtensionVariantFromTypeConstructorFunc gd_from_bytes;
 static void *n_class, *n_parent, *n_empty, *s_empty;
 static int g_instance;
 
@@ -746,6 +892,17 @@ static int64_t run(const struct method *m, const GDExtensionConstTypePtr *p)
     return m->fn(a);
 }
 
+static void bytes_to(GDExtensionTypePtr array)
+{
+    int64_t n = g_bytes ? g_nbytes : 0, r;
+    GDExtensionConstTypePtr q[1];
+
+    q[0] = &n;
+    gd_resize(array, q, &r, 1);
+    if (n > 0)
+        memcpy(gd_byte(array, 0), g_bytes, (size_t)n);
+}
+
 static void on_ptrcall(void *ud, GDExtensionClassInstancePtr self,
                        const GDExtensionConstTypePtr *p, GDExtensionTypePtr ret)
 {
@@ -753,7 +910,9 @@ static void on_ptrcall(void *ud, GDExtensionClassInstancePtr self,
     int64_t r = run(m, p);
 
     (void)self;
-    if (m->ret_bool)
+    if (m->ret_bool == 2)
+        bytes_to(ret);
+    else if (m->ret_bool)
         *(GDExtensionBool *)ret = r != 0;
     else
         *(int64_t *)ret = r;
@@ -782,7 +941,13 @@ static void on_call(void *ud, GDExtensionClassInstancePtr self,
     r = run(m, q);
     for (i = 0; i < m->str; i++)
         gd_free_string(&v[i]);
-    if (m->ret_bool) {
+    if (m->ret_bool == 2) {
+        void *array[2] = { 0, 0 };      /* a PackedByteArray is sixteen bytes */
+        gd_new_bytes(array, NULL);
+        bytes_to(array);
+        gd_from_bytes(ret, array);
+        gd_free_bytes(array);
+    } else if (m->ret_bool) {
         GDExtensionBool b = r != 0;
         gd_from_bool(ret, &b);
     } else
@@ -826,6 +991,11 @@ static void on_init(void *ud, GDExtensionInitializationLevel level)
     gd_name(&n_parent, "RefCounted", 0);
     gd_name(&n_empty, "", 0);
     gd_string(&s_empty, "");
+    {
+        void *name;
+        gd_name(&name, "resize", 0);
+        gd_resize = gd_find(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, &name, 848867239);
+    }
     memset(&ci, 0, sizeof ci);
     ci.is_exposed = 1;
     ci.create_instance_func = on_create;
@@ -839,7 +1009,7 @@ static void on_init(void *ud, GDExtensionInitializationLevel level)
         void *name;
 
         gd_name(&name, m->name, 0);
-        info(&ret, m->ret_bool ? GDEXTENSION_VARIANT_TYPE_BOOL : GDEXTENSION_VARIANT_TYPE_INT);
+        info(&ret, m->ret_bool == 2 ? GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY : m->ret_bool ? GDEXTENSION_VARIANT_TYPE_BOOL : GDEXTENSION_VARIANT_TYPE_INT);
         for (k = 0; k < m->nargs; k++) {
             info(&args[k], k < m->str ? GDEXTENSION_VARIANT_TYPE_STRING : GDEXTENSION_VARIANT_TYPE_INT);
             meta[k] = GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE;
@@ -874,6 +1044,7 @@ __declspec(dllexport) GDExtensionBool umk3_godot_init(
     GDExtensionInterfaceVariantGetPtrDestructor dtor;
     GDExtensionInterfaceGetVariantToTypeConstructor to;
     GDExtensionInterfaceGetVariantFromTypeConstructor from;
+    GDExtensionInterfaceVariantGetPtrConstructor make;
 
     g_lib = lib;
     GET(gd_name, GDExtensionInterfaceStringNameNewWithLatin1Chars, "string_name_new_with_latin1_chars");
@@ -887,7 +1058,13 @@ __declspec(dllexport) GDExtensionBool umk3_godot_init(
     GET(dtor, GDExtensionInterfaceVariantGetPtrDestructor, "variant_get_ptr_destructor");
     GET(to, GDExtensionInterfaceGetVariantToTypeConstructor, "get_variant_to_type_constructor");
     GET(from, GDExtensionInterfaceGetVariantFromTypeConstructor, "get_variant_from_type_constructor");
+    GET(make, GDExtensionInterfaceVariantGetPtrConstructor, "variant_get_ptr_constructor");
+    GET(gd_find, GDExtensionInterfaceVariantGetPtrBuiltinMethod, "variant_get_ptr_builtin_method");
+    GET(gd_byte, GDExtensionInterfacePackedByteArrayOperatorIndex, "packed_byte_array_operator_index");
 #undef GET
+    gd_new_bytes  = make(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, 0);
+    gd_free_bytes = dtor(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
+    gd_from_bytes = from(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
     gd_free_string = dtor(GDEXTENSION_VARIANT_TYPE_STRING);
     gd_to_int      = to(GDEXTENSION_VARIANT_TYPE_INT);
     gd_to_string   = to(GDEXTENSION_VARIANT_TYPE_STRING);

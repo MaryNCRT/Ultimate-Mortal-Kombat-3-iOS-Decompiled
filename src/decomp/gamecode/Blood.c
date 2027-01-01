@@ -174,6 +174,8 @@ void limePlayTune(const char *file, long vol, long arg);
  * The coin flip is `limeRand() & 1`, one bit, so the two clips are equally
  * likely. `_MercyMessage` is passed through to limePlayTune untouched.
  */
+int port_fatal_wait;                    /* port: 0x36 heard and 0x37 not yet */
+
 void PlayFatalityVoice(void)
 {
     long mercy = MercyMessage;
@@ -185,6 +187,15 @@ void PlayFatalityVoice(void)
     limeStopTune();
     vol = (long)MusicVol[Settings[2]];
 
+#ifndef UMK3_LEGACY
+    /* Port: Fatal1 is the arcade's tune for the start of a fatality (its
+     * 0x36) and Fatal2 the one for its end (0x37), which iOS never plays.
+     * Each in its place; the coin is still thrown, for the numbers after. */
+    limeRand();
+    port_fatal_wait = 1;
+    limePlayTune("Fatal1.mp3", vol, mercy);
+    return;
+#endif
     if (limeRand() & 1)
         limePlayTune("Fatal1.mp3", vol, mercy);
     else
@@ -686,6 +697,7 @@ static void LogFinisher(const char *name)
 /* ...and three of them swap the music for their own track. */
 static void PlayFinisherTune(const char *file)
 {
+    port_fatal_wait = 0;
     if (Settings[2] != 0) {
         limeStopTune();
         limePlayTune(file, (long)MusicVol[Settings[2]], 0);
@@ -842,6 +854,13 @@ void AddNewGameEvents(void)
             case 4:
                 if (arg == 0x36)
                     PlayFatalityVoice();
+#ifndef UMK3_LEGACY
+                if (arg == 0x37 && port_fatal_wait && Settings[2] != 0) {
+                    port_fatal_wait = 0;
+                    limeStopTune();
+                    limePlayTune("Fatal2.mp3", (long)MusicVol[Settings[2]], 0);
+                }
+#endif
                 break;
             default:
                 break;

@@ -95,7 +95,9 @@ void fight_runtime_init(void)
 
     {   /* port: Noob Saibot's moves (logic/port_noob.c) */
         extern void port_noob_install(void);
+        extern void port_rain_install(void);
         port_noob_install();
+        port_rain_install();
     }
 }
 

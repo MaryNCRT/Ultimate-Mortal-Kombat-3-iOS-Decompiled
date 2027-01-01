@@ -47,7 +47,7 @@ The raw Ghidra output is a **draft**. It gets regenerated whenever signatures im
 ## Picking up work
 
 **Every function is decompiled** (2,572 of 2,572) and **the game is playable**
-from start to end on Windows and Linux (0.7.6 beta). The work now is fixing
+from start to end on Windows and Linux (1.0.0). The work now is fixing
 the places where a transcription and the binary disagree, one symptom at a
 time, and the features on the [roadmap](GOALS.md). The open list is the
 README's *Known problems*; open an issue saying what you are taking.

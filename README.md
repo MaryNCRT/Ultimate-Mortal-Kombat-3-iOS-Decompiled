@@ -6,7 +6,7 @@
 
 **A clean-room decompilation of the 2011 iOS release of *Ultimate Mortal Kombat 3* (v1.2.59): all 2,572 game functions transcribed to C and checked against the original binary, with a native PC port for Windows and Linux built from the player's own copy of the game.**
 
-[How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md) · [Support on Patreon](https://www.patreon.com/cw/MaryNCRTProjects)
+[How It Was Made](docs/HOW-IT-WAS-MADE.md) · [Getting Started](docs/GETTING-STARTED.md) · [How the Game Works](docs/HOW-THE-GAME-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [Rigging and Textures](docs/art/README.md) · [Roadmap](docs/GOALS.md) · [Progress](docs/PROGRESS.md) · [Changelog](docs/CHANGELOG.md) · [Español](README.es.md) · [Support on Patreon](https://www.patreon.com/cw/MaryNCRTProjects)
 
 </div>
 
@@ -34,24 +34,24 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 |---|---|---|
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
-| **PC port** (`src/runtime/`) | **Playable — v0.8.6 beta** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
-| **Godot version** (`godot/`) | First tests | Godot Engine is the engine from here on: the same C code runs inside Godot 4.8 as an extension, apart from the PC port, to be made again part by part; it opens on a screen to choose Ultimate or iOS Legacy, then has its own START screen and main menu over The Rooftop in 3D (ARCADE and OPTIONS for now), and has no loading screens ([godot/README.md](godot/README.md)). |
+| **PC port** (`src/runtime/`) | **Playable — 1.0.0** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
+| **Godot version** (`godot/`) | **Playable — 1.0.0** | The same C code inside Godot 4.8. A first screen chooses **GOLD**, the new version (its own START, main menu, options, pause, towers, VERSUS with rules and CPU difficulty, training, fatality practice, photo mode, no loading screens), or **iOS Legacy**, the original game with the port's additions, whose code is on the branch [`legacy`](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/tree/legacy) ([godot/README.md](godot/README.md)). Windows only for now. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
 
 ## Screenshots
 
-Version 0.7.6 beta at 1920 x 1080: Direct3D 12 with RTX, ENHANCED LIGHTING and SMOOTH MODELS on, and the HD NINJAS texture pack from the MOD HUB.
+Version 1.0.0, with the game's own models.
 
 <p align="center">
-  <img src="docs/img/screenshots/0.7.6-rooftop-liu-kang-vs-kung-lao.jpg" alt="Liu Kang against Kung Lao on the rooftop" width="880">
+  <img src="docs/img/screenshots/1.0.0-gold-start.jpg" alt="GOLD's START screen" width="880">
 </p>
 
 | | |
 |---|---|
-| ![Scorpion against Sub-Zero](docs/img/screenshots/0.7.6-balcony-scorpion-vs-sub-zero.jpg) | ![Kitana against Jade on The Street](docs/img/screenshots/0.7.6-street-kitana-vs-jade.jpg) |
-| ![The ONLINE screen: LOBBIES](docs/img/screenshots/0.7.6-online-lobbies.jpg) | ![The ONLINE screen: KING OF THE HILL](docs/img/screenshots/0.7.6-online-king-of-the-hill.jpg) |
+| ![GOLD's main menu](docs/img/screenshots/1.0.0-gold-menu.jpg) | ![A fight in GOLD](docs/img/screenshots/1.0.0-gold-fight.jpg) |
+| ![A fight in Legacy](docs/img/screenshots/1.0.0-legacy-fight.jpg) | |
 
 ## Playing it
 
@@ -100,8 +100,8 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 - **Custom palettes** (**in progress**, 2026-12-18): EXTRAS > PALETAS PERSONALIZADAS, after MK4's CUSTOMIZE -- a studio of its own (no fight): the fighter in his stance before a stage, a full colour picker with COLOR, LIGHT and SATURATION, turn and zoom, a photo of the palette; the palettes in a list with their photos, to rename, edit or delete; picked on the select screen under COLOR > PERSONALIZADA. Never sent online.
 - **Dynamic stage music:** FINISH HIM jumps the tune to a critical stretch, the winner gets an ending, and an uppercut to another stage switches to its tune.
 - **Debug menu** (`F2`): any fighter including the bosses, stage, round, hitboxes, save states.
-- **Rain** (**in progress**, port code, 2026-12-17): fighter 26, which the binary does not have -- every per-fighter table grown to 27 for him. On the select screen under Noob Saibot, on Scorpion's model in his six purples, with his own portrait and VS picture; he fights with Scorpion's moves until his own (after MUGEN and Trilogy HD) are written. Not yet played. [docs/research/RAIN.md](docs/research/RAIN.md).
-- **Noob Saibot** (**in progress**, port code), part of the game since 2026-12-11: always on the roster, online too (the ESSENTIALS mod is required), with his biography and ending pages (texts from the player's `res/text/`). After the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up) -- his own, after MUGEN: up with a trail of shadows, back from under the floor behind the opponent, caught, dropped from above. All on his moves page and in the training window.
+- **Rain** (**in progress**, port code, 2026-12-17): fighter 26, which the binary does not have -- every per-fighter table grown to 27 for him. On the select screen under Noob Saibot, on Scorpion's model in his six purples, with his own portrait and VS picture; his own lightning, water orb, super roundhouse, storm fatality and elephant animality since 2027-01-01, with his biography and ending (the player's texts). [docs/research/RAIN.md](docs/research/RAIN.md).
+- **Noob Saibot** (**in progress**, port code), part of the game since 2026-12-11: always on the roster, online too (the ESSENTIALS mod is required), with his biography and ending pages (texts from the player's `res/text/`). After the MUGEN character and the HD sprites: the DISABLER (down, forward, LP) -- the kneeling throw, the cloud, the victim staggered white, the curse (his hits miss, he cannot block; a second cloud turns it back on Noob); the SHADOW THROW (forward, forward, HP) -- his shadow (black) runs out, grabs the opponent and kicks him over its head, over Noob, as Noob's own throw; the TELEPORT SLAM (down, up) -- his own, after MUGEN: up with a trail of shadows, back from under the floor behind the opponent, caught, dropped from above. His animality, the centipede, since 2027-01-01. All on his moves page and in the training window.
 
 **Online** ([ONLINE.md](docs/ONLINE.md))
 - LAN (and virtual LANs such as Radmin VPN) and the internet through Epic Online Services: no Epic account and no ports to open.
@@ -124,97 +124,26 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
   - **CHARACTER EDITOR:** a fighter's attacks, kombos, data and texts.
   - **TEXTURES** and **EXPORT:** every texture by where it belongs; fighters, stages, models and textures as FBX, GLB, USD or OBJ.
 
-## Known problems (0.8.6 beta)
+## Known problems (1.0.0)
 
-- **Uppercuts sometimes miss with HD models on** (Mary, 2026-12-26, Godot version). The HD stances no longer reach out in front of the original models, which is the likely cause; no miss has been reproduced yet, so it stays open.
-- **Sheeva HD** (Godot version, from the player's Mortal Kombat 11): the front of her skirt folds for an instant when she
-  rises from a duck.
-- **The Godot version** has no RTX, displacement or DLSS 5 (Direct3D 12
-  only), needs Godot 4.8 installed, and is Windows only for now.
-- **MOD HUB:** its repository is private while tests go on (2026-12-25), so
-  the launcher's list and downloads, ESSENTIALS included, fail until it is
-  public again.
+**Not played by a person yet** (checked in scripted runs or on their own): VERSUS for two with two real pads, its rules and CPU difficulty, the photo mode's panel, fatality practice, the new towers, life bars, pause menu and GAME OVER inside a whole game; Rain's and Noob Saibot's specials and finishers, in GOLD and in Legacy; the looks sent online between two PCs.
 
-- **LAN MULTIPLAYER and the looks sent online** (custom palettes, skins, the
-  Christmas hat, TAG TEAM partners): checked with copies on one PC, not yet
-  between two.
-- **TAG TEAM's wrong or invisible fighters** and **the round that never ended
-  on time** were fixed in 0.8.5 from a recorded fight's log and the binary;
-  the fixes have not been played yet. Nor has 0.8.6's partner keeping his
-  palette, or the corrected buttons in TAG TEAM's moves list.
-- **The Christmas hat** sits by an automatic fit on 15 of the 28 heads (Mary
-  placed the other 13), and his glow nearly hides it when Kung Lao throws it
-  (left so by Mary).
-- **Noob Saibot's added outfits' legs** still bend with hard steps at the knee
-  and the ankle.
-- **Rain** is on the roster but unfinished: he uses Scorpion's moves.
-- **Liu Kang's hair** kept out of the trousers' tint in the palette studio:
-  fixed in 0.8.3, not yet seen by Mary in the game.
-- **Kabal's hookswords do not show while he throws** (Mary, 2026-12-18).
-  This is how the game's data is: his scene draws his pieces (WEAPON1/2, the
-  blades, the tube) only on the frames that carry them (231..250, 272..277,
-  283..294, 308..313), and the throw's frames carry none. It is not a port
-  bug. Mary decided to leave it as it is.
-- **Noob Saibot's Teleport Slam was worse in 0.8.3** (Mary, 2026-12-19): the
-  catch looked flipped. Back to face to face in 0.8.4 (port_noob.c
-  `noob_tele_face`), not yet confirmed in play.
-- **Stryker's gun in the air** in one online fight (Mary, 2026-12-19): a
-  guard is in 0.8.4, its cause is not proven. The guest's lost LP/LK with a
-  different button count is fixed there, not yet seen between two PCs.
-- **A crash at the end of some online fights** (watched ones) and
-  **friends' fights missing from the PROFILE record**: fixed in 0.8.2,
-  not yet confirmed in play.
-- **Noob Saibot's strikes and kombos sometimes not connecting** (Mary's
-  tests, 2026-12-12): the Disabler's curse could land on Noob himself or
-  last past its round. Fixed in 0.8.2, which also compiles the
-  game from zero; not yet confirmed in play.
+- **Godot version:** needs Godot 4.8 installed, Windows only, and has no RTX, displacement or DLSS 5 (Direct3D 12 only).
+- **MOD HUB:** its repository is private while tests go on, so the launcher's list and downloads, ESSENTIALS included, fail until it is public again.
+- **HD models** are not part of the project: they are made from the player's own games. Sindel's and Reptile's HD fists are seen a little past where the fight has them; MK Mobile's fighters do not blink.
+- **SEGA Dreamcast pad:** its 3D model is not included, for lack of a free licence; the controls page shows the pad's buttons without it.
+- **Rain** keeps Scorpion's stage fatality and has one fatality of his own.
+- **Noob Saibot's added outfits** still bend with hard steps at the knee and the ankle, and his DISABLER kneel only approximates the original sprite.
+- **Christmas hat:** placed by an automatic fit on 15 of the 28 heads.
+- **Kabal's hookswords** do not show while he throws: the game's own data has none there.
+- **TAG TEAM and SIMUL** are experimental; in SIMUL the camera does not zoom out for four. Online, both were checked with two copies on one PC only.
+- **DLSS 5:** a flickering light in some fights; with `dlss5_hud_layer=1` the neural rendering does not show; the first start in a session pauses 4-6 s.
+- **Vulkan:** finishers that fill the screen with bodies still wait on the card (~50 ms); Direct3D 12 is smooth there.
+- **OpenGL** has no ENHANCED LIGHTING, AMBIENT OCCLUSION or CONTACT SHADOWS. **RTX** was measured on one card (RTX 5070).
+- **Linux:** the stage's music is decoded on the game's thread; the Steam Deck's 6-button fix has not been run on a Deck.
+- **Colours 3 to 6:** the endings' art of Sonya, Jax and Liu Kang keeps colour 1 or 2.
 
-- **Noob Saibot's added outfits** (MK4, LIGHT BLACK, WHITE HOOD): their
-  pieces parted at the neck, shoulders and hips in some moves. The joints
-  are now sealed (tools/mods/gold_skin.py), in ESSENTIALS 1.3.2 on the MOD
-  HUB; not yet seen by Mary in the game.
-- **ESSENTIALS in the MOD MANAGER:** Noob's three MK Gold outfits live inside
-  the ESSENTIALS mod; the game's SKIN box has them, the launcher's MOD
-  MANAGER does not list them as skins.
-- **Noob Saibot online** is not yet played between two PCs.
-- **Patrons:** listed by hand in SPONSORS.md (MaryNCRT/.github) by Mary's
-  decision (2026-12-10: no Patreon token on the server). Now: Javlonbeck
-  Rustamoff (Fighter), CryoSting520 (Supporter).
-- **Crashes from before 0.7.9** (2026-12-05 at exit with DLSS 5 loaded;
-  2026-12-06 in the menu, a build of that afternoon) could not be traced:
-  those builds are gone and had no symbols. 0.7.9 sends crash reports with
-  function names, so the next one can be.
-
-- **Patreon posts (0.7.8):** they need the server's Patreon token, which is
-  not set (patrons come from SPONSORS.md), so PLAY shows no posts.
-
-- **DLSS 5: a strange, flickering light in fights** (Mary, 2026-12-04): seen with DLSS 5 (CINEMATIC preset, with RTX on) in scripted fights on The Balcony, The Street and Rooftop. Not investigated yet; planned fix.
-- **DLSS 5's interface layer** (`dlss5_hud_layer=1`, off by default since 0.7.7): with it on, the neural rendering does not show; the cause is not known yet. Off, the HUD is processed by DLSS 5 too.
-- **DLSS 5's bright start:** 0.7.7 holds the normal picture for 2.5 s; not yet confirmed gone.
-- **Profiles (0.7.7):** a player's record and ONLINE state need the account's server update; checked here with test data only, not yet between two accounts.
-- **Online hiatus:** pending for later: KING OF THE HILL on one PC, the final test between two machines, the banner's stage in friends' lists, SIMUL with a human partner.
-- The redesigned ONLINE screen (0.7.6) was checked here with screenshots of every section at 1920 x 1080; Mary has not played it yet.
-
-- Vulkan: in finishers that fill the screen with bodies (Scorpion's fatality 2) the frames still wait on the GPU (~50 ms); Direct3D 12 is smooth there.
-- The SEGA DREAMCAST icons have not been seen in the game with a pad connected yet.
-- TAG TEAM and SIMUL are experimental. Mary played TAG TEAM's first fights (her replays found floating clones, fixed in 0.7.2); SIMUL has only been checked in scripted fights. Online, both were checked with two copies on one PC only. In SIMUL the human keeps the point fighter (when he is down, the CPU partner fights on alone) and the camera does not zoom out for four.
-- With DLSS 5 (DLAA), 8x antialiasing and RTX shadows together, Mary's log showed 40-50 ms frames spent waiting on the card ("presenting"), not in the game.
-- Online: 0.5.4's fixes were checked with two games on one PC over a line made bad on purpose (120 ms of ping, 10% of the packets lost): no desync. Not yet played between two machines.
-- Steam Deck / Linux: the 6-button fix (#171, #253), player two's pad and the choice of Steam's virtual pad were compiled and checked in the generated code, not yet run on a Deck.
-- Pads read through SDL_GameControllerDB on Windows (PlayStation, Switch, 8BitDo in D-input, arcade sticks, generic USB pads): not yet tried with such a pad here.
-- The VS screen's announcer says the two names; the game has no "versus" voice (a mod's `res/audio/Skversus.wav` plays between them).
-- Colours 3 to 6: the VERSUS art (the endings') of Sonya, Jax and Liu Kang keeps colour 1 or 2. Colours and outfits that add are not yet tried online between two PCs.
-- Joining online, a pad's X glyph showed over START once; not reproduced yet.
-- Some stages still pause up to ~1.3 s on their first frames (THE STREET), as their events load.
-- ENHANCED LIGHTING, AMBIENT OCCLUSION and CONTACT SHADOWS are Vulkan and Direct3D 12 only; with OpenGL GRAPHICS QUALITY gives only BLOOM and TONEMAPPING. GRAPHICS QUALITY has been checked in Direct3D 12 only.
-- RTX is Direct3D 12 only and was measured on one card (RTX 5070: 56-58 fps at 1080p with x8 antialiasing and DLSS 5). Its shadows come from the stage's geometry as drawn, without the parallax relief.
-- DLSS 5: the first time in a session NVIDIA makes its neural model, a pause of 4-6 s while the game starts (a notice says so). SCALING lowers what the neural pass works on; the game itself still draws at full size.
-- PHOTO MODE's saved presets, HEIGHT and the fighters' depth order are new in 0.7.0 and not yet played by the tester.
-- On Linux the stage's music is still decoded on the game's thread (Windows decodes it on a thread of its own).
-- MOD HUB: the mods' downloads come from GitHub releases; a network that blocks those cannot download mods.
-- Noob Saibot's DISABLER kneel: this model's thigh and shin proportions differ from the HD sprite's, so the kneeling legs only approximate it. Shoulder and back skin still stretch a little with the arms forward. Mary has seen it in screenshots, not yet played it. The Shadow Throw's shadow is as dark as Noob, not see-through, and the Teleport Slam's trail of shadows is solid black, not fading; a blocked Teleport Slam still catches. The Teleport Slam's HD poses have been seen only in rough captures, not played. His kombos (MUGEN's three) have been checked only in scripted training runs. His two fatalities are in (Trilogy's numbering); his animality and the rest are still to come. His vanishing as a round was won is fixed in 0.8.0 (the win pose on his own frame). How he was added, for the next fighter: [docs/research/ADDING-A-CHARACTER.md](docs/research/ADDING-A-CHARACTER.md); attacks and outfits step by step: [docs/research/SKINS-AND-MOVES-GUIDE.md](docs/research/SKINS-AND-MOVES-GUIDE.md).
-- Noob Saibot's SHADOW THROW: the shadow's run off after the throw is not checked yet.
-- Noob Saibot's added skins (MK Gold models, a mod in the Test folder, not in the repo): the joints part at most about 3 units (the neck up to 5 in White Hood) in the most extreme frames. The last fixes to the head, hands, shoulders, hip and feet have not been seen in the game yet.
+What each older release fixed, and whether it was confirmed in play, is in the [Changelog](docs/CHANGELOG.md).
 
 ## Roadmap
 

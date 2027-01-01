@@ -46,6 +46,7 @@ extern umk3_long FinishHimHer;
 extern umk3_long IsInFinishing;
 extern umk3_long MercyMessage;
 extern int CurrentTask;
+extern int port_fatal_wait;             /* Blood.c */
 extern int Settings[10];
 extern float MusicVol[];
 extern const char *LevelMusic[16];
@@ -268,6 +269,7 @@ void adaptive_music_tick(void)
             int lvl = (int)LevelSelect;
             snprintf(g_stage, sizeof g_stage, "%s", now);
             set_state(ST_NORMAL, "the game started the stage tune");
+            port_fatal_wait = 0;
             if (lvl >= 0 && lvl < N_LEVELS && scene_name(lvl, 0) && scene_name(lvl, 1)) {
                 umk3_long was = CurrentScene;
                 CurrentScene = 0;       /* asked, then put back: no frame between */
@@ -309,7 +311,8 @@ void adaptive_music_tick(void)
     case ST_FINISHER:
         /* the finisher's tune is over; Mercy's banner restarts the stage
          * tune itself (GameCode.c), so not while it is up */
-        if (!plat_music_playing() && !MercyMessage) {
+        /* nor between the two tunes of a fatality (Blood.c) */
+        if (!plat_music_playing() && !MercyMessage && !port_fatal_wait) {
             play_stage(g_stage[0] ? g_stage : want);
             play_section(1);
             set_state(ST_ENDING, "after the finisher's tune");

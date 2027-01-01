@@ -173,7 +173,7 @@ If that last command prints zero divergences, your setup is correct and you are 
 ## 5. Where you could actually help
 
 The decompilation is finished and the game is playable from start to end on
-Windows and Linux (0.7.6 beta). The project is fully open source, and help is
+Windows and Linux (1.0.0). The project is fully open source, and help is
 welcome in several places.
 
 Read [HOW-IT-WAS-MADE.md](HOW-IT-WAS-MADE.md) and

@@ -8,6 +8,15 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
+## 1.0.0 (2027-01-01)
+
+Out of beta. Built and checked in scripted runs; Mary has not played all of it yet.
+
+- **GOLD**, the new version in Godot: its own START, main menu over The Rooftop, options, pause and moves list, towers, life bars and GAME OVER; VERSUS for two or against the CPU with its difficulty and rules; training and fatality practice; a new photo mode; the pads in 3D.
+- **iOS Legacy** opens from the same first screen with no loading screen or fade, and loads faster.
+- **Rain and Noob Saibot**, in both: specials, fatalities, animalities, babalities, friendships and win poses of their own.
+- The SEGA Dreamcast pad's 3D model is not included.
+
 ## Godot version, 2026-12-25
 
 - A first screen to choose the version: Ultimate Mortal Kombat 3, or iOS Legacy, a game of its own with the original select screen. Each keeps its settings.
@@ -22,7 +31,7 @@ binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 - MORE GAMES, in the main menu, goes back to the choice of version.
 - All of this built, not played yet.
 
-## Unreleased
+## The launcher and the Godot version, in 1.0.0
 
 - **Godot version** (PLAY > PLAY IN GODOT): the game inside Godot Engine 4.8, a
   version apart with its own mods, saves and settings, copied from yours the

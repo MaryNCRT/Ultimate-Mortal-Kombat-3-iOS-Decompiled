@@ -59,14 +59,32 @@ function flat(fan) {
 }
 
 export function fanMeshset(bytes, fan, picture) {
-    const meshes = parseMeshset(bytes), f = flat(fan), d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const f = flat(fan);
+    return changed(bytes, m => { const s = FAN.test(m.name) && shapeOf(m.pos); return s && piece(m.name, picture, f, fan, s); });
+}
+
+/* STRYKER's pistol and nightstick, from the player's Mortal Kombat 1: `props`
+ * says which of the game's pieces, the mesh (psk.js readPsk), its picture, and
+ * where it goes in the piece: three rows of a turn and size, then a place.
+ * Worked out in Blender on his HD body: in his shut hand, in his holster. The
+ * scene carries them as it does the game's own, round his finger too. */
+export const propMeshset = (bytes, props) => changed(bytes, m => {
+    const o = props.find(x => x.pieces.test(m.name)), a = o && o.at;
+    if (!o) return null;
+    const p = o.mesh.pos, pos = [];
+    for (let i = 0; i + 2 < p.length; i += 3) pos.push([0, 1, 2].map(k => p[i] * a[k] + p[i + 1] * a[3 + k] + p[i + 2] * a[6 + k] + a[9 + k]));
+    return written(m.name, o.picture, pos, o.mesh);
+});
+
+function changed(bytes, by) {
+    const meshes = parseMeshset(bytes), d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const parts = [bytes.slice(0, 4)], done = [];
     let o = 4;
     for (const m of meshes) {
         const nv = d.getInt32(o + 128, true), nf = d.getInt32(o + 132, true), end = o + 140 + nf * 6 + nv * 26;
         if (m.variant !== 'A') throw new Error('meshset ' + m.variant);
-        const s = FAN.test(m.name) && shapeOf(m.pos);
-        parts.push(s ? piece(m.name, picture, f, fan, s) : bytes.slice(o, end));
+        const s = by(m);
+        parts.push(s || bytes.slice(o, end));
         if (s) done.push(m.name);
         o = end;
     }
@@ -88,6 +106,10 @@ function piece(name, picture, f, fan, s) {
         /* x along the middle, y to its side on x and z; -y is through it, right-handed */
         return [s.at[0] + x * cm - y * sm, s.at[1] - z, s.at[2] + x * sm + y * cm];
     });
+    return written(name, picture, pos, fan);
+}
+
+function written(name, picture, pos, fan) {
     const nt = fan.tm.length, fn = [], sum = pos.map(() => [0, 0, 0]);
     for (let t = 0; t < nt; t++) {
         const [a, b, c] = [0, 1, 2].map(j => pos[fan.tv[t * 3 + j]]), u = b.map((x, j) => x - a[j]), w = c.map((x, j) => x - a[j]);
@@ -103,7 +125,7 @@ function piece(name, picture, f, fan, s) {
         if (!seen.has(key)) { seen.set(key, verts.length); verts.push([pos[p], u, v, n]); }
         order.push(seen.get(key));
     }
-    if (verts.length > 65535) throw new Error('the fan has too many corners');
+    if (verts.length > 65535) throw new Error('the piece has too many corners');
     const most = Math.max(...pos.flat().map(Math.abs)), div = 32700 / most;
     const b = new Uint8Array(140 + nt * 6 + verts.length * 26), d = new DataView(b.buffer);
     [...name].forEach((c, i) => { b[i] = c.charCodeAt(0); });

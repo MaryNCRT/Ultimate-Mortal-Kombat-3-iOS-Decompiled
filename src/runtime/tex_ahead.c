@@ -22,6 +22,8 @@
 #ifdef UMK3_GODOT
 #include <windows.h>
 
+#include "platform/godot_host.h"
+
 double plat_time(void);
 void lime_file_warm(const char *path);  /* lime_platform.c */
 void st_heap_this_thread(void);         /* savestate.c */
@@ -107,7 +109,7 @@ static void threads(void)
     g_sem = CreateSemaphoreA(NULL, 0, 1 << 20, NULL);
     GetSystemInfo(&si);
     n = (int)si.dwNumberOfProcessors - 4;       /* the game, Godot, the sound */
-    n = n > 12 ? 12 : n < 1 ? 1 : n;
+    n = n > 12 ? 6 : n < 2 ? 1 : n / 2;         /* more, and the frames meanwhile wait for memory */
     for (i = 0; g_sem && i < n; i++) {
         HANDLE t = CreateThread(NULL, 1 << 20, work, NULL, 0, NULL);
         if (t)
@@ -151,7 +153,8 @@ int tex_ahead_take(const char *path, LimeImage *img, int *ok)
     if (InterlockedCompareExchange(&g_ah[i].state, EMPTY, WAITING) == WAITING)
         return 0;                       /* not begun: read here, now */
     while (g_ah[i].state == READING)
-        Sleep(0);
+        if (!godot_breathe())
+            Sleep(0);
     *img = g_ah[i].img;
     *ok = g_ah[i].ok;
     if (*ok)
@@ -177,6 +180,14 @@ static void pump(double secs)
             char path[96];
             strcpy(path, g_ah[best].path);
             lime_tex_ahead(path);
+            /* the card had it already, under another spelling: nobody takes
+             * this one, and it held up all that came after it (10 s, Mary) */
+            if (g_ah[best].state == DONE && strcmp(g_ah[best].path, path) == 0) {
+                LimeImage img;
+                int ok;
+                if (tex_ahead_take(path, &img, &ok) && ok)
+                    free(img.rgba);
+            }
         }
     } while (plat_time() - t0 < secs);
 }
@@ -197,6 +208,19 @@ int tex_ahead_ready(void)
     if (plat_time() - since < 10.0)
         return 0;
     since = 0.0;
+    return 1;
+}
+
+/* the select's: is a fighter's reading over? The game goes on meanwhile */
+int tex_ahead_skin_ready(int skin)
+{
+    char at[12];
+    int i;
+
+    snprintf(at, sizeof at, "@S%d@", skin);
+    for (i = 0; g_sem && i < AH_MAX; i++)
+        if (g_ah[i].state != EMPTY && g_ah[i].state != DROPPED && strncmp(g_ah[i].path, at, strlen(at)) == 0)
+            return 0;
     return 1;
 }
 
@@ -287,6 +311,27 @@ void tex_ahead_fight(int side, int c, int skin, const char *base)
             n += ask(name);
     if (n)
         printf("textures: %d of %s read ahead\n", n, base);
+}
+
+/* the character select's: a fighter's sheets, his own and his model's, read
+ * by the threads while the one before him is still on the roof */
+void tex_ahead_skin(int skin, const char *base)
+{
+    static const char *const own[] = { "DIFFUSE2", "DIFFUSE", "DIFFUSE_ICE" };
+    char name[96];
+    int i;
+
+    if (skin <= 0)
+        return;
+    threads();
+    for (i = 0; i < 3; i++) {
+        snprintf(name, sizeof name, "@S%d@%s_%s.PNG", skin, base, own[i]);
+        ask(name);
+    }
+    for (i = 0; mods_skin_sheet(skin, i, name, sizeof name); i++)
+        ask(name);
+    if (g_until < plat_time() + 20.0)
+        g_until = plat_time() + 20.0;
 }
 
 void tex_ahead_stage(int stage)
@@ -389,8 +434,10 @@ void tex_ahead_tick(void)
 #else
 void tex_ahead_fight(int side, int c, int skin, const char *base) { (void)side; (void)c; (void)skin; (void)base; }
 void tex_ahead_stage(int stage) { (void)stage; }
+void tex_ahead_skin(int skin, const char *base) { (void)skin; (void)base; }
 void tex_ahead_loaded(void) { }
 int  tex_ahead_ready(void) { return 1; }
+int  tex_ahead_skin_ready(int skin) { (void)skin; return 1; }
 void tex_ahead_file(const char *path, long size) { (void)path; (void)size; }
 void tex_ahead_missed(const char *path, double secs) { (void)path; (void)secs; }
 void tex_ahead_tick(void) { }

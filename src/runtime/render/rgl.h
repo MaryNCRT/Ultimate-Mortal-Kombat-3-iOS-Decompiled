@@ -164,6 +164,7 @@ typedef struct rgl_backend {
     /* textures: handles from 1; RGBA bytes, rows from the first; `levels`
      * mip levels, each half the last (rgl_ff.c makes them) */
     int  (*tex_new)(void);
+    /* levels < 0: that many, compressed (BC7); only where rgl_bc7() says so */
     void (*tex_image)(int tex, int w, int h, int levels, const unsigned char *const *rgba);
     void (*tex_sub)(int tex, int x, int y, int w, int h, const void *rgba);
     void (*tex_free)(int tex);

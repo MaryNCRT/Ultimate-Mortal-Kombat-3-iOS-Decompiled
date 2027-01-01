@@ -64,6 +64,8 @@ export function tints(mdl, mats, d, p, look) {
         const main = (look.main || []).filter(([re]) => re.test(m.name)).map(x => x[1]).join('');
         const ap = m.ap || {};
         if (/W/.test(main)) zone.push({ k, part: 'W', main: true, ap: null });
+        /* no mask: the whole of it is the primary (Reptile's scales, greener) */
+        if (look.bare && !m.mask && ap.PRIMARY_AlbedoTint) zone.push({ k, part: 'W', main: false, ap: { t: ap.PRIMARY_AlbedoTint, gone: ap.PRIMARY_AlbedoTintDesaturate || 0 } });
         for (const [part, side] of [['P', 'PRIMARY'], ['A', 'ALTERNATE']]) {
             const t = ap[side + '_AlbedoTint'], gone = ap[side + '_AlbedoTintDesaturate'];
             const his = main.includes(part) || /W/.test(main);
