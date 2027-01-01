@@ -10,6 +10,19 @@ correct an earlier one; the current state is always the summary to trust.
 
 ---
 
+## 2027-01-01 (after the release) -- STAGE SELECT's pictures in GOLD and Legacy
+
+Seen by Mary: a blue card with SCORPION'S LAIR's name instead of its picture. The game has sheets for five stages;
+the launcher renders the others (`stagepics.js`) into its own `aditional textures/stages`, and nothing took them to
+`godot/game` or `godot/legacy`. Now `lib/godot.js stagePictures` copies the missing ones at every start, after the
+launcher has finished rendering them, and `godot/stages.gd` reads them from there too. Legacy's code is unchanged.
+
+- Checked: launcher tests 58 (56 pass, 2 skipped); the 16 pictures seen in Legacy's window and GOLD's own page, in the
+  test package. Put in Mary's copy. Not clicked through from the launcher itself.
+- **The published 1.0.0 does not have this fix.**
+- Seen, not looked into: with the HD Kitana mod alone in a package without Essentials, a white ball over her in GOLD's
+  select. Without the mod it is not there.
+
 ## 2027-01-01 (release) -- 1.0.0's installer
 
 Asked by Mary. **Not yet played by her from the installer.**

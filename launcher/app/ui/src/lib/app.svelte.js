@@ -633,6 +633,7 @@ export async function doPlayGodot(first) {
     if (app.build.on) return;
     selectBlip();
     setStatus('playing', tx(first ? 'gdFirst' : 'gdOpening'));
+    await stagePictures();               /* that version takes them from here */
     const r = await api.godotPlay();
     if (r.ok) {
         setStatus('playing', tx('statusPlaying'));

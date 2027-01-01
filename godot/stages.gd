@@ -54,6 +54,7 @@ func prepare() -> void:
 	list.insert(mini(RANDOM, list.size()), {"level": -1, "scene": "", "name": "", "sheet": ""})
 	var all := list.duplicate()
 	var from := folder().get_base_dir().path_join("base/textures/stages")
+	var given := dir.path_join("aditional textures/stages")      # the launcher's (lib/godot.js)
 	var res := dir.path_join("res/Textures")
 	var made := images
 	var game_ := game
@@ -73,8 +74,9 @@ func prepare() -> void:
 					DirAccess.remove_absolute(raw)
 			else:                       # Scislac's by its own name came out without its sky
 				for f: String in ["SCISLAC", s.scene] if s.scene == "SCISLACBUSOREZ" else [s.scene]:
-					if im == null and f and FileAccess.file_exists(from.path_join(f + ".png")):
-						im = Image.load_from_file(from.path_join(f + ".png"))
+					for at_: String in [from, given]:
+						if im == null and f and FileAccess.file_exists(at_.path_join(f + ".png")):
+							im = Image.load_from_file(at_.path_join(f + ".png"))
 			if im:
 				im.generate_mipmaps()
 				made[s.scene] = im)

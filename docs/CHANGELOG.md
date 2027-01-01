@@ -8,6 +8,10 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
+## After 1.0.0
+
+- STAGE SELECT in GOLD and iOS Legacy shows every stage's picture; eleven of them were a card with the name.
+
 ## 1.0.0 (2027-01-01)
 
 Out of beta. Built and checked in scripted runs; Mary has not played all of it yet.

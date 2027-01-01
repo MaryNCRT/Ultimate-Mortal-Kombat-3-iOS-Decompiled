@@ -132,6 +132,23 @@ function buildLegacy(root, ipa, onStep = () => {}) {
     });
 }
 
+/* The stages the game has no picture for: the launcher's (main.js stagepics),
+ * where GOLD and LEGACY look for them. One already there is kept. */
+const STAGES = path.join('aditional textures', 'stages');
+function stagePictures(root) {
+    let names = [];
+    try { names = fs.readdirSync(path.join(root, STAGES)).filter(n => /\.png$/i.test(n)); } catch { return; }
+    for (const to of [gameDir(root), path.join(home(root), 'legacy')]) {
+        if (!fs.existsSync(to)) continue;
+        try {
+            fs.mkdirSync(path.join(to, STAGES), { recursive: true });
+            for (const n of names)
+                if (!fs.existsSync(path.join(to, STAGES, n)))
+                    fs.copyFileSync(path.join(root, STAGES, n), path.join(to, STAGES, n));
+        } catch (err) { console.error('stage pictures: ' + err.message); }   /* never stops the game */
+    }
+}
+
 /* Godot reads a project's library from .godot/, which it makes itself */
 function importProject(root, exe) {
     if (fs.existsSync(path.join(home(root), '.godot', 'extension_list.cfg'))) return Promise.resolve();
@@ -155,6 +172,7 @@ async function start(root, ipa, opts = {}) {
         const r = await buildLegacy(root, ipa, opts.onLegacy);
         if (!r.ok) console.error('legacy: ' + r.error);
     }
+    stagePictures(root);
     await importProject(root, exe);
     const env = { ...process.env, UMK3_GAME_DIR: gameDir(root) };
     if (ipa && fs.existsSync(ipa)) env.UMK3_GODOT_IPA = ipa;    /* the one chosen in COMPILE */
@@ -162,4 +180,4 @@ async function start(root, ipa, opts = {}) {
     return { ok: true, child };
 }
 
-module.exports = { status, start, prepare, legacyNeeded, buildLegacy, findGodot, gameDir };
+module.exports = { status, start, prepare, legacyNeeded, buildLegacy, stagePictures, findGodot, gameDir };

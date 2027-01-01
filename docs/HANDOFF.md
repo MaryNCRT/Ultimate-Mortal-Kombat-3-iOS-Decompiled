@@ -2,6 +2,8 @@
 
 ## 2027-01-01 (later) -- 1.0.0 on main
 
+The stage pictures of GOLD and Legacy (PROGRESS, 2027-01-01) were fixed after the release: the published 1.0.0 lacks it.
+
 main holds 1.0.0 as one commit, made from `claude/hd-fixes`. The installer is the GitHub release `1.0.0` (see 5, Releasing).
 The HD models and the Dreamcast pad stay on the player's PC, never in the repository.
 

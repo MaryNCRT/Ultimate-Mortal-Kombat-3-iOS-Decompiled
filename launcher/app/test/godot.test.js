@@ -35,3 +35,17 @@ test('its folder is a copy made once, and apart from then on', async () => {
     assert.strictEqual(fs.readFileSync(path.join(root, 'mods/A/mod.ini'), 'utf8'), 'a');
     fs.rmSync(root, { recursive: true });
 });
+
+test('GOLD and LEGACY get the stage pictures, and keep their own', async () => {
+    const { root, put } = folder(), pic = 'aditional textures/stages/';
+    put(pic + 'LAIR.png', 'new'); put(pic + 'PIT.png', 'new'); put(pic + 'PIT.auto4', '');
+    await godot.prepare(root);
+    put('godot/game/' + pic + 'PIT.png', 'own'); put('godot/legacy/x', '');
+    godot.stagePictures(root);
+    const read = f => fs.readFileSync(path.join(root, 'godot', f), 'utf8');
+    assert.strictEqual(read('game/' + pic + 'LAIR.png'), 'new');
+    assert.strictEqual(read('game/' + pic + 'PIT.png'), 'own');
+    assert.strictEqual(read('legacy/' + pic + 'LAIR.png'), 'new');
+    assert.ok(!fs.existsSync(path.join(root, 'godot/legacy', pic, 'PIT.auto4')));
+    fs.rmSync(root, { recursive: true });
+});
