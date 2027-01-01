@@ -2,7 +2,7 @@
 
 ## 2027-01-01 (later) -- 1.0.0 on main
 
-main holds 1.0.0 as one commit, made from `claude/hd-fixes`. The installer is the GitHub release `v1.0.0` (see 5, Releasing).
+main holds 1.0.0 as one commit, made from `claude/hd-fixes`. The installer is the GitHub release `1.0.0` (see 5, Releasing).
 The HD models and the Dreamcast pad stay on the player's PC, never in the repository.
 
 ## 2027-01-01 -- GOLD, and Legacy's Rain, Noob and loads
@@ -220,7 +220,7 @@ and answers the preload's calls over HTTP.
 
 ## 5. Releasing
 
-A release is a GitHub release `v<version>` (up to 0.8.6, `v<version>-beta`) with two packages.
+A release is a GitHub release (1.0.0 has the tag `1.0.0`: GitHub refuses `v1.0.0`, used once by an immutable release; up to 0.8.6, `v<version>-beta`) with two packages.
 Since 1.0.0 the Windows one carries GOLD and Legacy (`copy_godot` in make_release.py; `UMK3_NO_GODOT=1` leaves them out):
 `UMK3_GODOT_EXE` is the Godot 4.8 program, `UMK3_LEGACY` the `legacy` branch's worktree, and `node godot/build.js <ipa>`
 has to have made the library. Nothing of the player's game or of other MK games goes in: `tools/godot/own_fx.py` draws
