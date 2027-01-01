@@ -1290,7 +1290,9 @@ long mk3_init(long p1, long p2, void (*bbox_cb)(void), long unused)
          * engine's memory -- his curse above all -- cleared every round
          * (logic/port_noob.c) */
         void port_noob_round_reset(void);
+        void port_rain_round_reset(void);
         port_noob_round_reset();
+        port_rain_round_reset();
     }
 
     /* bit 9 of the generator, and nothing else, decides the draw order */
@@ -1625,6 +1627,10 @@ long mk3_update(const long *joy, void **out)
     }
 
     *(uint32_t *)(void *)(G_BYTES + 0xa8) += 1;
+    {   /* port: the Disabler's curse ends by itself (port_noob.c) */
+        int port_noob_curse_side(void);
+        port_noob_curse_side();
+    }
     *(long *)(void *)(G_BYTES + 0xac) = RoundParam[2] + 0xf7;   /* the floor */
 
     /* animation -1 is the camera; 0x468/0x470 are its left and right */

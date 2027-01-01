@@ -9335,7 +9335,7 @@ static long PortKombosRead(long character, int six)
     int ok = 1;
 
     PortKomboCount = 0;
-    if (character < 0 || character >= 24)
+    if (character < 0 || (character >= 24 && character != 0x1a))    /* Rain too */
         return 0;
     seq[0] = PortKomboButton(0, six);   /* the high punch that landed */
     if (ochar_elbow_combos[character])
@@ -9350,26 +9350,57 @@ static long PortKombosRead(long character, int six)
     return PortKomboCount;
 }
 
-/* Port, not in the binary: Noob Saibot (23) has no row of his own in
- * MovesListTab -- the binary's table stops at Human Smoke -- and his special
- * moves are the port's (logic/port_noob.c), typed as in the arcade. Their
- * notation in the atlas's alphabet: 0 forward, 2 up, 3 down, 6 HP, 7 LP,
- * 14 P. */
-static const struct {
+/* Port, not in the binary: Noob Saibot (23) and Rain (26) have no rows of
+ * their own in MovesListTab -- the binary's table stops at Human Smoke -- and
+ * their moves are the port's (logic/port_noob.c, port_rain.c, port_animal.c),
+ * typed as in the arcade. Their notation in the atlas's alphabet: 0 forward,
+ * 1 back, 2 up, 3 down, 6 HP, 7 LP, 8 HK, 9 LK, 11 RUN, 13 K, 14 P, 15 a
+ * plus; 16..19 as the game's own MERCY has them. Rain's last four are
+ * Scorpion's, which he keeps. */
+typedef struct {
     const char *es, *en;
-    int six[6], five[6];
-} PortNoobSpecials[] = {
-    { "INHABILITADOR", "DISABLER", { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
-    { "LANZAMIENTO SOMBRA", "SHADOW THROW", { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
-    { "TELETRANSPORTE", "TELEPORT SLAM", { 3, 2, -1 }, { 3, 2, -1 } },
+    int kind;                           /* a finisher's, for the trainer */
+    int six[10], five[10];
+} PORTMOVE;
+static const PORTMOVE PortNoobSpecials[] = {
+    { "INHABILITADOR", "DISABLER", -1, { 3, 0, 7, -1 }, { 3, 0, 14, -1 } },
+    { "LANZAMIENTO SOMBRA", "SHADOW THROW", -1, { 0, 0, 6, -1 }, { 0, 0, 14, -1 } },
+    { "TELETRANSPORTE", "TELEPORT SLAM", -1, { 3, 2, -1 }, { 3, 2, -1 } },
 };
-static const struct {
-    const char *es, *en;
-    int six[6], five[6];
-} PortNoobFinishers[] = {
-    { "FATALITY 1", "FATALITY 1", { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
-    { "FATALITY 2", "FATALITY 2", { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+static const PORTMOVE PortNoobFinishers[] = {
+    { "FATALITY 1", "FATALITY 1", FT_FATALITY1, { 1, 1, 0, 0, 8, -1 }, { 1, 1, 0, 0, 13, -1 } },
+    { "FATALITY 2", "FATALITY 2", FT_FATALITY2, { 3, 3, 2, 11, -1 }, { 3, 3, 2, 11, -1 } },
+    { "ANIMALITY", "ANIMALITY", FT_ANIMALITY, { 0, 2, 2, 8, -1 }, { 0, 2, 2, 13, -1 } },
+    { "FRIENDSHIP", "FRIENDSHIP", FT_FRIENDSHIP, { 1, 0, 0, 1, 9, -1 }, { 1, 0, 0, 1, 13, -1 } },
+    { "BABALITY", "BABALITY", FT_BABALITY, { 3, 1, 1, 0, 6, -1 }, { 3, 1, 1, 0, 14, -1 } },
+    { "MERCY", "MERCY", FT_MERCY, { 17, 11, 18, 3, 3, 19, 16, 11, -1 }, { 17, 11, 18, 3, 3, 19, 16, 11, -1 } },
 };
+static const PORTMOVE PortRainSpecials[] = {
+    { "RAYO", "LIGHTNING", -1, { 1, 1, 6, -1 }, { 1, 1, 14, -1 } },
+    { "ORBE DE AGUA", "WATER ORB", -1, { 3, 0, 6, -1 }, { 3, 0, 14, -1 } },
+    { "SUPER PATADA CIRCULAR", "SUPER ROUNDHOUSE", -1, { 1, 15, 8, -1 }, { 1, 15, 13, -1 } },
+};
+static const PORTMOVE PortRainFinishers[] = {
+    { "FATALITY", "FATALITY", FT_FATALITY1, { 3, 3, 1, 0, 8, -1 }, { 3, 3, 1, 0, 13, -1 } },
+    { "ANIMALITY", "ANIMALITY", FT_ANIMALITY, { 0, 2, 2, 8, -1 }, { 0, 2, 2, 13, -1 } },
+    { "FRIENDSHIP", "FRIENDSHIP", FT_FRIENDSHIP, { 1, 0, 0, 1, 9, -1 }, { 1, 0, 0, 1, 13, -1 } },
+    { "BABALITY", "BABALITY", FT_BABALITY, { 3, 1, 1, 0, 6, -1 }, { 3, 1, 1, 0, 14, -1 } },
+    { "FATALITY DE ESCENARIO", "STAGE FATALITY", FT_STAGE, { 0, 0, 2, 2, 7, -1 }, { 0, 0, 2, 2, 14, -1 } },
+    { "MERCY", "MERCY", FT_MERCY, { 17, 11, 18, 3, 3, 19, 16, 11, -1 }, { 17, 11, 18, 3, 3, 19, 16, 11, -1 } },
+};
+
+/* their rows, NULL and none for everyone else */
+static const PORTMOVE *PortMoveRows(long ch, int finishers, long *n)
+{
+#define ROWS(t) (*n = (long)(sizeof t / sizeof t[0]), t)
+    *n = 0;
+    if (ch == 0x17)
+        return finishers ? ROWS(PortNoobFinishers) : ROWS(PortNoobSpecials);
+    if (ch == 0x1a)
+        return finishers ? ROWS(PortRainFinishers) : ROWS(PortRainSpecials);
+    return NULL;
+#undef ROWS
+}
 
 static void PortMvAllPage(long character, int p2)
 {
@@ -9408,34 +9439,21 @@ static void PortMvAllPage(long character, int p2)
         }
         base += e->section[s].rows;
     }
-    if (character == 0x17) {            /* port: Noob Saibot, see above */
+    for (s = 0; s < 2; s++) {           /* port: Noob's and Rain's, see above */
         int six = (p2 ? Player2NumButtons : Player1NumButtons) != 5;
-        long n = (long)(sizeof PortNoobSpecials / sizeof PortNoobSpecials[0]);
+        long n;
+        const PORTMOVE *m = PortMoveRows(character, s, &n);
 
+        if (!m)
+            break;
         vs = PortMvSpacing(n, 0);
         y = 52.0f * FE_HeightScale;
         for (r = 0; r < n; r++) {
             char ucs[96];               /* the game's text is UCS-2 */
-            asciiToUnicode(PortMvTx(PortNoobSpecials[r].es,
-                                    PortNoobSpecials[r].en), ucs, sizeof ucs);
+            asciiToUnicode(PortMvTx(m[r].es, m[r].en), ucs, sizeof ucs);
             usprintf(name, UC("%s"), ucs);
-            y = PortMvEntry(w * 0.5f, y, limeUC(name),
-                            six ? PortNoobSpecials[r].six
-                                : PortNoobSpecials[r].five, 0, vs);
-        }
-        /* his finishers (port_noob.c), as he types them: D, D, U, RUN
-         * (11, the run button in both layouts) */
-        n = (long)(sizeof PortNoobFinishers / sizeof PortNoobFinishers[0]);
-        vs = PortMvSpacing(n, 0);
-        y = 52.0f * FE_HeightScale;
-        for (r = 0; r < n; r++) {
-            char ucs[96];
-            asciiToUnicode(PortMvTx(PortNoobFinishers[r].es,
-                                    PortNoobFinishers[r].en), ucs, sizeof ucs);
-            usprintf(name, UC("%s"), ucs);
-            y = PortMvEntry(w * 1.5f, y, limeUC(name),
-                            six ? PortNoobFinishers[r].six
-                                : PortNoobFinishers[r].five, 0, vs);
+            y = PortMvEntry(w * ((float)s + 0.5f), y, limeUC(name),
+                            six ? m[r].six : m[r].five, 0, vs);
         }
     }
     vs = PortMvSpacing(e->rows3, 0);
@@ -9826,19 +9844,17 @@ static void train_moves_panel(float px, float py, float pw, float ph)
             cp[n] = GameTextNoHeader(e->section[si].captionId + r);
             seq[n] = (const int *)((const char *)table + (base + r) * 0x40);
         }
-        if (sec == 1 && ch == 0x17) {   /* port: Noob Saibot's own specials */
+        {   /* port: Noob Saibot's and Rain's own */
             const int es = Language[0] == 'E' && Language[1] == 'S';
-            for (r = 0; r < (long)(sizeof PortNoobSpecials
-                                   / sizeof PortNoobSpecials[0]) && n < 24;
-                 r++, n++) {
-                static char ucs[8][96];  /* the game's text is UCS-2 */
-                asciiToUnicode(es ? PortNoobSpecials[r].es
-                                  : PortNoobSpecials[r].en, ucs[r & 7],
-                               sizeof ucs[0]);
+            static char ucs[8][96];     /* the game's text is UCS-2 */
+            long rows;
+            const PORTMOVE *m = PortMoveRows(ch, si, &rows);
+
+            for (r = 0; m && r < rows && n < 24; r++, n++) {
+                asciiToUnicode(es ? m[r].es : m[r].en, ucs[r & 7], sizeof ucs[0]);
                 nm[n] = ucs[r & 7];
                 cp[n] = NULL;
-                seq[n] = six ? PortNoobSpecials[r].six
-                             : PortNoobSpecials[r].five;
+                seq[n] = six ? m[r].six : m[r].five;
             }
         }
     } else if (e->rows3) {
@@ -10087,16 +10103,19 @@ static int ft_row(long ch, int kind, const char **name, const int **seq)
 
     if (ch < 0 || ch >= 27)
         return 0;
-    /* port: Noob Saibot's finishers are the port's (PortNoobFinishers), not
-     * in the moves table; no name text -- the caller says the kind */
-    if (ch == 23) {
-        int r2 = kind == FT_FATALITY1 ? 0 : kind == FT_FATALITY2 ? 1 : -1;
+    {   /* port: Noob Saibot's and Rain's are the port's (PortMoveRows), not
+         * in the moves table; no name text -- the caller says the kind */
+        long rows;
+        const PORTMOVE *m = PortMoveRows(ch, 1, &rows);
 
-        if (r2 < 0)
+        for (r = 0; m && r < rows; r++)
+            if (m[r].kind == kind) {
+                *name = NULL;
+                *seq = six ? m[r].six : m[r].five;
+                return 1;
+            }
+        if (m)
             return 0;
-        *name = NULL;
-        *seq = six ? PortNoobFinishers[r2].six : PortNoobFinishers[r2].five;
-        return 1;
     }
     e = &MovesListTab[ch];
     table = six ? e->section[0].moves6 : e->section[0].moves5;
@@ -14107,6 +14126,37 @@ void RenderLevelPlayers(void)
                          * his head (MUGEN's 1700), his SCVICTORY frames */
                         if (chr == 0x17 && port_noob_tele_frame[slot & 1])
                             w[0x14 / 4] = port_noob_tele_frame[slot & 1];
+                        if (chr == 0x1a) {      /* his own win pose */
+                            int port_rain_win_frame(int f);
+                            w[0x14 / 4] = port_rain_win_frame(w[0x14 / 4]);
+                        }
+                        {   /* their friendships (port_friend.c) */
+                            int port_friend_frame(int side);
+                            int f = port_friend_frame((int)slot);
+                            if (f)
+                                w[0x14 / 4] = f;
+                        }
+                        /* Rain's raised hand and the orb's throw */
+                        if (chr == 0x1a) {
+                            int port_rain_frame(int side);
+                            int f = port_rain_frame((int)slot);
+                            if (f)
+                                w[0x14 / 4] = f;
+                        }
+                    } else if (chr == 0x1a) {
+                        /* his orb and his lightning are pictures
+                         * (port_rain_fx.h), not his body */
+                        int  port_rain_proj_hidden(int side);
+                        int  port_rain_orb_out(int side);
+                        void port_rain_fx_orb(const float pos[3], int mirror, int side);
+
+                        if (port_rain_proj_hidden((int)side)) {
+                            if (port_rain_orb_out((int)side))
+                                port_rain_fx_orb(&pf[0x5c8 / 4],
+                                                 (ou[GOBJ_FLAGS / 2] & GOBJ_MIRROR) != 0,
+                                                 (int)side);
+                            w[0x14 / 4] = -1;
+                        }
                     }
                 }
 

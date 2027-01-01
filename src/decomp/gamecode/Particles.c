@@ -669,7 +669,9 @@ void MaintainParticles(void)
 
     {
         void port_noob_fx_draw(void);
+        void port_rain_fx_draw(void);
         port_noob_fx_draw();
+        port_rain_fx_draw();
     }
 
     limeEnableDepthWrites();
@@ -1000,6 +1002,13 @@ void port_noob_fx_draw(void)
     if (pn_curse_t >= 0.0f && (pn_victim == 0 || pn_victim == 1)) {
         float at[3];
 
+        /* over him as long as it lasts (port_noob.c's clock), then its end */
+        if (pn_cursed == pn_victim) {
+            while (pn_curse_t >= 120.0f)
+                pn_curse_t -= 60.0f;
+        } else if (pn_curse_t < 210.0f)
+            pn_curse_t = 210.0f;
+
         at[0] = pn_fighter[pn_victim][0];
         at[1] = pn_fighter[pn_victim][1];
         at[2] = pn_fighter[pn_victim][2] + PN_CHEST * px;   /* z is up */
@@ -1020,3 +1029,5 @@ void port_noob_fx_draw(void)
     }
     limeEnableAlphaBlending_Basic();
 }
+
+#include "port_rain_fx.h"   /* port: Rain's, and the two animalities' */

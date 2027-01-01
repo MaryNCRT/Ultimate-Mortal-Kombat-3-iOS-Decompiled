@@ -106,28 +106,11 @@ Every `< 26` fighter bound in the front end and runtime became `< 27`.
 - `IPADRAINPORTRAIT.png` / `RAINPORTRAIT.png`: Mary's `rain.png` (48x59),
   at 2x in the 96x118 area the game's portraits use.
 
-## 4. What he does, by reference (not yet built)
+## 4. What he does
 
-From the MUGEN character (`1.CMD`, `Sp.st`, `Finishers.st`) and the
-published move list:
-
-| Move | Input | MUGEN state |
-|---|---|---|
-| Lightning | B, B, HP (arcade: B, B, B, HP) | 1400..1403 |
-| Water orb (control) | D, F, HP | 1000, 1411..1415, 1430/1431 |
-| Super roundhouse | B + HK | 1420 |
-| Fatality: thunderstorm, far | D, D, B, F, HK (web: fatality 2) | 3000, 3030..3034 |
-| Fatality: uppercut, close | F, F, D, HP held and released (web: fatality 1) | 3100, 3130..3132 |
-| Fatality: "FAT-ality", waters | B, F, D, B, Run (MUGEN's own) | 3200, 3230..3233 |
-| Friendship (rain) | D, F, F, F, LP (MUGEN: F, F, F, LP) | 3700/3705/3701 |
-| Animality | BLK, BLK, RUN, RUN, BLK | 3800, 3830..3835 |
-| Babality | F, B, B, HP | 3600 |
-
-Plus his kombos (`Kombos.st`) and brutality (`brutality.st`). The full
-review of every state, with timings and damage, is
-[RAIN-MUGEN-CHAR.md](RAIN-MUGEN-CHAR.md). (This table had fatalities 1 and 2
-the wrong way round and the third ending in LK until 2026-12-17; the CMD is
-as above.)
+His own moves since 2027-01-01 (section 6). The MUGEN character was the first
+reference ([RAIN-MUGEN-CHAR.md](RAIN-MUGEN-CHAR.md)); nothing of it is used
+any more.
 
 ## 5. Seen (2026-12-17, captures from the test folder)
 
@@ -137,3 +120,53 @@ as above.)
 - The select screen: his portrait under Noob Saibot.
 
 Not seen: the VS screen, his colours 2..6 in a fight, online.
+
+## 6. His moves (2027-01-01)
+
+Port code, **not in the binary**: `logic/port_rain.c` (what happens) and
+`port_rain_fx.h` (what is seen, part of Particles.c), on the engine's own
+routines.
+
+References, both the player's own copies and neither in this repository:
+- a third party's UMK3 remake for the web, which has the arcade's numbers:
+  times, speeds, damage, inputs. It carries no licence: its numbers were read
+  and the C written anew; no code, picture, sound or text of it is here.
+- Mortal Kombat Trilogy HD: the pictures of the orb, splash, drops, lightning.
+
+| Move | Input |
+|---|---|
+| Lightning | B, B, HP |
+| Water orb | D, F, HP |
+| Super roundhouse | B + HK |
+| Fatality: the storm | D, D, B, F, HK |
+| Animality: the elephant | F, U, U, HK (after a MERCY) |
+
+Babality, friendship and stage fatality are still Scorpion's, with his
+inputs. The reference has one fatality only, so both of his slots hold the
+storm. The HP of the orb and the lightning is a picture where the game's
+projectile is; that one is not drawn.
+
+His files, made by `tools/build/rain_fx.py <Trilogy HD> <web game> <pictures>
+<sounds>` and `tools/build/animals.py <web game> <pictures>`, go in
+`textures/rain_fx` (Godot) or `aditional textures/rain_fx`, and in
+`res/audio`. Without them nothing is drawn. His biography and ending are
+`res/text/rain_bio` and `rain_ending` (`.EN.txt`, `.ES.txt`), the player's;
+text ids 0x7002 and 0x7003.
+
+## 7. The two animalities (2027-01-01)
+
+`logic/port_animal.c`: Rain's elephant and Noob Saibot's centipede, with the
+web game's times in ticks (`port_animal.h`). One routine for the animal, one
+for the rival; it ends in the game's own `t_animality_complete`.
+
+- Elephant: the trunk takes the rival in a ball of water, lifts and throws
+  him away.
+- Centipede: crawls to the rival, bites, the floor opens, it drags him down;
+  the skull comes back out and then it does.
+
+The animals are the port's own low-poly models (elephant 1402 triangles and
+20 shapes, centipede 1576 and 16), textured after the reference's drawings.
+`src/runtime/port_animals.c` loads and draws them. The file is `PAN1`, then
+uint32 vertices, triangles and frames, two floats of uv and one of light per
+vertex, x ahead / y aside / z up per vertex and frame, and uint16 triangles.
+A unit is 17/16 of the engine's pixels, 64 of those to a unit of the world.

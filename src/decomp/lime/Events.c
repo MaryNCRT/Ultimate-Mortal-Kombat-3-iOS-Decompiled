@@ -1066,6 +1066,15 @@ EVENTSINFO *LIME_LoadEvents(const char *filename, long arg1, long arg2)
                 sceneName[k] = (char)(c - 0x20);
         }
         memcpy(sceneName + len, ".scene", 7);
+        /* port: in the game's data every ninja's babality plays Scorpion's
+         * baby. Noob has one of his own, which nothing ever plays, and Rain
+         * takes classic Sub-Zero's (in his purple, RenderMesh.c) */
+        if (arg1 != 0 && strcmp(sceneName, "BABALITY_SCORPION.scene") == 0) {
+            if (strcmp((const char *)(uintptr_t)arg1, "NOOBSAIBOT") == 0)
+                strcpy(sceneName, "BABALITY_NOOBSAIBOT.scene");
+            else if (strcmp((const char *)(uintptr_t)arg1, "RAIN") == 0)
+                strcpy(sceneName, "BABALITY_OLDSUBZERO.scene");
+        }
 
         memcpy(t + 0x08, src + 0x40, 28);           /* +0x08..+0x20 */
         memcpy(t + 0x6c, src + 0x5c, 4);

@@ -505,7 +505,9 @@ long t_pop_up_my_toy(MK3THREAD *thread)
  */
 void init_special(MK3OBJ *obj);
 long t_friendship_start_pause(struct MK3THREAD *thread);
+uint32_t port_rain_as(uint32_t chr);        /* port: port_rain.c */
 extern MK3THREADFUNC ochar_friendships[];   /* 0x00177f24 */
+MK3THREADFUNC port_friendship(uint32_t chr, MK3THREADFUNC h);   /* port: port_friend.c */
 
 long t_do_friendship(MK3THREAD *thread)
 {
@@ -527,7 +529,9 @@ long t_do_friendship(MK3THREAD *thread)
     init_special(obj);
 
     {
-        MK3THREADFUNC handler = ochar_friendships[obj->field08->field24];
+        /* port: Rain's and Noob Saibot's own (port_friend.c) */
+        MK3THREADFUNC handler = port_friendship(obj->field08->field24,
+                                    ochar_friendships[port_rain_as(obj->field08->field24)]);
         obj->field1c = (uint32_t)(uintptr_t)handler;
         return mk3_install(thread, handler);
     }

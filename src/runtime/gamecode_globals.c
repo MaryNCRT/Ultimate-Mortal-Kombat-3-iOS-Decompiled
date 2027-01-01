@@ -18906,7 +18906,7 @@ MOVESLISTENTRY MovesListTab[27] = {
     { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 23 Noob Saibot: none, his page is the port's (GameCode.c PortNoobSpecials) */
     { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 24 */
     { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 25 */
-    { 4, 0x00000176, 0x0000028b, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 7, 0x0000017a, 0x0000028f, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6, 3, (void *)&Scorpion_Moves5, (void *)&Scorpion_Moves6 },  /* port: Rain (26), Scorpion's row */
+    { 0, 0, 0, NULL, NULL, 0, 0, 0, NULL, NULL, 0, NULL, NULL },  /* 26 Rain: the port's, as Noob's (GameCode.c PortRainSpecials) */
 };  /* 0x0010d918, thirteen words each */
 float MusicVol[16 / sizeof(float)] = {
     0.0f, 25.0f, 50.0f, 100.0f,
