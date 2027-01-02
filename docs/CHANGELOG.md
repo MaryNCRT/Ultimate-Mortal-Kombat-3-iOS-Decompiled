@@ -8,8 +8,14 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
-## After 1.0.0
+## 1.0.1 (2027-01-01)
 
+Not played by Mary yet; checked in scripted runs.
+
+- **Character select (GOLD):** the fighters no longer come in twisted. They stood in a wrong pose until the animation's history filled, and the two HD fighters shared one record of their movement.
+- **White dot over the HD models:** a broken pixel that the bloom spread. The shader no longer lets one out.
+- **SCISLAC BUSOREZ:** new light with the HD models: violet from the vortex on fighters and floor, blue rock, shadows at their feet. With the original models it is as it was.
+- **Classic Sub-Zero HD:** stands where the original does, not far behind, and keeps his front hand up in his stance, walk and jumps.
 - STAGE SELECT in GOLD and iOS Legacy shows every stage's picture; eleven of them were a card with the name.
 
 ## 1.0.0 (2027-01-01)

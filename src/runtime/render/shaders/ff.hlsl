@@ -1221,7 +1221,7 @@ float4 ps(PSIn i) : SV_Target
     }
     if (mkx > 0 && sm < 2 && k2.x > 5.5) {
         float4 roof = mkx_roof(k2.x, i.uv, ktx, kty, i.p, kpx, kpy, i.n, roof_lt, roof_ao);
-        if ((k2.x > 10.5 && k2.x < 11.5) || (k2.x > 12.5 && k2.x < 19.5) || (k2.x > 24.5 && k2.x < 29.5))
+        if ((k2.x > 10.5 && k2.x < 11.5) || (k2.x > 12.5 && k2.x < 19.5) || (k2.x > 24.5 && k2.x < 29.5) || k2.x > 59.5)
             roof.rgb = pow(pow(max(roof.rgb, 0.0), 2.2) + roof_dyn * roof_ao, 1.0 / 2.2);
         else if (k2.x > 40.5 && k2.x < 46.5)    // KAHN'S KAVE: its fires are lights there already
             roof.rgb = pow(pow(max(roof.rgb, 0.0), 2.2) + roof_dyn * roof_ao * 0.4, 1.0 / 2.2);

@@ -2768,8 +2768,8 @@ static void lights_send(rgl_light_block *b)
                 b->mktone[k] = y > 1e-4f ? c[k] / y : 1.0f;
             b->mktone[3] = y > 1e-4f ? q[3] : 0.0f;
         }
-        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET") || strstr(rgl_stage_now, "CAVE_LEVEL"))) {
-            b->mkvig[1] = strstr(rgl_stage_now, "CAVE_LEVEL") ? -2.0f : -1.0f;  /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof); KAHN'S KAVE */
+        if (MK.lit && g_cfg.mkx_fog[3] <= 0.0f && (strstr(rgl_stage_now, "ROOFTOP") || strstr(rgl_stage_now, "STREET") || strstr(rgl_stage_now, "CAVE_LEVEL") || strstr(rgl_stage_now, "SCISLAC"))) {
+            b->mkvig[1] = strstr(rgl_stage_now, "CAVE_LEVEL") ? -2.0f : strstr(rgl_stage_now, "SCISLAC") ? -3.0f : -1.0f;  /* THE ROOFTOP, THE STREET: the menu's light (mkx_roof); KAHN'S KAVE; SCISLAC */
             b->mkfog2[2] = rgl_mkx_floor;
             b->mkfog2[3] = (float)fmod(rgl_now_ms() / 1000.0, 3600.0);
         }
@@ -2867,6 +2867,8 @@ static float roof_kind(void)
                 return MK.stage || c[i].kind == 48.0f ? c[i].kind : 0.0f;
         return strncmp(g_mesh_now, "newfire", 7) == 0 ? 49.0f : 0.0f;
     }
+    if (strstr(rgl_stage_now, "SCISLAC"))                               /* what turns behind them stays the game's */
+        return !MK.stage ? 0.0f : strcmp(g_mesh_now, "sci_floor") == 0 ? 60.0f : strcmp(g_mesh_now, "scislac_rock") == 0 ? 61.0f : 0.0f;
     if (MK.stage && strstr(rgl_stage_now, "STREET")) {
         for (i = 0; i < (int)(sizeof s / sizeof s[0]); i++)
             if (strcmp(g_mesh_now, s[i].mesh) == 0)

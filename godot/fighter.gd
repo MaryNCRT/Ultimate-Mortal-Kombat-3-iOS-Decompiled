@@ -92,8 +92,13 @@ void fragment() {
 	vec2 tx = dFdx(UV), ty = dFdy(UV);
 	vec3 al = pow(tc.rgb, vec3(2.2)) * pow(tint.rgb, vec3(material_ ? 1.0 : 2.2));
 	sun = vec3(0.0);
-	if (dot(n0, n0) < 0.25)
+	// a point with no way to look, or no number at all, is one white ball once the glow spreads it
+	if (!(dot(n0, n0) >= 0.25))
 		n0 = cross(px, py);
+	if (!(dot(n0, n0) > 1e-20))
+		n0 = lb_mkeye.xyz - at;
+	if (!(dot(NORMAL, NORMAL) > 0.25))
+		NORMAL = VIEW;
 	if (bare)
 		c = al;
 	else {
@@ -105,7 +110,7 @@ void fragment() {
 		c = al;
 		if (material_) {
 			vec4 ks = texture(sheet, UV);
-			c = pow(max(mkx_light(pow(tc.rgb, vec3(2.2)), ks, looks, at, px, py, tx, ty, k0, k1, vec4(1.0, him)) * tint.rgb, vec3(0.0)), vec3(2.2));
+			c = pow(max(mkx_light(pow(tc.rgb, vec3(2.2)), ks, n0, at, px, py, tx, ty, k0, k1, vec4(1.0, him)) * tint.rgb, vec3(0.0)), vec3(2.2));
 			// his relief, as mkx_roof_fighter has it
 			float sg = tx.x * ty.y - ty.x * tx.y < 0.0 ? -1.0 : 1.0;
 			vec3 T = (px * ty.y - py * tx.y) * sg, B = (py * tx.x - px * ty.x) * sg;
@@ -123,13 +128,17 @@ void fragment() {
 		sun = roof_sun(al, N, hollow, high, now_);     // what a shadow takes: given back in light()
 		c = max(c - sun, vec3(0.0));
 	}
+	if (!(dot(c, c) < 1e6))
+		c = al;
+	if (!(dot(sun, sun) < 1e6))
+		sun = vec3(0.0);
 	ALBEDO = vec3(1.0);
 	EMISSION = c * (1.0 - edge) + vec3(1.0, 0.16, 0.02) * edge * 1.6;
 	sun *= 1.0 - edge;
 %s#endif
 }
 
-void light() { if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += sun * ATTENUATION; }
+void light() { if (LIGHT_IS_DIRECTIONAL && ATTENUATION >= 0.0) DIFFUSE_LIGHT += sun * ATTENUATION; }
 """
 
 ## One fighter as last given: two of them, so that one burns away while the next comes

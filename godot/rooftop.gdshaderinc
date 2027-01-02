@@ -361,11 +361,82 @@ float3 cave_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hol
     return c + float3(1.15, 0.260, 0.060) * edge * (0.14 + al) * hollow * burn;
 }
 
+// SCISLAC (60 the floor, 61 the rock): the vortex behind it all, violet, and a
+// cold light over the fight. What turns behind them is the game's own, as it is
+float scis_breath(float t) { return 0.90 + 0.20 * cave_noise(float2(t * 0.45, 11.0)); }
+float3 scis_from(float t) { return normalize(float3(0.18 * sin(t * 0.37), 0.42, -0.90)); }
+
+float4 scis_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 px, float3 py, float3 n0, float3 eye, float lt, float ao, float t)
+{
+    float3 e = at - eye;
+    float far = length(e);
+    float3 d = e / max(far, 0.001);
+    float3 al = roof_linear(ROOF_PIC(uv, gx, gy).rgb);
+    float grey = roof_grey(uv, gx, gy);
+    float3 f = cross(px, py);
+    f *= rsqrt(max(dot(f, f), 1e-20));
+    if (dot(f, d) > 0.0)
+        f = -f;
+    float3 g = dot(n0, n0) > 0.25 ? normalize(n0) : f;
+    if (dot(g, f) < 0.0)
+        g = -g;
+    float sg = gx.x * gy.y - gy.x * gx.y < 0.0 ? -1.0 : 1.0;
+    float3 a = (px * gy.y - py * gx.y) * sg;
+    float3 b = (py * gx.x - px * gy.x) * sg;
+    a -= g * dot(g, a);
+    b -= g * dot(g, b);
+    a *= rsqrt(max(dot(a, a), 1e-20));
+    b *= rsqrt(max(dot(b, b), 1e-20));
+    float2 slope = float2(roof_grey(uv + float2(0.002, 0.0), gx, gy), roof_grey(uv + float2(0.0, 0.002), gx, gy)) - grey;
+    float3 n = normalize(g - (a * slope.x + b * slope.y) * 3.4 / (1.0 + far * 0.10));
+    float3 l0 = scis_from(t);
+    float3 l1 = float3(-0.36, 0.80, 0.48);
+    float breath = scis_breath(t);
+    bool rock = kind > 60.5;
+    al *= rock ? float3(1.15, 1.10, 1.25) : float3(0.74, 0.64, 1.42);      // the violet its picture was given by the old light
+    float worn = lerp(0.78, 1.14, cave_fbm(float2(at.x + at.z * 0.7, at.y + at.z * 0.5) * 1.9));
+    float pool = exp(-dot(at.xz - float2(0.2, 0.5), at.xz - float2(0.2, 0.5)) * 0.030);     // softer to the sides
+    float foot = rock ? lerp(0.45, 1.0, smoothstep(-0.6, 1.2, at.y)) : lerp(0.50, 1.0, smoothstep(-0.26, -0.02, at.y));
+    float3 air = lerp(float3(0.20, 0.16, 0.44), float3(0.34, 0.34, 0.50), clamp(n.y * 0.45 + n.z * 0.35 + 0.5, 0.0, 1.0));
+    float3 c = al * air * foot * ao;
+    c += al * float3(0.92, 0.50, 1.55) * 1.05 * breath * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) * lerp(1.0, ao, 0.5);
+    c += al * float3(0.86, 0.88, 1.02) * (rock ? 0.75 : 1.05 * lerp(0.45, 1.0, pool)) * clamp(dot(n, l1), 0.0, 1.0) * lerp(0.28, 1.0, lt) * foot * lerp(1.0, ao, 0.6);
+    c *= worn * (rock ? 1.0 : pow(clamp(lt, 0.0, 1.0), 2.4));       // who stands there, on all of it
+    // what shines of the vortex on the worn stone, and the edge it gives the rock
+    float k = clamp(dot(reflect(d, n), l0), 0.0, 1.0);
+    c += float3(0.52, 0.26, 1.0) * pow(k, rock ? 18.0 : 9.0) * (rock ? 0.16 : 0.085) * smoothstep(0.02, 0.30, grey) * breath * lerp(0.5, 1.0, ao);
+    if (rock)
+        c += float3(0.34, 0.15, 0.80) * pow(1.0 - clamp(dot(g, -d), 0.0, 1.0), 3.0) * (0.10 + al) * foot * breath;
+    return float4(roof_shown(c), 1.0);
+}
+
+// A fighter there: that game's lamps were a warm room's and left him black
+// before so bright a sky. The same two lights as the floor has under him
+float3 scis_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hollow, float high, float t)
+{
+    float foot = lerp(0.66, 1.0, smoothstep(0.0, 0.9, high));
+    float deep = lerp(0.45, 1.0, hollow) * foot;
+    float breath = scis_breath(t);
+    float3 l0 = scis_from(t);
+    float3 l1 = float3(-0.36, 0.80, 0.48);
+    float lum = dot(c, float3(0.3, 0.55, 0.15));
+    c = lerp(float3(0.88, 0.90, 1.10) * lum, c, 0.35) * 0.55 * deep;       // what it shines, without its brown
+    float3 air = lerp(float3(0.17, 0.11, 0.36), float3(0.36, 0.35, 0.48), clamp(n.y * 0.40 + n.z * 0.45 + 0.5, 0.0, 1.0));
+    c += al * air * deep;
+    c += al * float3(0.93, 0.90, 1.08) * 1.02 * clamp((dot(n, l1) + 0.18) / 1.18, 0.0, 1.0) * deep;
+    c += al * float3(0.80, 0.84, 1.05) * 0.38 * clamp(dot(n, float3(0.35, 0.10, 0.93)), 0.0, 1.0) * deep;
+    c += al * float3(0.80, 0.36, 1.60) * 0.75 * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) * deep * breath;
+    float edge = pow(1.0 - clamp(dot(lerp(g, n, 0.5), v), 0.0, 1.0), 2.6) * clamp(dot(g, l0) * 0.7 + 0.55, 0.0, 1.0);
+    return c + float3(0.58, 0.28, 1.25) * edge * (0.12 + al) * hollow * breath;
+}
+
 // uv, gx, gy: where the picture is read, and how that changes on the screen;
 // at, px, py: the place, the same; n0: the way its face looks; eye: the eye's
 // place; lt, ao: how much of the lights and of the open air reaches it; t: seconds
 float4 roof_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 px, float3 py, float3 n0, float3 eye, float lt, float ao, float t)
 {
+    if (kind > 59.5)
+        return scis_look(kind, uv, gx, gy, at, px, py, n0, eye, lt, ao, t);
     if (kind > 39.5)
         return cave_look(kind, uv, gx, gy, at, px, py, n0, eye, lt, ao, t);
     bool street = kind > 19.5;

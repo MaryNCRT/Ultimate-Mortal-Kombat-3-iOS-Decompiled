@@ -224,6 +224,9 @@ float3 mkx_roof_fighter(float3 c, float3 al, float4 sheet, float3 n0, float3 wp,
     N.xy = sheet.rg * 2.0 - 1.0 - 1.0 / 255.0;
     N.z = sqrt(saturate(1.0 - dot(N.xy, N.xy)));
     N = normalize(T * N.x + B * N.y + G * N.z);
+    if (lb_mkvig.y < -2.5)              // SCISLAC
+        return scis_fighter(c, al, roof_turn(N) / 0.6375, roof_turn(G) / 0.6375, roof_turn(V) / 0.6375, sheet.a,
+                            max(wp.z - lb_mkfog2.z, 0.0) * 0.6375, lb_mkfog2.w);
     if (lb_mkvig.y < -1.5)              // KAHN'S KAVE
         return cave_fighter(c, al, roof_turn(N) / 0.6375, roof_turn(G) / 0.6375, roof_turn(V) / 0.6375, sheet.a,
                             max(wp.z - lb_mkfog2.z, 0.0) * 0.6375, lb_mkfog2.w);

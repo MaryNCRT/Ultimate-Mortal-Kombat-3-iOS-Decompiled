@@ -1,8 +1,11 @@
 # Handoff: how to pick up the work
 
-## 2027-01-01 (later) -- 1.0.0 on main
+## 2027-01-01 (last) -- 1.0.1
 
-The stage pictures of GOLD and Legacy (PROGRESS, 2027-01-01) were fixed after the release: the published 1.0.0 lacks it.
+Fixes only, in PROGRESS's first entry: the select's poses, the white dot, SCISLAC's HD light, classic Sub-Zero HD. Installed in
+Mary's copy; waiting for Mary to play it. Open: a video-driver crash in the select, seen twice (2026-12-26 and 2027-01-01, Sonya and Stryker).
+
+## 2027-01-01 (later) -- 1.0.0 on main
 
 main holds 1.0.0 as one commit, made from `claude/hd-fixes`. The installer is the GitHub release `1.0.0` (see 5, Releasing).
 The HD models and the Dreamcast pad stay on the player's PC, never in the repository.

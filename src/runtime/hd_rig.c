@@ -101,6 +101,7 @@ typedef struct Rig {
     HdCloth *cloth;                     /* what hangs, or NULL */
     float behind;                       /* how far back he stands, so as not to be before the game's own */
     int measured;
+    int guard;                          /* his stance put right by hand (put_right) */
     int timed;                          /* STRIKE and SETTLE: all, but in a test of the old blend */
     Morph morph[MORPHS];
     int nmorphs;
@@ -132,8 +133,9 @@ static struct {
     long left, left_at, held_at;        /* the frame before `was`, when it went, and the last tick it was not let back */
     float pose[150][12];                /* the game's own pose, as it was last taken */
     float whip[MANE][3], whipped;       /* his hair thrown: its line from the head, and how much */
-} g_walk[5];
-#define SELECT 4                        /* the last: the character select's own, never a fight's */
+} g_walk[7];
+#define SELECT 4                        /* from here on the character select's own, never a fight's: who stands
+                                         * on its left, who on its right, and whoever a picture is taken of */
 
 static void mat_of(const float *q, float *m)
 {
@@ -340,6 +342,135 @@ static int skin_at(const void *ctx, int v, float p[3], int *bone)
     return 1;
 }
 
+/* the turn that takes u's way to v's, for rows */
+static void toward(const float *u, const float *v, Mat *o)
+{
+    float a = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]), b = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), c, n[3], k;
+    int i, j;
+
+    memset(o, 0, sizeof *o);
+    o->r[0] = o->r[4] = o->r[8] = 1;
+    if (a < 1e-6f || b < 1e-6f)
+        return;
+    for (i = 0; i < 3; i++)
+        n[i] = (u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]) / (a * b);
+    c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (a * b);
+    if (c < -0.999f)
+        return;
+    k = 1 / (1 + c);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            o->r[i * 3 + j] = (i == j ? c : 0) + k * n[i] * n[j];
+    o->r[1] += n[2]; o->r[3] -= n[2];
+    o->r[5] += n[0]; o->r[7] -= n[0];
+    o->r[6] += n[1]; o->r[2] -= n[1];
+}
+/* a's turn with b's taken back: what a is from b */
+static void turned(const Mat *a, const Mat *b, float *q)
+{
+    float m[9];
+    int i, j;
+
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            m[i * 3 + j] = a->r[i * 3] * b->r[j * 3] + a->r[i * 3 + 1] * b->r[j * 3 + 1] + a->r[i * 3 + 2] * b->r[j * 3 + 2];
+    quat_of(m, q);
+}
+
+/* Classic Sub-Zero's stance and walk, put right by hand (Mary): Mortal Kombat
+ * X's has an arm stretched out low before him, which from the side reaches for
+ * nobody, and kept him a body's width behind where the fight has him. The elbow
+ * bent and the hand up before his chest, still moving half of what it did; the
+ * rest of him as that game has it. Once, as the file is read */
+#define GUARD_BACK 10.0f                /* what he stands back, of the 39 his hand asked for */
+static void put_right(Rig *r)
+{
+    static const float at[3] = { 31, -7, 7 }, out[3] = { -0.15f, -1, -0.30f };   /* the hand from the shoulder; where the elbow goes */
+    static short in[BONES];
+    int arm[3] = { -1, -1, -1 }, i, j, k, f, pass;
+
+    for (i = 0; i < r->nb; i++)
+        if (r->bone[i].joint && r->bone[i].follows >= 10 && r->bone[i].follows <= 12)
+            arm[r->bone[i].follows - 10] = i;       /* upper arm, forearm and hand of the one before him */
+    if (arm[0] < 0 || arm[1] < 0 || arm[2] < 0 || r->bone[arm[0]].parent < 0 || r->bone[arm[1]].parent < 0)
+        return;
+    for (k = 0; k < r->nclips; k++) {
+        const Clip *c = &r->clip[k];
+        float mean[3] = { 0, 0, 0 };
+
+        if (c->kind != 0 && c->kind != 2 && c->kind != 3)
+            continue;
+        memset(in, -1, sizeof in);
+        for (i = 0; i < (int)c->bones; i++)
+            in[c->bone[i]] = (short)i;
+        if (in[arm[0]] < 0 || in[arm[1]] < 0)
+            continue;
+        for (pass = 0; pass < 2; pass++)
+            for (f = 0; f < (int)c->frames; f++) {
+                Loc *key = (Loc *)(uintptr_t)&c->key[(size_t)f * c->bones];      /* the file's, in our own memory */
+                Mat *w = r->world, m, d1, d2, a, b;
+                float up[3], fore[3], to[3], e[3], h[3], u[3], l1, l2, far_, x, y, s;
+
+                for (i = 0; i < r->nb; i++) {
+                    if (r->bone[i].follows < 0) {
+                        mat_loc(&r->bone[i].rest, &w[i]);
+                        continue;
+                    }
+                    mat_loc(in[i] >= 0 ? &key[in[i]] : &r->local[i], &m);
+                    if (r->bone[i].parent >= 0)
+                        mul(&m, &w[r->bone[i].parent], &w[i]);
+                    else
+                        w[i] = m;
+                }
+                for (j = 0; j < 3; j++) {
+                    up[j] = w[arm[1]].t[j] - w[arm[0]].t[j];
+                    fore[j] = w[arm[2]].t[j] - w[arm[1]].t[j];
+                }
+                if (!pass) {
+                    for (j = 0; j < 3; j++)
+                        mean[j] += (up[j] + fore[j]) / c->frames;
+                    continue;
+                }
+                l1 = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+                l2 = sqrtf(fore[0] * fore[0] + fore[1] * fore[1] + fore[2] * fore[2]);
+                for (far_ = 0, j = 0; j < 3; j++) {
+                    to[j] = at[j] + (up[j] + fore[j] - mean[j]) * 0.5f;
+                    far_ += to[j] * to[j];
+                }
+                far_ = sqrtf(far_);
+                if (far_ < 1 || l1 < 1 || l2 < 1)
+                    continue;
+                for (j = 0; j < 3; j++)
+                    u[j] = to[j] / far_;
+                if (far_ > (l1 + l2) * 0.98f)
+                    far_ = (l1 + l2) * 0.98f;
+                x = (l1 * l1 + far_ * far_ - l2 * l2) / (2 * l1 * far_);
+                x = x > 1 ? 1 : x < -1 ? -1 : x;
+                y = sqrtf(1 - x * x);
+                s = out[0] * u[0] + out[1] * u[1] + out[2] * u[2];
+                for (j = 0; j < 3; j++)
+                    e[j] = out[j] - u[j] * s;
+                s = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+                for (j = 0; j < 3; j++) {
+                    e[j] = l1 * (x * u[j] + y * (s > 1e-4f ? e[j] / s : 0));
+                    h[j] = far_ * u[j] - e[j];
+                }
+                toward(up, e, &d1);
+                for (j = 0; j < 3; j++)
+                    up[j] = fore[0] * d1.r[j] + fore[1] * d1.r[3 + j] + fore[2] * d1.r[6 + j];
+                toward(up, h, &d2);
+                mul(&w[arm[0]], &d1, &a);
+                turned(&a, &w[r->bone[arm[0]].parent], key[in[arm[0]]].q);
+                mul(&w[r->bone[arm[1]].parent], &d1, &b);
+                mul(&w[arm[1]], &d1, &a);
+                mul(&a, &d2, &a);
+                turned(&a, &b, key[in[arm[1]]].q);
+            }
+    }
+    for (i = 0; i < r->nb; i++)
+        mat_loc(&r->bone[i].rest, &r->world[i]);
+}
+
 int port_hdrig_loaded(const void *skin_p, const char *skinfile)
 {
     const SKININFO *skin = (const SKININFO *)skin_p;
@@ -406,6 +537,9 @@ int port_hdrig_loaded(const void *skin_p, const char *skinfile)
         memcpy(r.local[i].t, l.t, sizeof l.t);
         r.world[i] = w;
     }
+    r.guard = strstr(skinfile, "OLDSUBZERO") != NULL;
+    if (r.guard)
+        put_right(&r);
     r.cloth = port_hdcloth_load(skinfile, (const float *)r.world, r.nb, skin_at, &r);
     r.next = to->next;
     *to = r;
@@ -500,7 +634,9 @@ static float g_pace = -1, g_pace_ease;
 static int g_select;
 
 /* the select is a place apart: its slow walk is only while it draws its own
- * fighter (on 1, then 0), and what he does there is kept apart too. A fight
+ * fighter (on 1 the left's, 2 the right's, 3 a picture's, then 0), and what he
+ * does there is kept apart too, each his own: two in one place mixed their
+ * moves and dropped what hangs on them at every frame. A fight
  * never sees any of it: its moves begin and end in the game's own time */
 void port_hdrig_select(int on, float units, float ease)
 {
@@ -822,6 +958,8 @@ static float lean(Rig *r, const void *skin)
         }
     if (!c || own > 1e8f)
         return 0;
+    if (r->guard)                       /* his body where the game's is, not his hand */
+        return GUARD_BACK;
     memset(in, -1, sizeof in);
     for (i = 0; i < (int)c->bones; i++)
         in[c->bone[i]] = (short)i;
@@ -892,10 +1030,15 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     if (!r)
         return;
     if (g_select)
-        r->walk = SELECT;
-    else if (r->walk == SELECT)
+        r->walk = SELECT + g_select - 1;
+    else if (r->walk >= SELECT)
         r->walk = 0;
     own_ = r->walk;
+    if (g_select && g_walk[own_].p != skin) {       /* another one there: nothing of who was */
+        memset(&g_walk[own_], 0, sizeof g_walk[own_]);
+        g_walk[own_].was = g_walk[own_].mood = -1;
+        g_walk[own_].p = skin;
+    }
     reaches = getenv("UMK3_LOG_RIG") && own_reach(skin, pal_p, reach);
     now = plat_time();
     dt = g_walk[own_].last > 0 ? (float)(now - g_walk[own_].last) : 1.0f;

@@ -2,6 +2,24 @@
   "_comment": "WHAT'S NEW, shown once per launcher version (main.js whatsnew:get). Newest first. Each entry: version without -beta, ES and EN lines for players, short. Add one with every release.",
   "entries": [
     {
+      "version": "1.0.1",
+      "date": "2027-01-01",
+      "ES": [
+        "Selección de personaje: los luchadores ya no aparecen retorcidos al entrar, y los dos ya no se mueven el uno al otro.",
+        "Ya no sale un punto blanco sobre los modelos HD.",
+        "Scislac Busorez: luz nueva con los modelos HD. Con los originales queda como siempre.",
+        "Sub-Zero clásico HD: está en su sitio y con la guardia en alto.",
+        "Elige escenario: GOLD y Legacy muestran la imagen de todos."
+      ],
+      "EN": [
+        "Character select: fighters no longer come in twisted, and the two no longer move each other.",
+        "No more white dot over the HD models.",
+        "Scislac Busorez: new light with the HD models. With the originals it stays as it was.",
+        "Classic Sub-Zero HD: stands in his place, with his guard up.",
+        "Stage select: GOLD and Legacy show every stage's picture."
+      ]
+    },
+    {
       "version": "1.0.0",
       "date": "2027-01-01",
       "ES": [

@@ -289,6 +289,7 @@ void rgl_catch(int on);
 
 static char sel_seen[27][64];           /* 1 his sheets are on their way, 2 they are here */
 static double sel_since[27][64];
+static int sel_warm;                    /* the stances' ring is filled */
 
 /* His sheets are read by threads and go to the card a few a frame
  * (tex_ahead_tick). Until they are there he is not drawn: the one before him
@@ -375,7 +376,7 @@ static void sel_draw(int give, int right, long who, int outfit, int palette, flo
     *(void *P32 *)(ch + 0x528) = pal_sheet_of(0, palette > 0 ? palette : 1, who, anim[0x14 / 4], anim[0x24 / 4], 0);
     if (give)
         rgl_catch(1 + right);
-    port_hdrig_select(1, g_sel_pace, g_sel_ease);
+    port_hdrig_select(give ? 1 + right : 3, g_sel_pace, g_sel_ease);
     RenderPlayer(ch, 1, 0);
     port_hdrig_select(0, 0.0f, 0.0f);
     if (give)
@@ -466,6 +467,16 @@ static int PortGodotSelect(void)
         g_sel_steps = 1;
         g_sel[SEL_WALK] = 0;
     }
+    if (!sel_warm) {
+        /* the smoothing plays 40 ticks behind, from a ring of 64 that is empty
+         * here (or a fight's): until it filled he stood in frame 0, a pose of
+         * some move. His stance all through it, before anyone is drawn */
+        int i;
+        sel_warm = 1;
+        port_fe_walk_fid = -1;
+        for (i = 0; i < 64; i++)
+            AnimateFECharacters(1.0f);
+    }
     if (ready)
         sel_walk(who, port_hd_look() == 1 && fe_hd(0, who));
     FrameCompensationFE += 2.0f / limeFPSScaleFactor;
@@ -551,6 +562,7 @@ void godot_select_rest(void)
     if (!(CurrentTask == 3 && FE_CurrentTask == 0x1b)) {
         g_sel_drawn = -1;               /* what it drew last is not him coming in again */
         g_sel_who = -1;
+        sel_warm = 0;
         memset(sel_seen, 0, sizeof sel_seen);   /* a fight's load can let their sheets go */
     }
     if (g_sel_lit && !(CurrentTask == 3 && FE_CurrentTask == 0x1b))
