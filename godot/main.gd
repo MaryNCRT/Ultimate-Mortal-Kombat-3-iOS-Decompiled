@@ -430,7 +430,7 @@ func mind_menu() -> void:
 		game.menu(2)
 		var test := OS.get_environment("UMK3_GODOT_MENU")   # tests: the page it opens at
 		var on := test.trim_suffix("!").get_slice(" ", 0)    # "options", "menu 2!": that page, on that row
-		menu.enter("select" if here == 2 else on if on in ["start", "menu", "arcade", "versus", "options"] else menu_at)
+		menu.enter("select" if here == 2 else on if on in ["start", "menu", "arcade", "versus", "extras", "options"] else menu_at)
 		menu.at = test.get_slice(" ", 1).to_int() if test.contains(" ") else menu.at
 		if test.ends_with("!"):         # and picks what is under the cursor, every 3 s until a game opens
 			OS.set_environment("UMK3_GODOT_MENU", "")

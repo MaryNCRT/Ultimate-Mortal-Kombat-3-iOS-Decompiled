@@ -77,6 +77,10 @@ settings panel. The game writes the rows and does the changes (`src/runtime/godo
 shows over its fight; the last two read `godot-trainer.json` (`src/runtime/godot_trainer.h`).
 `stages.gd` is where the fight is, in VERSUS: after `select.gd` has been gone through for both fighters.
 
+`fighters.gd` is KOMBATANTS, a page of EXTRAS: the grid of fighters and a page for each with the story and the ending, which the game writes to
+`godot-tales.json` (`game.tales`). `kave.gd` is the stage behind it, KAHN'S KAVE. The controls' pages of `options.gd` are drawn as an
+arcade's panel (`draw_arcade`), with the pictures of `tools/godot_ui/arcade_panel.py`.
+
 `over.gd` is CONTINUE or GAME OVER after a fight lost in the arcade; the countdown and the answers are the game's (`src/runtime/godot_over.h`). Also the screen of a run that was left.
 
 `pads3d.gd` draws the pad in use for the options' Pad page, from `ui/pads/` (credits in its `CREDITS.md`; made with `tools/godot_ui/pads_free.py`,

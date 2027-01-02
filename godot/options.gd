@@ -46,6 +46,8 @@ const TEXT := {
 		"yes": "Sí", "no": "No", "back": "Volver", "pick": "Elegir", "change": "Cambiar", "bind": "Asignar", "apply": "Aplicar",
 		"key": "Pulsa una tecla", "button": "Pulsa un botón", "cancel": "Cancelar", "none": "Sin asignar", "textures": "Calidad de texturas",
 		"spin": "Arrastra el mando o usa el stick derecho para girarlo", "move": "Caminar y saltar",
+		"player": "Jugador", "short": "J", "keyboard": "Teclado", "jump": "Saltar", "duck": "Agacharse", "walk": "Mover", "start": "Start / Pausa",
+		"as_pad": "Ver el mando", "as_panel": "Ver panel de arcade",
 		"does": {0: "Golpe a la cara. Agachado, el gancho.", 1: "Golpe rápido al cuerpo.", 2: "Te cubres mientras lo mantienes pulsado.",
 			3: "Patada a la cabeza. Con atrás, la giratoria.", 4: "Patada al cuerpo. Con atrás, la barrida.", 5: "Corres hacia el rival mientras te quede barra verde.",
 			6: "La tecla S de la lista: con direcciones, saca los movimientos especiales.", 7: "Todos los puñetazos. Agachado, el gancho.",
@@ -68,6 +70,8 @@ const TEXT := {
 		"yes": "On", "no": "Off", "back": "Back", "pick": "Select", "change": "Change", "bind": "Assign", "apply": "Apply",
 		"key": "Press a key", "button": "Press a button", "cancel": "Cancel", "none": "Not set", "textures": "Texture quality",
 		"spin": "Drag the controller or use the right stick to turn it", "move": "Walk and jump",
+		"player": "Player", "short": "P", "keyboard": "Keyboard", "jump": "Jump", "duck": "Duck", "walk": "Move", "start": "Start / Pause",
+		"as_pad": "See the controller", "as_panel": "See the arcade panel",
 		"does": {0: "A hit to the face. Crouching, the uppercut.", 1: "A quick hit to the body.", 2: "You block for as long as you hold it.",
 			3: "A kick to the head. With back, the roundhouse.", 4: "A kick to the body. With back, the sweep.", 5: "You run at your rival while there is green bar left.",
 			6: "The S of the move list: with directions, it does the special moves.", 7: "All the punches. Crouching, the uppercut.",
@@ -115,6 +119,7 @@ var bar_held := -1
 var pads: Pads3D                        # the pad in three dimensions, on its pages
 var hand := Vector2.INF                 # the mouse turning it
 var pad_box := Rect2()
+var arcade := false                     # the pads' pages as an arcade's panel too (the keyboard's always are)
 var walk_at := -1                       # where on the left what the d-pad does is said
 var over_fight := false                 # opened from the pause (pause.gd): the fight is seen behind
 var changed: Callable                   # the menu's: the language, the size
@@ -126,6 +131,9 @@ func _ready() -> void:
 	visible = false
 	pads = Pads3D.new()
 	add_child(pads)
+	var kept_ := ConfigFile.new()
+	if kept_.load(dir.path_join("godot-controls.ini")) == OK:
+		arcade = bool(kept_.get_value("controls", "arcade", false))
 
 
 func order(what: int, r := {}, arg := 0) -> void:
@@ -179,7 +187,7 @@ func tick(delta: float) -> void:
 			waiting = 0
 			quiet = 0.35
 			sound("change")
-	if on_pad() and pads.kind:
+	if on_pad() and not on_panel() and pads.kind:
 		for d in Input.get_connected_joypads():
 			var v := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
 			if v.length() > 0.25 and not OS.has_environment("UMK3_GODOT_DEAF"):
@@ -210,6 +218,10 @@ func take(d: Dictionary) -> void:
 
 func on_pad() -> bool:
 	return here().begins_with("pad")
+
+
+func on_panel() -> bool:
+	return here().begins_with("keys") or (on_pad() and arcade)
 
 
 ## The pictures of a pad's buttons, in the game's order (plat_pad_glyph)
@@ -298,7 +310,7 @@ func split_buttons(v: String) -> Array:
 
 
 func lay() -> void:
-	var was: Array = [rows[at].r.n, rows[at].r.a, rows[at].r.v] if on_pad() and at < rows.size() and rows[at].has("r") else []
+	var was: Array = [rows[at].r.n, rows[at].r.a, rows[at].r.v] if (on_pad() or on_panel()) and at < rows.size() and rows[at].has("r") else []
 	rows = []
 	var on := here()
 	if MENUS.has(on):
@@ -317,6 +329,8 @@ func lay() -> void:
 			elif all.has(n):
 				rows.append({"r": all[n], "c": -1, "t": head})
 				head = ""
+	elif on_panel():
+		lay_panel()
 	else:
 		for p: Dictionary in data.get("pages", []):
 			if int(p.page) != 5 or [int(p.sub), int(p.player)] != DEVICES[on]:
@@ -391,6 +405,20 @@ func turn_of(what: String) -> void:
 			"back": left.emit()
 		return
 	var it: Dictionary = rows[at]
+	if what == "options" and on_pad():
+		arcade = not arcade
+		var kept_ := ConfigFile.new()
+		kept_.set_value("controls", "arcade", arcade)
+		kept_.save(dir.path_join("godot-controls.ini"))
+		if arcade:
+			pads.rest()
+		turned = 0.0
+		deep = 0.0
+		lay()
+		return
+	if on_panel() and what in ["up", "down", "left", "right"] and not (what in ["left", "right"] and it.r.n in ["LAYOUT", "DEVICE", "PICONS"]):
+		walk(what)
+		return
 	match what:
 		"up", "down":
 			var way := 1 if what == "down" else -1
@@ -499,6 +527,8 @@ func touched(e: InputEvent) -> void:
 			at = s.substr(3).to_int()
 			side = maxi(rows[at].c, 0)
 			turn_of("accept")
+		elif s.begins_with("that"):     # the other player's, on the panel
+			cross(beside[s.substr(4).to_int()].r)
 		elif s:
 			turn_of(s)
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
@@ -580,7 +610,7 @@ func _draw() -> void:
 	say(words[""], Vector2(c, 26 * u), 54 * u, fade(BONE_TOP, a), fade(BONE_LOW, a), 1)
 	draw_panel(Rect2(c - reach(u), 104 * u, reach(u) * 2, 908 * u), a, u)
 	draw_tabs(c, a, u)
-	if path.size() > 1:
+	if path.size() > 1 and not on_panel():
 		plate(Rect2(c - 300 * u, 190 * u, 600 * u, 48 * u), a, u)
 		say(words[here()], Vector2(c, 201.5 * u), 25 * u, fade(EMBER, a), fade(GOLD, a), 1)
 	var b := a * smoothstep(0.0, 1.0, turned)
@@ -589,6 +619,8 @@ func _draw() -> void:
 		pass
 	elif rows[0].has("m"):
 		draw_menu(c + slip, b, u)
+	elif on_panel():
+		draw_arcade(c + slip, b, u)
 	elif on_pad():
 		draw_pad(c + slip, b, u)
 	else:
@@ -935,6 +967,8 @@ func draw_foot(w: Vector2, c: float, a: float, b: float, u: float) -> void:
 	var help: String = words.about[path[0]] if bar else words.about[it.m] if it.has("m") else words.does.get(int(it.r.a), words.about.pad1) if it.r.n == "PADB" else nice(it.r.h)
 	var h := 24 * u
 	hair(930 * u, c - 560 * u, c + 560 * u, a, u)
+	if waiting and on_panel():
+		help = words.key if it.r.n == "KEY" else words.button
 	var lines_ := wrapped(clean(help), h, 1120 * u)
 	for i in mini(lines_.size(), 2):
 		say(lines_[i], Vector2(c, (942 + (0 if lines_.size() > 1 else 6) + i * 31) * u), h if lines_.size() < 2 else h * 0.92, fade(BONE_TOP, b), fade(BONE_LOW.lightened(0.2), b), 1, 0.12)
@@ -944,6 +978,8 @@ func draw_foot(w: Vector2, c: float, a: float, b: float, u: float) -> void:
 		hint("back", words.cancel, x, y, a, u)
 		return
 	x = hint("back", words.back, x, y, a, u)
+	if on_pad():
+		x = hint("options", words.as_pad if arcade else words.as_panel, x, y, a, u)
 	if it.has("m") or bar:
 		hint("pick", words.pick, x, y, a, u)
 	elif it.r.n in ["KEY", "PADB"]:
@@ -955,3 +991,348 @@ func draw_foot(w: Vector2, c: float, a: float, b: float, u: float) -> void:
 		say(words.change, Vector2(x, y + 6 * u), 24 * u, fade(BONE_TOP, a), fade(BONE_LOW, a))
 		if a > 0.6:
 			key("move", Vector2(x - 66 * u, y), 36 * u)
+
+
+# ------------------------------------------------------------- arcade panel
+
+## The controls as a cabinet has them: a marble panel, a stick and its round
+## buttons, each with the key or button it is on. What a cabinet has no button
+## for is under it. Measured on a sheet of PANEL's size
+const PANEL := Vector2(1752, 743)
+const BOXES := [Rect2(28, 176, 836, 396), Rect2(888, 176, 836, 396)]
+const BALL := Vector2(205, 205)
+const WAYS_ := {"up": Vector2(0, -116), "down": Vector2(0, 116), "left": Vector2(-116, 0), "right": Vector2(116, 0)}
+const TINTS := {"red": Color(1.0, 0.12, 0.10), "white": Color(1, 1, 1), "blue": Color(0.20, 0.24, 1.0), "yellow": Color(1.0, 0.88, 0.08), "green": Color(0.16, 0.78, 0.22)}
+## What each is there: its place in the box, its colour, its name over (-1) or under it
+const SIX := [[Vector2(455, 134), "red", -1], [Vector2(455, 262), "red", 1], [Vector2(572, 184), "white", -1], [Vector2(690, 134), "blue", -1],
+		[Vector2(690, 262), "blue", 1], [Vector2(345, 300), "yellow", 1], [Vector2(572, 300), "green", 1]]
+const FIVE := {"punch": [Vector2(455, 180), "red", -1], "kick": [Vector2(690, 180), "blue", -1]}
+
+var beside: Array = []                  # the other player's, seen beside: [{"r", "p", "d"}]
+
+
+func panel_rows(pl: int) -> Array:
+	for p: Dictionary in data.get("pages", []):
+		if int(p.page) == 5 and int(p.sub) == int(DEVICES[here()][0]) and int(p.player) == pl:
+			return p.rows
+	return []
+
+
+## Where a control is on the panel: {"p": its middle, "way"/"tint"/"name"}; empty when it is none of its
+func put(r: Dictionary, pl: int) -> Dictionary:
+	var a := int(r.a)
+	var from: Vector2 = BOXES[pl].position
+	if r.n == "KEY":                    # platform.h's PK_*
+		a -= 10 if a >= 10 and a < 20 else 0
+		if a < 4:
+			var w: String = ["up", "down", "left", "right"][a]
+			return {"p": from + BALL + WAYS_[w], "way": w}
+		if a in [31, 49]:
+			return {"p": Vector2(from.x + 290, 140), "start": true}
+		a = a - 4 if a < 10 else {38: 7, 44: 7, 39: 2, 45: 2, 40: 10, 46: 10, 41: 5, 47: 5, 36: 6, 37: 6}.get(a, -1)
+	elif r.n == "PADB":                 # port_pad_action's
+		if a == 14:
+			return {"p": Vector2(from.x + 290, 140), "start": true}
+		a = {9: 2, 12: 5}.get(a, a)
+	else:
+		return {}
+	var what: Array = FIVE.punch if a == 7 else FIVE.kick if a == 10 else SIX[a] if a >= 0 and a < 7 else []
+	return {"p": from + what[0], "tint": what[1], "name": what[2]} if what else {}
+
+
+func lay_panel() -> void:
+	beside = []
+	var pl := player()
+	var under := []
+	for r: Dictionary in panel_rows(pl):
+		var d := put(r, pl)
+		if r.n == "LAYOUT":
+			rows.append({"r": r, "c": -1, "t": "", "p": Vector2(1560, 28), "d": {}})
+		elif d:
+			rows.append({"r": r, "c": -1, "t": "", "p": d.p, "d": d})
+		else:
+			under.append(r)
+	for r: Dictionary in panel_rows(1 - pl):
+		var d := put(r, 1 - pl)
+		if d:
+			beside.append({"r": r, "p": d.p, "d": d})
+	under.sort_custom(func(a: Dictionary, b: Dictionary): return a.n not in ["KRESET", "PRESET"] and b.n in ["KRESET", "PRESET"])
+	var first := under.size() if under.size() <= 4 else ceili(under.size() / 2.0)
+	for i in under.size():              # in two lines, each in the middle
+		var line := 0 if i < first else 1
+		var n := first if line == 0 else under.size() - first
+		var wide := (PANEL.x - 56) / maxi(first, 3)
+		var tall_ := 50.0
+		rows.append({"r": under[i], "c": -1, "t": "", "d": {}, "w": wide - 14,
+				"p": Vector2(PANEL.x * 0.5 + (i - line * first - (n - 1) * 0.5) * wide, 618 + line * (tall_ + 12) + (0 if under.size() > first else 31))})
+
+
+## To the nearest that way, the other player's too
+func walk(what: String) -> void:
+	if what == "down" and rows[at].r.n == "LAYOUT":     # into this player's own
+		for i in rows.size():
+			if rows[i].d.has("start"):
+				at = i
+		return
+	var d: Vector2 = {"up": Vector2.UP, "down": Vector2.DOWN, "left": Vector2.LEFT, "right": Vector2.RIGHT}[what]
+	var from: Vector2 = rows[at].p
+	var best := INF
+	var to := {}
+	for it: Dictionary in rows + (beside if d.y == 0 else []):
+		var v: Vector2 = it.p - from
+		var along := v.dot(d)
+		if along < 12:
+			continue
+		var cost := along + absf(v.dot(d.orthogonal())) * (2.6 if d.y == 0 else 1.5)
+		if cost < best:
+			best = cost
+			to = it
+	if to.is_empty():
+		if what == "up":
+			bar = true
+	elif to.has("c"):
+		at = rows.find(to)
+	else:
+		cross(to.r)
+
+
+## To the other player's page, on the same control
+func cross(r: Dictionary) -> void:
+	kept[here()] = at
+	path[-1] = path[-1].left(-1) + ("2" if player() == 0 else "1")
+	rows = []
+	lay()
+	at = 0
+	for i in rows.size():
+		if rows[i].r.n == r.n and int(rows[i].r.a) == int(r.a):
+			at = i
+	glide = at
+
+
+## White letters with their black edge
+func inked(text: String, p: Vector2, h: float, col: Color, low: Color, a: float, align := 1) -> void:
+	var e := h * 0.13
+	for i in 8:
+		say(text, p + Vector2.RIGHT.rotated(i * TAU / 8) * e, h, Color(0.02, 0.015, 0.015, a), Color(0.02, 0.015, 0.015, a), align)
+	say(text, p, h, fade(col, a), fade(low, a), align)
+
+
+## A box with round corners
+func round_box(q: Rect2, rad: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in 4:
+		var c: Vector2 = [Vector2(q.end.x - rad, q.position.y + rad), q.end - Vector2(rad, rad), Vector2(q.position.x + rad, q.end.y - rad), q.position + Vector2(rad, rad)][k]
+		for i in 9:
+			out.append(c + Vector2.RIGHT.rotated((k - 1 + i / 8.0) * PI / 2) * rad)
+	return out
+
+
+## What a control is on, in a disc `d` wide
+func disc_face(v: String, c: Vector2, d: float, a: float) -> void:
+	var parts := split_buttons(v)
+	var low := 0.0
+	if "NUM" in parts and parts.size() > 1:     # the keypad's
+		parts.erase("NUM")
+		say("NUM", c - Vector2(0, d * 0.40), d * 0.20, Color(0.72, 0.68, 0.62, a), Color(0.72, 0.68, 0.62, a), 1)
+		low = d * 0.10
+	if not v.contains("\u0001"):
+		parts = [v if v != "-" and v else "-"]
+	var n := parts.size()
+	var z := d * (1.0 if n == 1 else 0.58 if n == 2 else 0.46)
+	for i in n:
+		var p := c + Vector2((i - (n - 1) * 0.5) * z * 0.92, low)
+		var t: String = parts[i].replace("\u0001", "")
+		if t.begins_with("kb/") or not t.contains("/"):
+			var said := key_name(t + ".png") if t.begins_with("kb/") else t
+			var h := z * 1.12
+			var long := width(clean(said), h * 0.42)
+			if said.length() > 1 and not SIGNS.has(said) and not said.begins_with("<") and long > z * 0.88:
+				h *= z * 0.88 / long
+			key_sign(said, p, h * (0.84 if low else 1.0), a)
+		else:
+			var g := small_picture("glyphs/%s.png" % t)
+			if g:
+				var s := Vector2(g.get_size()) * z * 0.94 / maxf(g.get_width(), g.get_height())
+				draw_texture_rect(g, Rect2(p - s * 0.5, s), false, Color(1, 1, 1, a))
+
+
+func pewter() -> Texture2D:             # the dragon of a round won, without its gold
+	if not small.has("pewter"):
+		var t := small_picture("ui/hud_coin.png")
+		var im: Image = t.get_image() if t else null
+		if im:
+			im.clear_mipmaps()
+			im.adjust_bcs(0.62, 1.35, 0.06)
+			im.generate_mipmaps()
+		small["pewter"] = ImageTexture.create_from_image(im) if im else null
+	return small["pewter"]
+
+
+func draw_arcade(c: float, a: float, u: float) -> void:
+	var k := minf(u, (reach(u) - 14 * u) / (PANEL.x * 0.5))
+	var o := Vector2(c - PANEL.x * 0.5 * k, 182 * u + (PANEL.y * (u - k)) * 0.5)
+	var all := Rect2(o, PANEL * k)
+	var m := small_picture("marble.jpg")
+	if m:
+		draw_texture_rect(m, Rect2(o + Vector2(0, 56 * k), (PANEL - Vector2(0, 56)) * k), false, Color(0.94, 0.94, 0.94, a))
+	# the bar: who, what page, how many buttons
+	draw_rect(Rect2(o, Vector2(all.size.x, 56 * k)), Color(0.055, 0.05, 0.05, a))
+	draw_rect(Rect2(o + Vector2(0, 56 * k), Vector2(all.size.x, 4 * k)), Color(0.78, 0.04, 0.04, a))
+	var pl := player()
+	var kind := ""
+	for it: Dictionary in rows:
+		if kind.is_empty() and it.r.n == "PADB" and it.r.v.contains("/"):
+			kind = it.r.v.get_slice("\u0001", 1).left(2)
+	var with: String = words.keyboard if not on_pad() else {"xb": "Xbox", "ps": "PS5", "p4": "PS4", "ns": "Switch", "dc": "Dreamcast"}.get(kind, "")
+	say(clean(("%s%d  /  %s" % [words.short, pl + 1, with]).to_upper()), o + Vector2(60, 16) * k, 25 * k, fade(Color.WHITE, a), fade(Color(0.85, 0.84, 0.82), a))
+	say(clean(words.controls.to_upper()), o + Vector2(PANEL.x * 0.5, 10) * k, 37 * k, fade(Color(1, 0.99, 0.94), a), fade(Color(0.86, 0.84, 0.78), a), 1, 0.16)
+	var coin_ := pewter()
+	if coin_:
+		for x: float in [78.0, PANEL.x - 78]:
+			var z := Vector2(104, 104) * k
+			draw_circle(o + Vector2(x + 3, 120) * k, 54 * k, Color(0, 0, 0, 0.35 * a), true, -1, true)
+			draw_texture_rect(coin_, Rect2(o + Vector2(x, 115) * k - z * 0.5, z), false, Color(1, 1, 1, a))
+	for s in 2:
+		var q: Rect2 = BOXES[s]
+		var r := Rect2(o + q.position * k, q.size * k)
+		for i in 7:                     # the dark round its edge
+			draw_colored_polygon(round_box(r.grow((16 - i * 2) * k), (32 - i) * k), Color(0, 0, 0, 0.11 * a))
+		draw_colored_polygon(round_box(r, 26 * k), Color(0.10, 0.08, 0.07, a))
+		if m:
+			var t := Vector2(m.get_size())
+			var pts := round_box(r, 26 * k)
+			var uv := PackedVector2Array()
+			for p in pts:
+				uv.append(((p - r.position) / k + Vector2(330 + s * 480, 180)) / t)
+			draw_polygon(pts, [Color(1.45, 1.40, 1.36, a)], uv, m)
+		var edge := round_box(r, 26 * k)
+		edge.append(edge[0])
+		draw_polyline(edge, fade(GOLD if s == pl else GOLD.darkened(0.5), a), 2.2 * k, true)
+		# who: red the one of this page
+		var name_ := clean(("%s %d" % [words.player, s + 1]).to_upper())
+		var nw := width(name_, 30 * k) + 44 * k
+		var nr := Rect2(r.get_center().x - nw * 0.5, o.y + 70 * k, nw, 42 * k)
+		draw_rect(nr, fade(GOLD if s == pl else GOLD.darkened(0.5), a))
+		draw_rect(nr.grow(-3 * k), fade(Color(0.66, 0.05, 0.05) if s == pl else Color(0.09, 0.085, 0.085), a))
+		say(name_, Vector2(nr.get_center().x, nr.position.y + 6 * k), 30 * k, fade(Color.WHITE, a), fade(Color(0.88, 0.86, 0.82), a), 1)
+		var stick := small_picture("arcade_stick.png")
+		var ball := o + (q.position + BALL) * k
+		draw_circle(ball + Vector2(3, 6) * k, 72 * k, Color(0, 0, 0, 0.35 * a), true, -1, true)
+		if stick:
+			draw_circle(ball, 75.5 * k, fade(GOLD.darkened(0.35), a), true, -1, true)
+			draw_texture_rect(stick, Rect2(ball - Vector2(74, 74) * k, Vector2(148, 148) * k), false, Color(1, 1, 1, a))
+		if on_pad():                    # a pad walks with its cross, which nothing changes
+			for w: String in WAYS_:
+				draw_part({"l": "", "v": "", "n": "", "a": 0}, {"p": q.position + BALL + WAYS_[w], "way": w}, o, k, a, -1, false)
+	for i in beside.size():
+		draw_part(beside[i].r, beside[i].d, o, k, a * (0.5 if waiting else 1.0), -1, false)
+		spots.push_front([Rect2(o + (beside[i].p - Vector2(50, 50)) * k, Vector2(100, 100) * k), "that%d" % i])
+	for i in rows.size():
+		if rows[i].d:
+			draw_part(rows[i].r, rows[i].d, o, k, a * (0.5 if waiting and i != at else 1.0), i, i == at and not bar)
+		else:
+			draw_under(i, o, k, a * (0.5 if waiting and i != at else 1.0))
+
+
+func draw_part(r: Dictionary, d: Dictionary, o: Vector2, k: float, a: float, i: int, on: bool) -> void:
+	var c: Vector2 = o + d.p * k
+	var ask: bool = on and waiting != 0
+	var beat := 0.5 + 0.5 * sin(clock * 6.0)
+	var size_ := 50.0 if d.has("way") else 66.0 if d.has("start") else 96.0
+	if on:
+		for j in 6:
+			draw_circle(c, (size_ * 0.5 + 15 - j * 2.2) * k, Color(1.0, 0.72, 0.10, 0.17 * a), true, -1, true)
+		draw_circle(c, (size_ * 0.5 + 4.5) * k, fade(Color(1.0, 0.84, 0.30), a), true, -1, true)
+	draw_circle(c + Vector2(2, 5) * k, size_ * 0.5 * k, Color(0, 0, 0, 0.38 * a), true, -1, true)
+	var well := size_ * 0.58
+	if d.has("way"):
+		draw_circle(c, size_ * 0.5 * k, fade(GOLD.darkened(0.25), a), true, -1, true)
+		draw_circle(c, (size_ * 0.5 - 2.2) * k, Color(0.03, 0.03, 0.03, a), true, -1, true)
+		well = size_ * 0.86
+	else:
+		var b := small_picture("arcade_button.png")
+		var s := small_picture("arcade_shine.png")
+		var q := Rect2(c - Vector2(size_, size_) * 0.53 * k, Vector2(size_, size_) * 1.06 * k)
+		if b and s:
+			draw_texture_rect(b, q, false, fade(TINTS[d.get("tint", "white")], a))
+			draw_texture_rect(s, q, false, Color(1, 1, 1, a))
+	if ask:
+		say("?", c - Vector2(0, well * 0.32) * k, well * 0.64 * k, fade(EMBER, a * beat), fade(GOLD, a * beat), 1)
+	elif r.n:
+		disc_face(r.v, c, well * k, a)
+	else:                               # a white arrow
+		var w: Vector2 = WAYS_[d.way].normalized()
+		var n := w.orthogonal()
+		draw_line(c - w * 13 * k, c + w * 5 * k, Color(1, 1, 1, a), 7 * k, true)
+		draw_colored_polygon([c + w * 15 * k, c + n * 12 * k + w * 1 * k, c - n * 12 * k + w * 1 * k], Color(1, 1, 1, a))
+	var top := Color(1.0, 0.90, 0.42) if on else Color.WHITE
+	var low := Color(1.0, 0.70, 0.18) if on else Color(0.90, 0.90, 0.92)
+	if d.has("way"):
+		var h := 23 * k
+		var t := clean((words[{"up": "jump", "down": "duck"}.get(d.way, "walk")] as String).to_upper())
+		var side_ := Vector2(0, -29 - 27 if d.way == "up" else 31) * k if d.way in ["up", "down"] else Vector2(-6 if d.way == "left" else 6, -29 - 27) * k
+		inked(t, c + side_, h, top, low, a)
+	elif d.has("start"):
+		inked(clean((words.start as String).to_upper()), c + Vector2(46, -16) * k, 32 * k, top, low.darkened(0.1), a, 0)
+	else:
+		var said := clean(nice(r.l)).to_upper()
+		var lines_ := said.split(" ", false)        # one word over the other, as on a cabinet
+		for j in lines_.size():
+			var y := -size_ * 0.5 - 8 - (lines_.size() - j) * 25 if d.name < 0 else size_ * 0.5 + 8 + j * 25
+			inked(lines_[j], c + Vector2(0, y) * k, 22 * k, top, low, a)
+	if i >= 0:
+		spots.push_front([Rect2(c - Vector2(size_, size_) * 0.56 * k, Vector2(size_, size_) * 1.12 * k), "row%d" % i])
+
+
+## What is no cabinet's: a dark plate with its name and its key, or what is chosen
+func draw_under(i: int, o: Vector2, k: float, a: float) -> void:
+	var it: Dictionary = rows[i]
+	var r: Dictionary = it.r
+	var on := i == at and not bar
+	var c: Vector2 = o + it.p * k
+	var pick_: bool = r.n in ["LAYOUT", "DEVICE", "PICONS"]
+	if r.n == "LAYOUT":
+		var t := clean(value(r)[0]).to_upper()
+		var h := 27 * k
+		say(t, c - Vector2(0, 16 * k), h, fade(EMBER if on else Color.WHITE, a), fade(GOLD if on else Color(0.85, 0.84, 0.82), a), 1)
+		for j in 7:
+			draw_rect(Rect2(c + Vector2(-112 + j * 33, 17) * k, Vector2(26, 3) * k), Color(0.95, 0.66, 0.12, a))
+		if on:
+			ends(i, c, 140 * k, 28 * k, a, k)
+		spots.push_front([Rect2(c - Vector2(150, 28) * k, Vector2(300, 56) * k), "row%d" % i])
+		return
+	var q := Rect2(c - Vector2(it.w * 0.5, 25) * k, Vector2(it.w, 50) * k)
+	draw_rect(q.grow(3 * k), Color(0, 0, 0, 0.30 * a))
+	draw_rect(q, fade(Color(0.42, 0.03, 0.03) if on else Color(0.06, 0.052, 0.052), a))
+	draw_rect(q, fade(EMBER if on else Color(0.33, 0.30, 0.28), a), false, (2.4 if on else 1.4) * k)
+	spots.push_front([q, "row%d" % i])
+	var top := fade(Color.WHITE, a)
+	var low := fade(Color(1.0, 0.86, 0.55) if on else Color(0.82, 0.80, 0.77), a)
+	var said := clean(nice(r.l))
+	if r.n in ["KRESET", "PRESET"]:
+		var h := fitted(said, 24 * k, q.size.x - 30 * k)
+		say(said, c - Vector2(0, h * 0.5), h, fade(EMBER, a), fade(GOLD, a), 1)
+		return
+	var wide := q.size.x * 0.5 - 44 * k if pick_ else 0.0
+	if pick_:
+		var v := clean(value(r)[0])
+		var vc := Vector2(q.end.x - q.size.x * 0.25 - 8 * k, c.y)
+		var vh := fitted(v, 23 * k, wide)
+		say(v, vc - Vector2(0, vh * 0.5), vh, fade(EMBER, a), fade(GOLD, a), 1)
+		if on:
+			ends(i, vc, q.size.x * 0.25 - 12 * k, 25 * k, a, k)
+		wide = q.size.x * 0.5
+	elif on and waiting:
+		var beat := 0.5 + 0.5 * sin(clock * 6.0)
+		say("?", Vector2(q.end.x - 34 * k, c.y - 14 * k), 28 * k, fade(EMBER, a * beat), fade(GOLD, a * beat), 1)
+		wide = 60 * k
+	else:
+		wide = control(r.v, q.end.x - 14 * k, c.y, 34 * k, a, true) + 22 * k
+	var h := fitted(said, 24 * k, q.size.x - wide - 30 * k)
+	say(said, Vector2(q.position.x + 18 * k, c.y - h * 0.5), h, top, low)
+
+
+func ends(i: int, c: Vector2, far: float, tall_: float, a: float, k: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		arrow(c + Vector2(s * far, 0), s, fade(EMBER, a), k)
+		spots.push_front([Rect2(c + Vector2(s * far - 24 * k, -tall_), Vector2(48 * k, tall_ * 2)), "less%d" % i if s < 0 else "more%d" % i])

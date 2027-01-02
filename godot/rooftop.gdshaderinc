@@ -366,11 +366,37 @@ float3 cave_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hol
 float scis_breath(float t) { return 0.90 + 0.20 * cave_noise(float2(t * 0.45, 11.0)); }
 float3 scis_from(float t) { return normalize(float3(0.18 * sin(t * 0.37), 0.42, -0.90)); }
 
+// the vortex as what shines sees it: dark at its heart, its arms round it going
+// by, the violet thinner outwards. r: which way; blur: how worn the mirror is
+float3 scis_sky(float3 r, float t, float blur)
+{
+    float2 p = r.xy / max(-r.z, 0.12) - float2(-0.02, 0.10);
+    p.y *= 1.35;
+    float o = length(p);
+    float w = atan2(p.y, p.x) + t * 0.10 + 1.3 * log(o + 0.12);
+    float arms = cave_fbm(float2(cos(w), sin(w)) * (1.5 + o) + 9.0);
+    arms = lerp(smoothstep(0.28, 0.72, arms), 0.45, blur);
+    float heart = smoothstep(0.14, 0.62 + blur * 0.2, o);
+    float3 c = lerp(float3(0.10, 0.045, 0.42), float3(0.62, 0.38, 1.35), arms * arms) * heart;
+    return c * lerp(1.0, 0.45, smoothstep(0.9, 2.6, o)) * smoothstep(-0.25, 0.05, -r.z);
+}
+
+// what a light shines on a face as rough as that
+float scis_shine(float3 n, float3 v, float3 l, float rough, float f0)
+{
+    float3 h = normalize(l + v);
+    float a2 = max(rough * rough * rough * rough, 0.004);
+    float k = clamp(dot(n, h), 0.0, 1.0);
+    k = k * k * (a2 - 1.0) + 1.0;
+    return min(a2 / (k * k) * f0 * 0.25 * clamp(dot(n, l), 0.0, 1.0) / max(dot(n, v), 0.25), 0.55);
+}
+
 float4 scis_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 px, float3 py, float3 n0, float3 eye, float lt, float ao, float t)
 {
     float3 e = at - eye;
     float far = length(e);
     float3 d = e / max(far, 0.001);
+    float3 v = -d;
     float3 al = roof_linear(ROOF_PIC(uv, gx, gy).rgb);
     float grey = roof_grey(uv, gx, gy);
     float3 f = cross(px, py);
@@ -388,46 +414,75 @@ float4 scis_look(float kind, float2 uv, float2 gx, float2 gy, float3 at, float3 
     a *= rsqrt(max(dot(a, a), 1e-20));
     b *= rsqrt(max(dot(b, b), 1e-20));
     float2 slope = float2(roof_grey(uv + float2(0.002, 0.0), gx, gy), roof_grey(uv + float2(0.0, 0.002), gx, gy)) - grey;
-    float3 n = normalize(g - (a * slope.x + b * slope.y) * 3.4 / (1.0 + far * 0.10));
+    slope *= 3.6 / (1.0 + far * 0.10);
     float3 l0 = scis_from(t);
     float3 l1 = float3(-0.36, 0.80, 0.48);
     float breath = scis_breath(t);
+    float shadow = clamp(lt, 0.0, 1.0);
     bool rock = kind > 60.5;
-    al *= rock ? float3(1.15, 1.10, 1.25) : float3(0.74, 0.64, 1.42);      // the violet its picture was given by the old light
-    float worn = lerp(0.78, 1.14, cave_fbm(float2(at.x + at.z * 0.7, at.y + at.z * 0.5) * 1.9));
-    float pool = exp(-dot(at.xz - float2(0.2, 0.5), at.xz - float2(0.2, 0.5)) * 0.030);     // softer to the sides
-    float foot = rock ? lerp(0.45, 1.0, smoothstep(-0.6, 1.2, at.y)) : lerp(0.50, 1.0, smoothstep(-0.26, -0.02, at.y));
-    float3 air = lerp(float3(0.20, 0.16, 0.44), float3(0.34, 0.34, 0.50), clamp(n.y * 0.45 + n.z * 0.35 + 0.5, 0.0, 1.0));
-    float3 c = al * air * foot * ao;
-    c += al * float3(0.92, 0.50, 1.55) * 1.05 * breath * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) * lerp(1.0, ao, 0.5);
-    c += al * float3(0.86, 0.88, 1.02) * (rock ? 0.75 : 1.05 * lerp(0.45, 1.0, pool)) * clamp(dot(n, l1), 0.0, 1.0) * lerp(0.28, 1.0, lt) * foot * lerp(1.0, ao, 0.6);
-    c *= worn * (rock ? 1.0 : pow(clamp(lt, 0.0, 1.0), 2.4));       // who stands there, on all of it
-    // what shines of the vortex on the worn stone, and the edge it gives the rock
-    float k = clamp(dot(reflect(d, n), l0), 0.0, 1.0);
-    c += float3(0.52, 0.26, 1.0) * pow(k, rock ? 18.0 : 9.0) * (rock ? 0.16 : 0.085) * smoothstep(0.02, 0.30, grey) * breath * lerp(0.5, 1.0, ao);
-    if (rock)
-        c += float3(0.34, 0.15, 0.80) * pow(1.0 - clamp(dot(g, -d), 0.0, 1.0), 3.0) * (0.10 + al) * foot * breath;
+    float up = smoothstep(0.7, 0.95, g.y);
+
+    // the floor: stone polished by who fought there, worn dull at places
+    float worn = lerp(0.70, 1.16, cave_fbm(float2(at.x + at.z * 0.7, at.y + at.z * 0.5) * 1.9));
+    float gloss = rock ? 0.0 : smoothstep(0.40, 0.64, cave_fbm(at.xz * float2(0.8, 1.1) + 3.0) + (0.34 - grey) * 0.35) * up;
+    al *= rock ? float3(1.05, 1.02, 1.25) : float3(0.74, 0.64, 1.42) * lerp(1.0, 0.55, gloss);   // the violet its picture was given by the old light
+    float rough = rock ? 0.38 : lerp(0.66, 0.30, gloss);
+    float f0 = rock ? 0.055 : lerp(0.030, 0.050, gloss);
+    float hollow = lerp(0.38, 1.0, smoothstep(0.03, 0.30, grey));
+    float foot = rock ? lerp(0.30, 1.0, smoothstep(-0.6, 1.6, at.y)) : lerp(0.42, 1.0, smoothstep(-0.26, -0.02, at.y));
+    float mid = exp(-dot(at.xz - float2(0.2, 0.5), at.xz - float2(0.2, 0.5)) * 0.030);      // softer to the sides
+    float3 n = normalize(g - (a * slope.x + b * slope.y) * (1.0 - gloss * 0.70));
+    float nv = max(dot(n, v), 0.001);
+
+    // before any lamp: violet from the vortex behind, cold from before, little from below
+    float3 air = lerp(float3(0.20, 0.13, 0.50), float3(0.20, 0.21, 0.36), clamp(n.z * 0.65 + 0.5, 0.0, 1.0));
+    air = lerp(float3(0.045, 0.030, 0.11), air, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    float3 c = al * air * foot * hollow * ao;
+    float shade = lerp(foot, 1.0, 0.30) * lerp(1.0, ao, 0.6) * lerp(hollow, 1.0, 0.4);
+    float3 c0 = float3(0.98, 0.50, 1.75) * 1.15 * breath * (rock ? 1.0 : lerp(0.30, 1.0, shadow));
+    float3 c1 = float3(0.88, 0.90, 1.06) * (rock ? 0.80 : 1.05 * lerp(0.40, 1.0, mid)) * lerp(0.10, 1.0, shadow);
+    c += al * shade * (c0 * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) + c1 * clamp(dot(n, l1), 0.0, 1.0));
+    c += (c0 * scis_shine(n, v, l0, rough, f0) * (rock ? 1.3 : 0.34) + c1 * scis_shine(n, v, l1, rough, f0)) * shade;
+    c *= worn;
+    if (!rock)
+        c *= lerp(0.16, 1.0, pow(shadow, 1.5));     // who stands there, on all of it
+
+    // the vortex in what shines: the floor a mirror where it is polished, the rock in its facets
+    float3 r = reflect(d, n);
+    float fres = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
+    float3 sky = scis_sky(rock ? r : normalize(float3(r.x, max(r.y, 0.01), r.z)), t, rough);
+    c += sky * fres * breath * (rock ? 0.85 * hollow : lerp(0.10, 0.62, gloss) * lerp(0.45, 1.0, shadow)) * foot * lerp(0.4, 1.0, ao);
+    float edge = dot(g, v);
+    if (rock)                           // the edge the vortex gives what stands before it
+        c += float3(0.46, 0.20, 1.10) * pow(1.0 - clamp(edge, 0.0, 1.0), 3.0) * smoothstep(0.0, 0.20, edge) * (0.12 + al) * foot * breath;
     return float4(roof_shown(c), 1.0);
 }
 
 // A fighter there: that game's lamps were a warm room's and left him black
-// before so bright a sky. The same two lights as the floor has under him
+// before so bright a sky. The same two lights as the floor has under him, as
+// the menu's fighter has his: dark where neither reaches, what shines of each
+// on him, and the vortex round his edges
 float3 scis_fighter(float3 c, float3 al, float3 n, float3 g, float3 v, float hollow, float high, float t)
 {
-    float foot = lerp(0.66, 1.0, smoothstep(0.0, 0.9, high));
-    float deep = lerp(0.45, 1.0, hollow) * foot;
+    float foot = lerp(0.58, 1.0, smoothstep(0.0, 0.9, high));
+    float deep = lerp(0.38, 1.0, hollow) * foot;
     float breath = scis_breath(t);
     float3 l0 = scis_from(t);
     float3 l1 = float3(-0.36, 0.80, 0.48);
+    float3 c0 = float3(0.90, 0.42, 1.75) * breath;
+    float3 c1 = float3(0.96, 0.94, 1.08);
     float lum = dot(c, float3(0.3, 0.55, 0.15));
-    c = lerp(float3(0.88, 0.90, 1.10) * lum, c, 0.35) * 0.55 * deep;       // what it shines, without its brown
-    float3 air = lerp(float3(0.17, 0.11, 0.36), float3(0.36, 0.35, 0.48), clamp(n.y * 0.40 + n.z * 0.45 + 0.5, 0.0, 1.0));
+    float lit = (n.y * 0.5 + 0.5) * 0.5 + clamp(dot(n, l1) * 0.5 + 0.5, 0.0, 1.0) * 0.5;
+    c = lerp(float3(0.88, 0.90, 1.10) * lum, c, 0.35) * 0.55 * deep * lerp(0.40, 1.20, smoothstep(0.20, 0.88, lit));       // what it shines, without its brown
+    float3 air = lerp(float3(0.20, 0.11, 0.46), float3(0.22, 0.22, 0.34), clamp(n.z * 0.65 + 0.5, 0.0, 1.0));
+    air = lerp(float3(0.060, 0.038, 0.13), air, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
     c += al * air * deep;
-    c += al * float3(0.93, 0.90, 1.08) * 1.02 * clamp((dot(n, l1) + 0.18) / 1.18, 0.0, 1.0) * deep;
-    c += al * float3(0.80, 0.84, 1.05) * 0.38 * clamp(dot(n, float3(0.35, 0.10, 0.93)), 0.0, 1.0) * deep;
-    c += al * float3(0.80, 0.36, 1.60) * 0.75 * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) * deep * breath;
-    float edge = pow(1.0 - clamp(dot(lerp(g, n, 0.5), v), 0.0, 1.0), 2.6) * clamp(dot(g, l0) * 0.7 + 0.55, 0.0, 1.0);
-    return c + float3(0.58, 0.28, 1.25) * edge * (0.12 + al) * hollow * breath;
+    c += al * c1 * 1.30 * clamp((dot(n, l1) + 0.08) / 1.08, 0.0, 1.0) * deep;
+    c += al * float3(0.80, 0.84, 1.05) * 0.26 * clamp(dot(n, float3(0.35, 0.10, 0.93)), 0.0, 1.0) * deep;
+    c += al * c0 * 0.85 * clamp((dot(n, l0) + 0.15) / 1.15, 0.0, 1.0) * deep;
+    c += (c0 * scis_shine(n, v, l0, 0.46, 0.040) * 0.9 + c1 * scis_shine(n, v, l1, 0.46, 0.040)) * deep * hollow;
+    float edge = pow(1.0 - clamp(dot(lerp(g, n, 0.5), v), 0.0, 1.0), 2.4) * clamp(dot(g, l0) * 0.7 + 0.55, 0.0, 1.0);
+    return c + float3(0.70, 0.32, 1.55) * edge * (0.15 + al) * hollow * breath;
 }
 
 // uv, gx, gy: where the picture is read, and how that changes on the screen;

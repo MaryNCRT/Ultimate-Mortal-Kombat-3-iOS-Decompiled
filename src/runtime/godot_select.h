@@ -283,6 +283,55 @@ static void sel_walk(long who, int hd)
     port_fe_walk_fid = fids[g_sel_frame % n];
 }
 
+/* a text of the game's, UTF-16 with its mark first, as a line of JSON */
+static void sel_game_text(FILE *f, long id)
+{
+    const unsigned short *u = (const unsigned short *)(const void *)GameText(id);
+
+    fputc('"', f);
+    if (id != -1 && u && *(const char *)u) {
+        if (*u == 0xfeff)
+            u++;
+        for (; *u; u++) {
+            unsigned c = *u;
+            if (c == '"' || c == '\\')
+                fputc('\\', f);
+            if (c < 32)
+                fputc(' ', f);
+            else if (c < 0x80)
+                fputc((int)c, f);
+            else if (c < 0x800)
+                fprintf(f, "%c%c", 0xc0 | c >> 6, 0x80 | (c & 63));
+            else
+                fprintf(f, "%c%c%c", 0xe0 | c >> 12, 0x80 | (c >> 6 & 63), 0x80 | (c & 63));
+        }
+    }
+    fputc('"', f);
+}
+
+/* KOMBATANTS (godot/fighters.gd): what the game tells of each and how his story
+ * ends, its own two pages of MORE (FE_Task_Bios, FE_Task_Endings) */
+int godot_select_tales(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    int i, n = 0;
+
+    if (!f)
+        return 0;
+    fputs("{", f);
+    for (i = 0; i < 27; i++) {
+        if (BioText[i] == -1 && EndingsText[i] == -1)
+            continue;
+        fprintf(f, "%s\n\"%d\":{\"bio\":", n++ ? "," : "", i);
+        sel_game_text(f, BioText[i]);
+        fputs(",\"ending\":", f);
+        sel_game_text(f, EndingsText[i]);
+        fputs("}", f);
+    }
+    fputs("\n}\n", f);
+    return fclose(f) == 0;
+}
+
 void rgl_catch(int on);
 
 #define SEL_TURN 38.0f                  /* degrees */

@@ -35,7 +35,7 @@ The only source of truth is the binary. Nothing enters the tree that is not deri
 | **Decompilation** (`src/decomp/`) | **2,572 / 2,572 (100%)** | LIME 3D engine (109), front end & scenes (291), arcade fight engine (2,172). |
 | **Verification** (`tools/decomp/`) | **100%** | Differential tests against the `armrecomp` ARM→C oracle; 229 data tables checked at build time (`ctest`). |
 | **PC port** (`src/runtime/`) | **Playable — 1.0.1** | OpenGL, Vulkan, Direct3D 12; Windows and Linux; 3:2 / 4:3 / 16:9 / 21:9; keyboard and pads (about 870 pads known through SDL_GameControllerDB); local 2 players, LAN with no accounts (Radmin VPN and Hamachi too) and online with rollback; replays; mods. |
-| **Godot version** (`godot/`) | **Playable — 1.0.1** | The same C code inside Godot 4.8. A first screen chooses **GOLD**, the new version (its own START, main menu, options, pause, towers, VERSUS with rules and CPU difficulty, training, fatality practice, photo mode, no loading screens), or **iOS Legacy**, the original game with the port's additions, whose code is on the branch [`legacy`](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/tree/legacy) ([godot/README.md](godot/README.md)). Windows only for now. |
+| **Godot version** (`godot/`) | **Playable — 1.0.1** | The same C code inside Godot 4.8. A first screen chooses **GOLD**, the new version (its own START, main menu, options, pause, towers, VERSUS with rules and CPU difficulty, training, extras with every fighter's story and ending, fatality practice, photo mode, no loading screens), or **iOS Legacy**, the original game with the port's additions, whose code is on the branch [`legacy`](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled/tree/legacy) ([godot/README.md](godot/README.md)). Windows only for now. |
 | **Launcher** (`launcher/`) | Windows and Linux | Compiles the game with a bundled `zig cc` (nothing to install), updates itself, MODS tools, PROFILE with ACCOUNT (optional; progress in the cloud, the game's leaderboards live) and FRIENDS, STEAM (adds the launcher to the Steam library as a non-Steam game with SteamGridDB artwork). |
 
 Every release is tested by the project's tester, Mary, before the next one builds on it; the [Changelog](docs/CHANGELOG.md) says for each change whether she has played it yet.
@@ -126,7 +126,7 @@ All of them can be changed in the launcher (CONTROLS) or in the game (`Esc`).
 
 ## Known problems (1.0.1)
 
-**Not played by a person yet** (checked in scripted runs or on their own): VERSUS for two with two real pads, its rules and CPU difficulty, the photo mode's panel, fatality practice, the new towers, life bars, pause menu and GAME OVER inside a whole game; Rain's and Noob Saibot's specials and finishers, in GOLD and in Legacy; the looks sent online between two PCs.
+**Not played by a person yet** (checked in scripted runs or on their own): VERSUS for two with two real pads, its rules and CPU difficulty, the photo mode's panel, fatality practice, EXTRAS and the arcade panel of controls (on main, not in 1.0.1), the new towers, life bars, pause menu and GAME OVER inside a whole game; Rain's and Noob Saibot's specials and finishers, in GOLD and in Legacy; the looks sent online between two PCs.
 
 - **GOLD's character select:** the video driver stopped the game there twice; the cause is not known yet.
 - **GOLD and Legacy:** in the Windows download only (Godot comes with it); GOLD has no RTX, displacement or DLSS 5 (Direct3D 12 only).

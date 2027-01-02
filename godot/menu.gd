@@ -14,26 +14,32 @@ const Rooftop := preload("res://rooftop.gd")
 const Select := preload("res://select.gd")
 const Street := preload("res://street.gd")
 const Options := preload("res://options.gd")
+const Kave := preload("res://kave.gd")
+const Fighters := preload("res://fighters.gd")
 const Hold := preload("res://hold.gd")
 const TEXT := {
-	"es": {"arcade": "Arcade", "versus": "Versus", "training": "Entrenamiento", "duel": "Dos jugadores", "finish": "Práctica de fatality", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
+	"es": {"arcade": "Arcade", "versus": "Versus", "training": "Entrenamiento", "duel": "Dos jugadores", "finish": "Práctica de fatality", "extras": "Extras", "fighters": "Kombatientes", "options": "Opciones", "back": "Volver", "pick": "Seleccionar", "change": "Cambiar", "games": "Selección de juegos",
 		"go_on": "Continuar", "new": "Nueva partida",
 		"about_arcade": "Sube la torre combate a combate hasta llegar a Shao Kahn.",
 		"about_versus": "Combates sueltos: eliges a los dos luchadores y la pista.",
 		"about_training": "Practica golpes y kombos sin límite de tiempo contra el rival que elijas.",
 		"about_duel": "Dos jugadores en la misma computadora, cada uno con su mando o con el teclado.",
 		"about_finish": "Fatalities, animalities, babalities y friendships, con la distancia y los botones a la vista.",
+		"about_extras": "Los kombatientes, sus historias y la práctica de fatality.",
+		"about_fighters": "Quién es cada uno y cómo termina su historia.",
 		"about_options": "Juego, pantalla, gráficos, sonido y controles.",
 		"about_games": "Vuelve a elegir entre Gold y Legacy.",
 		"about_go_on": "Sigue en el combate %d de tu torre.",
 		"about_new": "Empieza otra torre. La que tienes a medias se pierde."},
-	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "duel": "Two players", "finish": "Fatality practice", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
+	"en": {"arcade": "Arcade", "versus": "Versus", "training": "Training", "duel": "Two players", "finish": "Fatality practice", "extras": "Extras", "fighters": "Kombatants", "options": "Options", "back": "Back", "pick": "Select", "change": "Change", "games": "Game selection",
 		"go_on": "Continue", "new": "New game",
 		"about_arcade": "Climb the tower fight by fight, up to Shao Kahn.",
 		"about_versus": "Single fights: you choose both fighters and the stage.",
 		"about_training": "Practise moves and kombos with no time limit against the rival you choose.",
 		"about_duel": "Two players on the same machine, each with a controller or the keyboard.",
 		"about_finish": "Fatalities, animalities and the rest, with the distance and the buttons in sight.",
+		"about_extras": "The kombatants, their stories and the fatality practice.",
+		"about_fighters": "Who each of them is, and how their story ends.",
 		"about_options": "Game, display, graphics, sound and controls.",
 		"about_games": "Go back and choose between Gold and Legacy.",
 		"about_go_on": "Pick up your tower at fight %d.",
@@ -79,6 +85,9 @@ var street: Node3D                      # THE STREET (street.gd), and the option
 var settings: Control
 var hold: Control                       # whose each pad is, before a duel (hold.gd)
 var moved := false                      # the street is the one seen
+var kave: Node3D                        # KAHN'S KAVE (kave.gd), and the kombatants before it (fighters.gd)
+var fighters: Control
+var inside := false                     # the cave is the one seen
 var veil := 0.0                         # the dark between the two
 var look := -1                          # F4: 1 the HD look, 0 the game's own, -1 there is no HD
 
@@ -140,6 +149,13 @@ func _ready() -> void:
 	resized.connect(func():
 		if visible:
 			fit())
+	fighters = Fighters.new()
+	fighters.game = game
+	fighters.dir = dir
+	fighters.pictures = pictures
+	fighters.glyphs = glyphs
+	add_child(fighters)
+	fighters.left.connect(func(): turn("extras"))
 	focus_mode = FOCUS_ALL
 	built = true
 	street = Street.new()               # after all the rest: it is made while the menu is used
@@ -149,6 +165,18 @@ func _ready() -> void:
 	street.red = roof.red
 	street.visible = false
 	add_child(street)
+	while not street.built:             # one after the other: each is made a bit in each frame
+		await get_tree().process_frame
+	kave = Kave.new()
+	kave.ahead = true
+	kave.game = game
+	kave.res = res
+	kave.red = roof.red
+	kave.visible = false
+	add_child(kave)
+	while not kave.built:
+		await get_tree().process_frame
+	fighters.stand(kave)
 
 
 func sheet(code: String) -> ColorRect:
@@ -180,7 +208,7 @@ func enter(where: String) -> void:
 	speak()
 	look = game.option(5)
 	near = 1.0 if where == "select" else 0.0
-	came = "versus" if where == "select" and game.sel(Select.VERSUS) else "menu"
+	came = ["menu", "versus", "versus", "extras"][clampi(game.sel(Select.VERSUS), 0, 3)] if where == "select" else "menu"
 	picker.rest()
 	settings.rest()
 	moved = false
@@ -189,6 +217,7 @@ func enter(where: String) -> void:
 	if street and street.built:
 		street.visible = false
 		street.set_process(false)
+	away()
 	if where == "options":
 		settings.enter()
 	fit()
@@ -214,11 +243,21 @@ func rest() -> void:
 	picker.rest()
 	settings.rest()
 	moved = false
+	away()
 	get_viewport().scaling_3d_scale = 1.0
 	set_process(false)
 	mouse_default_cursor_shape = CURSOR_ARROW
 	get_viewport().disable_3d = true
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+
+
+## The cave put away
+func away() -> void:
+	inside = false
+	fighters.rest()
+	if kave and kave.built:
+		kave.visible = false
+		kave.set_process(false)
 
 
 func speak() -> void:
@@ -253,10 +292,12 @@ func read_player() -> void:
 func items() -> Array:
 	match page:
 		"menu":
-			return [["arcade", words.arcade, words.about_arcade], ["versus", words.versus, words.about_versus], ["options", words.options, words.about_options],
-					["games", words.games, words.about_games]]
+			return [["arcade", words.arcade, words.about_arcade], ["versus", words.versus, words.about_versus], ["extras", words.extras, words.about_extras],
+					["options", words.options, words.about_options], ["games", words.games, words.about_games]]
 		"versus":
-			return [["duel", words.duel, words.about_duel], ["training", words.training, words.about_training], ["finish", words.finish, words.about_finish]]
+			return [["duel", words.duel, words.about_duel], ["training", words.training, words.about_training]]
+		"extras":
+			return [["fighters", words.fighters, words.about_fighters], ["finish", words.finish, words.about_finish]]
 		"arcade":
 			return [["go_on", words.go_on, words.about_go_on % game.arcade()], ["new", words["new"], words.about_new]]
 	return []
@@ -295,6 +336,13 @@ func choose() -> void:
 		"go_on": go(2)
 		"new": go(1)
 		"versus": turn("versus")
+		"extras": turn("extras")
+		"fighters":                     # the game at its own select under it: it is the one that poses them
+			if kave and kave.built and fighters.him and game.sel(0) == 0:
+				turn("fighters")
+				game.set_sel(98, 0)
+				game.set_sel(Select.WHO, -1)
+				arcade_wanted.emit(3)
 		"training": go(3)
 		"finish": go(5)
 		"duel":
@@ -309,8 +357,8 @@ func choose() -> void:
 
 func go(how: int) -> void:
 	if how != 0 and how != 2:           # to the character select: here, the camera only comes closer
-		kept.menu = 0 if how == 1 else 1
-		came = "menu" if how == 1 else "versus"
+		kept.menu = 0 if how == 1 else 2 if how == 5 else 1
+		came = "menu" if how == 1 else "extras" if how == 5 else "versus"
 		if how != 4:                    # the pads as the options have them
 			game.set_sel(98, 0)
 		picker.holds = hold.pads() if how == 4 else [-1, -1]
@@ -373,6 +421,8 @@ func where() -> Array:
 		return [9 if hold.sheet.up else 8] + hold.where()
 	if page == "select" and asked():
 		return [99] + asked().where()
+	if page == "fighters":
+		return fighters.where()
 	if page == "select" or page == "options":
 		var w: Array = picker.where() if page == "select" else settings.where()
 		return [w[0] + (1 if page == "select" else 2), w[1], w[2], w[3]]
@@ -398,6 +448,10 @@ func turn_of(what: String) -> void:
 		if moved:
 			settings.turn_of(what)
 		return
+	if page == "fighters":
+		if inside:
+			fighters.turn_of(what)
+		return
 	var n := items().size()
 	match what:
 		"accept": choose()
@@ -420,8 +474,12 @@ func other_look() -> void:
 	if street and street.built:
 		street.own_light(look == 0)
 	read_player()
+	if kave and kave.built:
+		kave.own_light(look == 0)
 	if picker.visible:
 		picker.light(look)
+	if fighters.visible:
+		fighters.light(look)
 
 
 func pads_down() -> Dictionary:
@@ -453,6 +511,13 @@ func touched(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed:
 				pad = false
 			set_.touched(e)
+		return
+	elif page == "fighters":
+		if inside and (e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
+			if e is InputEventMouseButton:
+				pad = false
+			fighters.clicked(e.position, e is InputEventMouseButton)
+			mouse_default_cursor_shape = CURSOR_POINTING_HAND if fighters.over else CURSOR_ARROW
 		return
 	elif page == "hold":
 		if e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
@@ -507,7 +572,7 @@ func _process(delta: float) -> void:
 		flare = move_toward(flare, 0.0, delta * 0.7)
 	down = move_toward(down, 0.0 if page == "start" else 1.0, delta * (4.0 if page == "start" else 0.42))
 	near = move_toward(near, 1.0 if page == "select" else 0.0, delta * 1.05)
-	hung = move_toward(hung, 1.0 if page != "start" and page not in ["select", "options", "hold"] and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" and page != "options" else 3.0))
+	hung = move_toward(hung, 1.0 if page != "start" and page not in ["select", "options", "hold", "fighters"] and down > 0.55 and leaving < 0 else 0.0, delta * (1.15 if leaving < 0 and page != "select" and page != "options" else 3.0))
 	turned = move_toward(turned, 1.0, delta * 4.0)
 	glide = lerpf(glide, at, 1 - exp(-delta * 20))
 	var ease_ := 1 - exp(-delta * 10)
@@ -516,6 +581,7 @@ func _process(delta: float) -> void:
 	roof.look(down, near)
 	mind_picker(delta)
 	mind_settings(delta)
+	mind_fighters(delta)
 	hold.pad = pad
 	hold.pad_style = pad_style
 	hold.pad_auto = pad_auto
@@ -558,6 +624,8 @@ func mind_settings(delta: float) -> void:
 	settings.pad_style = pad_style
 	settings.pad_auto = pad_auto
 	var to := page == "options"
+	if inside or page == "fighters":
+		return
 	if to != moved:
 		veil = move_toward(veil, 1.0, delta * 4.5)
 		if veil >= 1 and (not to or street.built):
@@ -567,6 +635,36 @@ func mind_settings(delta: float) -> void:
 	if moved:
 		settings.shown = 1 - veil
 		settings.tick(delta)
+
+
+## The kombatants: the same dark, and the cave out of it
+func mind_fighters(delta: float) -> void:
+	fighters.pad = pad
+	fighters.pad_style = pad_style
+	fighters.pad_auto = pad_auto
+	fighters.spanish = spanish
+	var to := page == "fighters"
+	if moved or not (to or inside):
+		return
+	if to != inside:
+		veil = move_toward(veil, 1.0, delta * 4.5)
+		if veil >= 1 and (not to or game.sel(0)):
+			inside = to
+			roof.visible = not to
+			roof.set_process(not to)
+			kave.visible = to
+			kave.set_process(to)
+			if to:
+				kave.own_light(look == 0)
+				fighters.enter(look)
+			else:
+				fighters.rest()
+			(kave if to else roof).eye.make_current()
+	else:
+		veil = move_toward(veil, 0.0, delta * 3.2)
+	if inside:
+		fighters.shown = 1 - veil
+		fighters.tick(delta)
 
 
 func show_street(on: bool) -> void:
@@ -588,6 +686,8 @@ func show_street(on: bool) -> void:
 func take(picture_: Texture2D) -> void:
 	if picker and picker.visible:
 		picker.take(picture_)
+	elif fighters and inside:
+		fighters.take(picture_)
 
 
 # ------------------------------------------------------------------- draw
@@ -707,7 +807,7 @@ func _draw() -> void:
 		draw_banner(u)
 	if page != "start" and hung > 0:
 		draw_strips(u)
-	if veil > 0 and not moved:
+	if veil > 0 and not moved and not inside:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.0, 1.0, veil)))
 	if leaving > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, smoothstep(0.0, 0.45, leaving)))

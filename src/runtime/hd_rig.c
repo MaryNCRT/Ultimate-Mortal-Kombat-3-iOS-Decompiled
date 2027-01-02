@@ -77,6 +77,15 @@ typedef struct { uint32_t clip, first, last; } Run;
 typedef struct { uint32_t v; float d[3]; } Moved;
 typedef struct { int32_t bone; float unit; uint32_t n; const Moved *at; } Morph;
 #define MORPHS 32
+/* a leg (plant): its bones, and what of the sole is looked at, the model's and
+ * the game's own */
+#define LEGS 4
+#define SOLE 260
+typedef struct {
+    int thigh, shin, foot;
+    int n, own_n;
+    int at[SOLE], own[SOLE];
+} Leg;
 typedef struct Rig {
     const SKININFO *skin[2];
     int start[2], n[2];
@@ -107,6 +116,10 @@ typedef struct Rig {
     int nmorphs;
     float *face;                        /* the points at rest with their faces on, or NULL */
     int calm;                           /* what hangs on him is not thrown up (hd_cloth.c) */
+    Leg *leg;                           /* LEGS of them, or NULL: not looked for yet, or none */
+    unsigned char *part;                /* each bone: leg * 4 + 1 thigh, 2 shin, 3 foot; 0 none of them */
+    int legs;                           /* -1 none to be found */
+    float floor;                        /* where the game's own feet are in his stance */
     struct Rig *next;
 } Rig;
 /* as many as are loaded: a character select goes through all of them. One let
@@ -229,6 +242,8 @@ static void drop(Rig *r)
     free(r->move);
     free(r->restinv);
     free(r->out);
+    free(r->leg);
+    free(r->part);
     free(r->face);
     memset(r, 0, sizeof *r);
     r->next = next;
@@ -997,6 +1012,256 @@ static float lean(Rig *r, const void *skin)
     return most > own ? most - own : 0;
 }
 
+/* how low some of the game's own model is, in a pose of its */
+static float own_low(const SKININFO *s, const SKINMATRIX43 *pal, const int *list, int n)
+{
+    float low = 1e9f;
+    int i, k;
+
+    for (i = 0; i < n; i++) {
+        const float *at = (const float *)((const char *)s->matricesA + (size_t)list[i] * 0x30), *w = s->weights + list[i] * 4;
+        const unsigned char *b = (const unsigned char *)s->indexes + (size_t)list[i] * 4;
+        float y = 0;
+        for (k = 0; k < 4; k++) {
+            const float *v = at + k * 3, *m;
+            if (b[k] == 0xff || b[k] >= 150)
+                continue;
+            m = (const float *)&pal[b[k]];
+            y += v[0] * m[1] + v[1] * m[4] + v[2] * m[7] + w[k] * m[10];
+        }
+        low = y < low ? y : low;
+    }
+    return low;
+}
+
+static float sole_low(const Rig *r, const Leg *l)
+{
+    float low = 1e9f;
+    int i, k;
+
+    for (i = 0; i < l->n; i++) {
+        const Vert *x = &r->vert[l->at[i]];
+        float y = 0;
+        for (k = 0; k < 4 && x->b[k] != 0xffff; k++) {
+            const Mat *m = &r->move[x->b[k]];
+            y += x->w[k] * (x->p[0] * m->r[1] + x->p[1] * m->r[4] + x->p[2] * m->r[7] + m->t[1]);
+        }
+        low = y < low ? y : low;
+    }
+    return low;
+}
+
+/* his legs: from each foot's joint -- the first of its leg that is low at rest --
+ * up to the knee's and the hip's */
+static void find_legs(Rig *r, const void *skin)
+{
+    const SKININFO *s = (const SKININFO *)port_own_skin(skin);
+    unsigned char own[256];
+    float lo = 1e9f, hi = -1e9f, sum = 0;
+    Mat w;
+    int i, k, j, n = 0, many = 0;
+    long f;
+
+    r->legs = -1;
+    if (!s || s->numMatrices <= 0 || !(r->leg = calloc(LEGS, sizeof *r->leg)) || !(r->part = calloc((size_t)r->nb, 1)))
+        return;
+    for (i = 0; i < r->nb; i++)
+        if (r->bone[i].joint) {
+            mat_loc(&r->bone[i].rest, &w);
+            lo = w.t[1] < lo ? w.t[1] : lo;
+            hi = w.t[1] > hi ? w.t[1] : hi;
+        }
+    for (i = 0; i < r->nb && n < LEGS; i++) {
+        int a = r->bone[i].parent, b;
+        float knee;
+        while (a >= 0 && !r->bone[a].joint)     /* past what only turns with them */
+            a = r->bone[a].parent;
+        b = a >= 0 ? r->bone[a].parent : -1;
+        while (b >= 0 && !r->bone[b].joint)
+            b = r->bone[b].parent;
+        if (!r->bone[i].joint || a < 0 || b < 0 || r->part[a])
+            continue;
+        mat_loc(&r->bone[i].rest, &w);
+        if (w.t[1] > lo + (hi - lo) * 0.17f)
+            continue;
+        mat_loc(&r->bone[a].rest, &w);
+        knee = w.t[1];
+        if (knee < lo + (hi - lo) * 0.17f)
+            continue;                   /* the toes */
+        mat_loc(&r->bone[b].rest, &w);
+        if (w.t[1] < knee)
+            continue;
+        r->leg[n].thigh = b;
+        r->leg[n].shin = a;
+        r->leg[n].foot = i;
+        r->part[b] = (unsigned char)(n * 4 + 1);
+        r->part[a] = (unsigned char)(n * 4 + 2);
+        r->part[i] = (unsigned char)(n * 4 + 3);
+        n++;
+    }
+    for (i = 0; i < r->nb; i++)         /* parents are before their own */
+        if (!r->part[i] && r->bone[i].parent >= 0 && r->bone[i].follows >= 0)
+            r->part[i] = r->part[r->bone[i].parent];
+    for (k = 0; k < n; k++) {
+        Leg *l = &r->leg[k];
+        int all = 0, step;
+        memset(own, 0, sizeof own);
+        for (i = 0; i < r->nb; i++)
+            if (r->part[i] == k * 4 + 3 && r->bone[i].joint && r->bone[i].follows >= 0 && r->bone[i].follows < 150)
+                own[r->bone[i].follows] = 1;
+        for (j = 0; j < 2; j++) {
+            step = all / SOLE + 1;
+            for (all = 0, i = 0; i < r->nv; i++) {
+                int b = -1, q;
+                float most = 0;
+                for (q = 0; q < 4 && r->vert[i].b[q] != 0xffff; q++)
+                    if (r->vert[i].w[q] > most)
+                        most = r->vert[i].w[q], b = r->vert[i].b[q];
+                if (b >= 0 && r->part[b] == k * 4 + 3 && all++ % step == 0 && j && l->n < SOLE)
+                    l->at[l->n++] = i;
+            }
+        }
+        for (all = 0, j = 0; j < 2; j++) {
+            step = all / SOLE + 1;
+            for (all = 0, i = 0; i < s->numMatrices; i++) {
+                const unsigned char *b = (const unsigned char *)s->indexes + (size_t)i * 4;
+                const float *x = s->weights + i * 4;
+                int q, best = 0;
+                for (q = 1; q < 4; q++)
+                    if (b[q] != 0xff && x[q] > x[best])
+                        best = q;
+                if (b[best] != 0xff && own[b[best]] && all++ % step == 0 && j && l->own_n < SOLE)
+                    l->own[l->own_n++] = i;
+            }
+        }
+        if (!l->n || !l->own_n)
+            return;
+    }
+    for (i = 0; i < r->nruns; i++)
+        if (r->clip[r->run[i].clip].kind == 0)
+            for (f = (long)r->run[i].first; f <= (long)r->run[i].last; f++) {
+                const SKINMATRIX43 *pal = port_own_pose(skin, f);
+                float y = 1e9f, q;
+                for (k = 0; pal && k < n; k++)
+                    y = (q = own_low(s, pal, r->leg[k].own, r->leg[k].own_n)) < y ? q : y;
+                if (pal && n)
+                    sum += y, many++;
+            }
+    if (getenv("UMK3_LOG_RIG"))
+        printf("hd_rig: %d legs found, %d frames of his stance\n", n, many);
+    if (!many)
+        return;
+    r->floor = sum / many;
+    r->legs = n;
+}
+
+/* A blow is the game's own pose on other legs, longer or shorter than the ones
+ * it was made for: his feet were over the floor, or in it (Mary). Where the
+ * game's own foot is down his is too: the whole of him up or down for the one
+ * that asks for the least, and the knee bent for the other. A foot the game has in
+ * the air stays in it. `much`: how much of him is in such a pose */
+#define DOWN_BY 2.0f                    /* the game's own foot this near its floor is on it */
+#define UP_BY 7.0f
+static void plant(Rig *r, const void *skin, const SKINMATRIX43 *pal, float much)
+{
+    const SKININFO *s = (const SKININFO *)port_own_skin(skin);
+    float w[LEGS], need[LEGS], by, top = 0, most = 0;
+    int i, k, j;
+
+    if (!s || much <= 0.001f)
+        return;
+    for (k = 0; k < r->legs; k++) {
+        float h = (own_low(s, pal, r->leg[k].own, r->leg[k].own_n) - r->floor - DOWN_BY) / (UP_BY - DOWN_BY);
+        h = h < 0 ? 0 : h > 1 ? 1 : h;
+        w[k] = 1 - h * h * (3 - 2 * h);
+        need[k] = r->floor - sole_low(r, &r->leg[k]);
+        h = (fabsf(need[k]) - 16) / 8;      /* that far he is in a move of his own, his legs up */
+        h = h < 0 ? 0 : h > 1 ? 1 : h;
+        w[k] *= 1 - h * h * (3 - 2 * h);
+        if (w[k] > top)
+            top = w[k], most = need[k];
+    }
+    if (top <= 0)
+        return;
+    by = most;
+    for (k = 0; k < r->legs; k++) {
+        float x = need[k] * w[k] + most * (1 - w[k]);
+        by = x < by ? x : by;
+    }
+    by *= top;
+    by = (by > 16 ? 16 : by < -16 ? -16 : by) * much;
+    for (i = 0; i < r->nb; i++)
+        if (r->bone[i].follows >= 0)
+            r->world[i].t[1] += by;
+    for (k = 0; k < r->legs; k++) {
+        const Leg *l = &r->leg[k];
+        float up = need[k] * w[k] * much - by * w[k], a[3], b[3], to[3], u[3], e[3], h[3], l1 = 0, l2 = 0, far_ = 0, x, y, d = 0, hip[3], knee[3], is[3];
+        Mat d1, d2;
+        up = up > 16 ? 16 : up;
+        if (up < 0.05f)
+            continue;
+        memcpy(hip, r->world[l->thigh].t, sizeof hip);
+        memcpy(knee, r->world[l->shin].t, sizeof knee);
+        for (j = 0; j < 3; j++) {
+            a[j] = knee[j] - hip[j];
+            b[j] = r->world[l->foot].t[j] - knee[j];
+            to[j] = a[j] + b[j] + (j == 1 ? up : 0);
+            l1 += a[j] * a[j];
+            l2 += b[j] * b[j];
+            far_ += to[j] * to[j];
+        }
+        l1 = sqrtf(l1), l2 = sqrtf(l2), far_ = sqrtf(far_);
+        if (l1 < 1 || l2 < 1 || far_ < 1 || far_ > l1 + l2 || far_ < fabsf(l1 - l2) + 0.1f)
+            continue;
+        for (j = 0; j < 3; j++) {
+            u[j] = to[j] / far_;
+            d += a[j] * u[j];
+        }
+        x = (l1 * l1 + far_ * far_ - l2 * l2) / (2 * l1 * far_);
+        x = x > 1 ? 1 : x < -1 ? -1 : x;
+        y = sqrtf(1 - x * x);
+        for (d = 0, j = 0; j < 3; j++)
+            d += a[j] * u[j];
+        for (far_ = 0, j = 0; j < 3; j++) {     /* the knee the way it is bent already */
+            e[j] = a[j] - u[j] * d;
+            far_ += e[j] * e[j];
+        }
+        far_ = sqrtf(far_);
+        if (far_ < 0.05f)
+            continue;
+        for (j = 0; j < 3; j++) {
+            e[j] = l1 * (x * u[j] + y * e[j] / far_);
+            h[j] = to[j] - e[j];
+            is[j] = hip[j] + e[j];
+        }
+        toward(a, e, &d1);
+        toward(b, h, &d2);
+        for (i = 0; i < r->nb; i++) {
+            Mat *m = &r->world[i], was;
+            const Mat *t;
+            const float *from, *at;
+            if (r->part[i] < k * 4 + 1 || r->part[i] > k * 4 + 3)
+                continue;
+            if (r->part[i] == k * 4 + 3) {
+                m->t[1] += up;
+                continue;
+            }
+            t = r->part[i] == k * 4 + 1 ? &d1 : &d2;
+            from = r->part[i] == k * 4 + 1 ? hip : knee;
+            at = r->part[i] == k * 4 + 1 ? hip : is;
+            was = *m;
+            for (j = 0; j < 3; j++)
+                was.t[j] -= from[j];
+            mul(&was, t, m);
+            for (j = 0; j < 3; j++)
+                m->t[j] += at[j];
+        }
+    }
+    for (i = 0; i < r->nb; i++)
+        if (r->bone[i].follows >= 0)
+            mul(&r->restinv[i], &r->world[i], &r->move[i]);
+}
+
 /* his bones, and what hangs on them, as far back as he is */
 static void back(Rig *r, float by, SKINMATRIX43 *pal, int npal)
 {
@@ -1049,6 +1314,8 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
     if (placed && !r->measured && port_own_skin(skin)) {        /* first: it uses his bones */
         r->measured = 1;
         r->behind = lean(r, skin);
+        find_legs(r, skin);
+        printf("hd_rig: %p has %d legs, floor %.1f\n", skin, r->legs, r->floor);
         printf("hd_rig: %p stands %.1f back\n", skin, r->behind);
     }
     /* rising, landing and the like, the game goes back for one tick to the
@@ -1285,6 +1552,18 @@ void port_hdrig_pose(const void *skin, long frame, void *pal_p, int npal)
             r->world[i].t[2] -= mid[1] / all;
             mul(&r->restinv[i], &r->world[i], &r->move[i]);
         }
+    }
+    if (placed && r->legs > 0) {
+        float much = part[0];
+        for (k = 0; k < r->nclips; k++)
+            if (r->clip[k].kind == MADE || ((r->clip[k].kind == DOWN || r->clip[k].kind == UP) && !settled(r, k)))
+                much += part[k + 1];
+        plant(r, skin, (const SKINMATRIX43 *)pal_p, much > 1 ? 1 : much);
+        if (getenv("UMK3_LOG_RIG"))
+            for (k = 0; k < r->legs; k++)
+                printf("hd_sole: %p frame %ld leg %d much %.2f own %.1f hd %.1f\n", skin, frame, k, much,
+                       own_low((const SKININFO *)port_own_skin(skin), (const SKINMATRIX43 *)pal_p, r->leg[k].own, r->leg[k].own_n) - r->floor,
+                       sole_low(r, &r->leg[k]) - r->floor);
     }
     /* and what hangs on him: with no place of his but in a fight */
     if (r->cloth) {

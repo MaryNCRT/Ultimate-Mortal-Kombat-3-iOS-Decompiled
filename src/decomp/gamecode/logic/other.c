@@ -2557,7 +2557,7 @@ extern uint32_t *P32 character_anitabs2[];  /* 0x0016ee9c */
  * crashed. A boss's missing animation is its stance (entry 0). */
 static uint32_t ani_fetch(uint32_t *P32 const *tab, uint32_t c, uint32_t i)
 {
-    if (c >= 24) {
+    if (c == 24 || c == 25) {   /* not Rain (26): his tables are Scorpion's, whole */
         uint32_t a;
 
         tab = character_anitabs1;

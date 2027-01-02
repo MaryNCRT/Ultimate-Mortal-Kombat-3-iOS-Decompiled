@@ -8,6 +8,16 @@ Newest first. Each release says what was added or fixed and whether the
 tester (Mary) has played it yet. The technical detail of every change -- the
 binary addresses, the checks run -- is in [PROGRESS.md](PROGRESS.md).
 
+## Unreleased
+
+Not played by Mary yet; checked in scripted runs.
+
+- **EXTRAS** in GOLD's main menu: **KOMBATANTS**, every fighter with the story and the ending the game tells, before Kahn's Kave; and the fatality practice, moved from VERSUS.
+- **Controls as an arcade panel**: a stick and round buttons with their keys. Always for the keyboard; for a pad, Y (or O) changes between it and the pad in 3D.
+- **SCISLAC BUSOREZ** with HD models: relief, highlights, reflections and deeper shadows, as the main menu's stage.
+- **HD models:** the feet stay on the floor in the basic punches and kicks.
+- **Rain** reacts when he is grabbed or thrown, as by Jax (GOLD and iOS Legacy).
+
 ## 1.0.1 (2027-01-01)
 
 Not played by Mary yet; checked in scripted runs.

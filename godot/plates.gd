@@ -69,7 +69,15 @@ func key_cap(label: String, p: Vector2, h: float, a: float) -> float:
 		draw_colored_polygon(PackedVector2Array([q.position + Vector2(cut, 0), Vector2(q.end.x - cut, q.position.y), Vector2(q.end.x, q.position.y + cut),
 				Vector2(q.end.x, q.end.y - cut), Vector2(q.end.x - cut, q.end.y), Vector2(q.position.x + cut, q.end.y),
 				Vector2(q.position.x, q.end.y - cut), Vector2(q.position.x, q.position.y + cut)]), fade(Color(0.56, 0.52, 0.45) if i == 0 else Color(0.10, 0.085, 0.075), a))
-	var c := p + Vector2(w * 0.5, h * 0.465)
+	key_sign(label, p + Vector2(w * 0.5, h * 0.465), h, a)
+	return w
+
+
+## What a cap says, alone: a letter, an arrow or a sign
+func key_sign(label: String, c: Vector2, h: float, a: float) -> void:
+	var arrow_: int = ["<", "<>", "<^", "<v"].find(label)
+	var t := clean(label)
+	var th := h * (0.52 if t.length() < 2 else 0.42)
 	if arrow_ >= 0:
 		var d: Vector2 = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][arrow_]
 		var n := d.orthogonal() * h * 0.17
@@ -79,7 +87,6 @@ func key_cap(label: String, p: Vector2, h: float, a: float) -> float:
 			draw_line(c + Vector2(l[0], l[1]) * h * 0.19, c + Vector2(l[2], l[3]) * h * 0.19, fade(BONE_TOP, a), h * 0.075, true)
 	else:
 		say(t, c - Vector2(0, th * 0.5), th, fade(BONE_TOP, a), fade(BONE_TOP, a), 1)
-	return w
 
 
 ## A gold line that thins to its ends, a diamond in its middle

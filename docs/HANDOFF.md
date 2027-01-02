@@ -1,6 +1,10 @@
 # Handoff: how to pick up the work
 
-## 2027-01-01 (last) -- 1.0.1
+## 2027-01-01 (newest) -- EXTRAS, KOMBATANTS, the arcade panel; not released
+
+PROGRESS's first entry. On main and in Mary's copy, waiting for Mary to play it. The branch `legacy` has Rain's fix too.
+
+## 2027-01-01 -- 1.0.1
 
 Fixes only, in PROGRESS's first entry: the select's poses, the white dot, SCISLAC's HD light, classic Sub-Zero HD. Installed in
 Mary's copy; waiting for Mary to play it. Open: a video-driver crash in the select, seen twice (2026-12-26 and 2027-01-01, Sonya and Stryker).

@@ -166,6 +166,7 @@ func events(file: String) -> Array:
 const LIGHT := "res://rooftop.gdshaderinc"
 const HOLE_AT := "vec3(1.937, 4.137, -11.225)"
 var hole_at := HOLE_AT
+var lit_as := "roof"                   # whose light a fighter there has (fighter.gd): roof_fighter, cave_fighter
 const NAMES := """
 #define float2 vec2
 #define float3 vec3

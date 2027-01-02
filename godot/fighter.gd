@@ -218,6 +218,9 @@ func shader(flags: int) -> Shader:
 			top += "#define SHINES %s\n" % ("0.004" if flags & 64 else "0.0015")
 		s.code = top + names + FileAccess.get_file_as_string(roof.LIGHT) + FileAccess.get_file_as_string(LIGHT) \
 				+ (BODY % [wrap, wrap, "\tALPHA = a;\n" if flags & 1 else ""])
+		if roof.lit_as == "cave":           # its light is all in one, no sun apart
+			s.code = s.code.replace("= roof_fighter(", "= cave_fighter(").replace("sun = roof_sun(al, N, hollow, high, now_);",
+					"sun = vec3(0.0);\n\t\tc += al * vec3(1.02, 0.88, 0.72) * clamp(dot(N, vec3(-0.45, 0.48, 0.75)), 0.0, 1.0) * 0.85 * mix(0.45, 1.0, hollow);      // and one for who is looked at")
 		shaders[flags] = s
 	return shaders[flags]
 
